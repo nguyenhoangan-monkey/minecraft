@@ -1,0 +1,10 @@
+name = "xoroshiro"
+version = "0.1.0"
+defaultTargets = ["xoroshiro"]
+
+[[lean_lib]]
+name = "Xoroshiro"
+
+[[lean_exe]]
+name = "xoroshiro"
+root = "Main"
