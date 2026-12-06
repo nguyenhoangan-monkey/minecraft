@@ -1,1 +1,1 @@
-# xoroshiro
+see the Xoroshiro folder for details. the real part is finding a computable backward solution that doesn't crash out
