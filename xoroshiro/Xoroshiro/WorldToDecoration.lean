@@ -1,7 +1,7 @@
 /--
   Basically translated Pseudogravity's implementation of Xoroshiro
   by slop AI to Lean. More specifically, it's everything in
-  Xoroshiro128PlusPlus except NextlongJ.
+  Xoroshiro128PlusPlus.
 
   I also added next64Twice that has the pure xoroshiro128++.
 
@@ -46,9 +46,18 @@ def next64Twice (s : XoroshiroState) : Word × Word :=
   let (out2, _)  := next64 s1
   (out1, out2)
 
+def nextLongJ (s : XoroshiroState) : Word × XoroshiroState :=
+  let (r1, s1) := next64 s
+  let (r2, s2) := next64 s1
+  let hi32 : BitVec 32 := r1.extractLsb' 32 32
+  let lo32 : BitVec 32 := r2.extractLsb' 32 32
+  let res : Word := (hi32.signExtend 64 <<< 32) + lo32.signExtend 64
+  (res, s2)
+
 def decorationSeed (worldSeed chunkX chunkZ : Word) : Word :=
   let s0        := xSetSeed worldSeed
-  let (r1, r2)  := next64Twice s0
+  let (r1, s1)  := nextLongJ s0
+  let (r2, _)   := nextLongJ s1
   let a         := r1 ||| 1
   let b         := r2 ||| 1
   let blockX    := 16 * chunkX

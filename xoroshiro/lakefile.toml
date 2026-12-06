@@ -1,10 +1,10 @@
 name = "xoroshiro"
 version = "0.1.0"
-defaultTargets = ["xoroshiro"]
+defaultTargets = ["Xoroshiro"]
 
 [[lean_lib]]
 name = "Xoroshiro"
 
-[[lean_exe]]
-name = "xoroshiro"
-root = "Main"
+[[require]]
+name = "mathlib"
+scope = "leanprover-community"
