@@ -1,18 +1,36 @@
+import Mathlib.Logic.Function.Basic
+import Xoroshiro.WorldToDecoration
+
 /--
-  first as a sanity check, we want to see that Xoroshiro should be
-  reversable
+  first as a sanity check, we want to see that Xoroshiro and seed for
+  chunk should be reversable. Not in a computable sense, but in a classical
+  sense.
+
+  Function.invFun is not computable.
 -/
 
-noncomputable def rightInv {α : Sort u} {β : Sort v} (f : α → β) (default : α) (y : β) : α :=
-  open Classical in
-  if h : ∃ x, f x = y then
-    Classical.choose h
-  else
-    default
+noncomputable def reversable {α β} [Nonempty α] (f : α → β) : β → α :=
+  Function.invFun f
 
-theorem rightInv_spec {α : Sort u} {β : Sort v} (f : α → β) (default : α) (x : α) :
-    f (rightInv f default (f x)) = f x := by
-  have hex : ∃ x', f x' = f x := ⟨x, rfl⟩
-  dsimp only [rightInv]
-  rw [dite_eq_left hex]
-  exact Classical.choose_spec hex
+def xoroshiroStep (s : Word × Word) : Word × Word :=
+  «Xoroshiro128++» s.1 s.2
+
+theorem xoroshiro_reversible :
+    ∃ rev : Word × Word → Word × Word,
+      ∀ lo hi,
+        xoroshiroStep (rev (xoroshiroStep (lo, hi))) = xoroshiroStep (lo, hi) := by
+  refine ⟨reversable xoroshiroStep, fun lo hi => ?_⟩
+  exact Function.apply_invFun_apply
+
+theorem decorationSeed_reversible (chunkX chunkZ : Word) :
+    ∃ rev : Word → Word,
+      ∀ worldSeed,
+        decorationSeed (rev (decorationSeed worldSeed chunkX chunkZ)) chunkX chunkZ =
+          decorationSeed worldSeed chunkX chunkZ := by
+  refine ⟨reversable (fun ws => decorationSeed ws chunkX chunkZ), fun worldSeed => ?_⟩
+  exact Function.apply_invFun_apply
+    (f := fun ws => decorationSeed ws chunkX chunkZ)
+    (a := worldSeed)
+
+
+--- tackling the xoroshiro inverse first
