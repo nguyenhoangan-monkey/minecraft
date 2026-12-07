@@ -1,4 +1,5 @@
 import Mathlib.Data.Nat.Find
+import Mathlib.Tactic.IntervalCases
 import Std.Tactic.BVDecide
 import Xoroshiro.WorldToDecoration
 
@@ -264,6 +265,61 @@ def checkAblation (x : Nat) : Bool :=
 theorem ablation_all_ok : (List.range 45).all checkAblation = true := by
   native_decide
 
+/-- `m` includes at least bits `0..44`. -/
+def coversLow45bits (m : Word) : Prop :=
+  ∀ i < 45, m.getLsbD i = true
+
+/-- Clear bit `x` from mask `m`. -/
+def removeBit (m : Word) (x : Nat) : Word :=
+  m &&& ~~~(1#64 <<< x)
+
+/-- Given two consecutive outputs, the unmasked bits of `lo` uniquely identify the full state. -/
+def uniqueStateGivenMask (m : Word) : Prop :=
+  ∀ s₁ s₂ : XoroshiroState,
+    next64Twice s₁ = next64Twice s₂ →
+    s₁.lo &&& m = s₂.lo &&& m →
+    s₁ = s₂
+
+/-- Rebuild the state from the two outputs and bits `0..44` of `maskedLo`. -/
+def recoverStateFromLow45 (out1 out2 maskedLo : Word) : XoroshiroState :=
+  let low := extractLsb' 0 45 maskedLo
+  unscrambleState out1 (loOf45 low (high19 out1 out2 low))
+
+/-! ### Bridge lemmas between high-level predicates and bitmask algebra -/
+
+private theorem maskLow45_val : maskLow 45 = (0x1fffffffffff#64 : Word) := by
+  decide
+
+private theorem coversLow45bits_iff_and_maskLow {m : Word} :
+    coversLow45bits m ↔ m &&& maskLow 45 = maskLow 45 := by
+  rw [maskLow45_val]
+  constructor
+  · intro h
+    -- Extract the 45 concrete hypotheses `m.getLsbD 0 = true, ..., m.getLsbD 44 = true`
+    have h0  := h 0  (by decide); have h1  := h 1  (by decide); have h2  := h 2  (by decide)
+    have h3  := h 3  (by decide); have h4  := h 4  (by decide); have h5  := h 5  (by decide)
+    have h6  := h 6  (by decide); have h7  := h 7  (by decide); have h8  := h 8  (by decide)
+    have h9  := h 9  (by decide); have h10 := h 10 (by decide); have h11 := h 11 (by decide)
+    have h12 := h 12 (by decide); have h13 := h 13 (by decide); have h14 := h 14 (by decide)
+    have h15 := h 15 (by decide); have h16 := h 16 (by decide); have h17 := h 17 (by decide)
+    have h18 := h 18 (by decide); have h19 := h 19 (by decide); have h20 := h 20 (by decide)
+    have h21 := h 21 (by decide); have h22 := h 22 (by decide); have h23 := h 23 (by decide)
+    have h24 := h 24 (by decide); have h25 := h 25 (by decide); have h26 := h 26 (by decide)
+    have h27 := h 27 (by decide); have h28 := h 28 (by decide); have h29 := h 29 (by decide)
+    have h30 := h 30 (by decide); have h31 := h 31 (by decide); have h32 := h 32 (by decide)
+    have h33 := h 33 (by decide); have h34 := h 34 (by decide); have h35 := h 35 (by decide)
+    have h36 := h 36 (by decide); have h37 := h 37 (by decide); have h38 := h 38 (by decide)
+    have h39 := h 39 (by decide); have h40 := h 40 (by decide); have h41 := h 41 (by decide)
+    have h42 := h 42 (by decide); have h43 := h 43 (by decide); have h44 := h 44 (by decide)
+    bv_decide
+  · intro h i h45
+    -- Only 45 possible values for `i < 45`; case-split and solve each with `bv_decide`
+    interval_cases i <;> bv_decide
+
+private theorem removeBit_maskLow45_eq_xor {x : Nat} (hx : x < 45) :
+    removeBit (maskLow 45) x = maskLow 45 ^^^ (1#64 <<< x) := by
+  rw [maskLow45_val]
+  interval_cases x <;> decide
 
 /-!
 ### Low-45 fiber basis
@@ -281,35 +337,25 @@ Bits `0..44` of `lo` are a basis for that fiber:
   on every remaining bit.
 -/
 
-/-- `m` determines `lo` on a fiber: same outputs and same masked `lo` imply equal `lo`. -/
-def MaskDetermines (m : Word) : Prop :=
-  ∀ s₁ s₂ : XoroshiroState,
-    next64Twice s₁ = next64Twice s₂ →
-    s₁.lo &&& m = s₂.lo &&& m →
-    s₁.lo = s₂.lo
-
-/-- Rebuild the state from the two outputs and bits `0..44` of `maskedLo`. -/
-def recoverState (out1 out2 maskedLo : Word) : XoroshiroState :=
-  let low := extractLsb' 0 45 maskedLo
-  unscrambleState out1 (loOf45 low (high19 out1 out2 low))
-
-/-- A mask covering bits `0..44` recovers the full state. -/
-theorem recoverState_of_maskLow45 {m : Word} (hm : m &&& maskLow 45 = maskLow 45)
+/-- Recover the full 128-bit state from two outputs and any mask covering bits `0..44` of `lo`. -/
+theorem recoverState_of_coversLow45 {m : Word} (hm : coversLow45bits m)
     (s : XoroshiroState) :
-    recoverState (next64Twice s).1 (next64Twice s).2 (s.lo &&& m) = s := by
+    recoverStateFromLow45 (next64Twice s).1 (next64Twice s).2 (s.lo &&& m) = s := by
+  have hm' : m &&& maskLow 45 = maskLow 45 := coversLow45bits_iff_and_maskLow.mp hm
   have hsub (x : Word) : extractLsb' 0 45 (x &&& m) = extractLsb' 0 45 x :=
-    (maskLow_eq_iff_extractLsb' (by decide) _ _).1 (by rw [BitVec.and_assoc, hm])
-  simp only [recoverState, hsub, high19_eq_high, lo45_parts, unscrambleState_of_real]
+    (maskLow_eq_iff_extractLsb' (by decide) _ _).1 (by rw [BitVec.and_assoc, hm'])
+  simp only [recoverStateFromLow45, hsub, high19_eq_high, lo45_parts, unscrambleState_of_real]
 
-/-- A mask covering bits `0..44` separates fibers. -/
-theorem maskDetermines_of_maskLow45 {m : Word} (hm : m &&& maskLow 45 = maskLow 45) :
-    MaskDetermines m := by
+/-- Two states with the same two outputs and the same bits `0..44` of `lo` must be equal. -/
+theorem uniqueState_of_coversLow45 {m : Word} (hm : coversLow45bits m) :
+    uniqueStateGivenMask m := by
   intro s₁ s₂ hstep hmask
-  rw [← recoverState_of_maskLow45 hm s₁, ← recoverState_of_maskLow45 hm s₂, hstep, hmask]
+  rw [← recoverState_of_coversLow45 hm s₁, ← recoverState_of_coversLow45 hm s₂, hstep, hmask]
 
-/-- Dropping any bit `x < 45` from `maskLow 45` no longer separates fibers. -/
-theorem not_maskDetermines_ablate_maskLow45 {x : Nat} (hx : x < 45) :
-    ¬ MaskDetermines (maskLow 45 ^^^ (1#64 <<< x)) := by
+/-- Dropping any bit `x < 45` from `maskLow 45` allows distinct states to collide. -/
+theorem not_uniqueState_removeBit {x : Nat} (hx : x < 45) :
+    ¬ uniqueStateGivenMask (removeBit (maskLow 45) x) := by
+  rw [removeBit_maskLow45_eq_xor hx]
   have h := List.all_eq_true.1 ablation_all_ok x (List.mem_range.2 hx)
   unfold checkAblation at h
   split at h
@@ -317,4 +363,5 @@ theorem not_maskDetermines_ablate_maskLow45 {x : Nat} (hx : x < 45) :
   · next i lo₁ hi₁ lo₂ hi₂ _ =>
     intro hd
     simp only [Bool.and_eq_true, beq_iff_eq, Bool.not_eq_true', beq_eq_false_iff_ne] at h
-    exact h.2 (hd ⟨lo₁, hi₁⟩ ⟨lo₂, hi₂⟩ h.1.1.2 h.1.2)
+    -- `hd` now gives full state equality `⟨lo₁, hi₁⟩ = ⟨lo₂, hi₂⟩`; project `.lo` via `congrArg`
+    exact h.2 (congrArg XoroshiroState.lo (hd ⟨lo₁, hi₁⟩ ⟨lo₂, hi₂⟩ h.1.1.2 h.1.2))
