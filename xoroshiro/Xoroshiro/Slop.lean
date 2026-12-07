@@ -178,16 +178,6 @@ def sparse17₂ : XoroshiroState where
   lo := 6882143377098269368
   hi := 14749613842258918411
 
-theorem not_MaskDetermines_low17_or_bit44 :
-    ¬ MaskDetermines (0x10000001ffff#64) := by
-  intro hd
-  have stepEq : next64Twice sparse17₁ = next64Twice sparse17₂ := by native_decide
-  have maskEq : sparse17₁.lo &&& 0x10000001ffff#64 = sparse17₂.lo &&& 0x10000001ffff#64 := by
-    unfold sparse17₁ sparse17₂; native_decide
-  have ne : sparse17₁.lo ≠ sparse17₂.lo := by unfold sparse17₁ sparse17₂; native_decide
-  exact ne (hd sparse17₁ sparse17₂ stepEq maskEq)
-
-
 /-- Agreeing on `lo[0:48)` and on `out₁` does not preserve `out₂`. -/
 theorem no_upward_cone :
     let s : XoroshiroState := ⟨0x0123456789abcdef, 0xfedcba9876543210⟩
