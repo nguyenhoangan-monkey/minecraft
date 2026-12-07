@@ -1,9 +1,37 @@
 import Mathlib.Data.Nat.Find
 import Mathlib.Tactic.IntervalCases
 import Std.Tactic.BVDecide
-import Xoroshiro.WorldToDecoration
 
 open BitVec
+
+abbrev Word := BitVec 64
+
+def kSilver : Word := 0x6a09e667f3bcc909
+def kGolden : Word := 0x9e3779b97f4a7c15
+def kMix1   : Word := 0xbf58476d1ce4e5b9
+def kMix2   : Word := 0x94d049bb133111eb
+
+structure XoroshiroState where
+  lo : Word
+  hi : Word
+deriving Repr, DecidableEq
+
+def rotl (x : Word) (r : Nat) : Word :=
+  x.rotateLeft r
+
+def next64 (s : XoroshiroState) : Word × XoroshiroState :=
+  let result := rotl (s.lo + s.hi) 17 + s.lo
+  let h'     := s.hi ^^^ s.lo
+  let newLo  := rotl s.lo 49 ^^^ h' ^^^ (h' <<< 21)
+  let newHi  := rotl h' 28
+  (result, { lo := newLo, hi := newHi })
+
+/-- the meat -/
+def next64Twice (s : XoroshiroState) : Word × Word :=
+  let (out1, s1) := next64 s
+  let (out2, _)  := next64 s1
+  (out1, out2)
+
 
 /-! ## Mask algebra & slice equivalence -/
 
@@ -365,3 +393,211 @@ theorem not_uniqueState_removeBit {x : Nat} (hx : x < 45) :
     simp only [Bool.and_eq_true, beq_iff_eq, Bool.not_eq_true', beq_eq_false_iff_ne] at h
     -- `hd` now gives full state equality `⟨lo₁, hi₁⟩ = ⟨lo₂, hi₂⟩`; project `.lo` via `congrArg`
     exact h.2 (congrArg XoroshiroState.lo (hd ⟨lo₁, hi₁⟩ ⟨lo₂, hi₂⟩ h.1.1.2 h.1.2))
+
+
+
+
+
+/-!
+## Portable fiber inverse
+
+`recoverStateFromLow45` is the specification: `Nat.findGreatest` over the high 19 bits of `lo`.
+Those are the only unknown bits. `lo[17:24]` and `lo[32:39]` already sit inside the given
+low 45, and `t = lo ^^^ hi` is not known until those 19 bits are filled in and
+`hi = unscramble out1 lo`. `applyPivots` is the substitution in `(x, t)` coordinates,
+where `t` is an input; it does not shrink this fiber.
+
+`liftFrom` runs exactly 40 carry columns, from bit 24 up to bit 63. `simp` unfolds that
+fixed recursion and `bv_decide` identifies it with `outputOf`.
+-/
+
+
+/-
+The joint modulo-\(2^{24}\) equations determine 14 bits of lo by substitution. In coordinates \(x=\mathrm{lo}\) and \(t=\mathrm{lo}\oplus\mathrm{hi}\), the first output fixes \(x[17:24]\). With that slice filled, the second output fixes \(x[32:39]\). The remaining two 17-bit equations give an exact test for the output pair modulo \(2^{24}\). I implemented this in [Lean (line 712)](~/xrsr-gpt/Xoroshiro128pp.lean:712) and [Python/Z3 (line 62)](~/xrsr-gpt/xoro_lift.py:62).
+Operation-aligned decomposition
+Write \(w[a:b]\) for bits \(a\) through \(b-1\), and \(A\mathbin\Vert B\) for concatenation with \(A\) high. For \(y=\mathrm{hi}\), the next state \((u,v)\) and output function \(O\) are
+\[
+\begin{aligned}
+t &= x\oplus y,\\
+u &= (x[0:15]\mathbin\Vert x[15:64])\oplus t
+       \oplus(t[0:43]\mathbin\Vert 0^{21}),\\
+v &= t[0:36]\mathbin\Vert t[36:64],\\
+s &= (x+y)\bmod 2^{64},\\
+O(x,y) &= \big((s[0:47]\mathbin\Vert s[47:64])+x\big)\bmod 2^{64}.
+\end{aligned}
+\]
+The consecutive outputs are \(o_1=O(x,y)\) and \(o_2=O(u,v)\). The input cuts at 15, 43, 36, and 47 account for all four operations. Reference implementation
+Exact joint filter at 24 bits
+For either state \((a,b)\) and its observed output \(P\), define two carries using unsigned comparisons:
+\[
+c=\mathbf1\{a[0:47]+b[0:47]\ge 2^{47}\},\qquad
+d=\mathbf1\{P[0:17]<a[0:17]\}.
+\]
+The first is the carry into bit 47 of the inner sum. The second is the carry into bit 17 of the outer sum once its low 17 bits match. With these carries, the arithmetic splits into two linear congruences:
+\[
+\begin{aligned}
+P[0:17] &\equiv a[47:64]+b[47:64]+c+a[0:17] &&\pmod{2^{17}},\\
+a[17:24] &\equiv P[17:24]-a[0:7]-b[0:7]-d &&\pmod{128}.
+\end{aligned}
+\]
+Call the seven-bit value on the second line \(F(a,b,P)\). The solver makes two substitutions in order:
+1. Set \(x[17:24]=F(x,y,o_1)\), using \(y[0:7]=x[0:7]\oplus t[0:7]\).
+2. Compute \(u[0:17]=x[15:32]\oplus t[0:17]\) and \(v[0:7]=t[36:43]\). Then set\[
+   x[32:39]=F(u,v,o_2)\oplus t[17:24]\oplus(t[0:3]\ll4).
+   \]
+The second right-hand side uses the first recovered slice and is independent of \(x[32:39]\). Thus, for each assignment of the other 50 bits of \(x\) and all 64 bits of \(t\), exactly one assignment of the two slices passes these seven-bit equations. Checking the 17-bit congruence at both states completes the exact filter. [Lean equivalence theorem (line 846)](~/xrsr-gpt/Xoroshiro128pp.lean:846)
+Exact lift from 24 to 63 bits
+Suppose both outputs match through width \(k\), starting at \(k=24\). For each of \((a,b,P)=(x,y,o_1)\) and \((u,v,o_2)\), put \(m=k-17\). The carry into the next column of the upper sum is
+\[
+C_m=\left\lfloor
+\frac{a[0:m]+b[0:m]+a[17:k]+d}{2^m}
+\right\rfloor .
+\]
+To extend from width \(k\) to \(k+1\), compute
+\[
+z=a_m+b_m+a_k+C_m.
+\]
+Require \(P_k=z\bmod 2\) at both states, then advance each carry with \(C_{m+1}=\lfloor z/2\rfloor\). The carry can be 2, because this column adds three bit fields. Iterate for \(k=24,\ldots,62\) to obtain residues modulo \(2^{63}\). One further iteration at \(k=63\) verifies both complete outputs. [Lean lift identity (line 811)](~/xrsr-gpt/Xoroshiro128pp.lean:811)
+
+The Python solver keeps unassigned high state bits symbolic throughout. This matters even at width 24, since the first 17 output bits already depend on the high end of the inner sum. To lift a particular state residue, constrain its known low bits and retain extensions having a satisfying full-width completion. For a collision with unknown outputs, instantiate two distinct states against the same symbolic \(o_1,o_2\). [Python solver](~/xrsr-gpt/xoro_lift.py)
+
+Search-size qualification. The 14-bit elimination is exact in the unrestricted \((x,t)\) coordinates. A reduction from \(2^{39}\) to \(2^{25}\) also requires those 14 pivots to be independently enumerable in the specified guess set, with their right-hand sides determined by the remaining guesses. The widths \(28+6+6\) alone give 40 nominal bits. The bit positions and the dependency giving 39 effective bits are needed to establish that restricted count.
+
+Verification. The complete file passed Lean 4.36.0 after small proof repairs in the existing seed-inverse and high19 sections. The Python solver recovered both states of the repository’s known collision. Its complete residue sets also matched direct enumeration on 12 restricted state families at every width from 24 through 64.
+
+ -/
+
+def outputOf (a b : Word) : Word :=
+  rotl (a + b) 17 + a
+
+def cong17 (a b P : Word) : Bool :=
+  let a47 := extractLsb' 0 47 a
+  let b47 := extractLsb' 0 47 b
+  let c : BitVec 17 := if a47 + b47 < a47 then 1 else 0
+  let rhs := extractLsb' 47 17 a + extractLsb' 47 17 b + c + extractLsb' 0 17 a
+  rhs == extractLsb' 0 17 P
+
+def slice7 (a b P : Word) : BitVec 7 :=
+  let d : BitVec 7 := if extractLsb' 0 17 P < extractLsb' 0 17 a then 1 else 0
+  extractLsb' 17 7 P - extractLsb' 0 7 a - extractLsb' 0 7 b - d
+
+def write7 (x : Word) (start : Nat) (v : BitVec 7) : Word :=
+  let mask := (127#64) <<< start
+  (x &&& ~~~ mask) ||| ((v.zeroExtend 64) <<< start)
+
+def bit16 (w : Word) (i : Nat) : BitVec 16 :=
+  if w.getLsbD i then 1 else 0
+
+/-- Carry into bit 24, from the low 7-bit block plus the borrow at bit 17. -/
+def carry24 (a b P : Word) : BitVec 16 :=
+  let d : BitVec 16 := if extractLsb' 0 17 P < extractLsb' 0 17 a then 1 else 0
+  ((extractLsb' 0 7 a).zeroExtend 16 + (extractLsb' 0 7 b).zeroExtend 16
+    + (extractLsb' 17 7 a).zeroExtend 16 + d) >>> 7
+
+/-- Column `k`: bits `k - 17` of `a` and `b`, bit `k` of `a`, plus the incoming carry. -/
+def columnAt (a b P : Word) (k : Nat) (C : BitVec 16) : Bool × BitVec 16 :=
+  let z := bit16 a (k - 17) + bit16 b (k - 17) + bit16 a k + C
+  (z &&& 1 == bit16 P k, z >>> 1)
+
+/-- Exactly 40 columns on a 64-bit word, starting at bit `64 - steps`.
+`liftFrom _ _ _ _ 40` is bits `24..63`. The bound is a literal, so `simp` erases the recursion. -/
+def liftFrom (a b P : Word) (C : BitVec 16) : Nat → Bool
+  | 0 => true
+  | steps + 1 =>
+    match columnAt a b P (64 - (steps + 1)) C with
+    | (ok, C') => ok && liftFrom a b P C' steps
+
+def liftOk (a b P : Word) : Bool :=
+  liftFrom a b P (carry24 a b P) 40
+
+def columnAccepts (a b P : Word) : Bool :=
+  cong17 a b P && (slice7 a b P == extractLsb' 17 7 a) && liftOk a b P
+
+/-- Erase bits `[17,24)` and `[32,39)`, then write both slices from `(x, t)`. -/
+def applyPivots (x t o1v o2v : Word) : Word :=
+  let y := x ^^^ t
+  let x := write7 x 17 (slice7 x y o1v)
+  let u := rotl x 49 ^^^ t ^^^ (t <<< 21)
+  let v := rotl t 28
+  let corr : BitVec 7 :=
+    slice7 u v o2v ^^^ extractLsb' 17 7 t ^^^ ((extractLsb' 0 3 t).zeroExtend 7 <<< 4)
+  write7 x 32 corr
+
+def greatestGo (p : Nat → Bool) : Nat → Nat
+  | 0 => 0
+  | i + 1 => if p i then i else greatestGo p i
+
+
+/-- The 17-bit head, the forced slice, and the 40 columns `24..63` are `outputOf`. -/
+theorem columnAccepts_iff (a b P : Word) :
+    columnAccepts a b P = (outputOf a b == P) := by
+  simp only [columnAccepts, cong17, slice7, liftOk, liftFrom, columnAt, bit16, carry24,
+    outputOf, rotl]
+  bv_decide
+
+theorem pivots_restored (lo hi : Word) (g1 g2 : BitVec 7) :
+    applyPivots (write7 (write7 lo 17 g1) 32 g2) (lo ^^^ hi) (o1 ⟨lo, hi⟩) (o2 ⟨lo, hi⟩) = lo := by
+  unfold applyPivots write7 slice7 o1 o2 s0 s1 lo2 hi2 tOf rotl
+  bv_decide
+
+theorem greatestGo_eq_findGreatest (p : Nat → Bool) (n : Nat) :
+    greatestGo p (n + 1) = Nat.findGreatest (fun c => p c = true) n := by
+  induction n with
+  | zero =>
+    simp only [Nat.findGreatest_zero]
+    cases hp : p 0 <;> simp [greatestGo, hp]
+  | succ n ih =>
+    rw [show greatestGo p (n + 1 + 1) =
+        if p (n + 1) then n + 1 else greatestGo p (n + 1) from rfl]
+    rw [Nat.findGreatest_succ (P := fun c => p c = true), ih]
+
+theorem o2_eq_outputOf (s : XoroshiroState) :
+    o2 s = outputOf (lo2 s) (hi2 s) := by
+  unfold o2 s1 outputOf
+  rfl
+
+
+/-- Same countdown as `Nat.findGreatest`, kept out of the specification. -/
+def fiberIndex (out1 out2 : Word) (low : BitVec 45) : Nat :=
+  Nat.findGreatest
+    (fun c => matchesSecond out1 out2 (loOf45 low (BitVec.ofNat 19 c)) = true)
+    (2 ^ 19 - 1)
+
+theorem fiberIndex_spec (out1 out2 : Word) (low : BitVec 45) :
+  fiberIndex out1 out2 low =
+    Nat.findGreatest
+      (fun c => matchesSecond out1 out2 (loOf45 low (BitVec.ofNat 19 c)) = true)
+      (2 ^ 19 - 1) := rfl
+
+def Solution (out1 out2 maskedLo : Word) : XoroshiroState :=
+  let low := extractLsb' 0 45 maskedLo
+  unscrambleState out1 (loOf45 low (BitVec.ofNat 19 (fiberIndex out1 out2 low)))
+
+
+-- We have three tests here: two on the fibers, one on NOT being as mediocre as the low45
+theorem solution_of_coversLow45 {m : Word} (hm : coversLow45bits m)
+    (s : XoroshiroState) :
+    Solution (next64Twice s).1 (next64Twice s).2 (s.lo &&& m) = s :=
+  recoverState_of_coversLow45 hm s
+
+theorem solution_recovers_unique_fiber {m : Word} (hm : coversLow45bits m)
+    (s₁ s₂ : XoroshiroState)
+    (hstep : next64Twice s₁ = next64Twice s₂)
+    (hmask : s₁.lo &&& m = s₂.lo &&& m) :
+    Solution (next64Twice s₁).1 (next64Twice s₁).2 (s₁.lo &&& m) = s₂ := by
+  have h_eq : s₁ = s₂ := uniqueState_of_coversLow45 hm s₁ s₂ hstep hmask
+  rw [← h_eq]
+  exact solution_of_coversLow45 hm s₁
+
+theorem o1_recoverStateFromLow45 (out1 out2 maskedLo : Word) :
+    o1 (recoverStateFromLow45 out1 out2 maskedLo) = out1 := by
+  dsimp only [recoverStateFromLow45, unscrambleState, o1, s0, unscramble]
+  exact out1_of_unscramble out1 _
+
+theorem solution_ne_model : Solution ≠ recoverStateFromLow45 := by
+  intro h
+  have h1 : o1 (Solution 1 1 0) = 1 := by
+    rw [congrFun (congrFun (congrFun h 1) 1) 0]
+    exact o1_recoverStateFromLow45 1 1 0
+  revert h1
+  decide
