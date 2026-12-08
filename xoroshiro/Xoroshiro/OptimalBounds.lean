@@ -97,4 +97,10 @@ end Naive45
 --# 43-bit, 2 candidates, UNSAT search, divided to cubes
 -- See Peel43.lean for more information
 theorem sufficient_43_2 : SufficientBits 43 2 :=
-  sufficient
+  Peel43.sufficient
+
+
+-- --# 42-bit, 2 candidates, UNSAT search, divided to cubes
+-- -- See Peel43.lean for more information
+-- theorem sufficient_42_2 : SufficientBits 42 2 :=
+--   Peel42.sufficient
