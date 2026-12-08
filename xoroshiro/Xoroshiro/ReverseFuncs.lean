@@ -1,22 +1,24 @@
+module
+
 import Std.Tactic.BVDecide
 
-import Xoroshiro.WorldToDecoration
+public import Xoroshiro.WorldToDecoration
 
 open BitVec
 
 -- # 45-bit + 2^8 search inverter
 namespace TreeSearch
 
-def recoverHi (out lo : Word) : Word := rotl (out - lo) 47 - lo
+@[expose] public def recoverHi (out lo : Word) : Word := rotl (out - lo) 47 - lo
 
-def stateOfLo (out lo : Word) : XoroshiroState where
+@[expose] public def stateOfLo (out lo : Word) : XoroshiroState where
   lo := lo
   hi := recoverHi out lo
 
-def applyXorShift (x : Word) : Word := x ^^^ (x <<< 21)
+@[expose] public def applyXorShift (x : Word) : Word := x ^^^ (x <<< 21)
 
 /-- Candidate `lo` from `out1`, `out2`, bits `0..44`, and a guess of bits `45..52`. -/
-def loFromMid (out1 out2 : Word) (low45 : BitVec 45) (mid8 : BitVec 8) : Word :=
+@[expose] public def loFromMid (out1 out2 : Word) (low45 : BitVec 45) (mid8 : BitVec 8) : Word :=
   let lo53   := low45.zeroExtend 64 ||| (mid8.zeroExtend 64 <<< 45)
   let d53    := out1 - lo53
   let hi36   := recoverHi out1 lo53
@@ -77,14 +79,14 @@ theorem xoroshiro128_of_checkLo {out1 out2 lo : Word} (hm : checkLo out1 out2 lo
   exact o1_recoverHi out1 lo
 
 /-- When `mid8` matches `lo[45:53]`, `loFromMid` reconstructs `s.lo` exactly. -/
-theorem loFromMid_self (s : XoroshiroState) :
+public theorem loFromMid_self (s : XoroshiroState) :
     loFromMid («Xoroshiro128++» s.lo s.hi).1 («Xoroshiro128++» s.lo s.hi).2
       (extractLsb' 0 45 s.lo) (extractLsb' 45 8 s.lo) = s.lo := by
   simp only [loFromMid, «Xoroshiro128++», rotl, recoverHi, applyXorShift]
   bv_decide
 
 /-- Given `out1` and `lo[0:45]`, `out2` uniquely determines the remaining 19 bits of `lo`. -/
-theorem lo_eq_of_o2
+public theorem lo_eq_of_o2
     (o lo₁ lo₂ : Word)
     (hl : extractLsb' 0 45 lo₁ = extractLsb' 0 45 lo₂)
     (h2 : («Xoroshiro128++» lo₁ (recoverHi o lo₁)).2 =
@@ -94,7 +96,7 @@ theorem lo_eq_of_o2
   bv_decide
 
 /-- Two states with identical outputs and low 45 bits of `lo` must be equal. -/
-theorem eq_of_low45 (s₁ s₂ : XoroshiroState)
+public theorem eq_of_low45 (s₁ s₂ : XoroshiroState)
     (hstep : «Xoroshiro128++» s₁.lo s₁.hi = «Xoroshiro128++» s₂.lo s₂.hi)
     (hl : extractLsb' 0 45 s₁.lo = extractLsb' 0 45 s₂.lo) :
     s₁ = s₂ := by

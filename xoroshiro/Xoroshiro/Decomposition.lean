@@ -1,3 +1,5 @@
+module
+
 import Std.Tactic.BVDecide
 import Xoroshiro.WorldToDecoration
 
@@ -68,27 +70,27 @@ def pseudogravity_Decomposition (a49 : BitVec 49) (b15 : BitVec 15) (c64 : BitVe
   (f47 ++ g17, s47 ++ t17)
 
 -- Helper lemmas isolating each pure bit-slicing identity for fast SAT solving
-private theorem slice_rotl17_2 (x : Word) :
+theorem slice_rotl17_2 (x : Word) :
     x.extractLsb' 0 47 ++ x.extractLsb' 47 17 = rotl x 17 := by
   unfold rotl; bv_decide
 
-private theorem slice_rotl17_3 (x : Word) :
+theorem slice_rotl17_3 (x : Word) :
     x.extractLsb' 28 19 ++ x.extractLsb' 0 28 ++ x.extractLsb' 47 17 = rotl x 17 := by
   unfold rotl; bv_decide
 
-private theorem slice_reconstruct_2 (x : Word) :
+theorem slice_reconstruct_2 (x : Word) :
     x.extractLsb' 17 47 ++ x.extractLsb' 0 17 = x := by
   bv_decide
 
-private theorem slice_reconstruct_3 (x : Word) :
+theorem slice_reconstruct_3 (x : Word) :
     x.extractLsb' 49 15 ++ x.extractLsb' 21 28 ++ x.extractLsb' 0 21 = x := by
   bv_decide
 
-private theorem slice_rotl49 (a49 : BitVec 49) (b15 : BitVec 15) :
+theorem slice_rotl49 (a49 : BitVec 49) (b15 : BitVec 15) :
     b15 ++ a49 = rotl (a49 ++ b15) 49 := by
   unfold rotl; bv_decide
 
-private theorem slice_lshift21_xor (h' : Word) :
+theorem slice_lshift21_xor (h' : Word) :
     let k21 := h'.extractLsb' 0 21
     let j15 := h'.extractLsb' 21 15
     let i7  := h'.extractLsb' 36 7
@@ -96,7 +98,7 @@ private theorem slice_lshift21_xor (h' : Word) :
     l43 ++ k21 = h' ^^^ (h' <<< 21) := by
   bv_decide
 
-private theorem slice_rotl28 (h' : Word) :
+theorem slice_rotl28 (h' : Word) :
     let k21 := h'.extractLsb' 0 21
     let j15 := h'.extractLsb' 21 15
     let i7  := h'.extractLsb' 36 7

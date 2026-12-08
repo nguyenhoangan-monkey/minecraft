@@ -1,66 +1,17 @@
-import Xoroshiro.WorldToDecoration
-import Xoroshiro.SATProber
+module
 
-namespace Peel43
+public import Std.Tactic.BVDecide
+public import Xoroshiro.SATProber
+public import Xoroshiro.ReverseFuncs
 
--- # Cube cases
-private lemma triple_cases (a b c : BitVec 2) (hab : a ≠ b) (hac : a ≠ c) (hbc : b ≠ c) :
-    ((0#2 = a ∨ 0#2 = b ∨ 0#2 = c) ∧ (2#2 = a ∨ 2#2 = b ∨ 2#2 = c) ∧ (1#2 = a ∨ 1#2 = b ∨ 1#2 = c)) ∨
-    ((0#2 = a ∨ 0#2 = b ∨ 0#2 = c) ∧ (2#2 = a ∨ 2#2 = b ∨ 2#2 = c) ∧ (3#2 = a ∨ 3#2 = b ∨ 3#2 = c)) ∨
-    ((1#2 = a ∨ 1#2 = b ∨ 1#2 = c) ∧ (3#2 = a ∨ 3#2 = b ∨ 3#2 = c) ∧ (0#2 = a ∨ 0#2 = b ∨ 0#2 = c)) ∨
-    ((1#2 = a ∨ 1#2 = b ∨ 1#2 = c) ∧ (3#2 = a ∨ 3#2 = b ∨ 3#2 = c) ∧ (2#2 = a ∨ 2#2 = b ∨ 2#2 = c)) := by
-  bv_decide
-
-/-- Canonical 4-cube split for `AtMostCollisions 43 2` (first pair always shares bit 0). -/
-theorem atMostCollisions_of_cubes
-    {P : BitVec 21 → BitVec 21 → BitVec 21 → BitVec 43 → BitVec 43 → Prop}
-    (hP : ∀ base u₀ u tLo low,
-      secondOut (recoverStateFast 43 base u tLo low) =
-        secondOut (recoverStateFast 43 base u₀ tLo low) →
-      P base u₀ u tLo low)
-    (h00 : NoTagCollisionsFast 43 P 0#2 [2#2, 1#2])
-    (h01 : NoTagCollisionsFast 43 P 0#2 [2#2, 3#2])
-    (h10 : NoTagCollisionsFast 43 P 1#2 [3#2, 0#2])
-    (h11 : NoTagCollisionsFast 43 P 1#2 [3#2, 2#2]) :
-    AtMostCollisions 43 2 := by
-  refine atMostCollisions_of_tagCover (by decide) hP fun T hnd hlen => ?_
-  match T, hnd, hlen with
-  | [], _, hlen => cases hlen
-  | [_], _, hlen => cases hlen
-  | [_, _], _, hlen => cases hlen
-  | _ :: _ :: _ :: _ :: _, _, hlen => cases hlen
-  | [a, b, c], hnd, _ =>
-    rw [List.nodup_cons] at hnd
-    obtain ⟨ha, hnd'⟩ := hnd
-    rw [List.nodup_cons] at hnd'
-    obtain ⟨hb, _⟩ := hnd'
-    have hab : a ≠ b := fun h => ha (List.mem_cons.mpr (Or.inl h))
-    have hac : a ≠ c := fun h => ha (List.mem_cons.mpr (Or.inr (List.mem_cons.mpr (Or.inl h))))
-    have hbc : b ≠ c := fun h => hb (List.mem_cons.mpr (Or.inl h))
-    rcases triple_cases a b c hab hac hbc with
-      ⟨h0, h2, h1⟩ | ⟨h0, h2, h3⟩ | ⟨h1, h3, h0⟩ | ⟨h1, h3, h2⟩
-    · refine ⟨0#2, [2#2, 1#2], ?_, h00⟩
-      intro t ht; simp only [List.mem_cons, List.not_mem_nil, or_false] at ht ⊢
-      rcases ht with rfl | rfl | rfl <;> assumption
-    · refine ⟨0#2, [2#2, 3#2], ?_, h01⟩
-      intro t ht; simp only [List.mem_cons, List.not_mem_nil, or_false] at ht ⊢
-      rcases ht with rfl | rfl | rfl <;> assumption
-    · refine ⟨1#2, [3#2, 0#2], ?_, h10⟩
-      intro t ht; simp only [List.mem_cons, List.not_mem_nil, or_false] at ht ⊢
-      rcases ht with rfl | rfl | rfl <;> assumption
-    · refine ⟨1#2, [3#2, 2#2], ?_, h11⟩
-      intro t ht; simp only [List.mem_cons, List.not_mem_nil, or_false] at ht ⊢
-      rcases ht with rfl | rfl | rfl <;> assumption
-
--- # Peeling 43-bit structure
-private def s0 (base u₀ u : BitVec 21) (tLo low : BitVec 43) : Prop :=
+def s0 (base u₀ u : BitVec 21) (tLo low : BitVec 43) : Prop :=
   let s₀ := recoverStateFast 43 base u₀ tLo low
   let s  := recoverStateFast 43 base u  tLo low
   s.hi.extractLsb' 0 26 = s₀.hi.extractLsb' 0 26 ∧
   s.hi.extractLsb' 36 7 = s₀.hi.extractLsb' 36 7 ∧
   (nextHi s).extractLsb' 0 9 = (nextHi s₀).extractLsb' 0 9
 
-private theorem s0_sound (base u₀ u : BitVec 21) (tLo low : BitVec 43)
+theorem s0_sound (base u₀ u : BitVec 21) (tLo low : BitVec 43)
     (hout : secondOut (recoverStateFast 43 base u tLo low) =
             secondOut (recoverStateFast 43 base u₀ tLo low)) :
     s0 base u₀ u tLo low := by
@@ -68,7 +19,7 @@ private theorem s0_sound (base u₀ u : BitVec 21) (tLo low : BitVec 43)
   bv_decide
 
 /-- Pure algebraic consequences of s0: o21+5, k21+5, r28[0..8], and the 9-bit u[8..16] XOR bridge. -/
-private theorem s1_sound (base u₀ u : BitVec 21) (tLo low : BitVec 43)
+theorem s1_sound (base u₀ u : BitVec 21) (tLo low : BitVec 43)
     (h0 : s0 base u₀ u tLo low) :
     let s₀ := recoverStateFast 43 base u₀ tLo low
     let s  := recoverStateFast 43 base u  tLo low
@@ -81,7 +32,7 @@ private theorem s1_sound (base u₀ u : BitVec 21) (tLo low : BitVec 43)
   bv_decide
 
 /-- Step 14 (t17 = p17 + o21[0..16]): exact 17-bit equality on p17 = sum2[47..63]. -/
-private theorem s3_sound (base u₀ u : BitVec 21) (tLo low : BitVec 43)
+theorem s3_sound (base u₀ u : BitVec 21) (tLo low : BitVec 43)
     (hout : secondOut (recoverStateFast 43 base u tLo low) =
             secondOut (recoverStateFast 43 base u₀ tLo low))
     (hlo26 : (nextLo (recoverStateFast 43 base u tLo low)).extractLsb' 0 26 =
@@ -96,7 +47,7 @@ private theorem s3_sound (base u₀ u : BitVec 21) (tLo low : BitVec 43)
   bv_decide
 
 /-- Step 12 at [47..53] (p17[0..6] & j15[0..4]++k21[19..20]): pins newLo[47..53] to ±1. -/
-private theorem s4_sound (base u₀ u : BitVec 21) (tLo low : BitVec 43)
+theorem s4_sound (base u₀ u : BitVec 21) (tLo low : BitVec 43)
     (hp17 : (nextLo (recoverStateFast 43 base u tLo low) + nextHi (recoverStateFast 43 base u tLo low)).extractLsb' 47 17 =
             (nextLo (recoverStateFast 43 base u₀ tLo low) + nextHi (recoverStateFast 43 base u₀ tLo low)).extractLsb' 47 17)
     (hhiMid : (nextHi (recoverStateFast 43 base u tLo low)).extractLsb' 28 26 =
@@ -111,7 +62,7 @@ private theorem s4_sound (base u₀ u : BitVec 21) (tLo low : BitVec 43)
   bv_decide
 
 /-- Step 14 & Step 12 cascade: pins sum2[30..36] to ±2 and newLo[30..36] to ±3. -/
-private theorem s5_sound (base u₀ u : BitVec 21) (tLo low : BitVec 43)
+theorem s5_sound (base u₀ u : BitVec 21) (tLo low : BitVec 43)
     (hout : secondOut (recoverStateFast 43 base u tLo low) =
             secondOut (recoverStateFast 43 base u₀ tLo low))
     (hlo47 : let x  := (nextLo (recoverStateFast 43 base u tLo low)).extractLsb' 47 7
@@ -131,7 +82,7 @@ private theorem s5_sound (base u₀ u : BitVec 21) (tLo low : BitVec 43)
   bv_decide
 
 /-- Reuse `TreeSearch45.lo_eq_of_o2` directly in factored form (zero SAT cost). -/
-private theorem lo45_inj (base u₀ u : BitVec 21) (tLo low : BitVec 43)
+theorem lo45_inj (base u₀ u : BitVec 21) (tLo low : BitVec 43)
     (hout : secondOut (recoverStateFast 43 base u tLo low) =
             secondOut (recoverStateFast 43 base u₀ tLo low))
     (h2 : u.extractLsb' 0 2 = u₀.extractLsb' 0 2) : u = u₀ := by
@@ -154,7 +105,7 @@ private theorem lo45_inj (base u₀ u : BitVec 21) (tLo low : BitVec 43)
   bv_decide
 
 /-- Upgraded Step 2: pins 8 bits of `u[10..17]` to ±2 and 9 bits of corrected `(base - u)[10..18]` to ±1. -/
-private theorem s2_sound (base u₀ u : BitVec 21) (tLo low : BitVec 43)
+theorem s2_sound (base u₀ u : BitVec 21) (tLo low : BitVec 43)
     (h0 : s0 base u₀ u tLo low) :
     let s₀ := recoverStateFast 43 base u₀ tLo low
     let s  := recoverStateFast 43 base u  tLo low
@@ -167,22 +118,61 @@ private theorem s2_sound (base u₀ u : BitVec 21) (tLo low : BitVec 43)
   dsimp only [s0, recoverStateFast, combine, nextHi, xorDiff, rotl] at *
   bv_decide
 
-/-- Conditional 44-bit peel: fires automatically on the pigeonhole pair sharing `u[0]`. -/
-private theorem s6_sound (base u₀ u : BitVec 21) (tLo low : BitVec 43)
+/-- Conditional 44-bit peel43: fires automatically on the pigeonhole pair sharing `u[0]`. -/
+theorem s6_sound (base u₀ u : BitVec 21) (tLo low : BitVec 43)
     (hout : secondOut (recoverStateFast 43 base u tLo low) =
             secondOut (recoverStateFast 43 base u₀ tLo low))
+    (hp17 : (nextLo (recoverStateFast 43 base u tLo low) + nextHi (recoverStateFast 43 base u tLo low)).extractLsb' 47 17 =
+            (nextLo (recoverStateFast 43 base u₀ tLo low) + nextHi (recoverStateFast 43 base u₀ tLo low)).extractLsb' 47 17)
     (hbit0 : u.extractLsb' 0 1 = u₀.extractLsb' 0 1) :
     let s₀ := recoverStateFast 43 base u₀ tLo low
     let s  := recoverStateFast 43 base u  tLo low
+    let x8  := (nextLo s).extractLsb' 47 8
+    let x8₀ := (nextLo s₀).extractLsb' 47 8
     s.hi.extractLsb' 0 27 = s₀.hi.extractLsb' 0 27 ∧
     s.hi.extractLsb' 36 8 = s₀.hi.extractLsb' 36 8 ∧
     (nextLo s).extractLsb' 0 27 = (nextLo s₀).extractLsb' 0 27 ∧
     (nextHi s).extractLsb' 0 10 = (nextHi s₀).extractLsb' 0 10 ∧
-    (nextHi s).extractLsb' 28 27 = (nextHi s₀).extractLsb' 28 27 := by
-  dsimp only [secondOut, recoverStateFast, combine, «Xoroshiro128++», nextLo, nextHi, xorDiff, rotl] at *
-  bv_decide
+    (nextHi s).extractLsb' 28 27 = (nextHi s₀).extractLsb' 28 27 ∧
+    (nextLo s + nextHi s).extractLsb' 0 10 = (nextLo s₀ + nextHi s₀).extractLsb' 0 10 ∧
+    (x8 = x8₀ ∨ x8 = x8₀ + 1#8 ∨ x8₀ = x8 + 1#8) ∧
+    ((nextLo s + nextHi s).extractLsb' 30 8 - (nextLo s₀ + nextHi s₀).extractLsb' 30 8 + 2#8) ≤ 4#8 ∧
+    ((nextLo s).extractLsb' 30 8 - (nextLo s₀).extractLsb' 30 8 + 3#8) ≤ 6#8 := by
+  have hbase :
+      let s₀ := recoverStateFast 43 base u₀ tLo low
+      let s  := recoverStateFast 43 base u  tLo low
+      s.hi.extractLsb' 0 27 = s₀.hi.extractLsb' 0 27 ∧
+      s.hi.extractLsb' 36 8 = s₀.hi.extractLsb' 36 8 ∧
+      (nextLo s).extractLsb' 0 27 = (nextLo s₀).extractLsb' 0 27 ∧
+      (nextHi s).extractLsb' 0 10 = (nextHi s₀).extractLsb' 0 10 ∧
+      (nextHi s).extractLsb' 28 27 = (nextHi s₀).extractLsb' 28 27 ∧
+      (nextLo s + nextHi s).extractLsb' 0 10 = (nextLo s₀ + nextHi s₀).extractLsb' 0 10 := by
+    dsimp only [secondOut, recoverStateFast, combine, «Xoroshiro128++», nextLo, nextHi, xorDiff, rotl] at *
+    bv_decide
+  obtain ⟨hhi27, hhi36, hlo27, hnhi10, hhiMid27, hsum10⟩ := hbase
+  have hx8 :
+      let x8  := (nextLo (recoverStateFast 43 base u tLo low)).extractLsb' 47 8
+      let x8₀ := (nextLo (recoverStateFast 43 base u₀ tLo low)).extractLsb' 47 8
+      x8 = x8₀ ∨ x8 = x8₀ + 1#8 ∨ x8₀ = x8 + 1#8 := by
+    generalize nextLo (recoverStateFast 43 base u tLo low) = a at *
+    generalize nextHi (recoverStateFast 43 base u tLo low) = b at *
+    generalize nextLo (recoverStateFast 43 base u₀ tLo low) = a₀ at *
+    generalize nextHi (recoverStateFast 43 base u₀ tLo low) = b₀ at *
+    bv_decide
+  have h30 :
+      ((nextLo (recoverStateFast 43 base u tLo low) + nextHi (recoverStateFast 43 base u tLo low)).extractLsb' 30 8 -
+       (nextLo (recoverStateFast 43 base u₀ tLo low) + nextHi (recoverStateFast 43 base u₀ tLo low)).extractLsb' 30 8 + 2#8) ≤ 4#8 ∧
+      ((nextLo (recoverStateFast 43 base u tLo low)).extractLsb' 30 8 -
+       (nextLo (recoverStateFast 43 base u₀ tLo low)).extractLsb' 30 8 + 3#8) ≤ 6#8 := by
+    dsimp only [secondOut, «Xoroshiro128++», rotl] at hout
+    generalize nextLo (recoverStateFast 43 base u tLo low) = a at *
+    generalize nextHi (recoverStateFast 43 base u tLo low) = b at *
+    generalize nextLo (recoverStateFast 43 base u₀ tLo low) = a₀ at *
+    generalize nextHi (recoverStateFast 43 base u₀ tLo low) = b₀ at *
+    bv_decide
+  exact ⟨hhi27, hhi36, hlo27, hnhi10, hhiMid27, hsum10, hx8, h30.1, h30.2⟩
 
-def peel (base u₀ u : BitVec 21) (tLo low : BitVec 43) : Prop :=
+@[expose] public def peel43 (base u₀ u : BitVec 21) (tLo low : BitVec 43) : Prop :=
   let s₀  := recoverStateFast 43 base u₀ tLo low
   let s   := recoverStateFast 43 base u  tLo low
   let d9  := (base - u).extractLsb' 10 9 ^^^
@@ -207,16 +197,22 @@ def peel (base u₀ u : BitVec 21) (tLo low : BitVec 43) : Prop :=
   ((nextLo s + nextHi s).extractLsb' 30 7 - (nextLo s₀ + nextHi s₀).extractLsb' 30 7 + 2#7) ≤ 4#7 ∧
   ((nextLo s).extractLsb' 30 7 - (nextLo s₀).extractLsb' 30 7 + 3#7) ≤ 6#7 ∧
   (u.extractLsb' 0 1 = u₀.extractLsb' 0 1 →
+    let x8  := (nextLo s).extractLsb' 47 8
+    let x8₀ := (nextLo s₀).extractLsb' 47 8
     s.hi.extractLsb' 0 27 = s₀.hi.extractLsb' 0 27 ∧
     s.hi.extractLsb' 36 8 = s₀.hi.extractLsb' 36 8 ∧
     (nextLo s).extractLsb' 0 27 = (nextLo s₀).extractLsb' 0 27 ∧
     (nextHi s).extractLsb' 0 10 = (nextHi s₀).extractLsb' 0 10 ∧
-    (nextHi s).extractLsb' 28 27 = (nextHi s₀).extractLsb' 28 27)
+    (nextHi s).extractLsb' 28 27 = (nextHi s₀).extractLsb' 28 27 ∧
+    (nextLo s + nextHi s).extractLsb' 0 10 = (nextLo s₀ + nextHi s₀).extractLsb' 0 10 ∧
+    (x8 = x8₀ ∨ x8 = x8₀ + 1#8 ∨ x8₀ = x8 + 1#8) ∧
+    ((nextLo s + nextHi s).extractLsb' 30 8 - (nextLo s₀ + nextHi s₀).extractLsb' 30 8 + 2#8) ≤ 4#8 ∧
+    ((nextLo s).extractLsb' 30 8 - (nextLo s₀).extractLsb' 30 8 + 3#8) ≤ 6#8)
 
-theorem sound (base u₀ u : BitVec 21) (tLo low : BitVec 43)
+public theorem sound43 (base u₀ u : BitVec 21) (tLo low : BitVec 43)
     (hout : secondOut (recoverStateFast 43 base u tLo low) =
             secondOut (recoverStateFast 43 base u₀ tLo low)) :
-    peel base u₀ u tLo low := by
+    peel43 base u₀ u tLo low := by
   have hinj := lo45_inj base u₀ u tLo low hout
   have h0 := s0_sound base u₀ u tLo low hout
   have ⟨hlo26, hhiMid, hsumLo, hxor⟩ := s1_sound base u₀ u tLo low h0
@@ -224,34 +220,10 @@ theorem sound (base u₀ u : BitVec 21) (tLo low : BitVec 43)
   have hp17 := s3_sound base u₀ u tLo low hout hlo26
   have hlo47 := s4_sound base u₀ u tLo low hp17 hhiMid
   have ⟨hsum30, hlo30⟩ := s5_sound base u₀ u tLo low hout hlo47 hhiMid
-  have h44 := s6_sound base u₀ u tLo low hout
+  have h44 := s6_sound base u₀ u tLo low hout hp17
   exact ⟨hinj, hd9, hu10, h0.1, h0.2.1, hlo26, h0.2.2, hhiMid, hsumLo, hp17, hxor, hlo47, hsum30, hlo30, h44⟩
 
-private lemma bit0_0 (v : BitVec 19) : (mkU 43 v 0#2).extractLsb' 0 1 = 0#1 := by dsimp only [mkU]; bv_decide
-private lemma bit0_1 (v : BitVec 19) : (mkU 43 v 1#2).extractLsb' 0 1 = 1#1 := by dsimp only [mkU]; bv_decide
-private lemma bit0_2 (v : BitVec 19) : (mkU 43 v 2#2).extractLsb' 0 1 = 0#1 := by dsimp only [mkU]; bv_decide
-private lemma bit0_3 (v : BitVec 19) : (mkU 43 v 3#2).extractLsb' 0 1 = 1#1 := by dsimp only [mkU]; bv_decide
-
-/-- Specialized 43-bit cube macro with `peel` and concrete bit-0 tag simplification. -/
-local macro "probe_cube" : tactic => `(tactic| {
-  dsimp only [NoTagCollisionsFast, NoStrictTailFast, WithAllP]
-  simp only [Nat.reduceSub]
-  intros
-  unfold peel at *
-  simp only [bit0_0, bit0_1, bit0_2, bit0_3,
-             eq_self, bv1_0_ne_1, bv1_1_ne_0,
-             true_imp_iff, false_imp_iff, and_true, true_and] at *
-  dsimp only [secondOut, recoverStateFast, combine, mkU, «Xoroshiro128++», nextLo, nextHi, xorDiff, rotl] at *
-  bv_decide (timeout := 120)
-})
-
-private theorem cube_00 : NoTagCollisionsFast 43 peel 0#2 [2#2, 1#2] := by probe_cube
-private theorem cube_01 : NoTagCollisionsFast 43 peel 0#2 [2#2, 3#2] := by probe_cube
-private theorem cube_10 : NoTagCollisionsFast 43 peel 1#2 [3#2, 0#2] := by probe_cube
-private theorem cube_11 : NoTagCollisionsFast 43 peel 1#2 [3#2, 2#2] := by probe_cube
-
-theorem sufficient : SufficientBits 43 2 :=
-  sufficientBits_of_atMostCollisions
-    (atMostCollisions_of_cubes sound cube_00 cube_01 cube_10 cube_11)
-
-end Peel43
+public theorem bit0_0 (v : BitVec 19) : (mkU 43 v 0#2).extractLsb' 0 1 = 0#1 := by dsimp only [mkU]; bv_decide
+public theorem bit0_1 (v : BitVec 19) : (mkU 43 v 1#2).extractLsb' 0 1 = 1#1 := by dsimp only [mkU]; bv_decide
+public theorem bit0_2 (v : BitVec 19) : (mkU 43 v 2#2).extractLsb' 0 1 = 0#1 := by dsimp only [mkU]; bv_decide
+public theorem bit0_3 (v : BitVec 19) : (mkU 43 v 3#2).extractLsb' 0 1 = 1#1 := by dsimp only [mkU]; bv_decide
