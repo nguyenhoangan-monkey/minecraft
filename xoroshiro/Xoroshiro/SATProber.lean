@@ -610,6 +610,190 @@ theorem atMostCollisions_of_tagCover {k B : Nat} (hk : k ≤ 45)
       (fun tg htg => hexL tg (hsub tg (List.mem_cons.mpr (Or.inr htg))))
       htail
 
+
+
+
+--# Regular cases
+/-- Tag-ordered tail: quantifies over strictly increasing `(45 - k)`-bit tags and `BitVec 19` high bits. -/
+def NoStrictTagsTail (k : Nat)
+    (P : BitVec (64 - k) → BitVec (64 - k) → BitVec (64 - k) → BitVec k → BitVec k → Prop)
+    (base u₀ : BitVec (64 - k)) (prevTag : BitVec (45 - k))
+    (seen : List (BitVec (64 - k))) (tLo low : BitVec k) : Nat → Prop
+  | 0 => False
+  | n + 1 =>
+    ∀ (t : BitVec (45 - k)) (v : BitVec 19),
+      prevTag < t →
+      let u := mkU k v t
+      secondOut (recoverStateFast k base u tLo low) =
+        secondOut (recoverStateFast k base u₀ tLo low) →
+      WithAllP P base u tLo low seen
+        (NoStrictTagsTail k P base u₀ t (u :: seen) tLo low n)
+
+/-- Generic tag-ordered QF_BV statement for any `k ≤ 45` and `B`. -/
+def NoStrictTagsFast (k B : Nat)
+    (P : BitVec (64 - k) → BitVec (64 - k) → BitVec (64 - k) → BitVec k → BitVec k → Prop) : Prop :=
+  ∀ (base : BitVec (64 - k)) (t₀ : BitVec (45 - k)) (v₀ : BitVec 19) (tLo low : BitVec k),
+    let u₀ := mkU k v₀ t₀
+    NoStrictTagsTail k P base u₀ t₀ [u₀] tLo low B
+
+private lemma bv_lt_of_not_lt_of_ne {w : Nat} {x y : BitVec w}
+    (hne : x ≠ y) (hnot : ¬ x < y) : y < x := by
+  rw [BitVec.lt_def] at hnot ⊢
+  have hnat : x.toNat ≠ y.toNat := fun h => hne (BitVec.eq_of_toNat_eq h)
+  omega
+
+private lemma bv_lt_trans {w : Nat} {x y z : BitVec w}
+    (h1 : x < y) (h2 : y < z) : x < z := by
+  rw [BitVec.lt_def] at h1 h2 ⊢
+  omega
+
+private def insertSorted {w : Nat} (x : BitVec w) : List (BitVec w) → List (BitVec w)
+  | [] => [x]
+  | y :: ys => if x < y then x :: y :: ys else y :: insertSorted x ys
+
+private lemma insertSorted_length {w : Nat} (x : BitVec w) :
+    ∀ L : List (BitVec w), (insertSorted x L).length = L.length + 1
+  | [] => rfl
+  | y :: ys => by
+      dsimp only [insertSorted]
+      split
+      · rfl
+      · simp [insertSorted_length x ys]
+
+private lemma mem_insertSorted {w : Nat} (x : BitVec w) :
+    ∀ (L : List (BitVec w)) (z : BitVec w), z ∈ insertSorted x L ↔ z = x ∨ z ∈ L
+  | [], z => by simp [insertSorted]
+  | y :: ys, z => by
+      dsimp only [insertSorted]
+      split
+      · simp [List.mem_cons]
+      · simp only [List.mem_cons, mem_insertSorted x ys z]
+        constructor
+        · rintro (rfl | rfl | h)
+          · exact Or.inr (Or.inl rfl)
+          · exact Or.inl rfl
+          · exact Or.inr (Or.inr h)
+        · rintro (rfl | rfl | h)
+          · exact Or.inr (Or.inl rfl)
+          · exact Or.inl rfl
+          · exact Or.inr (Or.inr h)
+
+private lemma pairwise_insertSorted {w : Nat} (x : BitVec w) :
+    ∀ {L : List (BitVec w)}, L.Pairwise (· < ·) → x ∉ L → (insertSorted x L).Pairwise (· < ·)
+  | [], _, _ => by simp [insertSorted]
+  | y :: ys, hp, hx => by
+      rw [List.pairwise_cons] at hp
+      have hxy : x ≠ y := fun h => hx (List.mem_cons.mpr (Or.inl h))
+      have hxys : x ∉ ys := fun h => hx (List.mem_cons.mpr (Or.inr h))
+      dsimp only [insertSorted]
+      split
+      · next hlt =>
+        rw [List.pairwise_cons]
+        refine ⟨?_, List.pairwise_cons.mpr hp⟩
+        intro z hz
+        rcases List.mem_cons.mp hz with rfl | hz'
+        · exact hlt
+        · exact bv_lt_trans hlt (hp.1 z hz')
+      · next hnot =>
+        have hyx : y < x := bv_lt_of_not_lt_of_ne hxy hnot
+        rw [List.pairwise_cons]
+        refine ⟨?_, pairwise_insertSorted x hp.2 hxys⟩
+        intro z hz
+        rcases (mem_insertSorted x ys z).mp hz with rfl | hz'
+        · exact hyx
+        · exact hp.1 z hz'
+
+private def sortNodup {w : Nat} : List (BitVec w) → List (BitVec w)
+  | [] => []
+  | x :: xs => insertSorted x (sortNodup xs)
+
+private lemma sortNodup_length {w : Nat} :
+    ∀ L : List (BitVec w), (sortNodup L).length = L.length
+  | [] => rfl
+  | x :: xs => by
+      dsimp only [sortNodup]
+      rw [insertSorted_length, sortNodup_length xs]
+      rfl
+
+private lemma mem_sortNodup {w : Nat} :
+    ∀ (L : List (BitVec w)) (z : BitVec w), z ∈ sortNodup L ↔ z ∈ L
+  | [], _ => Iff.rfl
+  | x :: xs, z => by
+      dsimp only [sortNodup]
+      rw [mem_insertSorted, mem_sortNodup xs, List.mem_cons]
+
+private lemma pairwise_sortNodup {w : Nat} :
+    ∀ {L : List (BitVec w)}, L.Nodup → (sortNodup L).Pairwise (· < ·)
+  | [], _ => List.Pairwise.nil
+  | x :: xs, hnd => by
+      rw [List.nodup_cons] at hnd
+      dsimp only [sortNodup]
+      apply pairwise_insertSorted x (pairwise_sortNodup hnd.2)
+      intro hx
+      exact hnd.1 ((mem_sortNodup xs x).mp hx)
+
+private lemma withAllP_mono {k : Nat}
+    {P : BitVec (64 - k) → BitVec (64 - k) → BitVec (64 - k) → BitVec k → BitVec k → Prop}
+    {base u : BitVec (64 - k)} {tLo low : BitVec k} {Q₁ Q₂ : Prop}
+    (h : Q₁ → Q₂) :
+    ∀ {seen : List (BitVec (64 - k))},
+      WithAllP P base u tLo low seen Q₁ → WithAllP P base u tLo low seen Q₂
+  | [], hQ => h hQ
+  | _ :: _, hQ => fun hp => withAllP_mono h (hQ hp)
+
+private lemma noStrictTailFast_of_tags {k : Nat}
+    {P : BitVec (64 - k) → BitVec (64 - k) → BitVec (64 - k) → BitVec k → BitVec k → Prop}
+    {base u₀ : BitVec (64 - k)} {tLo low : BitVec k} :
+    ∀ {t₀ : BitVec (45 - k)} {ts : List (BitVec (45 - k))} {seen : List (BitVec (64 - k))},
+      (t₀ :: ts).Pairwise (· < ·) →
+      NoStrictTagsTail k P base u₀ t₀ seen tLo low ts.length →
+      NoStrictTailFast k P base u₀ seen tLo low ts
+  | _, [], _, _, h => h
+  | t₀, t :: ts, seen, hp, h => by
+      rw [List.pairwise_cons] at hp
+      have ht0t : t₀ < t := hp.1 t (List.mem_cons.mpr (Or.inl rfl))
+      intro v u hout
+      exact withAllP_mono (noStrictTailFast_of_tags hp.2) (h t v ht0t hout)
+
+/-- Generic bridge: strict tag-ordered `NoStrictTagsFast k B P` implies `AtMostCollisions k B`. -/
+theorem atMostCollisions_of_noStrictTagsFast {k B : Nat} (hk : k ≤ 45)
+    {P : BitVec (64 - k) → BitVec (64 - k) → BitVec (64 - k) → BitVec k → BitVec k → Prop}
+    (hP : ∀ base u₀ u tLo low,
+      secondOut (recoverStateFast k base u tLo low) =
+        secondOut (recoverStateFast k base u₀ tLo low) →
+      P base u₀ u tLo low)
+    (h : NoStrictTagsFast k B P) :
+    AtMostCollisions k B := by
+  refine atMostCollisions_of_tagCover hk hP fun T hnd hlen => ?_
+  have hslen : (sortNodup T).length = B + 1 := (sortNodup_length T).trans hlen
+  have hspw : (sortNodup T).Pairwise (· < ·) := pairwise_sortNodup hnd
+  rcases hs : sortNodup T with _ | ⟨t₀, ts⟩
+  · simp [hs] at hslen
+  · rw [hs] at hslen hspw
+    have hts_len : ts.length = B := Nat.succ.inj hslen
+    refine ⟨t₀, ts, fun t ht => (mem_sortNodup T t).mp (by rw [hs]; exact ht), ?_⟩
+    intro base v₀ tLo low
+    have htail := h base t₀ v₀ tLo low
+    dsimp only at htail
+    rw [← hts_len] at htail
+    exact noStrictTailFast_of_tags hspw htail
+
+/-- Generic tag-bit extraction for any `k ≤ 45` and `m ≤ 45 - k`. -/
+lemma mkU_extractLsb'_low {k m : Nat} (hk : k ≤ 45) (hm : m ≤ 45 - k)
+    (v : BitVec 19) (tag : BitVec (45 - k)) :
+    (mkU k v tag).extractLsb' 0 m = tag.extractLsb' 0 m := by
+  apply BitVec.eq_of_toNat_eq
+  simp only [BitVec.extractLsb', BitVec.toNat_ofNat, Nat.shiftRight_eq_div_pow,
+    Nat.pow_zero, Nat.div_one]
+  rw [mkU_toNat hk]
+  have hpow : 2 ^ (45 - k) = 2 ^ m * 2 ^ (45 - k - m) := by
+    rw [← Nat.pow_add, Nat.add_sub_of_le hm]
+  rw [hpow, show v.toNat * (2 ^ m * 2 ^ (45 - k - m)) = 2 ^ m * (v.toNat * 2 ^ (45 - k - m)) by
+        rw [Nat.mul_left_comm], Nat.mul_add_mod]
+
+
+
+--# Cube cases
 private lemma bv2_triple_cases (a b c : BitVec 2) (hab : a ≠ b) (hac : a ≠ c) (hbc : b ≠ c) :
     ((0#2 = a ∨ 0#2 = b ∨ 0#2 = c) ∧ (2#2 = a ∨ 2#2 = b ∨ 2#2 = c) ∧ (1#2 = a ∨ 1#2 = b ∨ 1#2 = c)) ∨
     ((0#2 = a ∨ 0#2 = b ∨ 0#2 = c) ∧ (2#2 = a ∨ 2#2 = b ∨ 2#2 = c) ∧ (3#2 = a ∨ 3#2 = b ∨ 3#2 = c)) ∨
@@ -718,7 +902,8 @@ theorem sufficientBits_of_atMostCollisions {k B : Nat}
     | mk lo hi =>
       dsimp only [out, secondOut, «Xoroshiro128++», nextLo, nextHi, xorDiff, rotl]
 
--- # Hailmary
+
+-- # Peeling 43-bit structure
 private def peel43_s0 (base u₀ u : BitVec 21) (tLo low : BitVec 43) : Prop :=
   let s₀ := recoverStateFast 43 base u₀ tLo low
   let s  := recoverStateFast 43 base u  tLo low
@@ -894,8 +1079,6 @@ theorem peel43_sound (base u₀ u : BitVec 21) (tLo low : BitVec 43)
   have h44 := peel43_s6_sound base u₀ u tLo low hout
   exact ⟨hinj, hd9, hu10, h0.1, h0.2.1, hlo26, h0.2.2, hhiMid, hsumLo, hp17, hxor, hlo47, hsum30, hlo30, h44⟩
 
-
--- # Hailmary tactics
 lemma mkU43_bit0_0 (v : BitVec 19) : (mkU 43 v 0#2).extractLsb' 0 1 = 0#1 := by dsimp only [mkU]; bv_decide
 lemma mkU43_bit0_1 (v : BitVec 19) : (mkU 43 v 1#2).extractLsb' 0 1 = 1#1 := by dsimp only [mkU]; bv_decide
 lemma mkU43_bit0_2 (v : BitVec 19) : (mkU 43 v 2#2).extractLsb' 0 1 = 0#1 := by dsimp only [mkU]; bv_decide
@@ -903,52 +1086,45 @@ lemma mkU43_bit0_3 (v : BitVec 19) : (mkU 43 v 3#2).extractLsb' 0 1 = 1#1 := by 
 lemma bv1_0_ne_1 : (0#1 = 1#1) = False := by decide
 lemma bv1_1_ne_0 : (1#1 = 0#1) = False := by decide
 
--- # Hailmary tactics
-macro "probe_cube" : tactic => `(tactic| {
-  dsimp only [NoTagCollisionsFast, NoStrictTailFast, WithAllP]
+-- # Macros
+/-- Generic factored prober without extra peel hints. -/
+macro "probe_bits" : tactic => `(tactic| {
+  try apply sufficientBits_of_atMostCollisions
+  try apply atMostCollisions_of_noStrictTagsFast (by decide)
+        (P := fun _ _ _ _ _ => True) (fun _ _ _ _ _ _ => trivial)
+  dsimp only [NoTagCollisionsFast, NoStrictTailFast,
+              NoStrictTagsFast, NoStrictTagsTail, WithAllP]
   simp only [Nat.reduceSub]
   intros
   dsimp only [secondOut, recoverStateFast, combine, mkU, «Xoroshiro128++», nextLo, nextHi, xorDiff, rotl] at *
-  simp only [Nat.reduceSub] at *
-  bv_decide (config := { timeout := 600 })
+  bv_decide (timeout := 120)
 })
 
-macro "probe_cube_with" pDef:ident : tactic => `(tactic| {
-  dsimp only [NoTagCollisionsFast, NoStrictTailFast, WithAllP]
+/-- Generic factored prober + 2-copy peel hints. -/
+macro "probe_bits_with" hP:ident pDef:ident : tactic => `(tactic| {
+  try apply sufficientBits_of_atMostCollisions
+  try apply atMostCollisions_of_noStrictTagsFast (by decide) $hP
+  dsimp only [NoTagCollisionsFast, NoStrictTailFast,
+              NoStrictTagsFast, NoStrictTagsTail, WithAllP]
   simp only [Nat.reduceSub]
   intros
   unfold $pDef at *
-  simp only [mkU43_bit0_0, mkU43_bit0_1, mkU43_bit0_2, mkU43_bit0_3,
-             eq_self, bv1_0_ne_1, bv1_1_ne_0, true_imp_iff, false_imp_iff,
-             and_true, true_and] at *
+  try simp (discharger := decide) only [mkU_extractLsb'_low] at *
+  try simp only [eq_self, bv1_0_ne_1, bv1_1_ne_0,
+                 true_imp_iff, false_imp_iff, and_true, true_and] at *
   dsimp only [secondOut, recoverStateFast, combine, mkU, «Xoroshiro128++», nextLo, nextHi, xorDiff, rotl] at *
-  simp only [Nat.reduceSub] at *
-  bv_decide (config := { timeout := 600 })
+  bv_decide (timeout := 120)
 })
 
-macro "probe_sufficient_bits" : tactic => `(tactic| {
-  apply sufficientBits_of_atMostCollisions
-  apply atMostCollisions_43_2_of_cubes
-    (P := fun _ _ _ _ _ => True) (fun _ _ _ _ _ _ => trivial)
-  all_goals probe_cube
+/-- Specialized 43-bit cube macro with `peel43` and concrete bit-0 tag simplification. -/
+macro "probe_cube_43_2" : tactic => `(tactic| {
+  dsimp only [NoTagCollisionsFast, NoStrictTailFast, WithAllP]
+  simp only [Nat.reduceSub]
+  intros
+  unfold peel43 at *
+  simp only [mkU43_bit0_0, mkU43_bit0_1, mkU43_bit0_2, mkU43_bit0_3,
+             eq_self, bv1_0_ne_1, bv1_1_ne_0,
+             true_imp_iff, false_imp_iff, and_true, true_and] at *
+  dsimp only [secondOut, recoverStateFast, combine, mkU, «Xoroshiro128++», nextLo, nextHi, xorDiff, rotl] at *
+  bv_decide (timeout := 120)
 })
-
-macro "probe_sufficient_bits_with" hP:ident pDef:ident : tactic => `(tactic| {
-  apply sufficientBits_of_atMostCollisions
-  apply atMostCollisions_43_2_of_cubes $hP
-  all_goals probe_cube_with $pDef
-})
-
--- # Hailmary exhaustive SAT solving
--- -- slower
--- theorem generic1 : SufficientBits 43 2 := by
---   probe_sufficient_bits
-
--- private theorem cube43_00 : NoTagCollisionsFast 43 peel43 0#2 [2#2, 1#2] := by probe_cube_with peel43
--- private theorem cube43_01 : NoTagCollisionsFast 43 peel43 0#2 [2#2, 3#2] := by probe_cube_with peel43
--- private theorem cube43_10 : NoTagCollisionsFast 43 peel43 1#2 [3#2, 0#2] := by probe_cube_with peel43
--- private theorem cube43_11 : NoTagCollisionsFast 43 peel43 1#2 [3#2, 2#2] := by probe_cube_with peel43
-
--- theorem sufficientBits_43_2 : SufficientBits 43 2 :=
---   sufficientBits_of_atMostCollisions
---     (atMostCollisions_43_2_of_cubes peel43_sound cube43_00 cube43_01 cube43_10 cube43_11)
