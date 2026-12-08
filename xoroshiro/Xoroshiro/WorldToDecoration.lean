@@ -84,7 +84,7 @@ theorem «next64Twice_iff_Xoroshiro128++» s :
     next64Twice s = «Xoroshiro128++» s.lo s.hi := rfl
 
 
--- hypothesis, only applicable to that implementation, is not global
+--# hypothesis
 open BitVec
 def SufficientBits (k budget : Nat) : Prop :=
   ∃ (candidates : BitVec k → Word → Word → List XoroshiroState),
