@@ -616,18 +616,17 @@ macro "probe_sufficient_bits_with" hP:ident pDef:ident : tactic => `(tactic| {
   simp only [Nat.reduceSub]
   intros
   unfold $pDef at *
-  dsimp only [secondOut, recoverStateFast, combine, «Xoroshiro128++», nextLo, nextHi, xorDiff, rotl] at *
+  dsimp only [secondOut, recoverStateFast, combine, recoverState, recoverHi,
+              «Xoroshiro128++», nextLo, nextHi, xorDiff, rotl] at *
   bv_decide (config := { timeout := 120 })
 })
 
-
 def peel43 (base u₀ u : BitVec 21) (tLo low : BitVec 43) : Prop :=
-  BitVec.extractLsb' 0 26 (recoverStateFast 43 base u tLo low).hi =
-    BitVec.extractLsb' 0 26 (recoverStateFast 43 base u₀ tLo low).hi ∧
-  BitVec.extractLsb' 36 7 (recoverStateFast 43 base u tLo low).hi =
-    BitVec.extractLsb' 36 7 (recoverStateFast 43 base u₀ tLo low).hi ∧
-  BitVec.extractLsb' 0 9 (nextHi (recoverStateFast 43 base u tLo low)) =
-    BitVec.extractLsb' 0 9 (nextHi (recoverStateFast 43 base u₀ tLo low))
+  let s₀ := recoverStateFast 43 base u₀ tLo low
+  let s  := recoverStateFast 43 base u  tLo low
+  BitVec.extractLsb' 0 26 s.hi = BitVec.extractLsb' 0 26 s₀.hi ∧
+  BitVec.extractLsb' 36 7 s.hi = BitVec.extractLsb' 36 7 s₀.hi ∧
+  BitVec.extractLsb' 0 9 (nextHi s) = BitVec.extractLsb' 0 9 (nextHi s₀)
 
 theorem peel43_sound (base u₀ u : BitVec 21) (tLo low : BitVec 43)
     (hout : secondOut (recoverStateFast 43 base u tLo low) =
@@ -639,7 +638,7 @@ theorem peel43_sound (base u₀ u : BitVec 21) (tLo low : BitVec 43)
 
 -- # Hailmary exhaustive SAT solving
 -- slower
-theorem generic1 : SufficientBits 44 2 := by
+theorem generic1 : SufficientBits 43 2 := by
   probe_sufficient_bits
 
 -- faster
