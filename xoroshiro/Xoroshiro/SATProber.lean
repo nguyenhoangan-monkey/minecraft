@@ -396,7 +396,7 @@ private lemma combine_eq_add {k : Nat} (hk : k ≤ 64) (u : BitVec (64 - k)) (lo
   rw [combine_toNat hk, BitVec.toNat_add, shiftLeft_toNat_of_le hk, BitVec.toNat_setWidth,
       Nat.mod_eq_of_lt (Nat.lt_of_lt_of_le low.isLt hle), Nat.mod_eq_of_lt hsum]
 
-private lemma recoverStateFast_eq_recoverState {k : Nat} (hk : k ≤ 64)
+lemma recoverStateFast_eq_recoverState {k : Nat} (hk : k ≤ 64)
     (o w : Word) {low : BitVec k} (hlow : BitVec.extractLsb' 0 k w = low) :
     recoverStateFast k
       (BitVec.extractLsb' k (64 - k) (o - low.setWidth 64))
@@ -450,7 +450,7 @@ private lemma mkU_toNat {k : Nat} (hk : k ≤ 45) (v : BitVec 19) (tag : BitVec 
   rw [BitVec.toNat_or, hv, htag, Nat.mul_comm]
   exact (Nat.two_pow_add_eq_or_of_lt tag.isLt v.toNat).symm
 
-private lemma mkU_extract {k : Nat} (hk : k ≤ 45) (u : BitVec (64 - k)) :
+lemma mkU_extract {k : Nat} (hk : k ≤ 45) (u : BitVec (64 - k)) :
     mkU k (BitVec.extractLsb' (45 - k) 19 u) (BitVec.extractLsb' 0 (45 - k) u) = u := by
   apply BitVec.eq_of_toNat_eq
   rw [mkU_toNat hk]
@@ -512,7 +512,7 @@ private lemma extractLsb'_0_45_eq_of_low_tag {k : Nat} (hk : k ≤ 45) (w₁ w�
     Nat.pow_zero, Nat.div_one]
   rw [mod_45_eq hk w₁.toNat, mod_45_eq hk w₂.toNat, hlowN, htagN]
 
-private lemma lo_eq_of_tag_eq {k : Nat} (hk : k ≤ 45) (o lo₁ lo₂ : Word)
+lemma lo_eq_of_tag_eq {k : Nat} (hk : k ≤ 45) (o lo₁ lo₂ : Word)
     (hlow : BitVec.extractLsb' 0 k lo₁ = BitVec.extractLsb' 0 k lo₂)
     (htag : BitVec.extractLsb' 0 (45 - k) (BitVec.extractLsb' k (64 - k) lo₁) =
             BitVec.extractLsb' 0 (45 - k) (BitVec.extractLsb' k (64 - k) lo₂))
@@ -523,7 +523,7 @@ private lemma lo_eq_of_tag_eq {k : Nat} (hk : k ≤ 45) (o lo₁ lo₂ : Word)
               «Xoroshiro128++», nextLo, nextHi, xorDiff, rotl] at hout ⊢
   exact hout
 
-private lemma noStrictTailFast_false_of_mem {k : Nat} (hk : k ≤ 45)
+lemma noStrictTailFast_false_of_mem {k : Nat} (hk : k ≤ 45)
     {P : BitVec (64 - k) → BitVec (64 - k) → BitVec (64 - k) → BitVec k → BitVec k → Prop}
     {base u₀ : BitVec (64 - k)} {tLo low : BitVec k}
     {L : List (BitVec (64 - k))}
