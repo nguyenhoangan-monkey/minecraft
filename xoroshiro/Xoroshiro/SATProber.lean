@@ -1,13 +1,16 @@
+module
+
 import Mathlib.Tactic.IntervalCases
 import Mathlib.Data.List.Nodup
 import Std.Tactic.BVDecide
 
-import Xoroshiro.WorldToDecoration
+public import Xoroshiro.WorldToDecoration
 import Xoroshiro.ReverseFuncs
 
 open BitVec
 
 /-! ## Part 1: 45 low bits of `lo` uniquely determine the state -/
+
 
 def maskLow (n : Nat) : Word :=
   ((1 : Word) <<< n) - 1
@@ -16,20 +19,20 @@ theorem maskLow_45 : maskLow 45 = 0x1fffffffffff#64 := by
   unfold maskLow
   decide
 
-def xorDiff (s : XoroshiroState) : Word :=
+@[expose] public def xorDiff (s : XoroshiroState) : Word :=
   s.hi ^^^ s.lo
 
-def nextLo (s : XoroshiroState) : Word :=
+@[expose] public def nextLo (s : XoroshiroState) : Word :=
   let t := xorDiff s
   rotl s.lo 49 ^^^ t ^^^ (t <<< 21)
 
-def nextHi (s : XoroshiroState) : Word :=
+@[expose] public def nextHi (s : XoroshiroState) : Word :=
   rotl (xorDiff s) 28
 
 def firstOut (s : XoroshiroState) : Word :=
   rotl (s.lo + s.hi) 17 + s.lo
 
-def secondOut (s : XoroshiroState) : Word :=
+@[expose] public def secondOut (s : XoroshiroState) : Word :=
   rotl (nextLo s + nextHi s) 17 + nextLo s
 
 theorem firstOut_eq_step (s : XoroshiroState) :
@@ -43,10 +46,10 @@ theorem secondOut_eq_step (s : XoroshiroState) :
   rfl
 
 /-- Rotating left by 47 inverts the scrambler's 17-bit left rotation (`17 + 47 = 64`). -/
-def recoverHi (out lo : Word) : Word :=
+@[expose] public def recoverHi (out lo : Word) : Word :=
   rotl (out - lo) 47 - lo
 
-def recoverState (out lo : Word) : XoroshiroState where
+@[expose] public def recoverState (out lo : Word) : XoroshiroState where
   lo := lo
   hi := recoverHi out lo
 
@@ -92,7 +95,7 @@ theorem uniqueState_maskLow45 : uniqueStateGivenMask (maskLow 45) := by
     rw [show o = firstOut s₂ from hout₁]
     exact (recoverHi_firstOut s₂).symm
 
-  -- 3. Rewrite both states into `recoverState` form and apply the 45-bit SAT lemma.
+  -- 3. Rewrite both states into `recoverState` form and apply the 45-bit SAT theorem.
   have hstate₁ : recoverState o lo₁ = s₁ := by
     dsimp [recoverState, s₁]
     rw [← hhi₁]
@@ -161,7 +164,7 @@ def ablationCounterexamples : List (Nat × Word × Word × Word × Word) := [
   (44,  6924065234078939308, 14771697183996347724,  2305535855280273580,   943517725668246860),
 ]
 
-def checkAblation (x : Nat) : Bool :=
+public def checkAblation (x : Nat) : Bool :=
   match ablationCounterexamples[x]? with
   | none => false
   | some (i, lo₁, hi₁, lo₂, hi₂) =>
@@ -173,7 +176,7 @@ def checkAblation (x : Nat) : Bool :=
 def removeBit (m : Word) (x : Nat) : Word :=
   m &&& ~~~(1#64 <<< x)
 
-theorem ablation_all_ok : (List.range 45).all checkAblation = true := by
+public theorem ablation_all_ok : (List.range 45).all checkAblation = true := by
   decide
 
 /-- Backward/contrapositive direction: dropping any bit `x < 45` yields a collision. -/
@@ -267,7 +270,7 @@ theorem upper_bit_redundant {x : Nat} (hx_lo : 45 ≤ x) (hx_hi : x < 64) :
 
 
 -- # but we can make a prober!
-def AtMostCollisions (k B : Nat) : Prop :=
+@[expose] public def AtMostCollisions (k B : Nat) : Prop :=
   ∀ (o : Word) (lo : Fin (B + 1) → Word),
     (∀ i : Fin (B + 1), BitVec.extractLsb' 0 k (lo i) = BitVec.extractLsb' 0 k (lo 0)) →
     (∀ i : Fin (B + 1), secondOut (recoverState o (lo i)) = secondOut (recoverState o (lo 0))) →
@@ -283,15 +286,15 @@ theorem recoverState_firstOut (s : XoroshiroState) :
 
 -- 1. Factored QF_BV form (`NoStrictCollisionsFast`)
 
-def combine (k : Nat) (u : BitVec (64 - k)) (low : BitVec k) : Word :=
+@[expose] public def combine (k : Nat) (u : BitVec (64 - k)) (low : BitVec k) : Word :=
   (u.setWidth 64 <<< k) ||| low.setWidth 64
 
-def recoverStateFast (k : Nat) (base u : BitVec (64 - k)) (tLo low : BitVec k) : XoroshiroState :=
+@[expose] public def recoverStateFast (k : Nat) (base u : BitVec (64 - k)) (tLo low : BitVec k) : XoroshiroState :=
   let lo := combine k u low
   let diff := combine k (base - u) tLo
   ⟨lo, rotl diff 47 - lo⟩
 
-def WithAllP {k : Nat}
+@[expose] public def WithAllP {k : Nat}
     (P : BitVec (64 - k) → BitVec (64 - k) → BitVec (64 - k) → BitVec k → BitVec k → Prop)
     (base u : BitVec (64 - k)) (tLo low : BitVec k) :
     List (BitVec (64 - k)) → Prop → Prop
@@ -299,11 +302,11 @@ def WithAllP {k : Nat}
   | v :: vs, Q => P base v u tLo low → WithAllP P base u tLo low vs Q
 
 /-- Combine the 19 free high bits `v` with a fixed `(45 - k)`-bit tag (`lo[k..44]`). -/
-def mkU (k : Nat) (v : BitVec 19) (tag : BitVec (45 - k)) : BitVec (64 - k) :=
+@[expose] public def mkU (k : Nat) (v : BitVec 19) (tag : BitVec (45 - k)) : BitVec (64 - k) :=
   (v.setWidth (64 - k) <<< (45 - k)) ||| tag.setWidth (64 - k)
 
 /-- Tag-indexed tail: quantifies over `BitVec 19` with zero `<` comparators. -/
-def NoStrictTailFast (k : Nat)
+@[expose] public def NoStrictTailFast (k : Nat)
     (P : BitVec (64 - k) → BitVec (64 - k) → BitVec (64 - k) → BitVec k → BitVec k → Prop)
     (base u₀ : BitVec (64 - k)) (seen : List (BitVec (64 - k)))
     (tLo low : BitVec k) : List (BitVec (45 - k)) → Prop
@@ -317,14 +320,14 @@ def NoStrictTailFast (k : Nat)
         (NoStrictTailFast k P base u₀ (u :: seen) tLo low ts)
 
 /-- Single tag-cube statement for a concrete starting tag `t₀` and tail `ts`. -/
-def NoTagCollisionsFast (k : Nat)
+@[expose] public def NoTagCollisionsFast (k : Nat)
     (P : BitVec (64 - k) → BitVec (64 - k) → BitVec (64 - k) → BitVec k → BitVec k → Prop)
     (t₀ : BitVec (45 - k)) (ts : List (BitVec (45 - k))) : Prop :=
   ∀ (base : BitVec (64 - k)) (v₀ : BitVec 19) (tLo low : BitVec k),
     let u₀ := mkU k v₀ t₀
     NoStrictTailFast k P base u₀ [u₀] tLo low ts
 
-private lemma shiftLeft_toNat_of_le {k : Nat} (hk : k ≤ 64) (x : BitVec (64 - k)) :
+theorem shiftLeft_toNat_of_le {k : Nat} (hk : k ≤ 64) (x : BitVec (64 - k)) :
     (x.setWidth 64 <<< k).toNat = x.toNat * 2 ^ k := by
   have hpow : 2 ^ (64 - k) * 2 ^ k = 2 ^ 64 := by
     rw [← Nat.pow_add, Nat.sub_add_cancel hk]
@@ -336,7 +339,7 @@ private lemma shiftLeft_toNat_of_le {k : Nat} (hk : k ≤ 64) (x : BitVec (64 - 
   simp only [BitVec.toNat_shiftLeft, BitVec.toNat_setWidth, Nat.shiftLeft_eq]
   rw [Nat.mod_eq_of_lt (Nat.lt_of_lt_of_le x.isLt hle), Nat.mod_eq_of_lt hmul]
 
-private lemma combine_toNat {k : Nat} (hk : k ≤ 64) (u : BitVec (64 - k)) (low : BitVec k) :
+theorem combine_toNat {k : Nat} (hk : k ≤ 64) (u : BitVec (64 - k)) (low : BitVec k) :
     (combine k u low).toNat = u.toNat * 2 ^ k + low.toNat := by
   have hle : 2 ^ k ≤ 2 ^ 64 := Nat.pow_le_pow_right (by decide) hk
   have hlow : (low.setWidth 64).toNat = low.toNat := by
@@ -345,7 +348,7 @@ private lemma combine_toNat {k : Nat} (hk : k ≤ 64) (u : BitVec (64 - k)) (low
   rw [BitVec.toNat_or, shiftLeft_toNat_of_le hk, hlow, Nat.mul_comm]
   exact (Nat.two_pow_add_eq_or_of_lt low.isLt u.toNat).symm
 
-private lemma combine_extract {k : Nat} (hk : k ≤ 64) (w : Word) :
+theorem combine_extract {k : Nat} (hk : k ≤ 64) (w : Word) :
     combine k (BitVec.extractLsb' k (64 - k) w) (BitVec.extractLsb' 0 k w) = w := by
   apply BitVec.eq_of_toNat_eq
   rw [combine_toNat hk]
@@ -355,7 +358,7 @@ private lemma combine_extract {k : Nat} (hk : k ≤ 64) (w : Word) :
     Nat.div_lt_of_lt_mul (by rw [← Nat.pow_add, Nat.add_sub_of_le hk]; exact w.isLt)
   rw [Nat.mod_eq_of_lt hdiv, Nat.mul_comm, Nat.div_add_mod]
 
-private lemma shiftLeft_add {k : Nat} (hk : k ≤ 64) (x y : BitVec (64 - k)) :
+theorem shiftLeft_add {k : Nat} (hk : k ≤ 64) (x y : BitVec (64 - k)) :
     ((x + y).setWidth 64 <<< k) = (x.setWidth 64 <<< k) + (y.setWidth 64 <<< k) := by
   apply BitVec.eq_of_toNat_eq
   have hpow : 2 ^ (64 - k) * 2 ^ k = 2 ^ 64 := by
@@ -364,24 +367,24 @@ private lemma shiftLeft_add {k : Nat} (hk : k ≤ 64) (x y : BitVec (64 - k)) :
       shiftLeft_toNat_of_le hk, shiftLeft_toNat_of_le hk]
   rw [← Nat.mul_mod_mul_right, Nat.add_mul, hpow]
 
-private lemma word_eq_sub_of_add_eq (x y z : Word) (h : x + y = z) : x = z - y := by
+theorem word_eq_sub_of_add_eq (x y z : Word) (h : x + y = z) : x = z - y := by
   bv_decide
 
-private lemma shiftLeft_sub {k : Nat} (hk : k ≤ 64) (a b : BitVec (64 - k)) :
+theorem shiftLeft_sub {k : Nat} (hk : k ≤ 64) (a b : BitVec (64 - k)) :
     ((a - b).setWidth 64 <<< k) = (a.setWidth 64 <<< k) - (b.setWidth 64 <<< k) := by
   have h : ((a - b).setWidth 64 <<< k) + (b.setWidth 64 <<< k) = (a.setWidth 64 <<< k) := by
     rw [← shiftLeft_add hk, BitVec.sub_add_cancel]
   exact word_eq_sub_of_add_eq _ _ _ h
 
-private lemma recoverState_eq_mk (o lo : Word) :
+theorem recoverState_eq_mk (o lo : Word) :
     recoverState o lo = ⟨lo, rotl (o - lo) 47 - lo⟩ := by
   dsimp only [recoverState, recoverHi, rotl]
 
-private lemma word_sub_combine (o l s tLo u : Word)
+theorem word_sub_combine (o l s tLo u : Word)
     (ht : o - l = s + tLo) : o - (u + l) = (s - u) + tLo := by
   bv_decide
 
-private lemma combine_eq_add {k : Nat} (hk : k ≤ 64) (u : BitVec (64 - k)) (low : BitVec k) :
+theorem combine_eq_add {k : Nat} (hk : k ≤ 64) (u : BitVec (64 - k)) (low : BitVec k) :
     combine k u low = (u.setWidth 64 <<< k) + low.setWidth 64 := by
   have hpow : 2 ^ (64 - k) * 2 ^ k = 2 ^ 64 := by
     rw [← Nat.pow_add, Nat.sub_add_cancel hk]
@@ -396,7 +399,7 @@ private lemma combine_eq_add {k : Nat} (hk : k ≤ 64) (u : BitVec (64 - k)) (lo
   rw [combine_toNat hk, BitVec.toNat_add, shiftLeft_toNat_of_le hk, BitVec.toNat_setWidth,
       Nat.mod_eq_of_lt (Nat.lt_of_lt_of_le low.isLt hle), Nat.mod_eq_of_lt hsum]
 
-lemma recoverStateFast_eq_recoverState {k : Nat} (hk : k ≤ 64)
+public theorem recoverStateFast_eq_recoverState {k : Nat} (hk : k ≤ 64)
     (o w : Word) {low : BitVec k} (hlow : BitVec.extractLsb' 0 k w = low) :
     recoverStateFast k
       (BitVec.extractLsb' k (64 - k) (o - low.setWidth 64))
@@ -419,7 +422,7 @@ lemma recoverStateFast_eq_recoverState {k : Nat} (hk : k ≤ 64)
     exact (word_sub_combine _ _ _ _ _ ht).symm
   rw [hw, hdiff]
 
-private lemma withAllP_apply {k : Nat}
+theorem withAllP_apply {k : Nat}
     {P : BitVec (64 - k) → BitVec (64 - k) → BitVec (64 - k) → BitVec k → BitVec k → Prop}
     {base u : BitVec (64 - k)} {tLo low : BitVec k} {Q : Prop} :
     ∀ {seen : List (BitVec (64 - k))},
@@ -430,7 +433,7 @@ private lemma withAllP_apply {k : Nat}
       withAllP_apply (fun w hw => hall w (List.mem_cons.mpr (Or.inr hw)))
         (hQ (hall v (List.mem_cons.mpr (Or.inl rfl))))
 
-private lemma mkU_toNat {k : Nat} (hk : k ≤ 45) (v : BitVec 19) (tag : BitVec (45 - k)) :
+theorem mkU_toNat {k : Nat} (hk : k ≤ 45) (v : BitVec 19) (tag : BitVec (45 - k)) :
     (mkU k v tag).toNat = v.toNat * 2 ^ (45 - k) + tag.toNat := by
   have hadd : 19 + (45 - k) = 64 - k := by omega
   have hpow : 2 ^ 19 * 2 ^ (45 - k) = 2 ^ (64 - k) := by
@@ -450,7 +453,7 @@ private lemma mkU_toNat {k : Nat} (hk : k ≤ 45) (v : BitVec 19) (tag : BitVec 
   rw [BitVec.toNat_or, hv, htag, Nat.mul_comm]
   exact (Nat.two_pow_add_eq_or_of_lt tag.isLt v.toNat).symm
 
-lemma mkU_extract {k : Nat} (hk : k ≤ 45) (u : BitVec (64 - k)) :
+theorem mkU_extract {k : Nat} (hk : k ≤ 45) (u : BitVec (64 - k)) :
     mkU k (BitVec.extractLsb' (45 - k) 19 u) (BitVec.extractLsb' 0 (45 - k) u) = u := by
   apply BitVec.eq_of_toNat_eq
   rw [mkU_toNat hk]
@@ -462,7 +465,7 @@ lemma mkU_extract {k : Nat} (hk : k ≤ 45) (u : BitVec (64 - k)) :
       exact u.isLt)
   rw [Nat.mod_eq_of_lt hdiv, Nat.mul_comm, Nat.div_add_mod]
 
-private lemma mod_45_eq {k : Nat} (hk : k ≤ 45) (n : Nat) :
+theorem mod_45_eq {k : Nat} (hk : k ≤ 45) (n : Nat) :
     n % 2 ^ 45 = ((n / 2 ^ k) % 2 ^ (45 - k)) * 2 ^ k + n % 2 ^ k := by
   have hpow : 2 ^ k * 2 ^ (45 - k) = 2 ^ 45 := by
     rw [← Nat.pow_add, Nat.add_sub_of_le hk]
@@ -492,7 +495,7 @@ private lemma mod_45_eq {k : Nat} (hk : k ≤ 45) (n : Nat) :
   conv_lhs => rw [hdecomp]
   rw [Nat.mul_add_mod, Nat.mod_eq_of_lt hlt]
 
-private lemma extractLsb'_0_45_eq_of_low_tag {k : Nat} (hk : k ≤ 45) (w₁ w₂ : Word)
+theorem extractLsb'_0_45_eq_of_low_tag {k : Nat} (hk : k ≤ 45) (w₁ w₂ : Word)
     (hlow : BitVec.extractLsb' 0 k w₁ = BitVec.extractLsb' 0 k w₂)
     (htag : BitVec.extractLsb' 0 (45 - k) (BitVec.extractLsb' k (64 - k) w₁) =
             BitVec.extractLsb' 0 (45 - k) (BitVec.extractLsb' k (64 - k) w₂)) :
@@ -512,18 +515,21 @@ private lemma extractLsb'_0_45_eq_of_low_tag {k : Nat} (hk : k ≤ 45) (w₁ w�
     Nat.pow_zero, Nat.div_one]
   rw [mod_45_eq hk w₁.toNat, mod_45_eq hk w₂.toNat, hlowN, htagN]
 
-lemma lo_eq_of_tag_eq {k : Nat} (hk : k ≤ 45) (o lo₁ lo₂ : Word)
+theorem lo_eq_of_tag_eq {k : Nat} (hk : k ≤ 45) (o lo₁ lo₂ : Word)
     (hlow : BitVec.extractLsb' 0 k lo₁ = BitVec.extractLsb' 0 k lo₂)
     (htag : BitVec.extractLsb' 0 (45 - k) (BitVec.extractLsb' k (64 - k) lo₁) =
             BitVec.extractLsb' 0 (45 - k) (BitVec.extractLsb' k (64 - k) lo₂))
     (hout : secondOut (recoverState o lo₁) = secondOut (recoverState o lo₂)) :
     lo₁ = lo₂ := by
+  have hrec : ∀ x : Word, TreeSearch.recoverHi o x = (recoverState o x).hi := by
+    clear hk hlow htag hout lo₁ lo₂
+    intro x
+    dsimp only [TreeSearch.recoverHi, recoverState, recoverHi, rotl]
   apply TreeSearch.lo_eq_of_o2 o lo₁ lo₂ (extractLsb'_0_45_eq_of_low_tag hk lo₁ lo₂ hlow htag)
-  dsimp only [secondOut, recoverState, recoverHi, TreeSearch.recoverHi,
-              «Xoroshiro128++», nextLo, nextHi, xorDiff, rotl] at hout ⊢
+  rw [hrec lo₁, hrec lo₂]
   exact hout
 
-lemma noStrictTailFast_false_of_mem {k : Nat} (hk : k ≤ 45)
+theorem noStrictTailFast_false_of_mem {k : Nat} (hk : k ≤ 45)
     {P : BitVec (64 - k) → BitVec (64 - k) → BitVec (64 - k) → BitVec k → BitVec k → Prop}
     {base u₀ : BitVec (64 - k)} {tLo low : BitVec k}
     {L : List (BitVec (64 - k))}
@@ -553,7 +559,7 @@ lemma noStrictTailFast_false_of_mem {k : Nat} (hk : k ≤ 45)
         hnext
 
 /-- General bridge: any cover of `(B + 1)`-element tag sets implies `AtMostCollisions k B`. -/
-theorem atMostCollisions_of_tagCover {k B : Nat} (hk : k ≤ 45)
+public theorem atMostCollisions_of_tagCover {k B : Nat} (hk : k ≤ 45)
     {P : BitVec (64 - k) → BitVec (64 - k) → BitVec (64 - k) → BitVec k → BitVec k → Prop}
     (hP : ∀ base u₀ u tLo low,
       secondOut (recoverStateFast k base u tLo low) =
@@ -636,22 +642,22 @@ def NoStrictTagsFast (k B : Nat)
     let u₀ := mkU k v₀ t₀
     NoStrictTagsTail k P base u₀ t₀ [u₀] tLo low B
 
-private lemma bv_lt_of_not_lt_of_ne {w : Nat} {x y : BitVec w}
+theorem bv_lt_of_not_lt_of_ne {w : Nat} {x y : BitVec w}
     (hne : x ≠ y) (hnot : ¬ x < y) : y < x := by
   rw [BitVec.lt_def] at hnot ⊢
   have hnat : x.toNat ≠ y.toNat := fun h => hne (BitVec.eq_of_toNat_eq h)
   omega
 
-private lemma bv_lt_trans {w : Nat} {x y z : BitVec w}
+theorem bv_lt_trans {w : Nat} {x y z : BitVec w}
     (h1 : x < y) (h2 : y < z) : x < z := by
   rw [BitVec.lt_def] at h1 h2 ⊢
   omega
 
-private def insertSorted {w : Nat} (x : BitVec w) : List (BitVec w) → List (BitVec w)
+def insertSorted {w : Nat} (x : BitVec w) : List (BitVec w) → List (BitVec w)
   | [] => [x]
   | y :: ys => if x < y then x :: y :: ys else y :: insertSorted x ys
 
-private lemma insertSorted_length {w : Nat} (x : BitVec w) :
+theorem insertSorted_length {w : Nat} (x : BitVec w) :
     ∀ L : List (BitVec w), (insertSorted x L).length = L.length + 1
   | [] => rfl
   | y :: ys => by
@@ -660,7 +666,7 @@ private lemma insertSorted_length {w : Nat} (x : BitVec w) :
       · rfl
       · simp [insertSorted_length x ys]
 
-private lemma mem_insertSorted {w : Nat} (x : BitVec w) :
+theorem mem_insertSorted {w : Nat} (x : BitVec w) :
     ∀ (L : List (BitVec w)) (z : BitVec w), z ∈ insertSorted x L ↔ z = x ∨ z ∈ L
   | [], z => by simp [insertSorted]
   | y :: ys, z => by
@@ -678,7 +684,7 @@ private lemma mem_insertSorted {w : Nat} (x : BitVec w) :
           · exact Or.inl rfl
           · exact Or.inr (Or.inr h)
 
-private lemma pairwise_insertSorted {w : Nat} (x : BitVec w) :
+theorem pairwise_insertSorted {w : Nat} (x : BitVec w) :
     ∀ {L : List (BitVec w)}, L.Pairwise (· < ·) → x ∉ L → (insertSorted x L).Pairwise (· < ·)
   | [], _, _ => by simp [insertSorted]
   | y :: ys, hp, hx => by
@@ -703,11 +709,11 @@ private lemma pairwise_insertSorted {w : Nat} (x : BitVec w) :
         · exact hyx
         · exact hp.1 z hz'
 
-private def sortNodup {w : Nat} : List (BitVec w) → List (BitVec w)
+def sortNodup {w : Nat} : List (BitVec w) → List (BitVec w)
   | [] => []
   | x :: xs => insertSorted x (sortNodup xs)
 
-private lemma sortNodup_length {w : Nat} :
+theorem sortNodup_length {w : Nat} :
     ∀ L : List (BitVec w), (sortNodup L).length = L.length
   | [] => rfl
   | x :: xs => by
@@ -715,14 +721,14 @@ private lemma sortNodup_length {w : Nat} :
       rw [insertSorted_length, sortNodup_length xs]
       rfl
 
-private lemma mem_sortNodup {w : Nat} :
+theorem mem_sortNodup {w : Nat} :
     ∀ (L : List (BitVec w)) (z : BitVec w), z ∈ sortNodup L ↔ z ∈ L
   | [], _ => Iff.rfl
   | x :: xs, z => by
       dsimp only [sortNodup]
       rw [mem_insertSorted, mem_sortNodup xs, List.mem_cons]
 
-private lemma pairwise_sortNodup {w : Nat} :
+theorem pairwise_sortNodup {w : Nat} :
     ∀ {L : List (BitVec w)}, L.Nodup → (sortNodup L).Pairwise (· < ·)
   | [], _ => List.Pairwise.nil
   | x :: xs, hnd => by
@@ -732,7 +738,7 @@ private lemma pairwise_sortNodup {w : Nat} :
       intro hx
       exact hnd.1 ((mem_sortNodup xs x).mp hx)
 
-private lemma withAllP_mono {k : Nat}
+theorem withAllP_mono {k : Nat}
     {P : BitVec (64 - k) → BitVec (64 - k) → BitVec (64 - k) → BitVec k → BitVec k → Prop}
     {base u : BitVec (64 - k)} {tLo low : BitVec k} {Q₁ Q₂ : Prop}
     (h : Q₁ → Q₂) :
@@ -741,7 +747,7 @@ private lemma withAllP_mono {k : Nat}
   | [], hQ => h hQ
   | _ :: _, hQ => fun hp => withAllP_mono h (hQ hp)
 
-private lemma noStrictTailFast_of_tags {k : Nat}
+theorem noStrictTailFast_of_tags {k : Nat}
     {P : BitVec (64 - k) → BitVec (64 - k) → BitVec (64 - k) → BitVec k → BitVec k → Prop}
     {base u₀ : BitVec (64 - k)} {tLo low : BitVec k} :
     ∀ {t₀ : BitVec (45 - k)} {ts : List (BitVec (45 - k))} {seen : List (BitVec (64 - k))},
@@ -779,7 +785,7 @@ theorem atMostCollisions_of_noStrictTagsFast {k B : Nat} (hk : k ≤ 45)
     exact noStrictTailFast_of_tags hspw htail
 
 /-- Generic tag-bit extraction for any `k ≤ 45` and `m ≤ 45 - k`. -/
-lemma mkU_extractLsb'_low {k m : Nat} (hk : k ≤ 45) (hm : m ≤ 45 - k)
+theorem mkU_extractLsb'_low {k m : Nat} (hk : k ≤ 45) (hm : m ≤ 45 - k)
     (v : BitVec 19) (tag : BitVec (45 - k)) :
     (mkU k v tag).extractLsb' 0 m = tag.extractLsb' 0 m := by
   apply BitVec.eq_of_toNat_eq
@@ -797,11 +803,11 @@ lemma mkU_extractLsb'_low {k m : Nat} (hk : k ≤ 45) (hm : m ≤ 45 - k)
 def allWords : List Word :=
   (List.finRange (2 ^ 64)).map BitVec.ofFin
 
-private lemma allWords_nodup : allWords.Nodup :=
+theorem allWords_nodup : allWords.Nodup :=
   (List.nodup_finRange _).map fun _ _ h => by
     simpa using congrArg BitVec.toFin h
 
-private lemma mem_allWords (w : Word) : w ∈ allWords := by
+theorem mem_allWords (w : Word) : w ∈ allWords := by
   refine List.mem_map.mpr ⟨w.toFin, List.mem_finRange _, ?_⟩
   simp
 
@@ -812,7 +818,7 @@ def matchingLos (k : Nat) (low : BitVec k) (o₁ o₂ : Word) : List Word :=
 def probeCandidates (k : Nat) (low : BitVec k) (o₁ o₂ : Word) : List XoroshiroState :=
   (matchingLos k low o₁ o₂).map (recoverState o₁)
 
-private lemma length_le_of_atMostCollisions {k B : Nat} {low : BitVec k} {o₁ o₂ : Word}
+theorem length_le_of_atMostCollisions {k B : Nat} {low : BitVec k} {o₁ o₂ : Word}
     (hcol : AtMostCollisions k B)
     (L : List Word) (hnd : L.Nodup)
     (hL : ∀ w ∈ L, BitVec.extractLsb' 0 k w = low ∧ secondOut (recoverState o₁ w) = o₂) :
@@ -828,7 +834,7 @@ private lemma length_le_of_atMostCollisions {k B : Nat} {low : BitVec k} {o₁ o
       (fun i => (hprop i).2.trans (hprop 0).2.symm)
     exact hij (Fin.ext ((List.Nodup.getElem_inj_iff hnd).mp heq))
 
-theorem sufficientBits_of_atMostCollisions {k B : Nat}
+public theorem sufficientBits_of_atMostCollisions {k B : Nat}
     (hcol : AtMostCollisions k B) : SufficientBits k B := by
   refine ⟨probeCandidates k, fun s => ?_⟩
   dsimp only
@@ -851,8 +857,8 @@ theorem sufficientBits_of_atMostCollisions {k B : Nat}
     | mk lo hi =>
       dsimp only [out, secondOut, «Xoroshiro128++», nextLo, nextHi, xorDiff, rotl]
 
-lemma bv1_0_ne_1 : (0#1 = 1#1) = False := by decide
-lemma bv1_1_ne_0 : (1#1 = 0#1) = False := by decide
+public theorem bv1_0_ne_1 : (0#1 = 1#1) = False := by decide
+public theorem bv1_1_ne_0 : (1#1 = 0#1) = False := by decide
 
 -- # Macros
 /-- Generic factored prober without extra peel hints. -/

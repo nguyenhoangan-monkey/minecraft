@@ -1,6 +1,11 @@
+module
+
+import Mathlib.Tactic.IntervalCases
+
 import Xoroshiro.WorldToDecoration
-import Xoroshiro.ReverseFuncs
-import Xoroshiro.Peel43
+public import Xoroshiro.ReverseFuncs
+import Xoroshiro.Peel43.Cubes
+import Xoroshiro.Peel42.Cubes
 
 open BitVec
 
@@ -36,12 +41,12 @@ noncomputable def candidates45 (low45 : BitVec 45) (out1 out2 : Word) :
   then [Classical.choose h]
   else []
 
-private lemma candidates45_length_le_one (low45 : BitVec 45) (out1 out2 : Word) :
+theorem candidates45_length_le_one (low45 : BitVec 45) (out1 out2 : Word) :
     (candidates45 low45 out1 out2).length ≤ 1 := by
   dsimp only [candidates45]
   split <;> simp
 
-private lemma self_mem_candidates45 (s : XoroshiroState) :
+theorem self_mem_candidates45 (s : XoroshiroState) :
     s ∈ candidates45 (extractLsb' 0 45 s.lo)
       («Xoroshiro128++» s.lo s.hi).1 («Xoroshiro128++» s.lo s.hi).2 := by
   dsimp only [candidates45]
@@ -97,10 +102,10 @@ end Naive45
 --# 43-bit, 2 candidates, UNSAT search, divided to cubes
 -- See Peel43.lean for more information
 theorem sufficient_43_2 : SufficientBits 43 2 :=
-  Peel43.sufficient
+  Peel43.sufficient_43
 
 
 -- --# 42-bit, 2 candidates, UNSAT search, divided to cubes
 -- -- See Peel43.lean for more information
 -- theorem sufficient_42_2 : SufficientBits 42 2 :=
---   Peel42.sufficient
+--   Peel42.sufficient_42

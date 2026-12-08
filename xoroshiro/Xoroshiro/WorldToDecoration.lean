@@ -1,13 +1,6 @@
-/--
-  Basically translated Pseudogravity's implementation of Xoroshiro
-  by slop AI to Lean. More specifically, it's everything in
-  Xoroshiro128PlusPlus.
+module
 
-  I also added next64Twice that has the pure xoroshiro128++.
-
-  https://github.com/pseudogravity/xoroshiro/blob/main/bounties/problem1-decorationwithcoords/worldtodecoration.cpp
--/
-
+@[expose] public section
 abbrev Word := BitVec 64
 
 def kSilver : Word := 0x6a09e667f3bcc909
@@ -65,13 +58,6 @@ def decorationSeed (worldSeed chunkX chunkZ : Word) : Word :=
   (blockX * a + blockZ * b) ^^^ worldSeed
 
 
-
-/--
-  Compare next64Twice with the naive implementation
-  They are equal because "no shit"
-
-  https://discord.com/channels/720723932738486323/1347548292787212310/1347586126000689293
--/
 def «Xoroshiro128++» (lo hi : Word) : Word × Word :=
   let output1 := rotl (lo + hi) 17 + lo
   let hi      := hi ^^^ lo
@@ -101,3 +87,5 @@ def NecessaryBits (k budget : Nat) : Prop :=
       (candidates (extractLsb' 0 j s.lo) out.1 out.2).length ≤ budget ∧
       s ∈ candidates (extractLsb' 0 j s.lo) out.1 out.2) →
     k ≤ j
+
+end
