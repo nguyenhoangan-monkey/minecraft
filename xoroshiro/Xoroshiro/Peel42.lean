@@ -1,39 +1,43 @@
 import Std.Tactic.BVDecide
-import Xoroshiro.SATProber  -- adjust to your module path
+import Xoroshiro.WorldToDecoration
+import Xoroshiro.SATProber
+import Xoroshiro.Peel43
+
+namespace Peel42
 
 /-! ## 1. State Slice Helpers at k = 42 -/
 
-@[inline] def stateLo42 (u : BitVec 22) (low : BitVec 42) : Word :=
+@[inline] def stateLo (u : BitVec 22) (low : BitVec 42) : Word :=
   combine 42 u low
 
-@[inline] def stateDiff42 (base u : BitVec 22) (tLo : BitVec 42) : Word :=
+@[inline] def stateDiff (base u : BitVec 22) (tLo : BitVec 42) : Word :=
   combine 42 (base - u) tLo
 
-@[inline] def stateHi42 (base u : BitVec 22) (tLo low : BitVec 42) : Word :=
-  rotl (stateDiff42 base u tLo) 47 - stateLo42 u low
+@[inline] def stateHi (base u : BitVec 22) (tLo low : BitVec 42) : Word :=
+  rotl (stateDiff base u tLo) 47 - stateLo u low
 
-@[inline] def stateT42 (base u : BitVec 22) (tLo low : BitVec 42) : Word :=
-  stateHi42 base u tLo low ^^^ stateLo42 u low
+@[inline] def stateT (base u : BitVec 22) (tLo low : BitVec 42) : Word :=
+  stateHi base u tLo low ^^^ stateLo u low
 
-@[inline] def stateNextLo42 (base u : BitVec 22) (tLo low : BitVec 42) : Word :=
-  let lo := stateLo42 u low
-  let t  := stateT42 base u tLo low
+@[inline] def stateNextLo (base u : BitVec 22) (tLo low : BitVec 42) : Word :=
+  let lo := stateLo u low
+  let t  := stateT base u tLo low
   rotl lo 49 ^^^ t ^^^ (t <<< 21)
 
-@[inline] def stateNextHi42 (base u : BitVec 22) (tLo low : BitVec 42) : Word :=
-  rotl (stateT42 base u tLo low) 28
+@[inline] def stateNextHi (base u : BitVec 22) (tLo low : BitVec 42) : Word :=
+  rotl (stateT base u tLo low) 28
 
 /-- 1-bit borrow into bit 36 of `rotl(diff, 47) - lo` (= carry out of bit 35 of `hi + lo`). -/
-@[inline] def borrow36_42 (base u : BitVec 22) (tLo low : BitVec 42) : BitVec 1 :=
-  let lo := stateLo42 u low
-  let hi := stateHi42 base u tLo low
+@[inline] def borrow36 (base u : BitVec 22) (tLo low : BitVec 42) : BitVec 1 :=
+  let lo := stateLo u low
+  let hi := stateHi base u tLo low
   BitVec.extractLsb' 36 1
     ((BitVec.extractLsb' 0 36 hi).setWidth 37 + (BitVec.extractLsb' 0 36 lo).setWidth 37)
 
 /-- 1-bit carry into bit 47 of `nextLo + nextHi`. -/
-@[inline] def carry47_42 (base u : BitVec 22) (tLo low : BitVec 42) : BitVec 1 :=
-  let nLo := stateNextLo42 base u tLo low
-  let nHi := stateNextHi42 base u tLo low
+@[inline] def carry47 (base u : BitVec 22) (tLo low : BitVec 42) : BitVec 1 :=
+  let nLo := stateNextLo base u tLo low
+  let nHi := stateNextHi base u tLo low
   BitVec.extractLsb' 47 1
     ((BitVec.extractLsb' 0 47 nLo).setWidth 48 + (BitVec.extractLsb' 0 47 nHi).setWidth 48)
 
@@ -41,9 +45,9 @@ import Xoroshiro.SATProber  -- adjust to your module path
     already substituted from `t₀`, severing the wire dependency on `hi[36..42]`. -/
 @[inline] def peeledS47_63 (base u₀ u : BitVec 22) (tLo low : BitVec 42)
     (t19_25 : BitVec 7) : BitVec 17 :=
-  let lo  := stateLo42 u low
-  let t   := stateT42 base u tLo low
-  let t₀  := stateT42 base u₀ tLo low
+  let lo  := stateLo u low
+  let t   := stateT base u tLo low
+  let t₀  := stateT base u₀ tLo low
   let t26_42 : BitVec 17 :=
     ((BitVec.extractLsb' 36 7 t₀).setWidth 17 <<< 10) |||
     (BitVec.extractLsb' 26 10 t).setWidth 17
@@ -54,162 +58,162 @@ import Xoroshiro.SATProber  -- adjust to your module path
   let nHi47_63 : BitVec 17 :=
     ((BitVec.extractLsb' 26 10 t).setWidth 17 <<< 7) |||
     t19_25.setWidth 17
-  nLo47_63 + nHi47_63 + (carry47_42 base u tLo low).setWidth 17
+  nLo47_63 + nHi47_63 + (carry47 base u tLo low).setWidth 17
 
-/-! ## 2. Three-Tier Peel Predicates (`peel44Tight`, `peel43Tight`, `peel42Tight`) -/
+/-! ## 2. Three-Tier Peel Predicates (`tight44`, `tight43`, `tight42`) -/
 
 /-- Used when `u` and `u₀` share tag bits 0..1 (`lo[42..43]` match): locks 10 bits `(base - u)[11..20]`. -/
-def peel44Tight (base u₀ u : BitVec 22) (tLo low : BitVec 42) : Prop :=
-  let lo   := stateLo42 u low
-  let t    := stateT42 base u tLo low
-  let t₀   := stateT42 base u₀ tLo low
-  let s₀   := stateNextLo42 base u₀ tLo low + stateNextHi42 base u₀ tLo low
+def tight44 (base u₀ u : BitVec 22) (tLo low : BitVec 42) : Prop :=
+  let lo   := stateLo u low
+  let t    := stateT base u tLo low
+  let t₀   := stateT base u₀ tLo low
+  let s₀   := stateNextLo base u₀ tLo low + stateNextHi base u₀ tLo low
   let hi10 := BitVec.extractLsb' 36 10 t₀ ^^^ BitVec.extractLsb' 36 10 lo
   BitVec.extractLsb' 36 10 t = BitVec.extractLsb' 36 10 t₀ ∧
   BitVec.extractLsb' 19 8 t  = BitVec.extractLsb' 19 8 t₀ ∧
   BitVec.extractLsb' 11 10 (base - u) =
-    hi10 + BitVec.extractLsb' 36 10 lo + (borrow36_42 base u tLo low).setWidth 10 ∧
+    hi10 + BitVec.extractLsb' 36 10 lo + (borrow36 base u tLo low).setWidth 10 ∧
   peeledS47_63 base u₀ u tLo low (BitVec.extractLsb' 19 7 t₀) = BitVec.extractLsb' 47 17 s₀
 
 /-- Used when `u` and `u₀` share tag bit 0 (`lo[42]` matches): locks 9 bits `(base - u)[11..19]`. -/
-def peel43Tight (base u₀ u : BitVec 22) (tLo low : BitVec 42) : Prop :=
-  let lo  := stateLo42 u low
-  let t   := stateT42 base u tLo low
-  let t₀  := stateT42 base u₀ tLo low
-  let s₀  := stateNextLo42 base u₀ tLo low + stateNextHi42 base u₀ tLo low
+def tight43 (base u₀ u : BitVec 22) (tLo low : BitVec 42) : Prop :=
+  let lo  := stateLo u low
+  let t   := stateT base u tLo low
+  let t₀  := stateT base u₀ tLo low
+  let s₀  := stateNextLo base u₀ tLo low + stateNextHi base u₀ tLo low
   let hi9 := BitVec.extractLsb' 36 9 t₀ ^^^ BitVec.extractLsb' 36 9 lo
   BitVec.extractLsb' 36 9 t = BitVec.extractLsb' 36 9 t₀ ∧
   BitVec.extractLsb' 19 7 t = BitVec.extractLsb' 19 7 t₀ ∧
   BitVec.extractLsb' 11 9 (base - u) =
-    hi9 + BitVec.extractLsb' 36 9 lo + (borrow36_42 base u tLo low).setWidth 9 ∧
+    hi9 + BitVec.extractLsb' 36 9 lo + (borrow36 base u tLo low).setWidth 9 ∧
   peeledS47_63 base u₀ u tLo low (BitVec.extractLsb' 19 7 t₀) = BitVec.extractLsb' 47 17 s₀
 
 /-- Used when `u` and `u₀` have opposite parity on tag bit 0 (`lo[42]` flips):
     `t[44]` and `t[25]` deterministically flip, locking 9 bits `(base - u)[11..19]`. -/
-def peel42Tight (base u₀ u : BitVec 22) (tLo low : BitVec 42) : Prop :=
-  let lo   := stateLo42 u low
-  let t    := stateT42 base u tLo low
-  let t₀   := stateT42 base u₀ tLo low
-  let s₀   := stateNextLo42 base u₀ tLo low + stateNextHi42 base u₀ tLo low
+def tight42 (base u₀ u : BitVec 22) (tLo low : BitVec 42) : Prop :=
+  let lo   := stateLo u low
+  let t    := stateT base u tLo low
+  let t₀   := stateT base u₀ tLo low
+  let s₀   := stateNextLo base u₀ tLo low + stateNextHi base u₀ tLo low
   let t36_44_exp := BitVec.extractLsb' 36 9 t₀ ^^^ (1#9 <<< 8)
   let t19_25_exp := BitVec.extractLsb' 19 7 t₀ ^^^ (1#7 <<< 6)
   let hi9  := t36_44_exp ^^^ BitVec.extractLsb' 36 9 lo
   BitVec.extractLsb' 36 9 t = t36_44_exp ∧
   BitVec.extractLsb' 19 7 t = t19_25_exp ∧
   BitVec.extractLsb' 11 9 (base - u) =
-    hi9 + BitVec.extractLsb' 36 9 lo + (borrow36_42 base u tLo low).setWidth 9 ∧
+    hi9 + BitVec.extractLsb' 36 9 lo + (borrow36 base u tLo low).setWidth 9 ∧
   peeledS47_63 base u₀ u tLo low t19_25_exp = BitVec.extractLsb' 47 17 s₀
 
 /-- Adaptive pair predicate: dispatches to the tightest valid peel per pair in `WithAllP`. -/
-def peel42 (base u₀ u : BitVec 22) (tLo low : BitVec 42) : Prop :=
+def peel (base u₀ u : BitVec 22) (tLo low : BitVec 42) : Prop :=
   if BitVec.extractLsb' 0 2 u = BitVec.extractLsb' 0 2 u₀ then
-    peel44Tight base u₀ u tLo low
+    tight44 base u₀ u tLo low
   else if BitVec.extractLsb' 0 1 u = BitVec.extractLsb' 0 1 u₀ then
-    peel43Tight base u₀ u tLo low
+    tight43 base u₀ u tLo low
   else
-    peel42Tight base u₀ u tLo low
+    tight42 base u₀ u tLo low
 
 /-! ## 3. Soundness Proofs -/
 
-private theorem peel44Tight_sound (base u₀ u : BitVec 22) (tLo low : BitVec 42)
+private theorem tight44_sound (base u₀ u : BitVec 22) (tLo low : BitVec 42)
     (hout : secondOut (recoverStateFast 42 base u tLo low) =
             secondOut (recoverStateFast 42 base u₀ tLo low))
     (h44 : BitVec.extractLsb' 0 2 u = BitVec.extractLsb' 0 2 u₀) :
-    peel44Tight base u₀ u tLo low := by
-  dsimp only [peel44Tight, peeledS47_63, borrow36_42, carry47_42,
-    stateLo42, stateDiff42, stateHi42, stateT42, stateNextLo42, stateNextHi42,
+    tight44 base u₀ u tLo low := by
+  dsimp only [tight44, peeledS47_63, borrow36, carry47,
+    stateLo, stateDiff, stateHi, stateT, stateNextLo, stateNextHi,
     secondOut, recoverStateFast, combine, nextLo, nextHi, xorDiff, rotl] at hout ⊢
   bv_decide
 
-private theorem peel43Tight_sound (base u₀ u : BitVec 22) (tLo low : BitVec 42)
+private theorem tight43_sound (base u₀ u : BitVec 22) (tLo low : BitVec 42)
     (hout : secondOut (recoverStateFast 42 base u tLo low) =
             secondOut (recoverStateFast 42 base u₀ tLo low))
     (h43 : BitVec.extractLsb' 0 1 u = BitVec.extractLsb' 0 1 u₀) :
-    peel43Tight base u₀ u tLo low := by
-  dsimp only [peel43Tight, peeledS47_63, borrow36_42, carry47_42,
-    stateLo42, stateDiff42, stateHi42, stateT42, stateNextLo42, stateNextHi42,
+    tight43 base u₀ u tLo low := by
+  dsimp only [tight43, peeledS47_63, borrow36, carry47,
+    stateLo, stateDiff, stateHi, stateT, stateNextLo, stateNextHi,
     secondOut, recoverStateFast, combine, nextLo, nextHi, xorDiff, rotl] at hout ⊢
   bv_decide
 
-private theorem peel42Tight_sound (base u₀ u : BitVec 22) (tLo low : BitVec 42)
+private theorem tight42_sound (base u₀ u : BitVec 22) (tLo low : BitVec 42)
     (hout : secondOut (recoverStateFast 42 base u tLo low) =
             secondOut (recoverStateFast 42 base u₀ tLo low))
     (h42 : BitVec.extractLsb' 0 1 u ≠ BitVec.extractLsb' 0 1 u₀) :
-    peel42Tight base u₀ u tLo low := by
-  dsimp only [peel42Tight, peeledS47_63, borrow36_42, carry47_42,
-    stateLo42, stateDiff42, stateHi42, stateT42, stateNextLo42, stateNextHi42,
+    tight42 base u₀ u tLo low := by
+  dsimp only [tight42, peeledS47_63, borrow36, carry47,
+    stateLo, stateDiff, stateHi, stateT, stateNextLo, stateNextHi,
     secondOut, recoverStateFast, combine, nextLo, nextHi, xorDiff, rotl] at hout ⊢
   bv_decide
 
-theorem peel42_sound (base u₀ u : BitVec 22) (tLo low : BitVec 42)
+theorem sound (base u₀ u : BitVec 22) (tLo low : BitVec 42)
     (hout : secondOut (recoverStateFast 42 base u tLo low) =
             secondOut (recoverStateFast 42 base u₀ tLo low)) :
-    peel42 base u₀ u tLo low := by
-  unfold peel42
+    peel base u₀ u tLo low := by
+  unfold peel
   split_ifs with h44 h43
-  · exact peel44Tight_sound base u₀ u tLo low hout h44
-  · exact peel43Tight_sound base u₀ u tLo low hout h43
-  · exact peel42Tight_sound base u₀ u tLo low hout h43
+  · exact tight44_sound base u₀ u tLo low hout h44
+  · exact tight43_sound base u₀ u tLo low hout h43
+  · exact tight42_sound base u₀ u tLo low hout h43
 
-/-! ## 4. Concrete Tag Simplification & `probe_cube_42_2` Execution Macro -/
+/-! ## 4. Concrete Tag Simplification & `probe_cube` Execution Macro -/
 
-theorem mkU42_bits01_0 (v : BitVec 19) : BitVec.extractLsb' 0 2 (mkU 42 v 0#3) = 0#2 := by
+private theorem bits01_0 (v : BitVec 19) : BitVec.extractLsb' 0 2 (mkU 42 v 0#3) = 0#2 := by
   dsimp only [mkU]; bv_decide
-theorem mkU42_bits01_1 (v : BitVec 19) : BitVec.extractLsb' 0 2 (mkU 42 v 1#3) = 1#2 := by
+private theorem bits01_1 (v : BitVec 19) : BitVec.extractLsb' 0 2 (mkU 42 v 1#3) = 1#2 := by
   dsimp only [mkU]; bv_decide
-theorem mkU42_bits01_2 (v : BitVec 19) : BitVec.extractLsb' 0 2 (mkU 42 v 2#3) = 2#2 := by
+private theorem bits01_2 (v : BitVec 19) : BitVec.extractLsb' 0 2 (mkU 42 v 2#3) = 2#2 := by
   dsimp only [mkU]; bv_decide
-theorem mkU42_bits01_3 (v : BitVec 19) : BitVec.extractLsb' 0 2 (mkU 42 v 3#3) = 3#2 := by
+private theorem bits01_3 (v : BitVec 19) : BitVec.extractLsb' 0 2 (mkU 42 v 3#3) = 3#2 := by
   dsimp only [mkU]; bv_decide
-theorem mkU42_bits01_4 (v : BitVec 19) : BitVec.extractLsb' 0 2 (mkU 42 v 4#3) = 0#2 := by
+private theorem bits01_4 (v : BitVec 19) : BitVec.extractLsb' 0 2 (mkU 42 v 4#3) = 0#2 := by
   dsimp only [mkU]; bv_decide
-theorem mkU42_bits01_5 (v : BitVec 19) : BitVec.extractLsb' 0 2 (mkU 42 v 5#3) = 1#2 := by
+private theorem bits01_5 (v : BitVec 19) : BitVec.extractLsb' 0 2 (mkU 42 v 5#3) = 1#2 := by
   dsimp only [mkU]; bv_decide
-theorem mkU42_bits01_6 (v : BitVec 19) : BitVec.extractLsb' 0 2 (mkU 42 v 6#3) = 2#2 := by
+private theorem bits01_6 (v : BitVec 19) : BitVec.extractLsb' 0 2 (mkU 42 v 6#3) = 2#2 := by
   dsimp only [mkU]; bv_decide
-theorem mkU42_bits01_7 (v : BitVec 19) : BitVec.extractLsb' 0 2 (mkU 42 v 7#3) = 3#2 := by
-  dsimp only [mkU]; bv_decide
-
-theorem mkU42_bit0_0 (v : BitVec 19) : BitVec.extractLsb' 0 1 (mkU 42 v 0#3) = 0#1 := by
-  dsimp only [mkU]; bv_decide
-theorem mkU42_bit0_1 (v : BitVec 19) : BitVec.extractLsb' 0 1 (mkU 42 v 1#3) = 1#1 := by
-  dsimp only [mkU]; bv_decide
-theorem mkU42_bit0_2 (v : BitVec 19) : BitVec.extractLsb' 0 1 (mkU 42 v 2#3) = 0#1 := by
-  dsimp only [mkU]; bv_decide
-theorem mkU42_bit0_3 (v : BitVec 19) : BitVec.extractLsb' 0 1 (mkU 42 v 3#3) = 1#1 := by
-  dsimp only [mkU]; bv_decide
-theorem mkU42_bit0_4 (v : BitVec 19) : BitVec.extractLsb' 0 1 (mkU 42 v 4#3) = 0#1 := by
-  dsimp only [mkU]; bv_decide
-theorem mkU42_bit0_5 (v : BitVec 19) : BitVec.extractLsb' 0 1 (mkU 42 v 5#3) = 1#1 := by
-  dsimp only [mkU]; bv_decide
-theorem mkU42_bit0_6 (v : BitVec 19) : BitVec.extractLsb' 0 1 (mkU 42 v 6#3) = 0#1 := by
-  dsimp only [mkU]; bv_decide
-theorem mkU42_bit0_7 (v : BitVec 19) : BitVec.extractLsb' 0 1 (mkU 42 v 7#3) = 1#1 := by
+private theorem bits01_7 (v : BitVec 19) : BitVec.extractLsb' 0 2 (mkU 42 v 7#3) = 3#2 := by
   dsimp only [mkU]; bv_decide
 
-theorem bv2_0_ne_1 : (0#2 = 1#2) = False := by decide
-theorem bv2_0_ne_2 : (0#2 = 2#2) = False := by decide
-theorem bv2_0_ne_3 : (0#2 = 3#2) = False := by decide
-theorem bv2_1_ne_0 : (1#2 = 0#2) = False := by decide
-theorem bv2_1_ne_2 : (1#2 = 2#2) = False := by decide
-theorem bv2_1_ne_3 : (1#2 = 3#2) = False := by decide
-theorem bv2_2_ne_0 : (2#2 = 0#2) = False := by decide
-theorem bv2_2_ne_1 : (2#2 = 1#2) = False := by decide
-theorem bv2_2_ne_3 : (2#2 = 3#2) = False := by decide
-theorem bv2_3_ne_0 : (3#2 = 0#2) = False := by decide
-theorem bv2_3_ne_1 : (3#2 = 1#2) = False := by decide
-theorem bv2_3_ne_2 : (3#2 = 2#2) = False := by decide
+private theorem bit0_0 (v : BitVec 19) : BitVec.extractLsb' 0 1 (mkU 42 v 0#3) = 0#1 := by
+  dsimp only [mkU]; bv_decide
+private theorem bit0_1 (v : BitVec 19) : BitVec.extractLsb' 0 1 (mkU 42 v 1#3) = 1#1 := by
+  dsimp only [mkU]; bv_decide
+private theorem bit0_2 (v : BitVec 19) : BitVec.extractLsb' 0 1 (mkU 42 v 2#3) = 0#1 := by
+  dsimp only [mkU]; bv_decide
+private theorem bit0_3 (v : BitVec 19) : BitVec.extractLsb' 0 1 (mkU 42 v 3#3) = 1#1 := by
+  dsimp only [mkU]; bv_decide
+private theorem bit0_4 (v : BitVec 19) : BitVec.extractLsb' 0 1 (mkU 42 v 4#3) = 0#1 := by
+  dsimp only [mkU]; bv_decide
+private theorem bit0_5 (v : BitVec 19) : BitVec.extractLsb' 0 1 (mkU 42 v 5#3) = 1#1 := by
+  dsimp only [mkU]; bv_decide
+private theorem bit0_6 (v : BitVec 19) : BitVec.extractLsb' 0 1 (mkU 42 v 6#3) = 0#1 := by
+  dsimp only [mkU]; bv_decide
+private theorem bit0_7 (v : BitVec 19) : BitVec.extractLsb' 0 1 (mkU 42 v 7#3) = 1#1 := by
+  dsimp only [mkU]; bv_decide
 
-/-- Specialized 42-bit cube/pair macro with 3-tier `peel42` dispatch and concrete tag simplification. -/
-macro "probe_cube_42_2" : tactic => `(tactic| {
+private theorem bv2_0_ne_1 : (0#2 = 1#2) = False := by decide
+private theorem bv2_0_ne_2 : (0#2 = 2#2) = False := by decide
+private theorem bv2_0_ne_3 : (0#2 = 3#2) = False := by decide
+private theorem bv2_1_ne_0 : (1#2 = 0#2) = False := by decide
+private theorem bv2_1_ne_2 : (1#2 = 2#2) = False := by decide
+private theorem bv2_1_ne_3 : (1#2 = 3#2) = False := by decide
+private theorem bv2_2_ne_0 : (2#2 = 0#2) = False := by decide
+private theorem bv2_2_ne_1 : (2#2 = 1#2) = False := by decide
+private theorem bv2_2_ne_3 : (2#2 = 3#2) = False := by decide
+private theorem bv2_3_ne_0 : (3#2 = 0#2) = False := by decide
+private theorem bv2_3_ne_1 : (3#2 = 1#2) = False := by decide
+private theorem bv2_3_ne_2 : (3#2 = 2#2) = False := by decide
+
+/-- Specialized 42-bit cube/pair macro with 3-tier `peel` dispatch and concrete tag simplification. -/
+local macro "probe_cube" : tactic => `(tactic| {
   dsimp only [NoTagCollisionsFast, NoStrictTailFast, WithAllP]
   simp only [Nat.reduceSub]
   intros
-  unfold peel42 at *
-  simp only [mkU42_bits01_0, mkU42_bits01_1, mkU42_bits01_2, mkU42_bits01_3,
-             mkU42_bits01_4, mkU42_bits01_5, mkU42_bits01_6, mkU42_bits01_7,
-             mkU42_bit0_0, mkU42_bit0_1, mkU42_bit0_2, mkU42_bit0_3,
-             mkU42_bit0_4, mkU42_bit0_5, mkU42_bit0_6, mkU42_bit0_7,
+  unfold peel at *
+  simp only [bits01_0, bits01_1, bits01_2, bits01_3,
+             bits01_4, bits01_5, bits01_6, bits01_7,
+             bit0_0, bit0_1, bit0_2, bit0_3,
+             bit0_4, bit0_5, bit0_6, bit0_7,
              eq_self, ite_true, ite_false,
              bv1_0_ne_1, bv1_1_ne_0,
              bv2_0_ne_1, bv2_0_ne_2, bv2_0_ne_3,
@@ -217,42 +221,43 @@ macro "probe_cube_42_2" : tactic => `(tactic| {
              bv2_2_ne_0, bv2_2_ne_1, bv2_2_ne_3,
              bv2_3_ne_0, bv2_3_ne_1, bv2_3_ne_2,
              true_imp_iff, false_imp_iff, and_true, true_and] at *
-  dsimp only [peel44Tight, peel43Tight, peel42Tight,
-              peeledS47_63, borrow36_42, carry47_42,
-              stateLo42, stateDiff42, stateHi42, stateT42, stateNextLo42, stateNextHi42,
+  dsimp only [tight44, tight43, tight42,
+              peeledS47_63, borrow36, carry47,
+              stateLo, stateDiff, stateHi, stateT, stateNextLo, stateNextHi,
               secondOut, recoverStateFast, combine, mkU,
               «Xoroshiro128++», nextLo, nextHi, xorDiff, rotl] at *
   bv_decide (timeout := 120)
 })
 
-/-- Case-splits a stubborn cube on `borrow36_42(u₁) = borrow36_42(u₀)` so `base - u₁`
+/-- Case-splits a stubborn cube on `borrow36(u₁) = borrow36(u₀)` so `base - u₁`
     propagates 9 bits linearly with zero carry branching. -/
-theorem NoTagCollisionsFast.split_borrow36_1
+theorem split_borrow36_1
     {t₀ t₁ t₂ : BitVec 3}
     (h_eq : ∀ base v₀ tLo low v₁,
-      borrow36_42 base (mkU 42 v₁ t₁) tLo low = borrow36_42 base (mkU 42 v₀ t₀) tLo low →
+      borrow36 base (mkU 42 v₁ t₁) tLo low = borrow36 base (mkU 42 v₀ t₀) tLo low →
       secondOut (recoverStateFast 42 base (mkU 42 v₁ t₁) tLo low) =
         secondOut (recoverStateFast 42 base (mkU 42 v₀ t₀) tLo low) →
-      WithAllP peel42 base (mkU 42 v₁ t₁) tLo low [mkU 42 v₀ t₀]
-        (NoStrictTailFast 42 peel42 base (mkU 42 v₀ t₀) [mkU 42 v₁ t₁, mkU 42 v₀ t₀] tLo low [t₂]))
+      WithAllP peel base (mkU 42 v₁ t₁) tLo low [mkU 42 v₀ t₀]
+        (NoStrictTailFast 42 peel base (mkU 42 v₀ t₀) [mkU 42 v₁ t₁, mkU 42 v₀ t₀] tLo low [t₂]))
     (h_ne : ∀ base v₀ tLo low v₁,
-      borrow36_42 base (mkU 42 v₁ t₁) tLo low ≠ borrow36_42 base (mkU 42 v₀ t₀) tLo low →
+      borrow36 base (mkU 42 v₁ t₁) tLo low ≠ borrow36 base (mkU 42 v₀ t₀) tLo low →
       secondOut (recoverStateFast 42 base (mkU 42 v₁ t₁) tLo low) =
         secondOut (recoverStateFast 42 base (mkU 42 v₀ t₀) tLo low) →
-      WithAllP peel42 base (mkU 42 v₁ t₁) tLo low [mkU 42 v₀ t₀]
-        (NoStrictTailFast 42 peel42 base (mkU 42 v₀ t₀) [mkU 42 v₁ t₁, mkU 42 v₀ t₀] tLo low [t₂])) :
-    NoTagCollisionsFast 42 peel42 t₀ [t₁, t₂] := by
+      WithAllP peel base (mkU 42 v₁ t₁) tLo low [mkU 42 v₀ t₀]
+        (NoStrictTailFast 42 peel base (mkU 42 v₀ t₀) [mkU 42 v₁ t₁, mkU 42 v₀ t₀] tLo low [t₂])) :
+    NoTagCollisionsFast 42 peel t₀ [t₁, t₂] := by
   dsimp only [NoTagCollisionsFast, NoStrictTailFast]
   intro base v₀ tLo low v₁ hout₁
-  by_cases hc : borrow36_42 base (mkU 42 v₁ t₁) tLo low = borrow36_42 base (mkU 42 v₀ t₀) tLo low
+  by_cases hc : borrow36 base (mkU 42 v₁ t₁) tLo low = borrow36 base (mkU 42 v₀ t₀) tLo low
   · exact h_eq base v₀ tLo low v₁ hc hout₁
   · exact h_ne base v₀ tLo low v₁ hc hout₁
 
-macro "probe_cube_42_2_split_c1" : tactic => `(tactic| {
-  apply NoTagCollisionsFast.split_borrow36_1
-  · probe_cube_42_2
-  · probe_cube_42_2
+local macro "probe_cube_split_c1" : tactic => `(tactic| {
+  apply split_borrow36_1
+  · probe_cube
+  · probe_cube
 })
+
 /-! ## 5. Factored 48-Cube Cover Reusing `AtMostCollisions 43 2` -/
 
 private lemma withAllP_mono {k : Nat}
@@ -275,7 +280,7 @@ private lemma noStrictTailFast_append {k : Nat}
       withAllP_mono noStrictTailFast_append (h v hout)
 
 /-- An UNSAT 2-tag pair `(t₀, t₁)` closes any 3-tag cube `(t₀, [t₁, t₂])` for free. -/
-theorem NoTagCollisionsFast.of_pair {k : Nat}
+theorem of_pair {k : Nat}
     {P : BitVec (64 - k) → BitVec (64 - k) → BitVec (64 - k) → BitVec k → BitVec k → Prop}
     {t₀ t₁ t₂ : BitVec (45 - k)}
     (h : NoTagCollisionsFast k P t₀ [t₁]) :
@@ -293,7 +298,7 @@ structure EvenPairCubes
 
 theorem EvenPairCubes.ofPair {P t₀ t₁} (h : NoTagCollisionsFast 42 P t₀ [t₁]) :
     EvenPairCubes P t₀ t₁ :=
-  ⟨h.of_pair, h.of_pair, h.of_pair, h.of_pair⟩
+  ⟨of_pair h, of_pair h, of_pair h, of_pair h⟩
 
 /-- The 4 cubes for a fixed odd pair `(t₀, t₁)` (one per parallel file). -/
 structure OddPairCubes
@@ -306,10 +311,10 @@ structure OddPairCubes
 
 theorem OddPairCubes.ofPair {P t₀ t₁} (h : NoTagCollisionsFast 42 P t₀ [t₁]) :
     OddPairCubes P t₀ t₁ :=
-  ⟨h.of_pair, h.of_pair, h.of_pair, h.of_pair⟩
+  ⟨of_pair h, of_pair h, of_pair h, of_pair h⟩
 
 /-- All 48 mixed-parity cubes grouped by their 12 same-parity pairs. -/
-structure CubeCover42
+structure CubeCover
     (P : BitVec 22 → BitVec 22 → BitVec 22 → BitVec 42 → BitVec 42 → Prop) : Prop where
   p04 : EvenPairCubes P 0#3 4#3
   p26 : EvenPairCubes P 2#3 6#3
@@ -363,7 +368,7 @@ theorem OddPairCubes.get {P t₀ t₁} (h : OddPairCubes P t₀ t₁)
   · exact h.c4
   · exact h.c6
 
-theorem CubeCover42.get {P} (h : CubeCover42 P) (t₀ t₁ t₂ : BitVec 3)
+theorem CubeCover.get {P} (h : CubeCover P) (t₀ t₁ t₂ : BitVec 3)
     (hlt : t₀.ult t₁ = true)
     (hsame : t₀.getLsbD 0 = t₁.getLsbD 0)
     (hdiff : t₀.getLsbD 0 ≠ t₂.getLsbD 0) :
@@ -427,20 +432,20 @@ private lemma mixed_triple_exists_canonical (a b c : BitVec 3)
       · exact ⟨c, b, a, Or.inr (Or.inr rfl), Or.inr (Or.inl rfl), Or.inl rfl,
                bv3_ult_of_not_ult hbc hlt, h12.symm, fun h => h02 h.symm⟩
 
-private lemma combine42_sub (base u : BitVec 22) (tLo low : BitVec 42) :
+private lemma combine_sub (base u : BitVec 22) (tLo low : BitVec 42) :
     (combine 42 base tLo + low.setWidth 64) - combine 42 u low =
       combine 42 (base - u) tLo := by
   dsimp only [combine]
   bv_decide
 
-private lemma recoverStateFast_42_eq_recoverState
+private lemma recoverStateFast_eq_recoverState
     (base u : BitVec 22) (tLo low : BitVec 42) :
     recoverStateFast 42 base u tLo low =
       recoverState (combine 42 base tLo + low.setWidth 64) (combine 42 u low) := by
   dsimp only [recoverStateFast, recoverState, recoverHi]
-  rw [combine42_sub]
+  rw [combine_sub]
 
-private lemma combine42_mkU_extract43
+private lemma combine_mkU_extract43
     (v₁ v₂ : BitVec 19) (t₁ t₂ : BitVec 3) (low : BitVec 42)
     (hb : t₁.getLsbD 0 = t₂.getLsbD 0) :
     BitVec.extractLsb' 0 43 (combine 42 (mkU 42 v₁ t₁) low) =
@@ -448,7 +453,7 @@ private lemma combine42_mkU_extract43
   dsimp only [combine, mkU]
   bv_decide
 
-private lemma tag_eq_of_combine42_mkU_eq
+private lemma tag_eq_of_combine_mkU_eq
     (v₁ v₂ : BitVec 19) (t₁ t₂ : BitVec 3) (low : BitVec 42)
     (heq : combine 42 (mkU 42 v₁ t₁) low = combine 42 (mkU 42 v₂ t₂) low) :
     t₁ = t₂ := by
@@ -456,7 +461,7 @@ private lemma tag_eq_of_combine42_mkU_eq
   bv_decide
 
 /-- Any distinct monochromatic triple `(t₀, t₁, t₂)` is closed for free by `AtMostCollisions 43 2`. -/
-theorem noTagCollisionsFast_42_of_same_bit0
+theorem noTagCollisions_of_same_bit0
     (h43 : AtMostCollisions 43 2)
     {P : BitVec 22 → BitVec 22 → BitVec 22 → BitVec 42 → BitVec 42 → Prop}
     {t₀ t₁ t₂ : BitVec 3}
@@ -476,8 +481,8 @@ theorem noTagCollisionsFast_42_of_same_bit0
     intro ⟨i, hi⟩
     match i, hi with
     | 0, _ => rfl
-    | 1, _ => exact combine42_mkU_extract43 v₁ v₀ t₁ t₀ low hb01.symm
-    | 2, _ => exact combine42_mkU_extract43 v₂ v₀ t₂ t₀ low hb02.symm
+    | 1, _ => exact combine_mkU_extract43 v₁ v₀ t₁ t₀ low hb01.symm
+    | 2, _ => exact combine_mkU_extract43 v₂ v₀ t₂ t₀ low hb02.symm
     | _ + 3, hi => omega
   have hout : ∀ i : Fin 3, secondOut (recoverState o (lo i)) = secondOut (recoverState o (lo 0)) := by
     intro ⟨i, hi⟩
@@ -488,14 +493,14 @@ theorem noTagCollisionsFast_42_of_same_bit0
                (combine 42 (mkU 42 v₁ t₁) low)) =
              secondOut (recoverState (combine 42 base tLo + low.setWidth 64)
                (combine 42 (mkU 42 v₀ t₀) low))
-      rw [← recoverStateFast_42_eq_recoverState, ← recoverStateFast_42_eq_recoverState]
+      rw [← recoverStateFast_eq_recoverState, ← recoverStateFast_eq_recoverState]
       exact hout₁
     | 2, _ =>
       change secondOut (recoverState (combine 42 base tLo + low.setWidth 64)
                (combine 42 (mkU 42 v₂ t₂) low)) =
              secondOut (recoverState (combine 42 base tLo + low.setWidth 64)
                (combine 42 (mkU 42 v₀ t₀) low))
-      rw [← recoverStateFast_42_eq_recoverState, ← recoverStateFast_42_eq_recoverState]
+      rw [← recoverStateFast_eq_recoverState, ← recoverStateFast_eq_recoverState]
       exact hout₂
     | _ + 3, hi => omega
   obtain ⟨⟨i, hi⟩, ⟨j, hj⟩, hij, heq⟩ := h43 o lo hmask hout
@@ -503,24 +508,24 @@ theorem noTagCollisionsFast_42_of_same_bit0
   | 0, _, 0, _ => exact hij rfl
   | 1, _, 1, _ => exact hij rfl
   | 2, _, 2, _ => exact hij rfl
-  | 0, _, 1, _ => exact h01 (tag_eq_of_combine42_mkU_eq v₀ v₁ t₀ t₁ low heq)
-  | 1, _, 0, _ => exact h01 (tag_eq_of_combine42_mkU_eq v₁ v₀ t₁ t₀ low heq).symm
-  | 0, _, 2, _ => exact h02 (tag_eq_of_combine42_mkU_eq v₀ v₂ t₀ t₂ low heq)
-  | 2, _, 0, _ => exact h02 (tag_eq_of_combine42_mkU_eq v₂ v₀ t₂ t₀ low heq).symm
-  | 1, _, 2, _ => exact h12 (tag_eq_of_combine42_mkU_eq v₁ v₂ t₁ t₂ low heq)
-  | 2, _, 1, _ => exact h12 (tag_eq_of_combine42_mkU_eq v₂ v₁ t₂ t₁ low heq).symm
+  | 0, _, 1, _ => exact h01 (tag_eq_of_combine_mkU_eq v₀ v₁ t₀ t₁ low heq)
+  | 1, _, 0, _ => exact h01 (tag_eq_of_combine_mkU_eq v₁ v₀ t₁ t₀ low heq).symm
+  | 0, _, 2, _ => exact h02 (tag_eq_of_combine_mkU_eq v₀ v₂ t₀ t₂ low heq)
+  | 2, _, 0, _ => exact h02 (tag_eq_of_combine_mkU_eq v₂ v₀ t₂ t₀ low heq).symm
+  | 1, _, 2, _ => exact h12 (tag_eq_of_combine_mkU_eq v₁ v₂ t₁ t₂ low heq)
+  | 2, _, 1, _ => exact h12 (tag_eq_of_combine_mkU_eq v₂ v₁ t₂ t₁ low heq).symm
   | _ + 3, hi, _, _ => omega
   | _, _, _ + 3, hj => omega
 
-private lemma tag_triple_cover_42
+private lemma tag_triple_cover
     (h43 : AtMostCollisions 43 2)
     {P : BitVec 22 → BitVec 22 → BitVec 22 → BitVec 42 → BitVec 42 → Prop}
-    (hcover : CubeCover42 P)
+    (hcover : CubeCover P)
     (a b c : BitVec 3) (hab : a ≠ b) (hac : a ≠ c) (hbc : b ≠ c) :
     ∃ t₀ ts, (∀ t ∈ t₀ :: ts, t = a ∨ t = b ∨ t = c) ∧ NoTagCollisionsFast 42 P t₀ ts := by
   by_cases hsame : a.getLsbD 0 = b.getLsbD 0 ∧ b.getLsbD 0 = c.getLsbD 0
   · refine ⟨a, [b, c], ?_,
-      noTagCollisionsFast_42_of_same_bit0 h43 hab hac hbc hsame.1 (hsame.1.trans hsame.2)⟩
+      noTagCollisions_of_same_bit0 h43 hab hac hbc hsame.1 (hsame.1.trans hsame.2)⟩
     intro t ht
     simp only [List.mem_cons, List.not_mem_nil, or_false] at ht
     exact ht
@@ -532,15 +537,15 @@ private lemma tag_triple_cover_42
     rcases ht with rfl | rfl | rfl <;> assumption
 
 /-- Eliminates the 8 monochromatic triples via `AtMostCollisions 43 2` and reduces
-    `AtMostCollisions 42 2` to `CubeCover42 P`. -/
-theorem atMostCollisions_42_2_of_cover
+    `AtMostCollisions 42 2` to `CubeCover P`. -/
+theorem atMostCollisions_of_cover
     (h43 : AtMostCollisions 43 2)
     {P : BitVec 22 → BitVec 22 → BitVec 22 → BitVec 42 → BitVec 42 → Prop}
     (hP : ∀ base u₀ u tLo low,
       secondOut (recoverStateFast 42 base u tLo low) =
         secondOut (recoverStateFast 42 base u₀ tLo low) →
       P base u₀ u tLo low)
-    (hcover : CubeCover42 P) :
+    (hcover : CubeCover P) :
     AtMostCollisions 42 2 := by
   refine atMostCollisions_of_tagCover (by decide) hP fun T hnd hlen => ?_
   match T, hnd, hlen with
@@ -556,120 +561,117 @@ theorem atMostCollisions_42_2_of_cover
     have hab : a ≠ b := fun h => ha (List.mem_cons.mpr (Or.inl h))
     have hac : a ≠ c := fun h => ha (List.mem_cons.mpr (Or.inr (List.mem_cons.mpr (Or.inl h))))
     have hbc : b ≠ c := fun h => hb (List.mem_cons.mpr (Or.inl h))
-    obtain ⟨t₀, ts, hmem, hfast⟩ := tag_triple_cover_42 h43 hcover a b c hab hac hbc
+    obtain ⟨t₀, ts, hmem, hfast⟩ := tag_triple_cover h43 hcover a b c hab hac hbc
     refine ⟨t₀, ts, fun t ht => ?_, hfast⟩
     simp only [List.mem_cons, List.not_mem_nil, or_false]
     exact hmem t ht
 
-
-namespace UNSATCube42
+/-! ## 6. Cube Proofs -/
 
 -- Group 1: {0, 4} (44-bit pair)
-private theorem cube42_04_1 : NoTagCollisionsFast 42 peel42 0#3 [4#3, 1#3] := by probe_cube_42_2
-private theorem cube42_04_3 : NoTagCollisionsFast 42 peel42 0#3 [4#3, 3#3] := by probe_cube_42_2
-private theorem cube42_04_5 : NoTagCollisionsFast 42 peel42 0#3 [4#3, 5#3] := by probe_cube_42_2
-private theorem cube42_04_7 : NoTagCollisionsFast 42 peel42 0#3 [4#3, 7#3] := by probe_cube_42_2
-private theorem pair04 : EvenPairCubes peel42 0#3 4#3 :=
+private theorem cube42_04_1 : NoTagCollisionsFast 42 peel 0#3 [4#3, 1#3] := by probe_cube
+private theorem cube42_04_3 : NoTagCollisionsFast 42 peel 0#3 [4#3, 3#3] := by probe_cube
+private theorem cube42_04_5 : NoTagCollisionsFast 42 peel 0#3 [4#3, 5#3] := by probe_cube
+private theorem cube42_04_7 : NoTagCollisionsFast 42 peel 0#3 [4#3, 7#3] := by probe_cube
+private theorem pair04 : EvenPairCubes peel 0#3 4#3 :=
   ⟨cube42_04_1, cube42_04_3, cube42_04_5, cube42_04_7⟩
 
 -- Group 2: {2, 6} (44-bit pair)
-private theorem cube42_26_1 : NoTagCollisionsFast 42 peel42 2#3 [6#3, 1#3] := by probe_cube_42_2
-private theorem cube42_26_3 : NoTagCollisionsFast 42 peel42 2#3 [6#3, 3#3] := by probe_cube_42_2
-private theorem cube42_26_5 : NoTagCollisionsFast 42 peel42 2#3 [6#3, 5#3] := by probe_cube_42_2
-private theorem cube42_26_7 : NoTagCollisionsFast 42 peel42 2#3 [6#3, 7#3] := by probe_cube_42_2
-private theorem pair26 : EvenPairCubes peel42 2#3 6#3 :=
+private theorem cube42_26_1 : NoTagCollisionsFast 42 peel 2#3 [6#3, 1#3] := by probe_cube
+private theorem cube42_26_3 : NoTagCollisionsFast 42 peel 2#3 [6#3, 3#3] := by probe_cube
+private theorem cube42_26_5 : NoTagCollisionsFast 42 peel 2#3 [6#3, 5#3] := by probe_cube
+private theorem cube42_26_7 : NoTagCollisionsFast 42 peel 2#3 [6#3, 7#3] := by probe_cube
+private theorem pair26 : EvenPairCubes peel 2#3 6#3 :=
   ⟨cube42_26_1, cube42_26_3, cube42_26_5, cube42_26_7⟩
 
 -- Group 3: {0, 2} (43-bit pair)
-private theorem cube42_02_1 : NoTagCollisionsFast 42 peel42 0#3 [2#3, 1#3] := by probe_cube_42_2
-private theorem cube42_02_3 : NoTagCollisionsFast 42 peel42 0#3 [2#3, 3#3] := by probe_cube_42_2
-private theorem cube42_02_5 : NoTagCollisionsFast 42 peel42 0#3 [2#3, 5#3] := by probe_cube_42_2
-private theorem cube42_02_7 : NoTagCollisionsFast 42 peel42 0#3 [2#3, 7#3] := by probe_cube_42_2
-private theorem pair02 : EvenPairCubes peel42 0#3 2#3 :=
+private theorem cube42_02_1 : NoTagCollisionsFast 42 peel 0#3 [2#3, 1#3] := by probe_cube
+private theorem cube42_02_3 : NoTagCollisionsFast 42 peel 0#3 [2#3, 3#3] := by probe_cube
+private theorem cube42_02_5 : NoTagCollisionsFast 42 peel 0#3 [2#3, 5#3] := by probe_cube
+private theorem cube42_02_7 : NoTagCollisionsFast 42 peel 0#3 [2#3, 7#3] := by probe_cube
+private theorem pair02 : EvenPairCubes peel 0#3 2#3 :=
   ⟨cube42_02_1, cube42_02_3, cube42_02_5, cube42_02_7⟩
 
 -- Group 4: {0, 6} (43-bit pair)
-private theorem cube42_06_1 : NoTagCollisionsFast 42 peel42 0#3 [6#3, 1#3] := by probe_cube_42_2
-private theorem cube42_06_3 : NoTagCollisionsFast 42 peel42 0#3 [6#3, 3#3] := by probe_cube_42_2
-private theorem cube42_06_5 : NoTagCollisionsFast 42 peel42 0#3 [6#3, 5#3] := by probe_cube_42_2
-private theorem cube42_06_7 : NoTagCollisionsFast 42 peel42 0#3 [6#3, 7#3] := by probe_cube_42_2
-private theorem pair06 : EvenPairCubes peel42 0#3 6#3 :=
+private theorem cube42_06_1 : NoTagCollisionsFast 42 peel 0#3 [6#3, 1#3] := by probe_cube
+private theorem cube42_06_3 : NoTagCollisionsFast 42 peel 0#3 [6#3, 3#3] := by probe_cube
+private theorem cube42_06_5 : NoTagCollisionsFast 42 peel 0#3 [6#3, 5#3] := by probe_cube
+private theorem cube42_06_7 : NoTagCollisionsFast 42 peel 0#3 [6#3, 7#3] := by probe_cube
+private theorem pair06 : EvenPairCubes peel 0#3 6#3 :=
   ⟨cube42_06_1, cube42_06_3, cube42_06_5, cube42_06_7⟩
 
 -- Group 5: {2, 4} (43-bit pair)
-private theorem cube42_24_1 : NoTagCollisionsFast 42 peel42 2#3 [4#3, 1#3] := by probe_cube_42_2
-private theorem cube42_24_3 : NoTagCollisionsFast 42 peel42 2#3 [4#3, 3#3] := by probe_cube_42_2
-private theorem cube42_24_5 : NoTagCollisionsFast 42 peel42 2#3 [4#3, 5#3] := by probe_cube_42_2
-private theorem cube42_24_7 : NoTagCollisionsFast 42 peel42 2#3 [4#3, 7#3] := by probe_cube_42_2
-private theorem pair24 : EvenPairCubes peel42 2#3 4#3 :=
+private theorem cube42_24_1 : NoTagCollisionsFast 42 peel 2#3 [4#3, 1#3] := by probe_cube
+private theorem cube42_24_3 : NoTagCollisionsFast 42 peel 2#3 [4#3, 3#3] := by probe_cube
+private theorem cube42_24_5 : NoTagCollisionsFast 42 peel 2#3 [4#3, 5#3] := by probe_cube
+private theorem cube42_24_7 : NoTagCollisionsFast 42 peel 2#3 [4#3, 7#3] := by probe_cube
+private theorem pair24 : EvenPairCubes peel 2#3 4#3 :=
   ⟨cube42_24_1, cube42_24_3, cube42_24_5, cube42_24_7⟩
 
 -- Group 6: {4, 6} (43-bit pair)
-private theorem cube42_46_1 : NoTagCollisionsFast 42 peel42 4#3 [6#3, 1#3] := by probe_cube_42_2
-private theorem cube42_46_3 : NoTagCollisionsFast 42 peel42 4#3 [6#3, 3#3] := by probe_cube_42_2
-private theorem cube42_46_5 : NoTagCollisionsFast 42 peel42 4#3 [6#3, 5#3] := by probe_cube_42_2
-private theorem cube42_46_7 : NoTagCollisionsFast 42 peel42 4#3 [6#3, 7#3] := by probe_cube_42_2
-private theorem pair46 : EvenPairCubes peel42 4#3 6#3 :=
+private theorem cube42_46_1 : NoTagCollisionsFast 42 peel 4#3 [6#3, 1#3] := by probe_cube
+private theorem cube42_46_3 : NoTagCollisionsFast 42 peel 4#3 [6#3, 3#3] := by probe_cube
+private theorem cube42_46_5 : NoTagCollisionsFast 42 peel 4#3 [6#3, 5#3] := by probe_cube
+private theorem cube42_46_7 : NoTagCollisionsFast 42 peel 4#3 [6#3, 7#3] := by probe_cube
+private theorem pair46 : EvenPairCubes peel 4#3 6#3 :=
   ⟨cube42_46_1, cube42_46_3, cube42_46_5, cube42_46_7⟩
 
 -- Group 7: {1, 5} (44-bit pair)
-private theorem cube42_15_0 : NoTagCollisionsFast 42 peel42 1#3 [5#3, 0#3] := by probe_cube_42_2
-private theorem cube42_15_2 : NoTagCollisionsFast 42 peel42 1#3 [5#3, 2#3] := by probe_cube_42_2
-private theorem cube42_15_4 : NoTagCollisionsFast 42 peel42 1#3 [5#3, 4#3] := by probe_cube_42_2
-private theorem cube42_15_6 : NoTagCollisionsFast 42 peel42 1#3 [5#3, 6#3] := by probe_cube_42_2
-private theorem pair15 : OddPairCubes peel42 1#3 5#3 :=
+private theorem cube42_15_0 : NoTagCollisionsFast 42 peel 1#3 [5#3, 0#3] := by probe_cube
+private theorem cube42_15_2 : NoTagCollisionsFast 42 peel 1#3 [5#3, 2#3] := by probe_cube
+private theorem cube42_15_4 : NoTagCollisionsFast 42 peel 1#3 [5#3, 4#3] := by probe_cube
+private theorem cube42_15_6 : NoTagCollisionsFast 42 peel 1#3 [5#3, 6#3] := by probe_cube
+private theorem pair15 : OddPairCubes peel 1#3 5#3 :=
   ⟨cube42_15_0, cube42_15_2, cube42_15_4, cube42_15_6⟩
 
 -- Group 8: {3, 7} (44-bit pair)
-private theorem cube42_37_0 : NoTagCollisionsFast 42 peel42 3#3 [7#3, 0#3] := by probe_cube_42_2
-private theorem cube42_37_2 : NoTagCollisionsFast 42 peel42 3#3 [7#3, 2#3] := by probe_cube_42_2
-private theorem cube42_37_4 : NoTagCollisionsFast 42 peel42 3#3 [7#3, 4#3] := by probe_cube_42_2
-private theorem cube42_37_6 : NoTagCollisionsFast 42 peel42 3#3 [7#3, 6#3] := by probe_cube_42_2
-private theorem pair37 : OddPairCubes peel42 3#3 7#3 :=
+private theorem cube42_37_0 : NoTagCollisionsFast 42 peel 3#3 [7#3, 0#3] := by probe_cube
+private theorem cube42_37_2 : NoTagCollisionsFast 42 peel 3#3 [7#3, 2#3] := by probe_cube
+private theorem cube42_37_4 : NoTagCollisionsFast 42 peel 3#3 [7#3, 4#3] := by probe_cube
+private theorem cube42_37_6 : NoTagCollisionsFast 42 peel 3#3 [7#3, 6#3] := by probe_cube
+private theorem pair37 : OddPairCubes peel 3#3 7#3 :=
   ⟨cube42_37_0, cube42_37_2, cube42_37_4, cube42_37_6⟩
 
 -- Group 9: {1, 3} (43-bit pair)
-private theorem cube42_13_0 : NoTagCollisionsFast 42 peel42 1#3 [3#3, 0#3] := by probe_cube_42_2
-private theorem cube42_13_2 : NoTagCollisionsFast 42 peel42 1#3 [3#3, 2#3] := by probe_cube_42_2
-private theorem cube42_13_4 : NoTagCollisionsFast 42 peel42 1#3 [3#3, 4#3] := by probe_cube_42_2
-private theorem cube42_13_6 : NoTagCollisionsFast 42 peel42 1#3 [3#3, 6#3] := by probe_cube_42_2
-private theorem pair13 : OddPairCubes peel42 1#3 3#3 :=
+private theorem cube42_13_0 : NoTagCollisionsFast 42 peel 1#3 [3#3, 0#3] := by probe_cube
+private theorem cube42_13_2 : NoTagCollisionsFast 42 peel 1#3 [3#3, 2#3] := by probe_cube
+private theorem cube42_13_4 : NoTagCollisionsFast 42 peel 1#3 [3#3, 4#3] := by probe_cube
+private theorem cube42_13_6 : NoTagCollisionsFast 42 peel 1#3 [3#3, 6#3] := by probe_cube
+private theorem pair13 : OddPairCubes peel 1#3 3#3 :=
   ⟨cube42_13_0, cube42_13_2, cube42_13_4, cube42_13_6⟩
 
 -- Group 10: {1, 7} (43-bit pair)
-private theorem cube42_17_0 : NoTagCollisionsFast 42 peel42 1#3 [7#3, 0#3] := by probe_cube_42_2
-private theorem cube42_17_2 : NoTagCollisionsFast 42 peel42 1#3 [7#3, 2#3] := by probe_cube_42_2
-private theorem cube42_17_4 : NoTagCollisionsFast 42 peel42 1#3 [7#3, 4#3] := by probe_cube_42_2
-private theorem cube42_17_6 : NoTagCollisionsFast 42 peel42 1#3 [7#3, 6#3] := by probe_cube_42_2
-private theorem pair17 : OddPairCubes peel42 1#3 7#3 :=
+private theorem cube42_17_0 : NoTagCollisionsFast 42 peel 1#3 [7#3, 0#3] := by probe_cube
+private theorem cube42_17_2 : NoTagCollisionsFast 42 peel 1#3 [7#3, 2#3] := by probe_cube
+private theorem cube42_17_4 : NoTagCollisionsFast 42 peel 1#3 [7#3, 4#3] := by probe_cube
+private theorem cube42_17_6 : NoTagCollisionsFast 42 peel 1#3 [7#3, 6#3] := by probe_cube
+private theorem pair17 : OddPairCubes peel 1#3 7#3 :=
   ⟨cube42_17_0, cube42_17_2, cube42_17_4, cube42_17_6⟩
 
 -- Group 11: {3, 5} (43-bit pair)
-private theorem cube42_35_0 : NoTagCollisionsFast 42 peel42 3#3 [5#3, 0#3] := by probe_cube_42_2
-private theorem cube42_35_2 : NoTagCollisionsFast 42 peel42 3#3 [5#3, 2#3] := by probe_cube_42_2
-private theorem cube42_35_4 : NoTagCollisionsFast 42 peel42 3#3 [5#3, 4#3] := by probe_cube_42_2
-private theorem cube42_35_6 : NoTagCollisionsFast 42 peel42 3#3 [5#3, 6#3] := by probe_cube_42_2
-private theorem pair35 : OddPairCubes peel42 3#3 5#3 :=
+private theorem cube42_35_0 : NoTagCollisionsFast 42 peel 3#3 [5#3, 0#3] := by probe_cube
+private theorem cube42_35_2 : NoTagCollisionsFast 42 peel 3#3 [5#3, 2#3] := by probe_cube
+private theorem cube42_35_4 : NoTagCollisionsFast 42 peel 3#3 [5#3, 4#3] := by probe_cube
+private theorem cube42_35_6 : NoTagCollisionsFast 42 peel 3#3 [5#3, 6#3] := by probe_cube
+private theorem pair35 : OddPairCubes peel 3#3 5#3 :=
   ⟨cube42_35_0, cube42_35_2, cube42_35_4, cube42_35_6⟩
 
 -- Group 12: {5, 7} (43-bit pair)
-private theorem cube42_57_0 : NoTagCollisionsFast 42 peel42 5#3 [7#3, 0#3] := by probe_cube_42_2
-private theorem cube42_57_2 : NoTagCollisionsFast 42 peel42 5#3 [7#3, 2#3] := by probe_cube_42_2
-private theorem cube42_57_4 : NoTagCollisionsFast 42 peel42 5#3 [7#3, 4#3] := by probe_cube_42_2
-private theorem cube42_57_6 : NoTagCollisionsFast 42 peel42 5#3 [7#3, 6#3] := by probe_cube_42_2
-private theorem pair57 : OddPairCubes peel42 5#3 7#3 :=
+private theorem cube42_57_0 : NoTagCollisionsFast 42 peel 5#3 [7#3, 0#3] := by probe_cube
+private theorem cube42_57_2 : NoTagCollisionsFast 42 peel 5#3 [7#3, 2#3] := by probe_cube
+private theorem cube42_57_4 : NoTagCollisionsFast 42 peel 5#3 [7#3, 4#3] := by probe_cube
+private theorem cube42_57_6 : NoTagCollisionsFast 42 peel 5#3 [7#3, 6#3] := by probe_cube
+private theorem pair57 : OddPairCubes peel 5#3 7#3 :=
   ⟨cube42_57_0, cube42_57_2, cube42_57_4, cube42_57_6⟩
 
-private theorem cover42_2 : CubeCover42 peel42 :=
+private theorem cover : CubeCover peel :=
   ⟨pair04, pair26, pair02, pair06, pair24, pair46,
    pair15, pair37, pair13, pair17, pair35, pair57⟩
 
-theorem sufficient : SufficientBits 42 2 :=
-  sufficientBits_of_atMostCollisions
-    (atMostCollisions_42_2_of_cover
-      (atMostCollisions_43_2_of_cubes peel43_sound
-        UNSATCube43.cube43_00 UNSATCube43.cube43_01 UNSATCube43.cube43_10 UNSATCube43.cube43_11)
-      peel42_sound
-      cover42_2)
+theorem atMostCollisions : AtMostCollisions 42 2 :=
+  atMostCollisions_of_cover Peel43.atMostCollisions sound cover
 
-end UNSATCube42
+theorem sufficient : SufficientBits 42 2 :=
+  sufficientBits_of_atMostCollisions atMostCollisions
+
+end Peel42
