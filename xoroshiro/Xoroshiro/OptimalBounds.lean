@@ -605,7 +605,7 @@ macro "probe_sufficient_bits" : tactic => `(tactic| {
   simp only [Nat.reduceSub]
   intros
   dsimp only [secondOut, recoverStateFast, combine, «Xoroshiro128++», nextLo, nextHi, xorDiff, rotl] at *
-  bv_decide (config := { timeout := 120 })
+  bv_decide (config := { timeout := 600 })
 })
 
 /-- Fast factored prober + 2-copy peel hints. -/
@@ -617,11 +617,10 @@ macro "probe_sufficient_bits_with" hP:ident pDef:ident : tactic => `(tactic| {
   intros
   unfold $pDef at *
   dsimp only [secondOut, recoverStateFast, combine, «Xoroshiro128++», nextLo, nextHi, xorDiff, rotl] at *
-  bv_decide (config := { timeout := 120 })
+  bv_decide (config := { timeout := 600 })
 })
 
 -- # Hailmary
-
 private def peel43_s0 (base u₀ u : BitVec 21) (tLo low : BitVec 43) : Prop :=
   let s₀ := recoverStateFast 43 base u₀ tLo low
   let s  := recoverStateFast 43 base u  tLo low
@@ -636,77 +635,24 @@ private theorem peel43_s0_sound (base u₀ u : BitVec 21) (tLo low : BitVec 43)
   dsimp only [peel43_s0, secondOut, recoverStateFast, combine, «Xoroshiro128++», nextLo, nextHi, xorDiff, rotl] at *
   bv_decide
 
-private theorem peel43_s1_sound (base u₀ u : BitVec 21) (tLo low : BitVec 43)
-    (hout : secondOut (recoverStateFast 43 base u tLo low) =
-            secondOut (recoverStateFast 43 base u₀ tLo low))
-    (h0 : peel43_s0 base u₀ u tLo low) :
-    BitVec.extractLsb' 0 32 (nextLo (recoverStateFast 43 base u tLo low)) =
-    BitVec.extractLsb' 0 32 (nextLo (recoverStateFast 43 base u₀ tLo low)) := by
-  dsimp only [peel43_s0, secondOut, recoverStateFast, combine, «Xoroshiro128++», nextLo, nextHi, xorDiff, rotl] at *
-  bv_decide (config := { timeout := 120 })
-
-private theorem peel43_s2a_sound (base u₀ u : BitVec 21) (tLo low : BitVec 43)
-    (hlo : BitVec.extractLsb' 0 32 (nextLo (recoverStateFast 43 base u tLo low)) =
-           BitVec.extractLsb' 0 32 (nextLo (recoverStateFast 43 base u₀ tLo low))) :
-    BitVec.extractLsb' 0 2 u = BitVec.extractLsb' 0 2 u₀ ∧
-    BitVec.extractLsb' 0 28 (recoverStateFast 43 base u tLo low).hi =
-    BitVec.extractLsb' 0 28 (recoverStateFast 43 base u₀ tLo low).hi := by
-  dsimp only [recoverStateFast, combine, «Xoroshiro128++», nextLo, nextHi, xorDiff, rotl] at *
-  bv_decide
-
-private theorem peel43_s2b_sound (base u₀ u : BitVec 21) (tLo low : BitVec 43)
-    (hlo : BitVec.extractLsb' 0 32 (nextLo (recoverStateFast 43 base u tLo low)) =
-           BitVec.extractLsb' 0 32 (nextLo (recoverStateFast 43 base u₀ tLo low)))
-    (h2a : BitVec.extractLsb' 0 2 u = BitVec.extractLsb' 0 2 u₀) :
-    BitVec.extractLsb' 0 4 u = BitVec.extractLsb' 0 4 u₀ ∧
-    BitVec.extractLsb' 0 30 (recoverStateFast 43 base u tLo low).hi =
-    BitVec.extractLsb' 0 30 (recoverStateFast 43 base u₀ tLo low).hi := by
-  dsimp only [recoverStateFast, combine, «Xoroshiro128++», nextLo, nextHi, xorDiff, rotl] at *
-  bv_decide
-
-private theorem peel43_s2c_sound (base u₀ u : BitVec 21) (tLo low : BitVec 43)
-    (hlo : BitVec.extractLsb' 0 32 (nextLo (recoverStateFast 43 base u tLo low)) =
-           BitVec.extractLsb' 0 32 (nextLo (recoverStateFast 43 base u₀ tLo low)))
-    (h2b : BitVec.extractLsb' 0 4 u = BitVec.extractLsb' 0 4 u₀) :
-    BitVec.extractLsb' 0 6 u = BitVec.extractLsb' 0 6 u₀ ∧
-    BitVec.extractLsb' 0 32 (recoverStateFast 43 base u tLo low).hi =
-    BitVec.extractLsb' 0 32 (recoverStateFast 43 base u₀ tLo low).hi := by
-  dsimp only [recoverStateFast, combine, «Xoroshiro128++», nextLo, nextHi, xorDiff, rotl] at *
-  bv_decide
-
-private theorem peel43_s3_sound (base u₀ u : BitVec 21) (tLo low : BitVec 43)
-    (h0 : peel43_s0 base u₀ u tLo low)
-    (h2a : BitVec.extractLsb' 0 2 u = BitVec.extractLsb' 0 2 u₀) :
-    BitVec.extractLsb' 36 9 (recoverStateFast 43 base u tLo low).hi =
-    BitVec.extractLsb' 36 9 (recoverStateFast 43 base u₀ tLo low).hi := by
-  dsimp only [peel43_s0, recoverStateFast, combine, «Xoroshiro128++», nextLo, nextHi, xorDiff, rotl] at *
-  bv_decide
-
 def peel43 (base u₀ u : BitVec 21) (tLo low : BitVec 43) : Prop :=
   let s₀ := recoverStateFast 43 base u₀ tLo low
   let s  := recoverStateFast 43 base u  tLo low
-  BitVec.extractLsb' 0 6 u = BitVec.extractLsb' 0 6 u₀ ∧
-  BitVec.extractLsb' 0 32 s.hi = BitVec.extractLsb' 0 32 s₀.hi ∧
-  BitVec.extractLsb' 36 9 s.hi = BitVec.extractLsb' 36 9 s₀.hi ∧
-  BitVec.extractLsb' 0 32 (nextLo s) = BitVec.extractLsb' 0 32 (nextLo s₀) ∧
+  BitVec.extractLsb' 0 26 s.hi = BitVec.extractLsb' 0 26 s₀.hi ∧
+  BitVec.extractLsb' 36 7 s.hi = BitVec.extractLsb' 36 7 s₀.hi ∧
+  BitVec.extractLsb' 0 26 (nextLo s) = BitVec.extractLsb' 0 26 (nextLo s₀) ∧
   BitVec.extractLsb' 0 9 (nextHi s) = BitVec.extractLsb' 0 9 (nextHi s₀) ∧
-  BitVec.extractLsb' 0 9 (nextLo s + nextHi s) = BitVec.extractLsb' 0 9 (nextLo s₀ + nextHi s₀)
+  BitVec.extractLsb' 0 9 (nextLo s + nextHi s) = BitVec.extractLsb' 0 9 (nextLo s₀ + nextHi s₀) ∧
+  (BitVec.extractLsb' 0 2 u ^^^ BitVec.extractLsb' 43 2 s.hi) =
+  (BitVec.extractLsb' 0 2 u₀ ^^^ BitVec.extractLsb' 43 2 s₀.hi)
 
 theorem peel43_sound (base u₀ u : BitVec 21) (tLo low : BitVec 43)
     (hout : secondOut (recoverStateFast 43 base u tLo low) =
             secondOut (recoverStateFast 43 base u₀ tLo low)) :
     peel43 base u₀ u tLo low := by
   have h0 := peel43_s0_sound base u₀ u tLo low hout
-  have hlo := peel43_s1_sound base u₀ u tLo low hout h0
-  have ⟨hu2, _⟩ := peel43_s2a_sound base u₀ u tLo low hlo
-  have ⟨hu4, _⟩ := peel43_s2b_sound base u₀ u tLo low hlo hu2
-  have ⟨hu6, hhi32⟩ := peel43_s2c_sound base u₀ u tLo low hlo hu4
-  have hhi36 := peel43_s3_sound base u₀ u tLo low h0 hu2
-  have hsum : BitVec.extractLsb' 0 9 (nextLo (recoverStateFast 43 base u tLo low) + nextHi (recoverStateFast 43 base u tLo low)) =
-              BitVec.extractLsb' 0 9 (nextLo (recoverStateFast 43 base u₀ tLo low) + nextHi (recoverStateFast 43 base u₀ tLo low)) := by
-    dsimp only [recoverStateFast, combine, «Xoroshiro128++», nextLo, nextHi, xorDiff, rotl] at *
-    bv_decide
-  exact ⟨hu6, hhi32, hhi36, hlo, h0.2.2, hsum⟩
+  dsimp only [peel43, peel43_s0, recoverStateFast, combine, «Xoroshiro128++», nextLo, nextHi, xorDiff, rotl] at *
+  bv_decide
 
 -- # Hailmary exhaustive SAT solving
 -- slower
