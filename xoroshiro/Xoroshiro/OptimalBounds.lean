@@ -112,7 +112,7 @@ theorem uniqueState_maskLow45 : uniqueStateGivenMask (maskLow 45) := by
 
 
 /-! ## Part 2: Ablation proof, dropping any bit `x < 45` allows collisions -/
-
+-- i lo₁ hi₁ lo₂ hi₂
 def ablationCounterexamples : List (Nat × Word × Word × Word × Word) := [
   (0,  8950732263141256917,  9815270573203259391,  1422824748503117524, 17343376258706178048),
   (1,  9915771009739834323,  8530931212483174302, 17077796239026209745,  1369132816257392545),
@@ -312,49 +312,59 @@ def AtMostCollisions (k B : Nat) : Prop :=
     (∀ i : Fin (B + 1), secondOut (recoverState o (lo i)) = secondOut (recoverState o (lo 0))) →
     ∃ i j : Fin (B + 1), i ≠ j ∧ lo i = lo j
 
-/-- Part 1 bridge: `recoverHi` recovers `s.hi` from the first output and `s.lo`. -/
 theorem recoverState_firstOut (s : XoroshiroState) :
     recoverState («Xoroshiro128++» s.lo s.hi).1 s.lo = s := by
   cases s with
   | mk lo hi =>
-    -- Add any internal helper defs of `«Xoroshiro128++»` here.
     dsimp only [recoverState, recoverHi, «Xoroshiro128++», rotl]
     congr 1
     bv_decide
 
--- 1. Symmetry-broken QF_BV form (`NoStrictCollisions`)
+-- 1. Factored QF_BV form (`NoStrictCollisionsFast`)
 
-def NoStrictTail (P : Word → Word → Word → Prop) (k : Nat) (o w₀ prev : Word) : Nat → Prop
+def combine (k : Nat) (u : BitVec (64 - k)) (low : BitVec k) : Word :=
+  (u.setWidth 64 <<< k) + low.setWidth 64
+
+def recoverStateFast (k : Nat) (base u : BitVec (64 - k)) (tLo low : BitVec k) : XoroshiroState :=
+  let lo := combine k u low
+  let diff := combine k (base - u) tLo
+  ⟨lo, rotl diff 47 - lo⟩
+
+def NoStrictTailFast (k : Nat)
+    (P : BitVec (64 - k) → BitVec (64 - k) → BitVec (64 - k) → BitVec k → BitVec k → Prop)
+    (base u₀ prev : BitVec (64 - k)) (tLo low : BitVec k) : Nat → Prop
   | 0 => False
   | n + 1 =>
-    ∀ w : Word,
-      prev < w →
-      BitVec.extractLsb' 0 k w = BitVec.extractLsb' 0 k w₀ →
-      secondOut (recoverState o w) = secondOut (recoverState o w₀) →
-      P o w₀ w →
-      NoStrictTail P k o w₀ w n
+    ∀ u : BitVec (64 - k),
+      prev < u →
+      secondOut (recoverStateFast k base u tLo low) =
+        secondOut (recoverStateFast k base u₀ tLo low) →
+      P base u₀ u tLo low →
+      NoStrictTailFast k P base u₀ u tLo low n
 
-def NoStrictCollisions (P : Word → Word → Word → Prop) (k B : Nat) : Prop :=
-  ∀ (o w₀ : Word), NoStrictTail P k o w₀ w₀ B
+def NoStrictCollisionsFast (k B : Nat)
+    (P : BitVec (64 - k) → BitVec (64 - k) → BitVec (64 - k) → BitVec k → BitVec k → Prop) : Prop :=
+  ∀ (base u₀ : BitVec (64 - k)) (tLo low : BitVec k),
+    NoStrictTailFast k P base u₀ u₀ tLo low B
 
-private lemma exists_min_mem :
-    ∀ (L : List Word), L ≠ [] → ∃ m ∈ L, ∀ w ∈ L, m ≤ w
+private lemma exists_min_mem_bv {m : Nat} :
+    ∀ (L : List (BitVec m)), L ≠ [] → ∃ x ∈ L, ∀ y ∈ L, x ≤ y
   | [], h => absurd rfl h
-  | [a], _ => ⟨a, by simp, fun w hw => by
-      rcases List.mem_cons.mp hw with rfl | hw
+  | [a], _ => ⟨a, by simp, fun y hy => by
+      rcases List.mem_cons.mp hy with rfl | hy
       · exact BitVec.le_refl _
-      · cases hw⟩
+      · cases hy⟩
   | a :: b :: tl, _ => by
-      obtain ⟨m, hm_mem, hm_min⟩ := exists_min_mem (b :: tl) (by simp)
-      by_cases h : a ≤ m
-      · refine ⟨a, by simp, fun w hw => ?_⟩
-        rcases List.mem_cons.mp hw with rfl | hw
+      obtain ⟨x, hx_mem, hx_min⟩ := exists_min_mem_bv (b :: tl) (by simp)
+      by_cases h : a ≤ x
+      · refine ⟨a, by simp, fun y hy => ?_⟩
+        rcases List.mem_cons.mp hy with rfl | hy
         · exact BitVec.le_refl _
-        · exact BitVec.le_trans h (hm_min w hw)
-      · refine ⟨m, by simp [hm_mem], fun w hw => ?_⟩
-        rcases List.mem_cons.mp hw with rfl | hw
+        · exact BitVec.le_trans h (hx_min y hy)
+      · refine ⟨x, by simp [hx_mem], fun y hy => ?_⟩
+        rcases List.mem_cons.mp hy with rfl | hy
         · exact Nat.le_of_not_le h
-        · exact hm_min w hw
+        · exact hx_min y hy
 
 private lemma not_mem_erase_of_nodup [BEq α] [LawfulBEq α] {a : α} :
     ∀ {L : List α}, L.Nodup → a ∉ L.erase a
@@ -367,71 +377,164 @@ private lemma not_mem_erase_of_nodup [BEq α] [LawfulBEq α] {a : α} :
       · have hbeq : (x == a) = false := beq_false_of_ne h
         simp [hbeq, Ne.symm h, not_mem_erase_of_nodup hnd.2]
 
-private lemma noStrictTail_false_of_nodup {P : Word → Word → Word → Prop} {k : Nat} {o w₀ : Word} :
-    ∀ (n : Nat) (prev : Word) (L : List Word),
+private lemma shiftLeft_toNat_of_le {k : Nat} (hk : k ≤ 64) (x : BitVec (64 - k)) :
+    (x.setWidth 64 <<< k).toNat = x.toNat * 2 ^ k := by
+  have hpow : 2 ^ (64 - k) * 2 ^ k = 2 ^ 64 := by
+    rw [← Nat.pow_add, Nat.sub_add_cancel hk]
+  have hle : 2 ^ (64 - k) ≤ 2 ^ 64 := Nat.pow_le_pow_right (by decide) (by omega)
+  have hmul : x.toNat * 2 ^ k < 2 ^ 64 := by
+    calc x.toNat * 2 ^ k
+      _ < 2 ^ (64 - k) * 2 ^ k := Nat.mul_lt_mul_of_pos_right x.isLt (Nat.pow_pos (by decide))
+      _ = 2 ^ 64 := hpow
+  simp only [BitVec.toNat_shiftLeft, BitVec.toNat_setWidth, Nat.shiftLeft_eq]
+  rw [Nat.mod_eq_of_lt (Nat.lt_of_lt_of_le x.isLt hle), Nat.mod_eq_of_lt hmul]
+
+private lemma combine_toNat {k : Nat} (hk : k ≤ 64) (u : BitVec (64 - k)) (low : BitVec k) :
+    (combine k u low).toNat = u.toNat * 2 ^ k + low.toNat := by
+  have hpow : 2 ^ (64 - k) * 2 ^ k = 2 ^ 64 := by
+    rw [← Nat.pow_add, Nat.sub_add_cancel hk]
+  have hle : 2 ^ k ≤ 2 ^ 64 := Nat.pow_le_pow_right (by decide) hk
+  have hsum : u.toNat * 2 ^ k + low.toNat < 2 ^ 64 := by
+    calc u.toNat * 2 ^ k + low.toNat
+      _ < u.toNat * 2 ^ k + 2 ^ k := Nat.add_lt_add_left low.isLt _
+      _ = (u.toNat + 1) * 2 ^ k := (Nat.succ_mul u.toNat (2 ^ k)).symm
+      _ ≤ 2 ^ (64 - k) * 2 ^ k := Nat.mul_le_mul_right _ u.isLt
+      _ = 2 ^ 64 := hpow
+  unfold combine
+  rw [BitVec.toNat_add, shiftLeft_toNat_of_le hk, BitVec.toNat_setWidth,
+      Nat.mod_eq_of_lt (Nat.lt_of_lt_of_le low.isLt hle), Nat.mod_eq_of_lt hsum]
+
+private lemma combine_extract {k : Nat} (hk : k ≤ 64) (w : Word) :
+    combine k (BitVec.extractLsb' k (64 - k) w) (BitVec.extractLsb' 0 k w) = w := by
+  apply BitVec.eq_of_toNat_eq
+  rw [combine_toNat hk]
+  simp only [BitVec.extractLsb', BitVec.toNat_ofNat, Nat.shiftRight_eq_div_pow,
+    Nat.pow_zero, Nat.div_one]
+  have hdiv : w.toNat / 2 ^ k < 2 ^ (64 - k) :=
+    Nat.div_lt_of_lt_mul (by rw [← Nat.pow_add, Nat.add_sub_of_le hk]; exact w.isLt)
+  rw [Nat.mod_eq_of_lt hdiv, Nat.mul_comm, Nat.div_add_mod]
+
+private lemma shiftLeft_add {k : Nat} (hk : k ≤ 64) (x y : BitVec (64 - k)) :
+    ((x + y).setWidth 64 <<< k) = (x.setWidth 64 <<< k) + (y.setWidth 64 <<< k) := by
+  apply BitVec.eq_of_toNat_eq
+  have hpow : 2 ^ (64 - k) * 2 ^ k = 2 ^ 64 := by
+    rw [← Nat.pow_add, Nat.sub_add_cancel hk]
+  rw [shiftLeft_toNat_of_le hk, BitVec.toNat_add, BitVec.toNat_add,
+      shiftLeft_toNat_of_le hk, shiftLeft_toNat_of_le hk]
+  rw [← Nat.mul_mod_mul_right, Nat.add_mul, hpow]
+
+private lemma word_eq_sub_of_add_eq (x y z : Word) (h : x + y = z) : x = z - y := by
+  bv_decide
+
+private lemma shiftLeft_sub {k : Nat} (hk : k ≤ 64) (a b : BitVec (64 - k)) :
+    ((a - b).setWidth 64 <<< k) = (a.setWidth 64 <<< k) - (b.setWidth 64 <<< k) := by
+  have h : ((a - b).setWidth 64 <<< k) + (b.setWidth 64 <<< k) = (a.setWidth 64 <<< k) := by
+    rw [← shiftLeft_add hk, BitVec.sub_add_cancel]
+  exact word_eq_sub_of_add_eq _ _ _ h
+
+private lemma recoverState_eq_mk (o lo : Word) :
+    recoverState o lo = ⟨lo, rotl (o - lo) 47 - lo⟩ := by
+  dsimp only [recoverState, recoverHi, rotl]
+
+private lemma word_sub_combine (o l s tLo u : Word)
+    (ht : o - l = s + tLo) : o - (u + l) = (s - u) + tLo := by
+  bv_decide
+
+private lemma recoverStateFast_eq_recoverState {k : Nat} (hk : k ≤ 64)
+    (o w : Word) {low : BitVec k} (hlow : BitVec.extractLsb' 0 k w = low) :
+    recoverStateFast k
+      (BitVec.extractLsb' k (64 - k) (o - low.setWidth 64))
+      (BitVec.extractLsb' k (64 - k) w)
+      (BitVec.extractLsb' 0 k (o - low.setWidth 64))
+      low = recoverState o w := by
+  rw [recoverState_eq_mk]
+  dsimp only [recoverStateFast]
+  have hw : combine k (BitVec.extractLsb' k (64 - k) w) low = w := by
+    rw [← hlow]; exact combine_extract hk w
+  have ht : o - low.setWidth 64 =
+      ((BitVec.extractLsb' k (64 - k) (o - low.setWidth 64)).setWidth 64 <<< k) +
+      (BitVec.extractLsb' 0 k (o - low.setWidth 64)).setWidth 64 :=
+    (combine_extract hk (o - low.setWidth 64)).symm
+  have hdiff : combine k
+      (BitVec.extractLsb' k (64 - k) (o - low.setWidth 64) - BitVec.extractLsb' k (64 - k) w)
+      (BitVec.extractLsb' 0 k (o - low.setWidth 64)) = o - w := by
+    conv_rhs => rw [← hw]
+    dsimp only [combine]
+    rw [shiftLeft_sub hk]
+    exact (word_sub_combine _ _ _ _ _ ht).symm
+  rw [hw, hdiff]
+
+private lemma noStrictTailFast_false_of_nodup {k : Nat}
+    {P : BitVec (64 - k) → BitVec (64 - k) → BitVec (64 - k) → BitVec k → BitVec k → Prop}
+    {base u₀ : BitVec (64 - k)} {tLo low : BitVec k} :
+    ∀ (n : Nat) (prev : BitVec (64 - k)) (L : List (BitVec (64 - k))),
       L.Nodup →
       L.length = n →
-      (∀ w ∈ L, prev < w) →
-      (∀ w ∈ L, BitVec.extractLsb' 0 k w = BitVec.extractLsb' 0 k w₀) →
-      (∀ w ∈ L, secondOut (recoverState o w) = secondOut (recoverState o w₀)) →
-      (∀ w ∈ L, P o w₀ w) →
-      NoStrictTail P k o w₀ prev n →
+      (∀ u ∈ L, prev < u) →
+      (∀ u ∈ L, secondOut (recoverStateFast k base u tLo low) =
+                secondOut (recoverStateFast k base u₀ tLo low)) →
+      (∀ u ∈ L, P base u₀ u tLo low) →
+      NoStrictTailFast k P base u₀ prev tLo low n →
       False
-  | 0, _, _, _, _, _, _, _, _, h => h
-  | n + 1, prev, L, hnd, hlen, hlt, hmask, hout, hP, hno => by
+  | 0, _, _, _, _, _, _, _, h => h
+  | n + 1, prev, L, hnd, hlen, hlt, hout, hP, hno => by
       have hne : L ≠ [] := by intro h; simp [h] at hlen
-      obtain ⟨m, hm_mem, hm_min⟩ := exists_min_mem L hne
-      have hnext := hno m (hlt m hm_mem) (hmask m hm_mem) (hout m hm_mem) (hP m hm_mem)
-      refine noStrictTail_false_of_nodup n m (L.erase m)
+      obtain ⟨m, hm_mem, hm_min⟩ := exists_min_mem_bv L hne
+      have hnext := hno m (hlt m hm_mem) (hout m hm_mem) (hP m hm_mem)
+      refine noStrictTailFast_false_of_nodup n m (L.erase m)
         (hnd.erase m)
         (by rw [List.length_erase_of_mem hm_mem, hlen]; rfl)
-        (fun w hw => ?_)
-        (fun w hw => hmask w (List.mem_of_mem_erase hw))
-        (fun w hw => hout w (List.mem_of_mem_erase hw))
-        (fun w hw => hP w (List.mem_of_mem_erase hw))
+        (fun u hu => ?_)
+        (fun u hu => hout u (List.mem_of_mem_erase hu))
+        (fun u hu => hP u (List.mem_of_mem_erase hu))
         hnext
-      have hw_mem : w ∈ L := List.mem_of_mem_erase hw
-      have hne_mw : m ≠ w := fun heq => not_mem_erase_of_nodup hnd (heq ▸ hw)
-      exact Nat.lt_of_le_of_ne (hm_min w hw_mem) (fun h => hne_mw (BitVec.eq_of_toNat_eq h))
+      have hu_mem : u ∈ L := List.mem_of_mem_erase hu
+      have hne_mu : m ≠ u := fun heq => not_mem_erase_of_nodup hnd (heq ▸ hu)
+      exact Nat.lt_of_le_of_ne (hm_min u hu_mem) (fun h => hne_mu (BitVec.eq_of_toNat_eq h))
 
-
-/-- Any `B + 1` pairwise distinct colliding `lo` values can be sorted into a strict chain. -/
-theorem atMostCollisions_of_noStrictCollisions {P : Word → Word → Word → Prop} {k B : Nat}
-    (hP : ∀ o w₀ w,
-      BitVec.extractLsb' 0 k w = BitVec.extractLsb' 0 k w₀ →
-      secondOut (recoverState o w) = secondOut (recoverState o w₀) →
-      P o w₀ w)
-    (hno : NoStrictCollisions P k B) : AtMostCollisions k B := by
+/-- Direct bridge from the factored `(64 - k)`-bit form to `AtMostCollisions`. -/
+theorem atMostCollisions_of_noStrictCollisionsFast {k B : Nat} (hk : k ≤ 64)
+    {P : BitVec (64 - k) → BitVec (64 - k) → BitVec (64 - k) → BitVec k → BitVec k → Prop}
+    (hP : ∀ base u₀ u tLo low,
+      secondOut (recoverStateFast k base u tLo low) =
+        secondOut (recoverStateFast k base u₀ tLo low) →
+      P base u₀ u tLo low)
+    (hfast : NoStrictCollisionsFast k B P) : AtMostCollisions k B := by
   intro o lo hmask hout
   exact Classical.byContradiction fun hdist => by
     have hinj : ∀ i j : Fin (B + 1), lo i = lo j → i = j := fun i j heq =>
       Classical.byContradiction fun hij => hdist ⟨i, j, hij, heq⟩
-    let L : List Word := (List.finRange (B + 1)).map lo
-    have hnd : L.Nodup := (List.nodup_finRange _).map hinj
+    let low := BitVec.extractLsb' 0 k (lo 0)
+    let t := o - low.setWidth 64
+    let base := BitVec.extractLsb' k (64 - k) t
+    let tLo := BitVec.extractLsb' 0 k t
+    let u : Fin (B + 1) → BitVec (64 - k) := fun i => BitVec.extractLsb' k (64 - k) (lo i)
+    have hlo_eq : ∀ i : Fin (B + 1), combine k (u i) low = lo i := fun i => by
+      dsimp only [u, low]; rw [← hmask i]; exact combine_extract hk (lo i)
+    have hu_inj : ∀ i j : Fin (B + 1), u i = u j → i = j := fun i j heq =>
+      hinj i j (by rw [← hlo_eq i, ← hlo_eq j, heq])
+    let L : List (BitVec (64 - k)) := (List.finRange (B + 1)).map u
+    have hnd : L.Nodup := (List.nodup_finRange _).map hu_inj
     have hlen : L.length = B + 1 := by simp [L]
     have hne : L ≠ [] := by intro h; simp [h] at hlen
-    have hmaskL : ∀ w ∈ L, BitVec.extractLsb' 0 k w = BitVec.extractLsb' 0 k (lo 0) := by
-      intro w hw
-      obtain ⟨i, _, rfl⟩ := List.mem_map.mp hw
-      exact hmask i
-    have houtL : ∀ w ∈ L, secondOut (recoverState o w) = secondOut (recoverState o (lo 0)) := by
-      intro w hw
-      obtain ⟨i, _, rfl⟩ := List.mem_map.mp hw
+    have houtL : ∀ x ∈ L,
+        secondOut (recoverStateFast k base x tLo low) = secondOut (recoverState o (lo 0)) := by
+      intro x hx
+      obtain ⟨i, _, rfl⟩ := List.mem_map.mp hx
+      rw [recoverStateFast_eq_recoverState hk o (lo i) (hmask i)]
       exact hout i
-    obtain ⟨w₀, hw₀_mem, hw₀_min⟩ := exists_min_mem L hne
-    refine noStrictTail_false_of_nodup B w₀ (L.erase w₀)
-      (hnd.erase w₀)
-      (by rw [List.length_erase_of_mem hw₀_mem, hlen]; rfl)
-      (fun w hw => ?_)
-      (fun w hw => (hmaskL w (List.mem_of_mem_erase hw)).trans (hmaskL w₀ hw₀_mem).symm)
-      (fun w hw => (houtL w (List.mem_of_mem_erase hw)).trans (houtL w₀ hw₀_mem).symm)
-      (fun w hw => hP o w₀ w
-        ((hmaskL w (List.mem_of_mem_erase hw)).trans (hmaskL w₀ hw₀_mem).symm)
-        ((houtL w (List.mem_of_mem_erase hw)).trans (houtL w₀ hw₀_mem).symm))
-      (hno o w₀)
-    have hw_mem : w ∈ L := List.mem_of_mem_erase hw
-    have hne_w : w₀ ≠ w := fun heq => not_mem_erase_of_nodup hnd (heq ▸ hw)
-    exact Nat.lt_of_le_of_ne (hw₀_min w hw_mem) (fun h => hne_w (BitVec.eq_of_toNat_eq h))
+    obtain ⟨u₀, hu₀_mem, hu₀_min⟩ := exists_min_mem_bv L hne
+    refine noStrictTailFast_false_of_nodup B u₀ (L.erase u₀)
+      (hnd.erase u₀)
+      (by rw [List.length_erase_of_mem hu₀_mem, hlen]; rfl)
+      (fun x hx => ?_)
+      (fun x hx => (houtL x (List.mem_of_mem_erase hx)).trans (houtL u₀ hu₀_mem).symm)
+      (fun x hx => hP base u₀ x tLo low
+        ((houtL x (List.mem_of_mem_erase hx)).trans (houtL u₀ hu₀_mem).symm))
+      (hfast base u₀ tLo low)
+    have hx_mem : x ∈ L := List.mem_of_mem_erase hx
+    have hne_x : u₀ ≠ x := fun heq => not_mem_erase_of_nodup hnd (heq ▸ hx)
+    exact Nat.lt_of_le_of_ne (hu₀_min x hx_mem) (fun h => hne_x (BitVec.eq_of_toNat_eq h))
 
 -- 2. Route A bridge (`AtMostCollisions → SufficientBits`)
 
@@ -492,119 +595,46 @@ theorem sufficientBits_of_atMostCollisions {k B : Nat}
     | mk lo hi =>
       dsimp only [out, secondOut, «Xoroshiro128++», nextLo, nextHi, xorDiff, rotl]
 
--- ## Counterexamples
-structure Counterexample where
-  k   : Nat
-  B   : Nat
-  o₁  : Word
-  los : List Word
-  deriving Repr
-
-def Counterexample.check (c : Counterexample) : Bool :=
-  match c.los with
-  | [] => false
-  | w₀ :: _ =>
-    decide (c.B < c.los.length ∧ c.los.Nodup) &&
-    c.los.all fun w =>
-      decide (BitVec.extractLsb' 0 c.k w = BitVec.extractLsb' 0 c.k w₀ ∧
-              secondOut (recoverState c.o₁ w) = secondOut (recoverState c.o₁ w₀))
-
-private theorem firstOut_recoverState (o lo : Word) :
-    («Xoroshiro128++» (recoverState o lo).lo (recoverState o lo).hi).1 = o := by
-  dsimp only [recoverState, recoverHi, «Xoroshiro128++», nextLo, nextHi, xorDiff, rotl]
-  bv_decide
-
-private theorem secondOut_eq_snd (s : XoroshiroState) :
-    secondOut s = («Xoroshiro128++» s.lo s.hi).2 := by
-  cases s
-  dsimp only [secondOut, «Xoroshiro128++», nextLo, nextHi, xorDiff, rotl]
-
-private lemma nodup_len_le : ∀ {A B : List Word}, A.Nodup → (∀ x ∈ A, x ∈ B) → A.length ≤ B.length
-  | [], _, _, _ => Nat.zero_le _
-  | a :: as, B, hnd, hsub => by
-      rw [List.nodup_cons] at hnd
-      have haB : a ∈ B := hsub a (by simp)
-      have hle := nodup_len_le (B := B.erase a) hnd.2 fun x hx =>
-        (List.mem_erase_of_ne (by rintro rfl; exact hnd.1 hx)).mpr (hsub x (by simp [hx]))
-      rw [List.length_erase_of_mem haB] at hle
-      cases B with
-      | nil => cases haB
-      | cons _ _ => exact Nat.succ_le_succ hle
-
-theorem Counterexample.not_sufficient (c : Counterexample) (h : c.check = true) :
-    ¬ SufficientBits c.k c.B := by
-  cases hlos : c.los with
-  | nil => simp [Counterexample.check, hlos] at h
-  | cons w₀ rest =>
-    simp only [Counterexample.check, hlos, Bool.and_eq_true, decide_eq_true_eq,
-      List.all_eq_true] at h
-    obtain ⟨⟨hlen, hnd⟩, hall⟩ := h
-    rintro ⟨candidates, hcand⟩
-    let C := candidates (BitVec.extractLsb' 0 c.k w₀) c.o₁ (secondOut (recoverState c.o₁ w₀))
-    have h0 := hcand (recoverState c.o₁ w₀)
-    dsimp only at h0
-    rw [firstOut_recoverState, ← secondOut_eq_snd] at h0
-    have hsub : ∀ w ∈ w₀ :: rest, w ∈ C.map XoroshiroState.lo := fun w hw => by
-      have ⟨hmask, hout⟩ := hall w hw
-      have hs := hcand (recoverState c.o₁ w)
-      dsimp only at hs
-      rw [firstOut_recoverState, ← secondOut_eq_snd, hout,
-        show (recoverState c.o₁ w).lo = w from rfl, hmask] at hs
-      exact List.mem_map.mpr ⟨recoverState c.o₁ w, hs.2, rfl⟩
-    have hle := nodup_len_le hnd hsub
-    rw [List.length_map] at hle
-    exact Nat.not_lt_of_ge (Nat.le_trans hle h0.1) hlen
-
-
--- # Hailmary theorems that hopefully make stuff faster
-/-- Plain prober (no extra hints). -/
+-- # Hailmary tactics
+/-- Fast factored prober without extra peel hints. -/
 macro "probe_sufficient_bits" : tactic => `(tactic| {
   apply sufficientBits_of_atMostCollisions
-  apply atMostCollisions_of_noStrictCollisions (P := fun _ _ _ => True) (fun _ _ _ _ _ => trivial)
-  dsimp only [NoStrictCollisions, NoStrictTail]
+  apply atMostCollisions_of_noStrictCollisionsFast (by decide)
+    (P := fun _ _ _ _ _ => True) (fun _ _ _ _ _ _ => trivial)
+  dsimp only [NoStrictCollisionsFast, NoStrictTailFast]
   intros
-  dsimp only [secondOut, recoverState, recoverHi, «Xoroshiro128++», nextLo, nextHi, xorDiff, rotl] at *
+  dsimp only [secondOut, recoverStateFast, combine, «Xoroshiro128++», nextLo, nextHi, xorDiff, rotl] at *
   bv_decide (config := { timeout := 120 })
 })
 
-/-- Hint-accelerated prober: pass a 2-copy soundness lemma and its predicate name. -/
+/-- Fast factored prober + 2-copy peel hints. -/
 macro "probe_sufficient_bits_with" hP:ident pDef:ident : tactic => `(tactic| {
   apply sufficientBits_of_atMostCollisions
-  apply atMostCollisions_of_noStrictCollisions $hP
-  dsimp only [NoStrictCollisions, NoStrictTail]
+  apply atMostCollisions_of_noStrictCollisionsFast (by decide) $hP
+  dsimp only [NoStrictCollisionsFast, NoStrictTailFast]
   intros
   unfold $pDef at *
-  dsimp only [secondOut, recoverState, recoverHi, «Xoroshiro128++», nextLo, nextHi, xorDiff, rotl] at *
+  dsimp only [secondOut, recoverStateFast, combine, «Xoroshiro128++», nextLo, nextHi, xorDiff, rotl] at *
   bv_decide (config := { timeout := 120 })
 })
 
-def peel43 (o w₀ w : Word) : Prop :=
-  BitVec.extractLsb' 0 43 (o - w) = BitVec.extractLsb' 0 43 (o - w₀) ∧
-  BitVec.extractLsb' 0 26 (recoverState o w).hi = BitVec.extractLsb' 0 26 (recoverState o w₀).hi ∧
-  BitVec.extractLsb' 36 7 (recoverState o w).hi = BitVec.extractLsb' 36 7 (recoverState o w₀).hi ∧
-  BitVec.extractLsb' 0 9 (nextHi (recoverState o w)) = BitVec.extractLsb' 0 9 (nextHi (recoverState o w₀))
+def peel43 (base u₀ u : BitVec 21) (tLo low : BitVec 43) : Prop :=
+  BitVec.extractLsb' 0 26 (recoverStateFast 43 base u tLo low).hi =
+    BitVec.extractLsb' 0 26 (recoverStateFast 43 base u₀ tLo low).hi ∧
+  BitVec.extractLsb' 36 7 (recoverStateFast 43 base u tLo low).hi =
+    BitVec.extractLsb' 36 7 (recoverStateFast 43 base u₀ tLo low).hi ∧
+  BitVec.extractLsb' 0 9 (nextHi (recoverStateFast 43 base u tLo low)) =
+    BitVec.extractLsb' 0 9 (nextHi (recoverStateFast 43 base u₀ tLo low))
 
-theorem peel43_sound (o w₀ w : Word)
-    (hmask : BitVec.extractLsb' 0 43 w = BitVec.extractLsb' 0 43 w₀)
-    (hout : secondOut (recoverState o w) = secondOut (recoverState o w₀)) :
-    peel43 o w₀ w := by
-  dsimp only [peel43, secondOut, recoverState, recoverHi, «Xoroshiro128++», nextLo, nextHi, xorDiff, rotl] at *
+theorem peel43_sound (base u₀ u : BitVec 21) (tLo low : BitVec 43)
+    (hout : secondOut (recoverStateFast 43 base u tLo low) =
+            secondOut (recoverStateFast 43 base u₀ tLo low)) :
+    peel43 base u₀ u tLo low := by
+  dsimp only [peel43, secondOut, recoverStateFast, combine, «Xoroshiro128++», nextLo, nextHi, xorDiff, rotl] at *
   bv_decide
-
 
 
 -- # Hailmary exhaustive SAT solving
-def counterexamples : List Counterexample := [
-  { k   := 44
-    B   := 1
-    o₁  := 16298406119510940304#64
-    los := [9222148951208141969#64, 13836948786565391505#64] },
-]
-
-theorem all_counterexamples_valid :
-    counterexamples.all Counterexample.check = true := by
-  decide
-
 -- slower
 -- theorem generic1 : SufficientBits 43 1 := by
 --   probe_sufficient_bits
