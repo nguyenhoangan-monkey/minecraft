@@ -2,16 +2,13 @@ module
 
 import Std.Tactic.BVDecide
 import Xoroshiro.Peel42.Prober
-import Xoroshiro.Peel42.Cover
+import Xoroshiro.Peel42.CoverPairs
 import Xoroshiro.Peel42.Soundness
 import Xoroshiro.Peel43.Cubes
 
 public import Xoroshiro.SATProber
 
 open BitVec
-
-def Cube42 (t₀ t₁ t₂ : BitVec 3) : Prop :=
-  NoTagCollisionsFast 42 peel42 t₀ [t₁, t₂]
 
 /-- Common 42-bit unfolding + concrete tag simplification shared by 44-bit and 43-bit cubes. -/
 local macro "peel42_simp_base" : tactic => `(tactic| (
