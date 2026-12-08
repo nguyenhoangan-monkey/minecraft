@@ -5,11 +5,6 @@ import Xoroshiro.WorldToDecoration
 
 open BitVec
 
--- # hypothesis, ideally hint should be 0
-def InverseActuallyWorks {α : Type} (hint : XoroshiroState → α)
-    (recover : α → Word → Word → XoroshiroState) : Prop :=
-  ∀ s, recover (hint s) («Xoroshiro128++» s.lo s.hi).1 («Xoroshiro128++» s.lo s.hi).2 = s
-
 -- # 45-bit + 2^8 search inverter
 namespace TreeSearch45
 
@@ -143,13 +138,75 @@ theorem searchLo_eq (s : XoroshiroState) :
     simp only [isValidLo, checkLo_self, beq_self_eq_true, Bool.and_self] at hmem
     cases hmem
 
--- **I gave it a 45 bits hint, combining with 2^8 operations, this is 53 bits**
-theorem recover_self :
-    InverseActuallyWorks (fun s => extractLsb' 0 45 s.lo)
-      (fun low45 out1 out2 => recover out1 out2 low45) := by
+
+-- **45 low bits of `lo` suffice by enumerating all 256 values of `lo[45:53]` to reach 53 bits.**
+-- which is honestly kinda shit
+def bruteForce_256 (out1 out2 : Word) (low45 : BitVec 45) : List XoroshiroState :=
+  (List.range 256).map fun n =>
+    stateOfLo out1 (loFromMid out1 out2 low45 (BitVec.ofNat 8 n))
+
+theorem sufficient : SufficientBits 45 256 := by
+  refine ⟨fun low45 out1 out2 => bruteForce_256 out1 out2 low45, ?_⟩
   intro s
-  dsimp only [InverseActuallyWorks, recover]
-  rw [searchLo_eq]
-  exact stateOfLo_self s
+  dsimp only
+  refine ⟨?_, ?_⟩
+  · simp only [bruteForce_256, List.length_map, List.length_range, Nat.le_refl]
+  · rw [bruteForce_256, List.mem_map]
+    refine ⟨(extractLsb' 45 8 s.lo).toNat, List.mem_range.2 (extractLsb' 45 8 s.lo).isLt, ?_⟩
+    have hbv : BitVec.ofNat 8 (extractLsb' 45 8 s.lo).toNat = extractLsb' 45 8 s.lo := by
+      rw [BitVec.ofNat_toNat, BitVec.setWidth_eq]
+    rw [hbv, loFromMid_self, stateOfLo_self]
+
+
+-- **but in theory... you can determine 45 low bits with just 1 candidate**
+-- which is non-trivial! this also mean that using the noncomputable proof below
+-- to show that we can have 44 bits with 2 candidates, 43 bits with 4 candidates, etc.
+-- aka formalizing bruteforcing
+open Classical in
+noncomputable def candidates45 (low45 : BitVec 45) (out1 out2 : Word) :
+    List XoroshiroState :=
+  if h : ∃ s : XoroshiroState,
+      «Xoroshiro128++» s.lo s.hi = (out1, out2) ∧ extractLsb' 0 45 s.lo = low45
+  then [Classical.choose h]
+  else []
+
+lemma candidates45_length_le_one (low45 : BitVec 45) (out1 out2 : Word) :
+    (candidates45 low45 out1 out2).length ≤ 1 := by
+  dsimp only [candidates45]
+  split <;> simp
+
+lemma self_mem_candidates45 (s : XoroshiroState) :
+    s ∈ candidates45 (extractLsb' 0 45 s.lo)
+      («Xoroshiro128++» s.lo s.hi).1 («Xoroshiro128++» s.lo s.hi).2 := by
+  dsimp only [candidates45]
+  split
+  · next h =>
+    obtain ⟨hstep, hl⟩ := Classical.choose_spec h
+    simp only [List.mem_singleton]
+    exact (eq_of_low45 _ s hstep hl).symm
+  · next h =>
+    exact False.elim (h ⟨s, rfl, rfl⟩)
+
+theorem sufficient_classical : SufficientBits 45 1 :=
+  ⟨candidates45, fun s => ⟨candidates45_length_le_one _ _ _, self_mem_candidates45 s⟩⟩
 
 end TreeSearch45
+
+
+
+-- namespace SAT40Bits
+-- theorem recover40_correct (hint : XoroshiroState → BitVec 40)
+--     (recover : Word → Word → BitVec 40 → XoroshiroState) : Prop :=
+--   ∀ s : XoroshiroState,
+--     let (out1, out2) := next64Twice s
+--     recover out1 out2 (hint s) = s
+
+-- theorem hint_necessary {k : Nat} (weakerHint : XoroshiroState → BitVec k) : Prop :=
+--   ∃ s₁ s₂ : XoroshiroState,
+--     s₁ ≠ s₂ ∧
+--     next64Twice s₁ = next64Twice s₂ ∧
+--     weakerHint s₁ = weakerHint s₂
+
+-- theorem recover_self : SufficientBits 40 := sorry
+
+-- end SAT40Bits
