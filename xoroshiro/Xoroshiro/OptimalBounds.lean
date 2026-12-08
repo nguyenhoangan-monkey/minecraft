@@ -1,7 +1,6 @@
 import Xoroshiro.WorldToDecoration
 import Xoroshiro.ReverseFuncs
-import Xoroshiro.SATProber
-
+import Xoroshiro.Peel43
 
 open BitVec
 
@@ -94,16 +93,8 @@ theorem necessary_le_45bits_one :
   exact not_sufficient_lt_45bits_one j (by omega) ⟨candidates, hcand⟩
 end Naive45
 
--- # 43-bit, 2 candidates, UNSAT search, divided to cubes
-namespace UNSATCube43
 
-private theorem cube43_00 : NoTagCollisionsFast 43 peel43 0#2 [2#2, 1#2] := by probe_cube_43_2
-private theorem cube43_01 : NoTagCollisionsFast 43 peel43 0#2 [2#2, 3#2] := by probe_cube_43_2
-private theorem cube43_10 : NoTagCollisionsFast 43 peel43 1#2 [3#2, 0#2] := by probe_cube_43_2
-private theorem cube43_11 : NoTagCollisionsFast 43 peel43 1#2 [3#2, 2#2] := by probe_cube_43_2
-
-theorem sufficient : SufficientBits 43 2 :=
-  sufficientBits_of_atMostCollisions
-    (atMostCollisions_43_2_of_cubes peel43_sound cube43_00 cube43_01 cube43_10 cube43_11)
-
-end UNSATCube43
+--# 43-bit, 2 candidates, UNSAT search, divided to cubes
+-- See Peel43.lean for more information
+theorem sufficient_43_2 : SufficientBits 43 2 :=
+  sufficient
