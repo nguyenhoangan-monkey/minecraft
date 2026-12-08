@@ -12,10 +12,10 @@ open BitVec
 /-! ## Part 1: 45 low bits of `lo` uniquely determine the state -/
 
 
-def maskLow (n : Nat) : Word :=
+@[expose] public def maskLow (n : Nat) : Word :=
   ((1 : Word) <<< n) - 1
 
-theorem maskLow_45 : maskLow 45 = 0x1fffffffffff#64 := by
+public theorem maskLow_45 : maskLow 45 = 0x1fffffffffff#64 := by
   unfold maskLow
   decide
 
@@ -116,7 +116,7 @@ theorem uniqueState_maskLow45 : uniqueStateGivenMask (maskLow 45) := by
 
 /-! ## Part 2: Ablation proof, dropping any bit `x < 45` allows collisions -/
 -- i lo₁ hi₁ lo₂ hi₂
-def ablationCounterexamples : List (Nat × Word × Word × Word × Word) := [
+@[expose] public def ablationCounterexamples : List (Nat × Word × Word × Word × Word) := [
   (0,  8950732263141256917,  9815270573203259391,  1422824748503117524, 17343376258706178048),
   (1,  9915771009739834323,  8530931212483174302, 17077796239026209745,  1369132816257392545),
   (2,   590592029872495829, 17779721390959624190, 17424765962006699217,   945981974224306178),
@@ -164,7 +164,7 @@ def ablationCounterexamples : List (Nat × Word × Word × Word × Word) := [
   (44,  6924065234078939308, 14771697183996347724,  2305535855280273580,   943517725668246860),
 ]
 
-public def checkAblation (x : Nat) : Bool :=
+@[expose] public def checkAblation (x : Nat) : Bool :=
   match ablationCounterexamples[x]? with
   | none => false
   | some (i, lo₁, hi₁, lo₂, hi₂) =>

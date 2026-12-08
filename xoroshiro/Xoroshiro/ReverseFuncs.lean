@@ -58,7 +58,7 @@ theorem recoverHi_fst (s : XoroshiroState) :
   dsimp only [«Xoroshiro128++»]
   exact recoverHi_spec s.lo s.hi
 
-theorem stateOfLo_self (s : XoroshiroState) :
+public theorem stateOfLo_self (s : XoroshiroState) :
     stateOfLo («Xoroshiro128++» s.lo s.hi).1 s.lo = s := by
   rcases s with ⟨lo, hi⟩
   unfold stateOfLo
