@@ -82,3 +82,22 @@ def «Xoroshiro128++» (lo hi : Word) : Word × Word :=
 
 theorem «next64Twice_iff_Xoroshiro128++» s :
     next64Twice s = «Xoroshiro128++» s.lo s.hi := rfl
+
+
+-- hypothesis, only applicable to that implementation, is not global
+open BitVec
+def SufficientBits (k budget : Nat) : Prop :=
+  ∃ (candidates : BitVec k → Word → Word → List XoroshiroState),
+    ∀ s,
+      let out := «Xoroshiro128++» s.lo s.hi
+      (candidates (extractLsb' 0 k s.lo) out.1 out.2).length ≤ budget ∧
+      s ∈ candidates (extractLsb' 0 k s.lo) out.1 out.2
+
+def NecessaryBits (k budget : Nat) : Prop :=
+  ∀ {j : Nat}
+    (candidates : BitVec j → Word → Word → List XoroshiroState),
+    (∀ s,
+      let out := «Xoroshiro128++» s.lo s.hi
+      (candidates (extractLsb' 0 j s.lo) out.1 out.2).length ≤ budget ∧
+      s ∈ candidates (extractLsb' 0 j s.lo) out.1 out.2) →
+    k ≤ j
