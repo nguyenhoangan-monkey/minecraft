@@ -1,11 +1,13 @@
 module
 
+import Std.Tactic.BVDecide
 import Mathlib.Tactic.IntervalCases
 
 import Xoroshiro.WorldToDecoration
+import Xoroshiro.SATProber
 public import Xoroshiro.ReverseFuncs
 import Xoroshiro.Peel43.Cubes
-import Xoroshiro.Peel42.Cubes
+-- import Xoroshiro.Peel42Naive.Cubes -- too computationally expensive
 
 open BitVec
 
@@ -21,7 +23,7 @@ def bruteForce_256 (out1 out2 : Word) (low45 : BitVec 45) : List XoroshiroState 
   (List.range 256).map fun n =>
     stateOfLo out1 (loFromMid out1 out2 low45 (BitVec.ofNat 8 n))
 
-theorem sufficient : SufficientBits 45 256 := by
+public theorem sufficient : SufficientBits 45 256 := by
   refine ⟨fun low45 out1 out2 => bruteForce_256 out1 out2 low45, ?_⟩
   intro s
   dsimp only
@@ -58,7 +60,7 @@ theorem self_mem_candidates45 (s : XoroshiroState) :
   · next h =>
     exact False.elim (h ⟨s, rfl, rfl⟩)
 
-theorem sufficient_classical : SufficientBits 45 1 :=
+public theorem sufficient_classical : SufficientBits 45 1 :=
   ⟨candidates45, fun s => ⟨candidates45_length_le_one _ _ _, self_mem_candidates45 s⟩⟩
 end TreeSearch45
 
@@ -91,7 +93,7 @@ theorem not_sufficient_lt_45bits_one :
 
 -- ... which is kinda obvious if you look at it the contrapositive way
 -- you need at least 1 candidate from 0 to 45
-theorem necessary_le_45bits_one :
+public theorem necessary_le_45bits_one :
     ∀ a ≤ 45, NecessaryBits a 1 := by
   intro a ha j candidates hcand
   by_contra h
@@ -100,12 +102,14 @@ end Naive45
 
 
 --# 43-bit, 2 candidates, UNSAT search, divided to cubes
--- See Peel43.lean for more information
-theorem sufficient_43_2 : SufficientBits 43 2 :=
-  Peel43.sufficient_43
+-- See Peel43.Cubes for more information
+public theorem sufficient_43_2 : SufficientBits 43 2 :=
+  sufficient_43
 
 
--- --# 42-bit, 2 candidates, UNSAT search, divided to cubes
--- -- See Peel43.lean for more information
--- theorem sufficient_42_2 : SufficientBits 42 2 :=
---   Peel42.sufficient_42
+--# 42-bit, 2 candidates, UNSAT search, divided to cubes
+-- See Peel42Naive.Cubes for more information
+-- too computationally expensive to actually be run
+
+-- public theorem sufficient_42_2 : SufficientBits 42 2 :=
+--   sufficient_42
