@@ -602,6 +602,7 @@ macro "probe_sufficient_bits" : tactic => `(tactic| {
   apply atMostCollisions_of_noStrictCollisionsFast (by decide)
     (P := fun _ _ _ _ _ => True) (fun _ _ _ _ _ _ => trivial)
   dsimp only [NoStrictCollisionsFast, NoStrictTailFast]
+  simp only [Nat.reduceSub]
   intros
   dsimp only [secondOut, recoverStateFast, combine, «Xoroshiro128++», nextLo, nextHi, xorDiff, rotl] at *
   bv_decide (config := { timeout := 120 })
@@ -612,11 +613,13 @@ macro "probe_sufficient_bits_with" hP:ident pDef:ident : tactic => `(tactic| {
   apply sufficientBits_of_atMostCollisions
   apply atMostCollisions_of_noStrictCollisionsFast (by decide) $hP
   dsimp only [NoStrictCollisionsFast, NoStrictTailFast]
+  simp only [Nat.reduceSub]
   intros
   unfold $pDef at *
   dsimp only [secondOut, recoverStateFast, combine, «Xoroshiro128++», nextLo, nextHi, xorDiff, rotl] at *
   bv_decide (config := { timeout := 120 })
 })
+
 
 def peel43 (base u₀ u : BitVec 21) (tLo low : BitVec 43) : Prop :=
   BitVec.extractLsb' 0 26 (recoverStateFast 43 base u tLo low).hi =
@@ -636,12 +639,12 @@ theorem peel43_sound (base u₀ u : BitVec 21) (tLo low : BitVec 43)
 
 -- # Hailmary exhaustive SAT solving
 -- slower
--- theorem generic1 : SufficientBits 43 1 := by
---   probe_sufficient_bits
+theorem generic1 : SufficientBits 44 2 := by
+  probe_sufficient_bits
 
 -- faster
--- theorem generic2 : SufficientBits 43 1 := by
---   probe_sufficient_bits_with peel43_sound peel43
+theorem generic2 : SufficientBits 43 2 := by
+  probe_sufficient_bits_with peel43_sound peel43
 
 
 end Prober
