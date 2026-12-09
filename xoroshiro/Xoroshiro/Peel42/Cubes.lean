@@ -2,7 +2,7 @@ module
 
 import Std.Tactic.BVDecide
 import Xoroshiro.Peel42.Prober
-import Xoroshiro.Peel42.CoverPairs
+import Xoroshiro.Peel42.Cover
 import Xoroshiro.Peel42.Soundness
 import Xoroshiro.Peel43.Cubes
 
@@ -46,6 +46,10 @@ local macro "probe_cube_43" : tactic => `(tactic| (
   unfold tight43 tight42 at *
   peel42_dsimp_bv
 ))
+
+def Cube42 (t₀ t₁ t₂ : BitVec 3) : Prop :=
+  NoTagCollisionsFast 42 peel42 t₀ [t₁, t₂]
+
 
 /-- Pre-expanded case-split on `borrow36(u₁) = borrow36(u₀)` with concrete `BitVec 22` / `BitVec 19`
     binders so `NoTagCollisionsFast`, `WithAllP`, and `64 - 42 - 3` reduce once instead of 96 times. -/
@@ -91,7 +95,6 @@ local macro "probe_split_43" : tactic => `(tactic| {
   · probe_cube_43
   · probe_cube_43
 })
-
 
 -- Group 1: {0, 4} (44-bit pair)
 theorem cube42_04_1 : Cube42 0#3 4#3 1#3 := by probe_split_44
