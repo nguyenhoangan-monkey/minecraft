@@ -43,34 +43,6 @@ theorem refuted : ¬ Statement := fun h =>
 
 end Conjecture1_1
 
-
-/-!
-## 1.2 Anchor-Only `Cube42Lean` (Dropping Duplicate `s₁` in `hp21`)
-
-Every `Cube42` goal currently carries `peel42 base u₁ u₂ tLo low`, forcing `bv_decide` to
-bitblast a second 64-bit adder `s₁`. Anchoring both `u₁` and `u₂` strictly to `u₀`
-eliminates `s₁`.
--/
-
-def Cube42 (t₀ t₁ t₂ : BitVec 3) : Prop :=
-  NoTagCollisionsFast 42 peel42 t₀ [t₁, t₂]
-
-def Cube42Lean (t₀ t₁ t₂ : BitVec 3) : Prop :=
-  ∀ (base : BitVec 22) (v₀ v₁ v₂ : BitVec 19) (tLo low : BitVec 42),
-    let u₀ := mkU 42 v₀ t₀
-    let u₁ := mkU 42 v₁ t₁
-    let u₂ := mkU 42 v₂ t₂
-    secondOut (recoverStateFast 42 base u₁ tLo low) =
-      secondOut (recoverStateFast 42 base u₀ tLo low) →
-    secondOut (recoverStateFast 42 base u₂ tLo low) =
-      secondOut (recoverStateFast 42 base u₀ tLo low) →
-    peel42 base u₀ u₁ tLo low →
-    peel42 base u₀ u₂ tLo low →
-    False
-
-theorem cube42_of_lean {t₀ t₁ t₂ : BitVec 3} (h : Cube42Lean t₀ t₁ t₂) :
-    Cube42 t₀ t₁ t₂ := sorry
-
 /-!
 ## 1.3 Low-Cone Projection: Pre-Substituted `d`, Canceled `c_out25`, and Split-`S2` Adder
 
