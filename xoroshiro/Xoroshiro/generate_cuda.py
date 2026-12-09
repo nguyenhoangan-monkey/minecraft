@@ -294,11 +294,11 @@ def generate_lean_code(
 
     guess_spec = ", ".join(f"({reg}, {bit})" for reg, bit in (lean_hint(s) for s in guess_syms))
     out_set = set(out_syms)
-    def ref(s: str, parens: bool = False) -> str:
+
+    def ref(s: str) -> str:
         if s in out_set:
             stem, bit = split_var(s)
-            tok = f"{LEAN_STEM[stem]} {bit}"
-            return f"({tok})" if parens else tok
+            return f"{LEAN_STEM[stem]} {bit}"
         return lean_var(s)
 
     out_lets = "\n".join([
@@ -307,24 +307,25 @@ def generate_lean_code(
         "  let g := g.getLsbD",
     ])
 
-    body_lines = []
-    for i, sym in enumerate(guess_syms):
-        reg, bit = lean_hint(sym)
-        body_lines.append(f"  bindB {reg} {bit} (g {i}) fun {lean_var(sym)} =>")
+    body_lines = [
+        f"  have {lean_var(sym)} := g {i}"
+        for i, sym in enumerate(guess_syms)
+    ]
 
     for kind, out_name, in_names in steps:
-        reg, bit = lean_hint(out_name)
         if kind == "xor":
             expr = " ^^ ".join(ref(n) for n in in_names)
         else:
-            args = [ref(n, parens=(len(in_names) == 3)) for n in in_names]
+            args = [ref(n) for n in in_names]
             if len(args) == 2:
                 expr = f"{args[0]} && {args[1]}"
             elif len(args) == 3:
-                expr = f"maj {args[0]} {args[1]} {args[2]}"
+                a, b, c = args
+                expr = f"({a} && {b}) || ({c} && ({a} ^^ {b}))"
             else:
                 raise ValueError(f"Carry expects 2 or 3 inputs, got {len(args)}")
-        body_lines.append(f"  bindB {reg} {bit} ({expr}) fun {lean_var(out_name)} =>")
+        body_lines.append(f"  have {lean_var(out_name)} := {expr}")
+
     body = "\n".join(body_lines)
     return f"""module
 
@@ -333,9 +334,6 @@ deriving Repr, DecidableEq
 
 public abbrev W := BitVec 64
 
-@[expose, inline] public def bindB {{α : Type}} (_r : Reg) (_i : Nat) (v : Bool) (k : Bool → α) : α := k v
-@[expose, inline] public def maj (a b c : Bool) : Bool := (a && b) || (b && c) || (a && c)
-
 @[expose] public def pack8 (b0 b1 b2 b3 b4 b5 b6 b7 : Bool) : BitVec 8 :=
   BitVec.cons b7 (BitVec.cons b6 (BitVec.cons b5 (BitVec.cons b4
   (BitVec.cons b3 (BitVec.cons b2 (BitVec.cons b1 (BitVec.cons b0 0#0)))))))
@@ -343,8 +341,7 @@ public abbrev W := BitVec 64
 @[expose] public def guessSpec : List (Reg × Nat) := [{guess_spec}]
 public abbrev nGuess : Nat := guessSpec.length
 
-set_option maxRecDepth 8192 in
-set_option maxHeartbeats 0 in
+set_option maxRecDepth 4096 in
 @[expose] public def reconstruct (ω Ω : W) (g : BitVec nGuess) : W × W :=
 {out_lets}
 {body}
