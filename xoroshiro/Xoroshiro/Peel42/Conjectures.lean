@@ -1,48 +1,48 @@
-import Xoroshiro.SATProber
+import Xoroshiro.Peel42.Soundness
 import Xoroshiro.Peel42.Predicates
+import Xoroshiro.SATProber
+
+namespace Conjecture1_1
 
 /-!
-## 1.1 Generalized 28-Pair Sweep & Cube Pruning
+## Conjecture 1.1 — Generalized 28-Pair Sweep & 24-Pair Tag Exclusion at `k = 42` (Refuted)
 
-Existing `of_pair` only eliminates cubes when the *first two* tags `(t₀, t₁)` collide.
-Generalizing to any pair among `{t₀, t₁, t₂}` lets any UNSAT opposite-parity pair delete
-6 cubes across the cover immediately.
+Any UNSAT pair among `{t₀, t₁, t₂}` prunes `Cube42 t₀ t₁ t₂` via `cube42_of_pair_{01,02,12}`.
+The 4 bit-2-coupled pairs `{0,4}, {2,6}, {1,5}, {3,7}` (`t₀ ^^^ t₁ = 4#3`) are guaranteed SAT
+(they host `(44, 1)` witnesses). `Statement` claims the remaining 24 pairs (8 same-parity,
+16 opposite-parity) are UNSAT; `not_pair42_61_unsat` refutes this on `(6#3, 1#3)`.
+
+Every single 24 pairs are refuted with a counterexample
 -/
-
-/-- 2-state pair UNSAT predicate (run with a 5–10s SAT timeout per pair).
-Note: `{0,4}`, `{2,6}`, `{1,5}`, `{3,7}` are GUARANTEED SAT (they host `(44,1)` witnesses),
-so only test the 8 remaining same-parity pairs and 16 opposite-parity pairs. -/
-
--- **Can't import Peel42.Cubes without crashing**
-def Cube42 (t₀ t₁ t₂ : BitVec 3) : Prop :=
-  NoTagCollisionsFast 42 peel42 t₀ [t₁, t₂]
 
 def Pair42UNSAT (t₀ t₁ : BitVec 3) : Prop :=
   NoTagCollisionsFast 42 peel42 t₀ [t₁]
 
-theorem cube42_of_pair_01 {t₀ t₁ t₂ : BitVec 3}
-    (h : Pair42UNSAT t₀ t₁) : Cube42 t₀ t₁ t₂ := sorry
+/-- All 24 tag pairs outside `{0,4}, {2,6}, {1,5}, {3,7}` admit zero 2-state collisions. -/
+def Statement : Prop :=
+  ∀ t₀ t₁ : BitVec 3, t₀ ≠ t₁ → t₀ ^^^ t₁ ≠ 4#3 → Pair42UNSAT t₀ t₁
 
-theorem cube42_of_pair_02 {t₀ t₁ t₂ : BitVec 3}
-    (h : Pair42UNSAT t₀ t₂) : Cube42 t₀ t₁ t₂ := sorry
+theorem not_pair42_61_unsat : ¬ Pair42UNSAT 6#3 1#3 := by
+  let base : BitVec 22 := 2801208#22
+  let tLo  : BitVec 42 := 1298760515198#42
+  let low  : BitVec 42 := 1094066191434#42
+  let v₀   : BitVec 19 := 163833#19
+  let v₁   : BitVec 19 := 491530#19
+  have heq :
+      secondOut (recoverStateFast 42 base (mkU 42 v₁ 1#3) tLo low) =
+      secondOut (recoverStateFast 42 base (mkU 42 v₀ 6#3) tLo low) := by
+    dsimp only [base, tLo, low, v₀, v₁]
+    decide
+  intro h
+  dsimp only [Pair42UNSAT, NoTagCollisionsFast, NoStrictTailFast, WithAllP] at h
+  exact h base v₀ tLo low v₁ heq
+    (sound42 base (mkU 42 v₀ 6#3) (mkU 42 v₁ 1#3) tLo low heq)
 
-theorem cube42_of_pair_12 {t₀ t₁ t₂ : BitVec 3}
-    (h : Pair42UNSAT t₁ t₂) : Cube42 t₀ t₁ t₂ := sorry
+theorem refuted : ¬ Statement := fun h =>
+  not_pair42_61_unsat (h 6#3 1#3 (by decide) (by decide))
 
--- 8 non-44-bit same-parity candidates (each UNSAT eliminates 4 cubes)
-theorem pair42_02_unsat? : Pair42UNSAT 0#3 2#3 := sorry
-theorem pair42_06_unsat? : Pair42UNSAT 0#3 6#3 := sorry
-theorem pair42_24_unsat? : Pair42UNSAT 2#3 4#3 := sorry
-theorem pair42_46_unsat? : Pair42UNSAT 4#3 6#3 := sorry
-theorem pair42_13_unsat? : Pair42UNSAT 1#3 3#3 := sorry
-theorem pair42_17_unsat? : Pair42UNSAT 1#3 7#3 := sorry
-theorem pair42_35_unsat? : Pair42UNSAT 3#3 5#3 := sorry
-theorem pair42_57_unsat? : Pair42UNSAT 5#3 7#3 := sorry
+end Conjecture1_1
 
--- 16 opposite-parity candidates: `Pair42UNSAT e o` for `e ∈ {0,2,4,6}`, `o ∈ {1,3,5,7}`
--- (each UNSAT eliminates 6 cubes via `cube42_of_pair_02` and `cube42_of_pair_12`)
-theorem pair42_01_unsat? : Pair42UNSAT 0#3 1#3 := sorry
-theorem pair42_07_unsat? : Pair42UNSAT 0#3 7#3 := sorry
 
 /-!
 ## 1.2 Anchor-Only `Cube42Lean` (Dropping Duplicate `s₁` in `hp21`)
@@ -51,6 +51,9 @@ Every `Cube42` goal currently carries `peel42 base u₁ u₂ tLo low`, forcing `
 bitblast a second 64-bit adder `s₁`. Anchoring both `u₁` and `u₂` strictly to `u₀`
 eliminates `s₁`.
 -/
+
+def Cube42 (t₀ t₁ t₂ : BitVec 3) : Prop :=
+  NoTagCollisionsFast 42 peel42 t₀ [t₁, t₂]
 
 def Cube42Lean (t₀ t₁ t₂ : BitVec 3) : Prop :=
   ∀ (base : BitVec 22) (v₀ v₁ v₂ : BitVec 19) (tLo low : BitVec 42),

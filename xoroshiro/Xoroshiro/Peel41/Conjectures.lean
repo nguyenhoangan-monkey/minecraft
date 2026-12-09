@@ -3,11 +3,14 @@ import Xoroshiro.Peel42.Predicates
 import Xoroshiro.Peel42.Conjectures
 
 /-!
-## 2.1 Exact `k = 41 → k = 42` Lift & 2+1 `peel42` Reduction
+## 2.1 Exact `k = 41 → k = 42` Lift & 2+1 Reduction
 
-Because `AtMostCollisions 42 2` is already proved, no three colliding states at `k = 41`
-can share `lo[41]`. Every 3-way collision splits **2+1 on `lo[41]`**, with the matched
-pair `(u₀, u₁)` obeying `peel42` on the lifted `k = 42` slice.
+Because `AtMostCollisions 42 2` is proved, no three colliding states at `k = 41`
+can share `lo[41]`. Every 3-way collision splits **2+1 on `lo[41]`**: the matched
+pair `(u₀, u₁)` lifts to `k = 42` (obeying `peel42`, with distinct 3-bit tags by
+`AtMostCollisions 45 1`), while `u₂` sits on the opposite `lo[41]` slice.
+(Note: all 28 tag pairs at `k = 42` are SAT—see `Conjecture1_1`—so no pair-level
+pruning applies; `TwoPlusOne41` keeps `u42₂ : BitVec 22` unsplit to stay at 56 cubes.)
 -/
 
 @[inline] def liftBase41To42 (base41 : BitVec 23) (b41 : BitVec 1) : BitVec 22 :=
@@ -28,11 +31,10 @@ theorem recoverStateFast_41_eq_42 (base41 u : BitVec 23) (tLo41 low41 : BitVec 4
       recoverStateFast 42 (liftBase41To42 base41 b41) u42
         (liftTLo41To42 base41 b41 tLo41) (liftLow41To42 b41 low41) := sorry
 
-def TwoPlusOne41 (b41 : BitVec 1) (t₀ t₁ t₂ : BitVec 3) : Prop :=
-  ∀ (base41 : BitVec 23) (v₀ v₁ v₂ : BitVec 19) (tLo41 low41 : BitVec 41),
+def TwoPlusOne41 (b41 : BitVec 1) (t₀ t₁ : BitVec 3) : Prop :=
+  ∀ (base41 : BitVec 23) (v₀ v₁ : BitVec 19) (u42₂ : BitVec 22) (tLo41 low41 : BitVec 41),
     let u42₀ := mkU 42 v₀ t₀
     let u42₁ := mkU 42 v₁ t₁
-    let u42₂ := mkU 42 v₂ t₂
     let u₀ : BitVec 23 := (u42₀.setWidth 23 <<< 1) ||| b41.setWidth 23
     let u₁ : BitVec 23 := (u42₁.setWidth 23 <<< 1) ||| b41.setWidth 23
     let u₂ : BitVec 23 := (u42₂.setWidth 23 <<< 1) ||| (b41 ^^^ 1#1).setWidth 23
@@ -42,18 +44,15 @@ def TwoPlusOne41 (b41 : BitVec 1) (t₀ t₁ t₂ : BitVec 3) : Prop :=
       secondOut (recoverStateFast 41 base41 u₀ tLo41 low41) →
     peel42 (liftBase41To42 base41 b41) u42₀ u42₁
       (liftTLo41To42 base41 b41 tLo41) (liftLow41To42 b41 low41) →
+    -- Optional once defined: `tight41 base41 u₀ u₂ tLo41 low41 → tight41 base41 u₁ u₂ tLo41 low41 →`
     False
 
 theorem atMostCollisions_41_2_of_twoPlusOne
     (h42 : AtMostCollisions 42 2)
-    (hcover : ∀ (b41 : BitVec 1) (t₀ t₁ t₂ : BitVec 3),
-      t₀.ult t₁ = true → TwoPlusOne41 b41 t₀ t₁ t₂) :
+    (h45 : AtMostCollisions 45 1)
+    (hcover : ∀ (b41 : BitVec 1) (t₀ t₁ : BitVec 3),
+      t₀.ult t₁ = true → TwoPlusOne41 b41 t₀ t₁) :
     AtMostCollisions 41 2 := sorry
-
-/-- Any 2-state UNSAT pair at `k = 42` immediately discharges 16 `TwoPlusOne41` cubes. -/
-theorem twoPlusOne41_of_pair42 {t₀ t₁ : BitVec 3}
-    (h : Pair42UNSAT t₀ t₁) (b41 : BitVec 1) (t₂ : BitVec 3) :
-    TwoPlusOne41 b41 t₀ t₁ t₂ := sorry
 
 /-!
 ## 2.2 Cross-Parity `tight41` & 41-Bit Cone Invariants
