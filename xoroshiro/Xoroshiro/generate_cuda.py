@@ -187,36 +187,6 @@ def min_weight_dependent_row(dep_matrix: np.ndarray, dep: np.ndarray) -> int | N
     return None if valid.size == 0 else int(valid[np.argmin(dep_matrix[valid].sum(axis=1))])
 
 
-# Lean 1-char stems (lowercase = S1, uppercase = S2):
-#   ℓ/L = lo, h/H = hi, a/A = carry1 (ca), s/S = sum (is), b/B = carry2 (cb), ω/Ω = out
-LEAN_STEM = {
-    "S1_lo": "ℓ", "S1_hi": "h", "S1_ca": "a", "S1_is": "s", "S1_cb": "b", "S1_out": "ω",
-    "S2_lo": "L", "S2_hi": "H", "S2_ca": "A", "S2_is": "S", "S2_cb": "B", "S2_out": "Ω",
-}
-SUB_DIGITS = str.maketrans("0123456789", "₀₁₂₃₄₅₆₇₈₉")
-
-
-def split_var(name: str) -> tuple[str, int]:
-    prefix, suffix = name.rsplit("_", 1)
-    if not suffix.isdigit():
-        raise ValueError(f"Variable name must end with a numeric index: {name!r}")
-    return prefix, int(suffix)
-
-
-def format_var(name: str) -> str:
-    prefix, bit = split_var(name)
-    return f"{prefix}[{bit}]"
-
-
-def lean_var(name: str) -> str:
-    prefix, bit = split_var(name)
-    return f"{LEAN_STEM[prefix]}{str(bit).translate(SUB_DIGITS)}"
-
-
-def lean_true_bit(name: str) -> str:
-    prefix, bit = split_var(name)
-    return f"{LEAN_STEM[prefix]}.getLsbD {bit}"
-
 
 def solve_steps(
     full_system: np.ndarray,
@@ -248,6 +218,16 @@ def solve_steps(
             break
     return guess_syms, out_syms, steps, known
 
+def split_var(name: str) -> tuple[str, int]:
+    prefix, suffix = name.rsplit("_", 1)
+    if not suffix.isdigit():
+        raise ValueError(f"Variable name must end with a numeric index: {name!r}")
+    return prefix, int(suffix)
+
+
+def format_var(name: str) -> str:
+    prefix, bit = split_var(name)
+    return f"{prefix}[{bit}]"
 
 def format_xor_cuda(output_name: str, input_names: list[str]) -> str:
     return f"{format_var(output_name)} = {' ^ '.join(format_var(n) for n in input_names)};"
@@ -272,136 +252,104 @@ def generate_cuda_lines(full_system: np.ndarray, row_vars: list[str], carry_ops:
     return lines
 
 
+
+
+# Lean 1-char stems (lowercase = S1, uppercase = S2):
+#   ℓ/L = lo, h/H = hi, a/A = carry1 (ca), s/S = sum (is), b/B = carry2 (cb), ω/Ω = out
+LEAN_STEM = {
+    "S1_lo": "ℓ", "S1_hi": "h", "S1_ca": "a", "S1_is": "s", "S1_cb": "b", "S1_out": "ω",
+    "S2_lo": "L", "S2_hi": "H", "S2_ca": "A", "S2_is": "S", "S2_cb": "B", "S2_out": "Ω",
+}
+SUB_DIGITS = str.maketrans("0123456789", "₀₁₂₃₄₅₆₇₈₉")
+
+
+def lean_var(name: str) -> str:
+    prefix, bit = split_var(name)
+    return f"{LEAN_STEM[prefix]}{str(bit).translate(SUB_DIGITS)}"
+
+
+def lean_hint(name: str) -> tuple[str, int]:
+    prefix, bit = split_var(name)
+    return f".{LEAN_STEM[prefix]}", bit
+
+
 def _lean_pack64(prefix: str) -> str:
-    chunks = [
+    return " ++\n   ".join(
         f"pack8 {' '.join(lean_var(f'{prefix}_{b:02d}') for b in range(hi - 7, hi + 1))}"
         for hi in range(63, -1, -8)
-    ]
-    return " ++\n   ".join(chunks)
+    )
 
 
-def generate_lean_code(full_system: np.ndarray, row_vars: list[str], carry_ops: list[tuple[str, tuple[str, ...]]], initial_known: np.ndarray) -> str:
+def generate_lean_code(
+    full_system: np.ndarray,
+    row_vars: list[str],
+    carry_ops: list[tuple[str, tuple[str, ...]]],
+    initial_known: np.ndarray,
+) -> str:
     guess_syms, out_syms, steps, known = solve_steps(full_system, row_vars, carry_ops, initial_known)
     row_index = {name: idx for idx, name in enumerate(row_vars)}
     missing = [f"{p}_{b:02d}" for p in ("S1_lo", "S1_hi") for b in range(64) if not known[row_index[f"{p}_{b:02d}"]]]
     if missing:
         raise ValueError(f"Incomplete derivation; missing target bits: {missing[:8]} (total {len(missing)})")
 
-    n_guess = len(guess_syms)
-    guess_cases = "\n".join(f"    | {i} => {lean_true_bit(sym)}" for i, sym in enumerate(guess_syms))
-    out_lets = "\n".join(f"  let {lean_var(sym)} := {lean_true_bit(sym)}" for sym in out_syms)
+    guess_spec = ", ".join(f"({reg}, {bit})" for reg, bit in (lean_hint(s) for s in guess_syms))
+    out_set = set(out_syms)
+    def ref(s: str, parens: bool = False) -> str:
+        if s in out_set:
+            stem, bit = split_var(s)
+            tok = f"{LEAN_STEM[stem]} {bit}"
+            return f"({tok})" if parens else tok
+        return lean_var(s)
 
-    body_lines = [f"  bindB (g.getLsbD {i}) fun {lean_var(sym)} =>" for i, sym in enumerate(guess_syms)]
-    proof_lines = [f"  refine bindB_step (b := {lean_true_bit(sym)}) (by guess_step) ?_; dsimp only" for sym in guess_syms]
+    out_lets = "\n".join([
+        "  let ω := ω.getLsbD",
+        "  let Ω := Ω.getLsbD",
+        "  let g := g.getLsbD",
+    ])
+
+    body_lines = []
+    for i, sym in enumerate(guess_syms):
+        reg, bit = lean_hint(sym)
+        body_lines.append(f"  bindB {reg} {bit} (g {i}) fun {lean_var(sym)} =>")
 
     for kind, out_name, in_names in steps:
+        reg, bit = lean_hint(out_name)
         if kind == "xor":
-            expr = " ^^ ".join(lean_var(n) for n in in_names)
-            tactic = "bv_decide"
+            expr = " ^^ ".join(ref(n) for n in in_names)
         else:
-            args = [lean_var(n) for n in in_names]
+            args = [ref(n, parens=(len(in_names) == 3)) for n in in_names]
             if len(args) == 2:
-                expr, tactic = f"{args[0]} && {args[1]}", "bv_decide"
+                expr = f"{args[0]} && {args[1]}"
             elif len(args) == 3:
-                expr, tactic = f"maj {args[0]} {args[1]} {args[2]}", "carry_step"
+                expr = f"maj {args[0]} {args[1]} {args[2]}"
             else:
                 raise ValueError(f"Carry expects 2 or 3 inputs, got {len(args)}")
-        body_lines.append(f"  bindB ({expr}) fun {lean_var(out_name)} =>")
-        proof_lines.append(f"  refine bindB_step (b := {lean_true_bit(out_name)}) (by {tactic}) ?_; dsimp only")
+        body_lines.append(f"  bindB {reg} {bit} ({expr}) fun {lean_var(out_name)} =>")
+    body = "\n".join(body_lines)
+    return f"""module
 
-    return f"""import Std.Tactic.BVDecide
+public inductive Reg | ℓ | h | a | s | b | ω | L | H | A | S | B | Ω
+deriving Repr, DecidableEq
 
-namespace XoroshiroSolver
+public abbrev W := BitVec 64
 
-abbrev W := BitVec 64
+@[expose, inline] public def bindB {{α : Type}} (_r : Reg) (_i : Nat) (v : Bool) (k : Bool → α) : α := k v
+@[expose, inline] public def maj (a b c : Bool) : Bool := (a && b) || (b && c) || (a && c)
 
-@[inline] def rotl (x : W) (k : Nat) : W := (x <<< k) ||| (x >>> (64 - k))
-@[inline] def maj (a b c : Bool) : Bool := (a && b) || (b && c) || (a && c)
-@[inline] def carryVec (x y : W) : W :=
-  (((0#1 ++ x) + (0#1 ++ y)) ^^^ (0#1 ++ x) ^^^ (0#1 ++ y)).extractLsb' 1 64
-
-def pack8 (b0 b1 b2 b3 b4 b5 b6 b7 : Bool) : BitVec 8 :=
+@[expose] public def pack8 (b0 b1 b2 b3 b4 b5 b6 b7 : Bool) : BitVec 8 :=
   BitVec.cons b7 (BitVec.cons b6 (BitVec.cons b5 (BitVec.cons b4
   (BitVec.cons b3 (BitVec.cons b2 (BitVec.cons b1 (BitVec.cons b0 0#0)))))))
 
-@[inline] def bindB {{α : Type}} (v : Bool) (k : Bool → α) : α := k v
+@[expose] public def guessSpec : List (Reg × Nat) := [{guess_spec}]
+public abbrev nGuess : Nat := guessSpec.length
 
-private theorem bindB_step {{α : Type}} {{a b : Bool}} {{k : Bool → α}} {{r : α}}
-    (h : a = b) (hk : k b = r) : bindB a k = r := by
-  rw [bindB, h]; exact hk
-
-def forward (ℓ h : W) : W × W :=
-  let σ  := ℓ + h
-  let r  := rotl σ 17
-  let ω  := r + ℓ
-  let t  := h ^^^ ℓ
-  let ℓ' := rotl ℓ 49 ^^^ t ^^^ (t <<< 21)
-  let h' := rotl t 28
-  let σ' := ℓ' + h'
-  let r' := rotl σ' 17
-  let ω' := r' + ℓ'
-  (ω, ω')
-
-def isValid (ℓ h ω ω' : W) : Bool :=
-  (forward ℓ h).1 == ω && (forward ℓ h).2 == ω'
-
-def extractGuess (ℓ h : W) : BitVec {n_guess} :=
-  let σ  := ℓ + h
-  let α  := carryVec ℓ h
-  let r  := rotl σ 17
-  let ω  := r + ℓ
-  let β  := carryVec r ℓ
-  let t  := h ^^^ ℓ
-  let ℓ' := rotl ℓ 49 ^^^ t ^^^ (t <<< 21)
-  let h' := rotl t 28
-  let σ' := ℓ' + h'
-  let α' := carryVec ℓ' h'
-  let r' := rotl σ' 17
-  let ω' := r' + ℓ'
-  let β' := carryVec r' ℓ'
-  BitVec.ofFn fun i => match i.1 with
-{guess_cases}
-    | _ => false
-
-def reconstruct (ω ω' : W) (g : BitVec {n_guess}) : W × W :=
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 0 in
+@[expose] public def reconstruct (ω Ω : W) (g : BitVec nGuess) : W × W :=
 {out_lets}
-{"\n".join(body_lines)}
+{body}
   ({_lean_pack64("S1_lo")},
    {_lean_pack64("S1_hi")})
-
-local macro "guess_step" : tactic => `(tactic| (simp only [extractGuess, BitVec.getLsbD_ofFn]; split; rfl; omega))
-local macro "carry_step" : tactic => `(tactic| (simp only [maj]; bv_decide))
-
-theorem reconstruct_eq (ℓ h : W) :
-    reconstruct (forward ℓ h).1 (forward ℓ h).2 (extractGuess ℓ h) = (ℓ, h) := by
-  let σ  : W := ℓ + h
-  let α  : W := (((0#1 ++ ℓ) + (0#1 ++ h)) ^^^ (0#1 ++ ℓ) ^^^ (0#1 ++ h)).extractLsb' 1 64
-  let r  : W := (σ <<< 17) ||| (σ >>> 47)
-  let ω  : W := r + ℓ
-  let β  : W := (((0#1 ++ r) + (0#1 ++ ℓ)) ^^^ (0#1 ++ r) ^^^ (0#1 ++ ℓ)).extractLsb' 1 64
-  let t  : W := h ^^^ ℓ
-  let ℓ' : W := ((ℓ <<< 49) ||| (ℓ >>> 15)) ^^^ t ^^^ (t <<< 21)
-  let h' : W := (t <<< 28) ||| (t >>> 36)
-  let σ' : W := ℓ' + h'
-  let α' : W := (((0#1 ++ ℓ') + (0#1 ++ h')) ^^^ (0#1 ++ ℓ') ^^^ (0#1 ++ h')).extractLsb' 1 64
-  let r' : W := (σ' <<< 17) ||| (σ' >>> 47)
-  let ω' : W := r' + ℓ'
-  let β' : W := (((0#1 ++ r') + (0#1 ++ ℓ')) ^^^ (0#1 ++ r') ^^^ (0#1 ++ ℓ')).extractLsb' 1 64
-  change reconstruct ω ω' (extractGuess ℓ h) = (ℓ, h)
-  unfold reconstruct
-  dsimp only
-{"\n".join(proof_lines)}
-  apply Prod.ext <;> (simp only [pack8]; bv_decide)
-
-theorem solver_complete (ℓ h : W) :
-    ∃ g : BitVec {n_guess},
-      let (res_ℓ, res_h) := reconstruct (forward ℓ h).1 (forward ℓ h).2 g
-      res_ℓ = ℓ ∧ res_h = h ∧ isValid res_ℓ res_h (forward ℓ h).1 (forward ℓ h).2 = true := by
-  refine ⟨extractGuess ℓ h, ?_⟩
-  rw [reconstruct_eq]
-  simp [isValid]
-
-end XoroshiroSolver
 """
 
 
