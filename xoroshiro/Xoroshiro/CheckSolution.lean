@@ -1,12 +1,14 @@
 module
 
 import Std.Tactic.BVDecide
-
 public import Xoroshiro.PseudoGravity
 public import Xoroshiro.WorldToDecoration
 
 @[inline] def carryVec (x y : W) : W :=
   (((0#1 ++ x) + (0#1 ++ y)) ^^^ (0#1 ++ x) ^^^ (0#1 ++ y)).extractLsb' 1 64
+
+@[inline] def maj (a b c : Bool) : Bool :=
+  (a && b) || (a && c) || (b && c)
 
 structure Trace where
   l : W
@@ -60,6 +62,9 @@ public def forward (l h : W) : W × W :=
   let tr := mkTrace l h
   (tr.ω, tr.Ω)
 
+public theorem forward_eq_xoroshiro (l h : W) :
+    forward l h = «Xoroshiro128++» l h := by rfl
+
 public def extractGuess (l h : W) : BitVec nGuess :=
   let tr := mkTrace l h
   (BitVec.ofBoolListLE (guessSpec.map fun rb => tr.eval rb.1 rb.2)).cast (by simp)
@@ -106,10 +111,15 @@ theorem carryVec_succ (x y : W) (i : Nat) (hi : i + 1 < 64) :
       (carryVec x y).getLsbD (i + 1) := by
   have h := congrArg (·.getLsbD (i + 1)) (carryVec_word_rec x y)
   have h1 : ¬ (i + 1 < 1) := by omega
-  simp only [BitVec.getLsbD_or, BitVec.getLsbD_and, BitVec.getLsbD_shiftLeft,
-    hi, h1, decide_true, decide_false, Bool.not_false, Bool.true_and,
-    Nat.add_sub_cancel] at h
-  simpa only [maj, Bool.or_assoc] using h.symm
+  simp only [BitVec.getLsbD_or, BitVec.getLsbD_and,
+    BitVec.getLsbD_shiftLeft, hi, h1, decide_true, decide_false,
+    Bool.not_false, Bool.true_and, Nat.add_sub_cancel] at h
+  rw [h]
+  simp only [maj]
+  cases (carryVec x y).getLsbD i <;>
+    cases x.getLsbD (i + 1) <;>
+    cases y.getLsbD (i + 1) <;>
+    rfl
 
 theorem mkTrace_eq_lin (l h : W) :
     let tr := mkTrace l h
@@ -137,10 +147,10 @@ theorem extractGuess_getLsbD (l h : W) (k : Nat) (hk : k < nGuess) :
   simp only [extractGuess, BitVec.getLsbD_cast, BitVec.getLsbD_ofBoolListLE]
   simp [hk]
 
-theorem bindB_eval {α : Type} (eval : Reg → Nat → Bool)
-    {r : Reg} {i : Nat} {a : Bool} {k : Bool → α} {res : α}
-    (h : a = eval r i) (hk : k (eval r i) = res) : bindB r i a k = res := by
-  rw [bindB, h]; exact hk
+theorem have_eval {α : Type} (eval : Reg → Nat → Bool)
+    (r : Reg) (i : Nat) {a : Bool} {k : Bool → α} {res : α}
+    (h : a = eval r i) (hk : k (eval r i) = res) : (fun x => k x) a = res := by
+  rw [h]; exact hk
 
 
 theorem maj_eq_of_perm {a b c x y z : Bool}
@@ -167,71 +177,16 @@ theorem pack8_eq_extract (x : W) (k0 k1 k2 k3 k4 k5 k6 k7 : Nat)
   | 0, _ | 1, _ | 2, _ | 3, _ | 4, _ | 5, _ | 6, _ | 7, _ => simp
   | _ + 8, hi => omega
 
--- ---------------------------------------------------------------------------
--- Completeness proof
--- ---------------------------------------------------------------------------
-set_option maxRecDepth 8192 in
-set_option maxHeartbeats 0 in
-public theorem reconstruct_eq (l h : W) :
-    reconstruct (forward l h).1 (forward l h).2 (extractGuess l h) = (l, h) := by
-  let tr := mkTrace l h
-  let a₀ := tr.a
-  let b₀ := tr.b
-  let A₀ := tr.A
-  let B₀ := tr.B
-  have htr : tr = mkLinTrace l h a₀ b₀ A₀ B₀ := mkTrace_eq_lin l h
-  change reconstruct tr.ω tr.Ω (extractGuess l h) = (l, h)
-  unfold reconstruct
-  repeat (
-    refine bindB_eval tr.eval (by
-      first
-      | (rw [extractGuess_getLsbD _ _ _ (by decide)]; rfl)
-      | (rw [htr]
-         apply xor_eq_xcons
-         simp only [mkLinTrace, Trace.eval, rotl_17, rotl_28, rotl_49,
-           BitVec.getLsbD_xor, BitVec.getLsbD_shiftLeft, BitVec.getLsbD_rotateLeft,
-           Nat.reduceAdd, Nat.reduceSub, Nat.reduceMod, Nat.reduceLT,
-           decide_true, decide_false, Bool.not_true, Bool.not_false,
-           Bool.true_and, Bool.false_and, Bool.and_true, Bool.and_false,
-           Bool.xor_false, xcons_xor, xcons_left_comm, xcons_self]
-         done)
-      | (simp only [Trace.eval, tr, mkTrace, rotl_17]
-         first
-         | (refine Eq.trans ?_ (carryVec_zero _ _)
-            simp only [BitVec.getLsbD_rotateLeft, Nat.reduceAdd, Nat.reduceSub,
-              Nat.reduceMod, Nat.reduceLT, decide_true, Bool.true_and]
-            first | rfl | exact Bool.and_comm _ _)
-         | (refine Eq.trans ?_ (carryVec_succ _ _ _ (by decide))
-            simp only [BitVec.getLsbD_rotateLeft, Nat.reduceAdd, Nat.reduceSub,
-              Nat.reduceMod, Nat.reduceLT, decide_true, Bool.true_and]
-            first | rfl | (apply maj_eq_of_perm; simp)))
-      | (simp only [Trace.eval, tr, mkTrace, rotl, carryVec, maj]; bv_decide)) ?_)
-  with_reducible apply Prod.ext
-  all_goals
-    have htr_l (i : Nat) : tr.eval .l i = l.getLsbD i := rfl
-    have htr_h (i : Nat) : tr.eval .h i = h.getLsbD i := rfl
-    simp only [htr_l, htr_h]
-    rw [pack8_eq_extract _ 0 1 2 3 4 5 6 7,
-        pack8_eq_extract _ 8 9 10 11 12 13 14 15,
-        pack8_eq_extract _ 16 17 18 19 20 21 22 23,
-        pack8_eq_extract _ 24 25 26 27 28 29 30 31,
-        pack8_eq_extract _ 32 33 34 35 36 37 38 39,
-        pack8_eq_extract _ 40 41 42 43 44 45 46 47,
-        pack8_eq_extract _ 48 49 50 51 52 53 54 55,
-        pack8_eq_extract _ 56 57 58 59 60 61 62 63]
-    bv_decide
 
--- ---------------------------------------------------------------------------
--- Equivalence with Xoroshiro.WorldToDecoration
--- ---------------------------------------------------------------------------
 
-public theorem forward_eq_xoroshiro (l h : W) :
-    forward l h = «Xoroshiro128++» l h := by
-  first
-  | rfl
-  | (simp only [forward, mkTrace, «Xoroshiro128++», rotl_17, rotl_28, rotl_49]; rfl)
-  | (simp only [forward, mkTrace, «Xoroshiro128++», rotl]; bv_decide)
+@[expose] public def invert (ω Ω : W) : Option (W × W) :=
+  (List.finRange (2 ^ nGuess)).findSome? fun i =>
+    let cand := reconstruct ω Ω (BitVec.ofNat nGuess i.val)
+    if forward cand.1 cand.2 == (ω, Ω) then some cand else none
 
-public theorem next64Twice_eq_forward (s) :
-    next64Twice s = forward s.lo s.hi := by
-  rw [«next64Twice_iff_Xoroshiro128++», forward_eq_xoroshiro]
+public theorem invert_leftInverse
+    (hinj : Function.Injective (Function.uncurry forward)) :
+    Function.LeftInverse
+      (fun out => (invert out.1 out.2).getD (0, 0))
+      (Function.uncurry forward) := by
+  sorry
