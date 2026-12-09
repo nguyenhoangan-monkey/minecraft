@@ -255,9 +255,9 @@ def generate_cuda_lines(full_system: np.ndarray, row_vars: list[str], carry_ops:
 
 
 # Lean 1-char stems (lowercase = S1, uppercase = S2):
-#   ℓ/L = lo, h/H = hi, a/A = carry1 (ca), s/S = sum (is), b/B = carry2 (cb), ω/Ω = out
+#   l/L = lo, h/H = hi, a/A = carry1 (ca), s/S = sum (is), b/B = carry2 (cb), ω/Ω = out
 LEAN_STEM = {
-    "S1_lo": "ℓ", "S1_hi": "h", "S1_ca": "a", "S1_is": "s", "S1_cb": "b", "S1_out": "ω",
+    "S1_lo": "l", "S1_hi": "h", "S1_ca": "a", "S1_is": "s", "S1_cb": "b", "S1_out": "ω",
     "S2_lo": "L", "S2_hi": "H", "S2_ca": "A", "S2_is": "S", "S2_cb": "B", "S2_out": "Ω",
 }
 SUB_DIGITS = str.maketrans("0123456789", "₀₁₂₃₄₅₆₇₈₉")
@@ -329,7 +329,7 @@ def generate_lean_code(
     body = "\n".join(body_lines)
     return f"""module
 
-public inductive Reg | ℓ | h | a | s | b | ω | L | H | A | S | B | Ω
+public inductive Reg | l | h | a | s | b | ω | L | H | A | S | B | Ω
 deriving Repr, DecidableEq
 
 public abbrev W := BitVec 64
@@ -342,6 +342,7 @@ public abbrev W := BitVec 64
 public abbrev nGuess : Nat := guessSpec.length
 
 set_option maxRecDepth 4096 in
+set_option maxHeartbeats 0 in
 @[expose] public def reconstruct (ω Ω : W) (g : BitVec nGuess) : W × W :=
 {out_lets}
 {body}
