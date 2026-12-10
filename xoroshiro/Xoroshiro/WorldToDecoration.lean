@@ -16,7 +16,7 @@ public def kGolden := 0x9e3779b97f4a7c15
 public def kMix1   := 0xbf58476d1ce4e5b9
 public def kMix2   := 0x94d049bb133111eb
 
-public def rotl (x : u64) (r : Nat) : u64 :=
+@[expose] public def rotl (x : u64) (r : Nat) : u64 :=
   (x <<< r) ||| (x >>> (64 - r))
 
 public def mix64 (x : u64) : u64 :=
@@ -67,7 +67,7 @@ public def decorationSeed (worldSeed chunkX chunkZ : u64) : u64 :=
   newHi := rol(hi, 28)
   output2 := rol(newLo + newHi, 17) + newLo
 -/
-public def «Xoroshiro128++» (s : u64 × u64) : u64 × u64 :=
+@[expose] public def «Xoroshiro128++» (s : u64 × u64) : u64 × u64 :=
   let (lo, hi) := s
   let output1 := rotl (lo + hi) 17 + lo
   let hi      := hi ^^^ lo
