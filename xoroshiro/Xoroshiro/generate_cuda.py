@@ -3,6 +3,7 @@ import argparse
 import random
 from pathlib import Path
 import numpy as np
+from collections import Counter, defaultdict
 
 DEFAULT_MATRIX_PATH = "state_matrix_regular.npz"
 DEFAULT_SOLUTION_HEX = (
@@ -264,19 +265,14 @@ def generate_cuda_lines(full_system: np.ndarray, row_vars: list[str], carry_ops:
 
 
 
-
 # Lean 1-char stems (lowercase = S1, uppercase = S2):
 #   l/L = lo, h/H = hi, a/A = carry1 (ca), s/S = sum (is), b/B = carry2 (cb), ω/Ω = out
 LEAN_STEM = {
     "S1_lo": "l", "S1_hi": "h", "S1_ca": "a", "S1_is": "s", "S1_cb": "b", "S1_out": "ω",
     "S2_lo": "L", "S2_hi": "H", "S2_ca": "A", "S2_is": "S", "S2_cb": "B", "S2_out": "Ω",
 }
-SUB_DIGITS = str.maketrans("0123456789", "₀₁₂₃₄₅₆₇₈₉")
 
-
-def lean_var(name: str) -> str:
-    prefix, bit = split_var(name)
-    return f"{LEAN_STEM[prefix]}{str(bit).translate(SUB_DIGITS)}"
+STATE_REGS = ("l", "h", "a", "s", "b", "L", "H", "A", "S", "B")
 
 
 def lean_hint(name: str) -> tuple[str, int]:
@@ -284,19 +280,9 @@ def lean_hint(name: str) -> tuple[str, int]:
     return f".{LEAN_STEM[prefix]}", bit
 
 
-SUB_TO_ASCII = str.maketrans("₀₁₂₃₄₅₆₇₈₉", "0123456789")
-
-
-def _pack64(prefix: str) -> str:
-    bytes_packed = []
-    for byte_idx in range(7, -1, -1):
-        bits = [
-            lean_var(f"{prefix}_{byte_idx * 8 + b:02d}")
-            for b in range(8)
-        ]
-        bytes_packed.append(f"pack8 {' '.join(bits)}")
-    chunks = [" ++ ".join(bytes_packed[i : i + 2]) for i in range(0, len(bytes_packed), 2)]
-    return " ++\n    ".join(chunks)
+def ref_bit(name: str) -> str:
+    prefix, bit = split_var(name)
+    return f"{LEAN_STEM[prefix]}.getLsbD {bit}"
 
 
 def generate_lean_code(
@@ -305,7 +291,9 @@ def generate_lean_code(
     carry_ops: list[tuple[str, tuple[str, ...]]],
     initial_known: np.ndarray,
 ) -> str:
-    guess_syms, out_syms, steps, known = solve_steps(full_system, row_vars, carry_ops, initial_known)
+    guess_syms, _out_syms, steps, known = solve_steps(
+        full_system, row_vars, carry_ops, initial_known
+    )
     row_index = {name: idx for idx, name in enumerate(row_vars)}
     missing = [
         f"{p}_{b:02d}"
@@ -314,7 +302,9 @@ def generate_lean_code(
         if not known[row_index[f"{p}_{b:02d}"]]
     ]
     if missing:
-        raise ValueError(f"Incomplete derivation; missing target bits: {missing[:8]} (total {len(missing)})")
+        raise ValueError(
+            f"Incomplete derivation; missing target bits: {missing[:8]} (total {len(missing)})"
+        )
 
     guess_items = [
         f"({reg}, {bit})" for reg, bit in (lean_hint(s) for s in guess_syms)
@@ -323,24 +313,23 @@ def generate_lean_code(
         ", ".join(guess_items[i : i + 8]) for i in range(0, len(guess_items), 8)
     ]
     guess_spec = ",\n    ".join(guess_chunks)
-    out_set = set(out_syms)
 
-    def ref(s: str) -> str:
-        if s in out_set:
-            stem, bit = split_var(s)
-            return f"{LEAN_STEM[stem]} {bit}"
-        return lean_var(s)
+    body_lines: list[str] = [
+        f"  let {reg} : BitVec 64 := 0#64" for reg in STATE_REGS
+    ]
 
-    body_lines: list[str] = []
     for i, sym in enumerate(guess_syms):
-        body_lines.append(f"  have {lean_var(sym)} := g {i}")
+        prefix, bit = split_var(sym)
+        reg = LEAN_STEM[prefix]
+        body_lines.append(f"  let {reg} := setBit0 {reg} {bit} (g.getLsbD {i})")
 
     for kind, out_name, in_names in steps:
-        vname = lean_var(out_name)
+        out_prefix, out_bit = split_var(out_name)
+        reg = LEAN_STEM[out_prefix]
         if kind == "xor":
-            expr = " ^^ ".join(ref(n) for n in in_names)
-        else:
-            args = [ref(n) for n in in_names]
+            expr = " ^^ ".join(ref_bit(n) for n in in_names)
+        elif kind == "carry":
+            args = [ref_bit(n) for n in in_names]
             if len(args) == 2:
                 expr = f"{args[0]} && {args[1]}"
             elif len(args) == 3:
@@ -348,7 +337,10 @@ def generate_lean_code(
                 expr = f"({a} && {b}) || ({carry_in} && ({a} ^^ {b}))"
             else:
                 raise ValueError(f"Carry expects 2 or 3 inputs, got {len(args)}")
-        body_lines.append(f"  have {vname} := {expr}")
+        else:
+            raise ValueError(f"Unknown step kind: {kind}")
+
+        body_lines.append(f"  let {reg} := setBit0 {reg} {out_bit} ({expr})")
 
     body = "\n".join(body_lines)
 
@@ -372,13 +364,10 @@ public structure Trace where
   Ω : BitVec 64
 deriving Repr, DecidableEq
 
-@[expose] public def pack8 (b0 b1 b2 b3 b4 b5 b6 b7 : Bool) : BitVec 8 :=
-  (if b7 then 1#8 else 0#8) <<< 7 ||| (if b6 then 1#8 else 0#8) <<< 6 |||
-  (if b5 then 1#8 else 0#8) <<< 5 ||| (if b4 then 1#8 else 0#8) <<< 4 |||
-  (if b3 then 1#8 else 0#8) <<< 3 ||| (if b2 then 1#8 else 0#8) <<< 2 |||
-  (if b1 then 1#8 else 0#8) <<< 1 ||| (if b0 then 1#8 else 0#8)
+@[expose] public def setBit0 {{w : Nat}} (x : BitVec w) (i : Nat) (b : Bool) : BitVec w :=
+  if b then x ||| (1#w <<< i) else x
 
-@[expose] public def guessSpec : List (Reg × Nat) := [
+public abbrev guessSpec : List (Reg × Nat) := [
     {guess_spec}
 ]
 public abbrev nGuess : Nat := guessSpec.length
@@ -386,12 +375,8 @@ public abbrev nGuess : Nat := guessSpec.length
 set_option maxRecDepth 10000 in
 set_option maxHeartbeats 0 in
 @[expose] public def reconstruct (ω Ω : BitVec 64) (g : BitVec nGuess) : BitVec 64 × BitVec 64 :=
-  let ω := ω.getLsbD
-  let Ω := Ω.getLsbD
-  let g := g.getLsbD
 {body}
-  ({_pack64("S1_lo")},
-   {_pack64("S1_hi")})
+  (l, h)
 """
 
 def main() -> None:
