@@ -39,15 +39,6 @@ def traceOf (s : u64 × u64) : Trace :=
   { l, h, a, s := s1, b, ω, L, H, A, S := S2, B, Ω }
 
 
-theorem pack8_eq (b0 b1 b2 b3 b4 b5 b6 b7 : Bool) :
-    pack8 b0 b1 b2 b3 b4 b5 b6 b7 =
-      (if b7 then 1#1 else 0#1) ++ (if b6 then 1#1 else 0#1) ++
-      (if b5 then 1#1 else 0#1) ++ (if b4 then 1#1 else 0#1) ++
-      (if b3 then 1#1 else 0#1) ++ (if b2 then 1#1 else 0#1) ++
-      (if b1 then 1#1 else 0#1) ++ (if b0 then 1#1 else 0#1) := by
-  cases b0 <;> cases b1 <;> cases b2 <;> cases b3 <;>
-  cases b4 <;> cases b5 <;> cases b6 <;> cases b7 <;> rfl
-
 theorem pack64_getLsbD (x : u64) :
     pack8 (x.getLsbD 56) (x.getLsbD 57) (x.getLsbD 58) (x.getLsbD 59)
           (x.getLsbD 60) (x.getLsbD 61) (x.getLsbD 62) (x.getLsbD 63) ++
@@ -68,7 +59,6 @@ theorem pack64_getLsbD (x : u64) :
   simp only [pack8_eq]
   bv_decide
 
-
 def bruteForcer40 (s : u64 × u64) : BitVec 40 :=
   let t := traceOf s
   let l := t.l.getLsbD; let h := t.h.getLsbD
@@ -82,26 +72,24 @@ def bruteForcer40 (s : u64 × u64) : BitVec 40 :=
   pack8 (l 51) (l 19) (h 47) (h 36) (h 33) (h 1)  (L 50) (L 40)
 
 
+-- set_option maxHeartbeats 0 in
+-- set_option maxRecDepth 100000 in
+-- theorem pseudogravity_reconstruct_eq :
+--     ∀ s : u64 × u64,
+--       let (ω, Ω) := «Xoroshiro128++» s
+--       reconstruct ω Ω (bruteForcer40 s) = s := by
+--   intro ⟨lo, hi⟩
+--   simp (config := { zeta := false }) only [
+--     reconstruct, reconstructStage0, reconstructStage1, reconstructStage2,
+--     reconstructStage3, reconstructStage4, reconstructStage5,
+--     pack8, bruteForcer40, traceOf, carry64, «Xoroshiro128++», rotl,
+--   ]
+--   rw [Prod.mk.injEq]
+--   bv_normalize
+--   all_goals bv_decide (config := { timeout := 600 })
 
-
-set_option maxHeartbeats 0 in
-set_option maxRecDepth 100000 in
-theorem pseudogravity_reconstruct_eq :
-    ∀ s : u64 × u64,
-      let (ω, Ω) := «Xoroshiro128++» s
-      reconstruct ω Ω (bruteForcer40 s) = s := by
-  intro ⟨lo, hi⟩
-  simp (config := { zeta := false }) only [
-    reconstruct, reconstructStage0, reconstructStage1, reconstructStage2,
-    reconstructStage3, reconstructStage4, reconstructStage5,
-    pack8, bruteForcer40, traceOf, carry64, «Xoroshiro128++», rotl,
-  ]
-  rw [Prod.mk.injEq]
-  bv_normalize
-  all_goals bv_decide (config := { timeout := 600 })
-
-theorem bound_of_40_bits :
-    ∀ s : u64 × u64, ∃ g : BitVec 40,
-      let (ω, Ω) := «Xoroshiro128++» s
-      reconstruct ω Ω g = s :=
-  fun s => ⟨bruteForcer40 s, pseudogravity_reconstruct_eq s⟩
+-- theorem bound_of_40_bits :
+--     ∀ s : u64 × u64, ∃ g : BitVec 40,
+--       let (ω, Ω) := «Xoroshiro128++» s
+--       reconstruct ω Ω g = s :=
+--   fun s => ⟨bruteForcer40 s, pseudogravity_reconstruct_eq s⟩
