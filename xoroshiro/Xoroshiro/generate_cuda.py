@@ -263,8 +263,6 @@ def generate_cuda_lines(full_system: np.ndarray, row_vars: list[str], carry_ops:
         lines.append(format_xor_cuda(out_name, in_names) if kind == "xor" else format_carry_cuda(out_name, in_names))
     return lines
 
-
-
 # Lean 1-char stems (lowercase = S1, uppercase = S2):
 #   l/L = lo, h/H = hi, a/A = carry1 (ca), s/S = sum (is), b/B = carry2 (cb), ω/Ω = out
 LEAN_STEM = {
@@ -282,7 +280,7 @@ def lean_hint(name: str) -> tuple[str, int]:
 
 def ref_bit(name: str) -> str:
     prefix, bit = split_var(name)
-    return f"{LEAN_STEM[prefix]}.getLsbD {bit}"
+    return f"{LEAN_STEM[prefix]}⟨{bit}⟩"
 
 
 def generate_lean_code(
@@ -321,26 +319,26 @@ def generate_lean_code(
     for i, sym in enumerate(guess_syms):
         prefix, bit = split_var(sym)
         reg = LEAN_STEM[prefix]
-        body_lines.append(f"  let {reg} := setBit0 {reg} {bit} (g.getLsbD {i})")
+        body_lines.append(f"  set {reg} {bit} := g⟨{i}⟩;")
 
     for kind, out_name, in_names in steps:
         out_prefix, out_bit = split_var(out_name)
         reg = LEAN_STEM[out_prefix]
         if kind == "xor":
-            expr = " ^^ ".join(ref_bit(n) for n in in_names)
+            expr = " ⊻ ".join(ref_bit(n) for n in in_names)
         elif kind == "carry":
             args = [ref_bit(n) for n in in_names]
             if len(args) == 2:
-                expr = f"{args[0]} && {args[1]}"
+                expr = f"{args[0]} ⋀ {args[1]}"
             elif len(args) == 3:
                 a, b, carry_in = args
-                expr = f"({a} && {b}) || ({carry_in} && ({a} ^^ {b}))"
+                expr = f"({a} ⋀ {b}) ⋁ ({carry_in} ⋀ ({a} ⊻ {b}))"
             else:
                 raise ValueError(f"Carry expects 2 or 3 inputs, got {len(args)}")
         else:
             raise ValueError(f"Unknown step kind: {kind}")
 
-        body_lines.append(f"  let {reg} := setBit0 {reg} {out_bit} ({expr})")
+        body_lines.append(f"  set {reg} {out_bit} := {expr};")
 
     body = "\n".join(body_lines)
 
@@ -371,6 +369,15 @@ public abbrev guessSpec : List (Reg × Nat) := [
     {guess_spec}
 ]
 public abbrev nGuess : Nat := guessSpec.length
+
+local infixl:65 " ⊻ " => Bool.xor
+local infixr:70 " ⋀ " => Bool.and
+local infixr:60 " ⋁ " => Bool.or
+local prefix:75 "∼"   => Bool.not
+local macro:max r:ident "⟨" i:num "⟩" : term => `(BitVec.getLsbD $r $i)
+local macro "set " r:ident i:num " := " v:term "; " rest:term : term =>
+  `(let $r := setBit0 $r $i $v
+    $rest)
 
 set_option maxRecDepth 10000 in
 set_option maxHeartbeats 0 in
