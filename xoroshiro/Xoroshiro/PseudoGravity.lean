@@ -989,4 +989,3 @@ public abbrev nGuess : Nat := guessSpec.length
    pack8 h₁₆ h₁₇ h₁₈ h₁₉ h₂₀ h₂₁ h₂₂ h₂₃ ++
    pack8 h₈ h₉ h₁₀ h₁₁ h₁₂ h₁₃ h₁₄ h₁₅ ++
    pack8 h₀ h₁ h₂ h₃ h₄ h₅ h₆ h₇)
-
