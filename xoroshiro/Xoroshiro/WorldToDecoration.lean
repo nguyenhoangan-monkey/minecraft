@@ -86,6 +86,4 @@ def next64Twice (s : u64 × u64) : u64 × u64 :=
   ).run' s
 
 theorem «next64Twice_iff_Xoroshiro128++» :
-    next64Twice = «Xoroshiro128++» := by
-  funext _  -- remove bloated inputs
-  rfl       -- and there you have it! how to prove in lean.
+    next64Twice = «Xoroshiro128++» := by rfl

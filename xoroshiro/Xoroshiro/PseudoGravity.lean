@@ -3,21 +3,21 @@ module
 public inductive Reg | l | h | a | s | b | ω | L | H | A | S | B | Ω
 deriving Repr, DecidableEq
 
-public abbrev W := BitVec 64
-
 @[expose] public def pack8 (b0 b1 b2 b3 b4 b5 b6 b7 : Bool) : BitVec 8 :=
   BitVec.cons b7 (BitVec.cons b6 (BitVec.cons b5 (BitVec.cons b4
   (BitVec.cons b3 (BitVec.cons b2 (BitVec.cons b1 (BitVec.cons b0 0#0)))))))
 
-@[expose] public def guessSpec : List (Reg × Nat) := [(.l, 51), (.l, 19), (.h, 47), (.h, 36), (.h, 33), (.h, 1), (.L, 50), (.L, 40), (.L, 39), (.L, 33), (.L, 32), (.L, 15), (.H, 60), (.H, 58), (.H, 45), (.H, 43), (.H, 41), (.H, 18), (.H, 16), (.H, 12), (.H, 0), (.a, 46), (.a, 29), (.a, 14), (.a, 12), (.s, 63), (.s, 50), (.s, 49), (.s, 47), (.s, 35), (.s, 31), (.s, 14), (.s, 0), (.A, 32), (.A, 14), (.S, 48), (.S, 18), (.B, 49), (.B, 31), (.B, 14)]
+@[expose] public def guessSpec : List (Reg × Nat) := [
+    (.l, 51), (.l, 19), (.h, 47), (.h, 36), (.h, 33), (.h, 1), (.L, 50), (.L, 40),
+    (.L, 39), (.L, 33), (.L, 32), (.L, 15), (.H, 60), (.H, 58), (.H, 45), (.H, 43),
+    (.H, 41), (.H, 18), (.H, 16), (.H, 12), (.H, 0), (.a, 46), (.a, 29), (.a, 14),
+    (.a, 12), (.s, 63), (.s, 50), (.s, 49), (.s, 47), (.s, 35), (.s, 31), (.s, 14),
+    (.s, 0), (.A, 32), (.A, 14), (.S, 48), (.S, 18), (.B, 49), (.B, 31), (.B, 14)
+]
 public abbrev nGuess : Nat := guessSpec.length
 
-set_option maxRecDepth 4096 in
-set_option maxHeartbeats 0 in
-@[expose] public def reconstruct (ω Ω : W) (g : BitVec nGuess) : W × W :=
-  let ω := ω.getLsbD
-  let Ω := Ω.getLsbD
-  let g := g.getLsbD
+@[expose] public def reconstructStage0
+    (ω Ω g : Nat → Bool) :=
   have l₅₁ := g 0
   have l₁₉ := g 1
   have h₄₇ := g 2
@@ -118,6 +118,30 @@ set_option maxHeartbeats 0 in
   have a₄₉ := (a₄₈ && l₄₉) || (h₄₉ && (a₄₈ ^^ l₄₉))
   have H₁₄ := a₄₉ ^^ s₅₀
   have H₅₇ := l₁ ^^ L₅₀ ^^ H₁₄
+  (
+    l₅₁, l₁₉, h₄₇, h₃₆, h₃₃, h₁, L₅₀, L₄₀,
+    L₃₉, L₃₃, L₃₂, L₁₅, H₆₀, H₅₈, H₄₅, H₄₃,
+    H₄₁, H₁₈, H₁₆, H₁₂, H₀, a₁₄, s₆₃, s₃₅,
+    s₀, A₃₂, A₁₄, S₄₈, S₁₈, B₄₉, B₃₁, B₁₄,
+    H₂₈, l₃₆, l₃₀, l₀, h₃₀, h₀, H₁₁, l₄₇,
+    L₃₆, H₃₉, S₆₂, S₃₃, H₃₃, S₁₅, H₁₅, h₅₁,
+    H₅₉, l₁, H₂₉, s₁, a₁, l₂, L₅₁, l₃,
+    L₅₂, b₃, l₃₁, h₃₁, s₃₂, l₃₂, h₃₂, L₁₇,
+    a₃₂, b₃₂, l₄₈, h₄₈, b₄₈, l₄₉, h₄₉, a₄₉,
+    H₁₄, H₅₇
+  )
+
+@[expose] public def reconstructStage1
+    (ω Ω : Nat → Bool) (l₅₁ l₁₉ h₄₇ h₃₆ h₃₃ h₁ L₅₀ L₄₀
+    L₃₉ L₃₃ L₃₂ L₁₅ H₆₀ H₅₈ H₄₅ H₄₃
+    H₄₁ H₁₈ H₁₆ H₁₂ H₀ a₁₄ s₆₃ s₃₅
+    s₀ A₃₂ A₁₄ S₄₈ S₁₈ B₄₉ B₃₁ B₁₄
+    H₂₈ l₃₆ l₃₀ l₀ h₃₀ h₀ H₁₁ l₄₇
+    L₃₆ H₃₉ S₆₂ S₃₃ H₃₃ S₁₅ H₁₅ h₅₁
+    H₅₉ l₁ H₂₉ s₁ a₁ l₂ L₅₁ l₃
+    L₅₂ b₃ l₃₁ h₃₁ s₃₂ l₃₂ h₃₂ L₁₇
+    a₃₂ b₃₂ l₄₈ h₄₈ b₄₈ l₄₉ h₄₉ a₄₉
+    H₁₄ H₅₇ : Bool) :=
   have b₄₉ := (b₄₈ && s₃₂) || (l₄₉ && (b₄₈ ^^ s₃₂))
   have A₁₅ := (A₁₄ && L₁₅) || (H₁₅ && (A₁₄ ^^ L₁₅))
   have A₃₃ := (A₃₂ && L₃₃) || (H₃₃ && (A₃₂ ^^ L₃₃))
@@ -144,8 +168,8 @@ set_option maxHeartbeats 0 in
   have H₄₀ := l₄₈ ^^ L₃₃ ^^ H₆₁
   have a₃₃ := (a₃₂ && l₃₃) || (h₃₃ && (a₃₂ ^^ l₃₃))
   have a₅₀ := (a₄₉ && l₅₀) || (h₅₀ && (a₄₉ ^^ l₅₀))
-  have l₄ := H₁₅ ^^ a₅₀ ^^ b₃ ^^ ω 4
-  have s₅₁ := l₄ ^^ b₃ ^^ ω 4
+  have s₅₁ := l₂ ^^ L₅₁ ^^ H₅₈ ^^ a₅₀
+  have l₄ := s₅₁ ^^ b₃ ^^ ω 4
   have a₅₁ := (a₅₀ && l₅₁) || (h₅₁ && (a₅₀ ^^ l₅₁))
   have s₅₂ := H₁₆ ^^ a₅₁
   have b₄ := (b₃ && s₅₁) || (l₄ && (b₃ ^^ s₅₁))
@@ -218,6 +242,38 @@ set_option maxHeartbeats 0 in
   have a₃₆ := (a₃₅ && l₃₆) || (h₃₆ && (a₃₅ ^^ l₃₆))
   have s₃₇ := H₁ ^^ a₃₆
   have a₅₃ := (a₅₂ && l₅₃) || (h₅₃ && (a₅₂ ^^ l₅₃))
+  (
+    l₅₁, l₁₉, h₄₇, h₃₆, h₃₃, h₁, L₅₀, L₄₀,
+    L₃₉, L₃₂, H₆₀, H₅₈, H₄₅, H₄₁, H₁₈, H₁₂,
+    H₀, S₄₈, S₁₈, B₄₉, H₂₈, l₃₆, l₃₀, l₀,
+    h₃₀, h₀, H₁₁, l₄₇, L₃₆, H₃₉, S₆₂, S₃₃,
+    H₃₃, h₅₁, H₅₉, l₁, H₂₉, l₂, L₅₁, l₃,
+    L₅₂, l₃₁, h₃₁, l₃₂, h₃₂, l₄₈, h₄₈, l₄₉,
+    h₄₉, H₅₇, A₃₃, S₆₃, l₁₅, h₁₅, S₄₇, l₃₃,
+    H₆₁, l₅₀, h₅₀, H₄₀, a₃₃, l₄, l₅, h₅,
+    L₅₄, s₃₄, H₆₂, L₃₄, l₅₂, h₅₂, b₅₂, A₀,
+    L₁, l₁₆, h₁₆, l₃₄, h₃₄, H₆₃, l₁₇, h₁₇,
+    l₁₈, H₃₀, h₂, L₂, a₂, b₁₉, b₃₄, B₂,
+    B₁₇, B₃₃, S₁₇, l₆, L₅₃, b₆, A₁₇, L₁₈,
+    H₄₆, h₁₈, s₁₈, l₃₅, h₃₅, S₁, H₁, L₃₇,
+    a₁₈, a₃₅, s₃₆, l₅₃, h₅₃, a₃₆, s₃₇, a₅₃
+  )
+
+@[expose] public def reconstructStage2
+    (ω Ω : Nat → Bool) (l₅₁ l₁₉ h₄₇ h₃₆ h₃₃ h₁ L₅₀ L₄₀
+    L₃₉ L₃₂ H₆₀ H₅₈ H₄₅ H₄₁ H₁₈ H₁₂
+    H₀ S₄₈ S₁₈ B₄₉ H₂₈ l₃₆ l₃₀ l₀
+    h₃₀ h₀ H₁₁ l₄₇ L₃₆ H₃₉ S₆₂ S₃₃
+    H₃₃ h₅₁ H₅₉ l₁ H₂₉ l₂ L₅₁ l₃
+    L₅₂ l₃₁ h₃₁ l₃₂ h₃₂ l₄₈ h₄₈ l₄₉
+    h₄₉ H₅₇ A₃₃ S₆₃ l₁₅ h₁₅ S₄₇ l₃₃
+    H₆₁ l₅₀ h₅₀ H₄₀ a₃₃ l₄ l₅ h₅
+    L₅₄ s₃₄ H₆₂ L₃₄ l₅₂ h₅₂ b₅₂ A₀
+    L₁ l₁₆ h₁₆ l₃₄ h₃₄ H₆₃ l₁₇ h₁₇
+    l₁₈ H₃₀ h₂ L₂ a₂ b₁₉ b₃₄ B₂
+    B₁₇ B₃₃ S₁₇ l₆ L₅₃ b₆ A₁₇ L₁₈
+    H₄₆ h₁₈ s₁₈ l₃₅ h₃₅ S₁ H₁ L₃₇
+    a₁₈ a₃₅ s₃₆ l₅₃ h₅₃ a₃₆ s₃₇ a₅₃ : Bool) :=
   have s₅₄ := l₅ ^^ L₅₄ ^^ H₆₁ ^^ a₅₃
   have l₇ := s₅₄ ^^ b₆ ^^ ω 7
   have b₇ := (b₆ && s₅₄) || (l₇ && (b₆ ^^ s₅₄))
@@ -246,7 +302,6 @@ set_option maxHeartbeats 0 in
   have B₃₄ := (B₃₃ && S₁₇) || (L₃₄ && (B₃₃ ^^ S₁₇))
   have L₃₅ := l₅₄ ^^ h₅₄ ^^ L₁₈ ^^ A₁₇ ^^ B₃₄ ^^ Ω 35
   have H₄₂ := l₅₀ ^^ L₃₅ ^^ H₆₃
-  have a₁₃ := H₄₂ ^^ s₁₄
   have B₃₅ := (B₃₄ && S₁₈) || (L₃₅ && (B₃₄ ^^ S₁₈))
   have S₁₉ := L₃₆ ^^ B₃₅ ^^ Ω 36
   have H₁₉ := L₁₉ ^^ A₁₈ ^^ S₁₉
@@ -290,7 +345,6 @@ set_option maxHeartbeats 0 in
   have S₃₉ := L₃₉ ^^ H₃₉ ^^ A₃₈
   have A₃₉ := (A₃₈ && L₃₉) || (H₃₉ && (A₃₈ ^^ L₃₉))
   have S₄₀ := L₄₀ ^^ H₄₀ ^^ A₃₉
-  have A₄₀ := (A₃₉ && L₄₀) || (H₄₀ && (A₃₉ ^^ L₄₀))
   have B₅₅ := (B₅₄ && S₃₈) || (L₅₅ && (B₅₄ ^^ S₃₈))
   have L₅₆ := S₃₉ ^^ B₅₅ ^^ Ω 56
   have H₂₀ := l₇ ^^ L₅₆ ^^ H₆₃
@@ -306,7 +360,7 @@ set_option maxHeartbeats 0 in
   have L₃ := H₃ ^^ A₂ ^^ S₃
   have H₃₁ := l₁₈ ^^ L₃
   have h₃ := l₃ ^^ H₃₁
-  have S₅₀ := L₃ ^^ B₂ ^^ Ω 3
+  have S₅₀ := H₃ ^^ A₂ ^^ S₃ ^^ B₂ ^^ Ω 3
   have a₃ := (a₂ && l₃) || (h₃ && (a₂ ^^ l₃))
   have a₂₀ := (a₁₉ && l₂₀) || (h₂₀ && (a₁₉ ^^ l₂₀))
   have a₃₇ := (a₃₆ && l₃₇) || (h₃₇ && (a₃₆ ^^ l₃₇))
@@ -320,6 +374,48 @@ set_option maxHeartbeats 0 in
   have h₉ := l₉ ^^ H₃₇
   have b₉ := (b₈ && s₅₆) || (l₉ && (b₈ ^^ s₅₆))
   have b₂₀ := (b₁₉ && s₃) || (l₂₀ && (b₁₉ ^^ s₃))
+  (
+    l₅₁, l₁₉, h₄₇, h₃₆, h₃₃, h₁, L₅₀, L₄₀,
+    L₃₉, L₃₂, H₆₀, H₅₈, H₄₁, H₁₈, H₁₂, H₀,
+    S₄₈, H₂₈, l₃₆, l₃₀, l₀, h₃₀, h₀, H₁₁,
+    l₄₇, S₆₂, H₃₃, h₅₁, H₅₉, l₁, H₂₉, l₂,
+    L₅₁, l₃, L₅₂, l₃₁, h₃₁, l₃₂, h₃₂, l₄₈,
+    h₄₈, l₄₉, h₄₉, H₅₇, S₆₃, l₁₅, h₁₅, S₄₇,
+    l₃₃, H₆₁, l₅₀, h₅₀, H₄₀, a₃₃, l₄, l₅,
+    h₅, L₅₄, s₃₄, H₆₂, l₅₂, h₅₂, l₁₆, h₁₆,
+    l₃₄, h₃₄, H₆₃, l₁₇, h₁₇, l₁₈, H₃₀, h₂,
+    B₂, l₆, L₅₃, H₄₆, h₁₈, l₃₅, h₃₅, H₁,
+    a₃₅, s₃₆, l₅₃, h₅₃, l₇, H₄₇, h₁₉, b₃₆,
+    l₅₄, H₃, h₅₄, b₅₄, H₂, A₂, B₁₉, h₂₀,
+    L₃₅, H₄₂, l₈, L₅₅, A₁₉, S₂₀, S₂₁, S₂₂,
+    S₂₃, B₄₀, H₃₄, h₆, H₃₅, h₇, H₃₆, h₈,
+    H₃₇, H₃₈, A₃₈, S₃₉, A₃₉, S₄₀, B₅₅, L₅₆,
+    H₂₀, L₂₀, H₄₈, l₂₀, L₅, s₂₀, l₃₇, h₃₇,
+    S₃, L₃, H₃₁, h₃, S₅₀, a₃, a₂₀, a₃₇,
+    s₃₈, l₅₅, h₅₅, H₄, a₅₅, l₉, h₉, b₉,
+    b₂₀
+  )
+
+@[expose] public def reconstructStage3
+    (ω Ω : Nat → Bool) (l₅₁ l₁₉ h₄₇ h₃₆ h₃₃ h₁ L₅₀ L₄₀
+    L₃₉ L₃₂ H₆₀ H₅₈ H₄₁ H₁₈ H₁₂ H₀
+    S₄₈ H₂₈ l₃₆ l₃₀ l₀ h₃₀ h₀ H₁₁
+    l₄₇ S₆₂ H₃₃ h₅₁ H₅₉ l₁ H₂₉ l₂
+    L₅₁ l₃ L₅₂ l₃₁ h₃₁ l₃₂ h₃₂ l₄₈
+    h₄₈ l₄₉ h₄₉ H₅₇ S₆₃ l₁₅ h₁₅ S₄₇
+    l₃₃ H₆₁ l₅₀ h₅₀ H₄₀ a₃₃ l₄ l₅
+    h₅ L₅₄ s₃₄ H₆₂ l₅₂ h₅₂ l₁₆ h₁₆
+    l₃₄ h₃₄ H₆₃ l₁₇ h₁₇ l₁₈ H₃₀ h₂
+    B₂ l₆ L₅₃ H₄₆ h₁₈ l₃₅ h₃₅ H₁
+    a₃₅ s₃₆ l₅₃ h₅₃ l₇ H₄₇ h₁₉ b₃₆
+    l₅₄ H₃ h₅₄ b₅₄ H₂ A₂ B₁₉ h₂₀
+    L₃₅ H₄₂ l₈ L₅₅ A₁₉ S₂₀ S₂₁ S₂₂
+    S₂₃ B₄₀ H₃₄ h₆ H₃₅ h₇ H₃₆ h₈
+    H₃₇ H₃₈ A₃₈ S₃₉ A₃₉ S₄₀ B₅₅ L₅₆
+    H₂₀ L₂₀ H₄₈ l₂₀ L₅ s₂₀ l₃₇ h₃₇
+    S₃ L₃ H₃₁ h₃ S₅₀ a₃ a₂₀ a₃₇
+    s₃₈ l₅₅ h₅₅ H₄ a₅₅ l₉ h₉ b₉
+    b₂₀ : Bool) :=
   have b₃₇ := (b₃₆ && s₂₀) || (l₃₇ && (b₃₆ ^^ s₂₀))
   have b₅₅ := (b₅₄ && s₃₈) || (l₅₅ && (b₅₄ ^^ s₃₈))
   have A₃ := (A₂ && L₃) || (H₃ && (A₂ ^^ L₃))
@@ -342,7 +438,6 @@ set_option maxHeartbeats 0 in
   have h₄ := l₄ ^^ H₃₂
   have L₄ := l₁₉ ^^ H₃₂
   have S₅₁ := L₄ ^^ B₃ ^^ Ω 4
-  have S₄ := L₄ ^^ H₄ ^^ A₃
   have a₄ := (a₃ && l₄) || (h₄ && (a₃ ^^ l₄))
   have s₅ := H₃₃ ^^ a₄
   have a₅ := (a₄ && l₅) || (h₅ && (a₄ ^^ l₅))
@@ -405,7 +500,7 @@ set_option maxHeartbeats 0 in
   have S₅₆ := L₉ ^^ B₈ ^^ Ω 9
   have B₉ := (B₈ && S₅₆) || (L₉ && (B₈ ^^ S₅₆))
   have S₅₇ := L₁₀ ^^ B₉ ^^ Ω 10
-  have A₅₆ := l₁ ^^ L₅₇ ^^ L₅₀ ^^ H₁₄ ^^ S₅₇
+  have A₅₆ := L₅₇ ^^ H₅₇ ^^ S₅₇
   have A₅₇ := (A₅₆ && L₅₇) || (H₅₇ && (A₅₆ ^^ L₅₇))
   have B₁₀ := (B₉ && S₅₇) || (L₁₀ && (B₉ ^^ S₅₇))
   have S₅₈ := L₁₁ ^^ B₁₀ ^^ Ω 11
@@ -421,16 +516,60 @@ set_option maxHeartbeats 0 in
   have a₂₂ := (a₂₁ && l₂₂) || (h₂₂ && (a₂₁ ^^ l₂₂))
   have a₃₉ := (a₃₈ && l₃₉) || (h₃₉ && (a₃₈ ^^ l₃₉))
   have s₄₀ := l₅₅ ^^ L₄₀ ^^ H₄₇ ^^ a₃₉
-  have l₅₇ := l₅₅ ^^ L₄₀ ^^ H₄₇ ^^ a₃₉ ^^ b₅₆ ^^ ω 57
+  (
+    l₅₁, l₁₉, h₄₇, h₃₆, h₃₃, h₁, L₅₀, H₆₀,
+    H₅₈, H₁₈, H₁₂, S₄₈, l₃₆, l₃₀, l₀, h₃₀,
+    h₀, H₁₁, l₄₇, S₆₂, H₃₃, h₅₁, H₅₉, l₁,
+    l₂, L₅₁, l₃, L₅₂, l₃₁, h₃₁, l₃₂, h₃₂,
+    l₄₈, h₄₈, l₄₉, h₄₉, H₅₇, S₆₃, l₁₅, h₁₅,
+    S₄₇, l₃₃, H₆₁, l₅₀, h₅₀, H₄₀, a₃₃, l₄,
+    l₅, h₅, L₅₄, s₃₄, H₆₂, l₅₂, h₅₂, l₁₆,
+    h₁₆, l₃₄, h₃₄, H₆₃, l₁₇, h₁₇, l₁₈, H₃₀,
+    h₂, l₆, L₅₃, h₁₈, l₃₅, h₃₅, H₁, a₃₅,
+    s₃₆, l₅₃, h₅₃, l₇, H₄₇, h₁₉, l₅₄, H₃,
+    h₅₄, H₂, h₂₀, L₃₅, H₄₂, l₈, L₅₅, S₂₃,
+    B₄₀, h₆, h₇, H₃₆, h₈, H₃₇, L₅₆, H₂₀,
+    H₄₈, l₂₀, L₅, l₃₇, h₃₇, H₃₁, h₃, l₅₅,
+    h₅₅, H₄, l₉, h₉, h₂₁, L₅₇, l₂₁, L₆,
+    l₃₈, h₃₈, H₃₂, h₄, S₅₁, l₅₆, h₅₆, a₅₆,
+    l₁₀, h₁₀, a₁₀, s₁₁, b₁₀, l₂₂, L₇, l₂₃,
+    L₈, l₂₄, l₂₅, l₂₆, l₂₇, L₁₂, l₂₈, L₁₃,
+    b₂₈, b₃₈, b₅₆, A₄, A₂₁, S₅₂, S₅₃, S₅₄,
+    S₅₅, S₅₆, S₅₇, A₅₆, A₅₇, L₅₈, H₂₂, L₂₂,
+    H₅₀, h₂₂, s₂₂, l₃₉, A₄₉, h₃₉, a₂₂, a₃₉,
+    s₄₀
+  )
+
+@[expose] public def reconstructStage4
+    (ω Ω : Nat → Bool) (l₅₁ l₁₉ h₄₇ h₃₆ h₃₃ h₁ L₅₀ H₆₀
+    H₅₈ H₁₈ H₁₂ S₄₈ l₃₆ l₃₀ l₀ h₃₀
+    h₀ H₁₁ l₄₇ S₆₂ H₃₃ h₅₁ H₅₉ l₁
+    l₂ L₅₁ l₃ L₅₂ l₃₁ h₃₁ l₃₂ h₃₂
+    l₄₈ h₄₈ l₄₉ h₄₉ H₅₇ S₆₃ l₁₅ h₁₅
+    S₄₇ l₃₃ H₆₁ l₅₀ h₅₀ H₄₀ a₃₃ l₄
+    l₅ h₅ L₅₄ s₃₄ H₆₂ l₅₂ h₅₂ l₁₆
+    h₁₆ l₃₄ h₃₄ H₆₃ l₁₇ h₁₇ l₁₈ H₃₀
+    h₂ l₆ L₅₃ h₁₈ l₃₅ h₃₅ H₁ a₃₅
+    s₃₆ l₅₃ h₅₃ l₇ H₄₇ h₁₉ l₅₄ H₃
+    h₅₄ H₂ h₂₀ L₃₅ H₄₂ l₈ L₅₅ S₂₃
+    B₄₀ h₆ h₇ H₃₆ h₈ H₃₇ L₅₆ H₂₀
+    H₄₈ l₂₀ L₅ l₃₇ h₃₇ H₃₁ h₃ l₅₅
+    h₅₅ H₄ l₉ h₉ h₂₁ L₅₇ l₂₁ L₆
+    l₃₈ h₃₈ H₃₂ h₄ S₅₁ l₅₆ h₅₆ a₅₆
+    l₁₀ h₁₀ a₁₀ s₁₁ b₁₀ l₂₂ L₇ l₂₃
+    L₈ l₂₄ l₂₅ l₂₆ l₂₇ L₁₂ l₂₈ L₁₃
+    b₂₈ b₃₈ b₅₆ A₄ A₂₁ S₅₂ S₅₃ S₅₄
+    S₅₅ S₅₆ S₅₇ A₅₆ A₅₇ L₅₈ H₂₂ L₂₂
+    H₅₀ h₂₂ s₂₂ l₃₉ A₄₉ h₃₉ a₂₂ a₃₉
+    s₄₀ : Bool) :=
+  have l₅₇ := H₄ ^^ a₃₉ ^^ b₅₆ ^^ ω 57
   have h₅₇ := l₅₇ ^^ l₈ ^^ L₅₇ ^^ a₃₅ ^^ s₃₆
   have a₅₇ := (a₅₆ && l₅₇) || (h₅₇ && (a₅₆ ^^ l₅₇))
   have s₅₈ := H₂₂ ^^ a₅₇
   have l₁₁ := H₂₂ ^^ a₅₇ ^^ b₁₀ ^^ ω 11
   have h₁₁ := l₁₁ ^^ a₁₀ ^^ s₁₁
   have a₁₁ := (a₁₀ && l₁₁) || (h₁₁ && (a₁₀ ^^ l₁₁))
-  have s₁₂ := H₄₀ ^^ a₁₁
   have l₂₉ := l₂₇ ^^ L₁₂ ^^ a₁₁ ^^ b₂₈ ^^ ω 29
-  have L₁₄ := l₂₉ ^^ a₁₃ ^^ s₁₄
   have h₂₉ := l₂₉ ^^ L₅₇ ^^ A₅₆ ^^ S₅₇
   have b₁₁ := (b₁₀ && s₅₈) || (l₁₁ && (b₁₀ ^^ s₅₈))
   have b₃₉ := (b₃₈ && s₂₂) || (l₃₉ && (b₃₈ ^^ s₂₂))
@@ -444,7 +583,7 @@ set_option maxHeartbeats 0 in
   have l₄₀ := s₂₃ ^^ b₃₉ ^^ ω 40
   have H₂₃ := L₂₃ ^^ A₂₂ ^^ S₂₃
   have L₅₉ := l₁₀ ^^ H₂₃ ^^ H₂
-  have h₄₀ := l₅₅ ^^ l₄₀ ^^ L₄₀ ^^ H₄₇
+  have h₄₀ := l₄₀ ^^ H₆₂ ^^ H₄ ^^ a₃₃ ^^ s₃₄
   have a₂₃ := (a₂₂ && l₂₃) || (h₂₃ && (a₂₂ ^^ l₂₃))
   have a₄₀ := (a₃₉ && l₄₀) || (h₄₀ && (a₃₉ ^^ l₄₀))
   have b₄₀ := (b₃₉ && s₂₃) || (l₄₀ && (b₃₉ ^^ s₂₃))
@@ -470,7 +609,6 @@ set_option maxHeartbeats 0 in
   have h₂₆ := l₂₆ ^^ H₅₄
   have s₂₆ := H₅₄ ^^ a₂₅
   have l₄₃ := s₂₆ ^^ b₄₂ ^^ ω 43
-  have L₂₆ := l₄₁ ^^ H₅₄ ^^ H₃₃
   have a₂₆ := (a₂₅ && l₂₆) || (h₂₆ && (a₂₅ ^^ l₂₆))
   have b₄₃ := (b₄₂ && s₂₆) || (l₄₃ && (b₄₂ ^^ s₂₆))
   have A₅₄ := (A₅₃ && L₅₄) || (H₅₄ && (A₅₃ ^^ L₅₄))
@@ -478,24 +616,17 @@ set_option maxHeartbeats 0 in
   have h₂₇ := l₂₇ ^^ H₅₅
   have s₂₇ := H₅₅ ^^ a₂₆
   have l₄₄ := s₂₇ ^^ b₄₃ ^^ ω 44
-  have L₂₉ := l₄₄ ^^ H₅₇ ^^ H₃₆
-  have L₂₇ := l₄₂ ^^ H₅₅ ^^ H₃₄
   have a₂₇ := (a₂₆ && l₂₇) || (h₂₇ && (a₂₆ ^^ l₂₇))
   have b₄₄ := (b₄₃ && s₂₇) || (l₄₄ && (b₄₃ ^^ s₂₇))
   have A₅₅ := (A₅₄ && L₅₅) || (H₅₅ && (A₅₄ ^^ L₅₅))
   have H₅₆ := L₅₆ ^^ A₅₅ ^^ S₅₆
   have h₂₈ := l₂₈ ^^ H₅₆
   have s₂₈ := H₅₆ ^^ a₂₇
-  have L₄₉ := l₀ ^^ H₅₆ ^^ H₁₃
   have l₄₅ := s₂₈ ^^ b₄₄ ^^ ω 45
-  have L₃₀ := l₄₅ ^^ H₅₈ ^^ H₃₇
-  have L₂₈ := l₄₃ ^^ H₅₆ ^^ H₃₅
-  have A₄₈ := l₀ ^^ H₅₆ ^^ H₄₉ ^^ H₁₃ ^^ S₄₉
   have a₂₈ := (a₂₇ && l₂₈) || (h₂₈ && (a₂₇ ^^ l₂₈))
   have s₂₉ := H₅₇ ^^ a₂₈
   have b₄₅ := (b₄₄ && s₂₈) || (l₄₅ && (b₄₄ ^^ s₂₈))
-  have l₄₆ := H₅₇ ^^ a₂₈ ^^ b₄₅ ^^ ω 46
-  have L₃₁ := l₄₆ ^^ H₅₉ ^^ H₃₈
+  have l₄₆ := s₂₉ ^^ b₄₅ ^^ ω 46
   have A₅₈ := (A₅₇ && L₅₈) || (H₅₈ && (A₅₇ ^^ L₅₈))
   have S₅₉ := L₅₉ ^^ H₅₉ ^^ A₅₈
   have B₁₁ := L₅₉ ^^ L₁₂ ^^ H₅₉ ^^ A₅₈ ^^ Ω 12
@@ -504,16 +635,13 @@ set_option maxHeartbeats 0 in
   have S₆₀ := L₁₃ ^^ B₁₂ ^^ Ω 13
   have L₆₀ := H₆₀ ^^ A₅₉ ^^ S₆₀
   have H₂₄ := l₁₁ ^^ L₆₀ ^^ H₃
-  have S₂₄ := l₁₁ ^^ L₆₀ ^^ L₂₄ ^^ H₃ ^^ A₂₃
-  have s₄₁ := l₅₆ ^^ H₄₈ ^^ a₄₀ ^^ S₂₄ ^^ B₄₀ ^^ Ω 41
-  have H₅ := a₄₀ ^^ s₄₁
+  have L₄₁ := l₁₁ ^^ L₆₀ ^^ L₂₄ ^^ H₃ ^^ A₂₃ ^^ B₄₀ ^^ Ω 41
+  have H₅ := l₅₆ ^^ L₄₁ ^^ H₄₈
   have h₄₁ := l₄₁ ^^ H₅
-  have l₅₈ := s₄₁ ^^ b₅₇ ^^ ω 58
-  have L₄₁ := l₅₆ ^^ H₄₈ ^^ H₅
-  have h₅₈ := l₅₈ ^^ l₉ ^^ L₅₈ ^^ H₁
+  have s₄₁ := H₅ ^^ a₄₀
   have S₅ := L₅ ^^ H₅ ^^ A₄
-  have S₄₁ := l₄₉ ^^ L₄₁ ^^ L₃₄ ^^ H₆₂ ^^ A₄₀
-  have B₅₇ := L₅₈ ^^ S₄₁ ^^ Ω 58
+  have l₅₈ := H₅ ^^ a₄₀ ^^ b₅₇ ^^ ω 58
+  have h₅₈ := l₅₈ ^^ l₉ ^^ L₅₈ ^^ H₁
   have B₂₁ := h₅₆ ^^ h₂₀ ^^ h₅ ^^ L₅₄ ^^ L₄₁ ^^ L₂₂ ^^ H₆₁ ^^ H₂₀ ^^ H₁₈ ^^ A₄ ^^ Ω 22
   have a₄₁ := (a₄₀ && l₄₁) || (h₄₁ && (a₄₀ ^^ l₄₁))
   have a₅₈ := (a₅₇ && l₅₈) || (h₅₈ && (a₅₇ ^^ l₅₈))
@@ -523,112 +651,108 @@ set_option maxHeartbeats 0 in
   have b₁₂ := (b₁₁ && s₅₉) || (l₁₂ && (b₁₁ ^^ s₅₉))
   have b₅₈ := (b₅₇ && s₄₁) || (l₅₈ && (b₅₇ ^^ s₄₁))
   have A₅ := (A₄ && L₅) || (H₅ && (A₄ ^^ L₅))
-  have A₂₄ := (A₂₃ && L₂₄) || (H₂₄ && (A₂₃ ^^ L₂₄))
-  have A₄₁ := (A₄₀ && L₄₁) || (H₄₁ && (A₄₀ ^^ L₄₁))
   have A₆₀ := (A₅₉ && L₆₀) || (H₆₀ && (A₅₉ ^^ L₆₀))
   have B₁₃ := (B₁₂ && S₆₀) || (L₁₃ && (B₁₂ ^^ S₆₀))
   have S₆₁ := l₅₀ ^^ l₂₉ ^^ L₃₅ ^^ H₆₃ ^^ B₁₃ ^^ Ω 14
-  have L₆₁ := l₃₃ ^^ h₃₃ ^^ A₆₀ ^^ S₆₁
+  have L₆₁ := l₅ ^^ L₅₄ ^^ H₁₈ ^^ A₆₀ ^^ S₆₁
   have H₂₅ := l₁₂ ^^ L₆₁ ^^ H₄
-  have S₂₅ := L₂₅ ^^ H₂₅ ^^ A₂₄
-  have A₂₅ := (A₂₄ && L₂₅) || (H₂₅ && (A₂₄ ^^ L₂₅))
   have A₆₁ := (A₆₀ && L₆₁) || (H₆₁ && (A₆₀ ^^ L₆₁))
   have L₆₂ := H₆₂ ^^ A₆₁ ^^ S₆₂
   have A₆₂ := (A₆₁ && L₆₂) || (H₆₂ && (A₆₁ ^^ L₆₂))
   have L₆₃ := H₆₃ ^^ A₆₂ ^^ S₆₃
-  have A₆₃ := (A₆₂ && L₆₃) || (H₆₃ && (A₆₂ ^^ L₆₃))
   have B₂₂ := (B₂₁ && S₅) || (L₂₂ && (B₂₁ ^^ S₅))
   have S₆ := L₂₃ ^^ B₂₂ ^^ Ω 23
+  (
+    l₅₁, l₁₉, h₄₇, h₃₆, h₃₃, h₁, H₁₂, S₄₈,
+    l₃₆, l₃₀, l₀, h₃₀, h₀, H₁₁, l₄₇, H₃₃,
+    h₅₁, l₁, l₂, l₃, l₃₁, h₃₁, l₃₂, h₃₂,
+    l₄₈, h₄₈, l₄₉, h₄₉, l₁₅, h₁₅, S₄₇, l₃₃,
+    l₅₀, h₅₀, l₄, l₅, h₅, l₅₂, h₅₂, l₁₆,
+    h₁₆, l₃₄, h₃₄, l₁₇, h₁₇, l₁₈, h₂, l₆,
+    h₁₈, l₃₅, h₃₅, l₅₃, h₅₃, l₇, H₄₇, h₁₉,
+    l₅₄, h₅₄, h₂₀, H₄₂, l₈, h₆, h₇, H₃₆,
+    h₈, H₃₇, H₄₈, l₂₀, l₃₇, h₃₇, H₃₁, h₃,
+    l₅₅, h₅₅, l₉, h₉, h₂₁, l₂₁, L₆, l₃₈,
+    h₃₈, H₃₂, h₄, l₅₆, h₅₆, l₁₀, h₁₀, l₂₂,
+    L₇, l₂₃, L₈, l₂₄, l₂₅, l₂₆, l₂₇, l₂₈,
+    L₁₃, h₂₂, l₃₉, h₃₉, l₅₇, h₅₇, l₁₁, h₁₁,
+    l₂₉, h₂₉, h₂₃, L₂₃, l₄₀, H₂₃, h₄₀, H₅₂,
+    h₂₄, l₄₁, L₂₄, H₅₃, h₂₅, l₄₂, L₂₅, H₅₄,
+    h₂₆, l₄₃, H₅₅, h₂₇, l₄₄, h₂₈, l₄₅, l₄₆,
+    H₂₄, H₅, h₄₁, l₅₈, h₅₈, a₄₁, a₅₈, l₁₂,
+    h₁₂, b₁₂, b₅₈, A₅, H₂₅, L₆₂, L₆₃, B₂₂,
+    S₆
+  )
+
+@[expose] public def reconstructStage5
+    (ω Ω : Nat → Bool) (l₅₁ l₁₉ h₄₇ h₃₆ h₃₃ h₁ H₁₂ S₄₈
+    l₃₆ l₃₀ l₀ h₃₀ h₀ H₁₁ l₄₇ H₃₃
+    h₅₁ l₁ l₂ l₃ l₃₁ h₃₁ l₃₂ h₃₂
+    l₄₈ h₄₈ l₄₉ h₄₉ l₁₅ h₁₅ S₄₇ l₃₃
+    l₅₀ h₅₀ l₄ l₅ h₅ l₅₂ h₅₂ l₁₆
+    h₁₆ l₃₄ h₃₄ l₁₇ h₁₇ l₁₈ h₂ l₆
+    h₁₈ l₃₅ h₃₅ l₅₃ h₅₃ l₇ H₄₇ h₁₉
+    l₅₄ h₅₄ h₂₀ H₄₂ l₈ h₆ h₇ H₃₆
+    h₈ H₃₇ H₄₈ l₂₀ l₃₇ h₃₇ H₃₁ h₃
+    l₅₅ h₅₅ l₉ h₉ h₂₁ l₂₁ L₆ l₃₈
+    h₃₈ H₃₂ h₄ l₅₆ h₅₆ l₁₀ h₁₀ l₂₂
+    L₇ l₂₃ L₈ l₂₄ l₂₅ l₂₆ l₂₇ l₂₈
+    L₁₃ h₂₂ l₃₉ h₃₉ l₅₇ h₅₇ l₁₁ h₁₁
+    l₂₉ h₂₉ h₂₃ L₂₃ l₄₀ H₂₃ h₄₀ H₅₂
+    h₂₄ l₄₁ L₂₄ H₅₃ h₂₅ l₄₂ L₂₅ H₅₄
+    h₂₆ l₄₃ H₅₅ h₂₇ l₄₄ h₂₈ l₄₅ l₄₆
+    H₂₄ H₅ h₄₁ l₅₈ h₅₈ a₄₁ a₅₈ l₁₂
+    h₁₂ b₁₂ b₅₈ A₅ H₂₅ L₆₂ L₆₃ B₂₂
+    S₆ : Bool) :=
   have H₆ := L₆ ^^ A₅ ^^ S₆
   have h₄₂ := l₄₂ ^^ H₆
   have s₄₂ := H₆ ^^ a₄₁
-  have L₄₂ := l₅₇ ^^ H₄₉ ^^ H₆
-  have l₅₉ := H₆ ^^ a₄₁ ^^ b₅₈ ^^ ω 59
+  have l₅₉ := s₄₂ ^^ b₅₈ ^^ ω 59
   have h₅₉ := l₅₉ ^^ H₂₃
-  have S₄₂ := l₅₇ ^^ l₂₉ ^^ L₁₄ ^^ H₄₉ ^^ H₆ ^^ A₄₁
-  have B₅₈ := L₅₉ ^^ S₄₂ ^^ Ω 59
-  have B₄₁ := l₅₇ ^^ l₄₀ ^^ H₅₃ ^^ H₄₉ ^^ H₃₂ ^^ H₂₅ ^^ H₆ ^^ A₂₄ ^^ Ω 42
   have a₄₂ := (a₄₁ && l₄₂) || (h₄₂ && (a₄₁ ^^ l₄₂))
   have a₅₉ := (a₅₈ && l₅₉) || (h₅₉ && (a₅₈ ^^ l₅₉))
   have s₆₀ := H₂₄ ^^ a₅₉
   have l₁₃ := H₂₄ ^^ a₅₉ ^^ b₁₂ ^^ ω 13
   have h₁₃ := l₂₈ ^^ l₁₃ ^^ L₁₃
   have H₂₆ := l₁₃ ^^ L₆₂ ^^ H₅
-  have S₂₆ := l₄₁ ^^ H₅₄ ^^ H₃₃ ^^ H₂₆ ^^ A₂₅
   have b₁₃ := (b₁₂ && s₆₀) || (l₁₃ && (b₁₂ ^^ s₆₀))
   have b₅₉ := (b₅₈ && s₄₂) || (l₅₉ && (b₅₈ ^^ s₄₂))
   have A₆ := (A₅ && L₆) || (H₆ && (A₅ ^^ L₆))
-  have A₂₆ := (A₂₅ && L₂₆) || (H₂₆ && (A₂₅ ^^ L₂₆))
-  have A₄₂ := (A₄₁ && L₄₂) || (H₄₂ && (A₄₁ ^^ L₄₂))
   have B₂₃ := (B₂₂ && S₆) || (L₂₃ && (B₂₂ ^^ S₆))
-  have S₇ := L₂₄ ^^ B₂₃ ^^ Ω 24
+  have S₇ := l₃₉ ^^ H₅₂ ^^ H₃₁ ^^ B₂₃ ^^ Ω 24
   have H₇ := L₇ ^^ A₆ ^^ S₇
   have h₄₃ := l₄₃ ^^ H₇
   have s₄₃ := H₇ ^^ a₄₂
-  have L₄₃ := l₅₈ ^^ H₅₀ ^^ H₇
   have l₆₀ := H₇ ^^ a₄₂ ^^ b₅₉ ^^ ω 60
   have h₆₀ := l₆₀ ^^ H₂₄
-  have S₄₃ := l₅₈ ^^ H₅₀ ^^ H₄₃ ^^ H₇ ^^ A₄₂
-  have B₅₉ := l₅₈ ^^ L₆₀ ^^ H₅₀ ^^ H₄₃ ^^ H₇ ^^ A₄₂ ^^ Ω 60
-  have B₄₂ := l₅₈ ^^ l₄₁ ^^ H₅₄ ^^ H₅₀ ^^ H₃₃ ^^ H₂₆ ^^ H₇ ^^ A₂₅ ^^ Ω 43
   have a₄₃ := (a₄₂ && l₄₃) || (h₄₃ && (a₄₂ ^^ l₄₃))
   have a₆₀ := (a₅₉ && l₆₀) || (h₆₀ && (a₅₉ ^^ l₆₀))
-  have s₆₁ := H₂₅ ^^ a₆₀
   have l₁₄ := H₂₅ ^^ a₆₀ ^^ b₁₃ ^^ ω 14
   have h₁₄ := l₁₄ ^^ H₄₂
   have H₂₇ := l₁₄ ^^ L₆₃ ^^ H₆
-  have a₆₂ := H₂₇ ^^ s₆₃
-  have S₂₇ := l₄₂ ^^ H₅₅ ^^ H₃₄ ^^ H₂₇ ^^ A₂₆
-  have b₁₄ := (b₁₃ && s₆₁) || (l₁₄ && (b₁₃ ^^ s₆₁))
-  have s₆₂ := l₁₅ ^^ b₁₄ ^^ ω 15
-  have a₆₁ := H₂₆ ^^ s₆₂
   have b₆₀ := (b₅₉ && s₄₃) || (l₆₀ && (b₅₉ ^^ s₄₃))
   have A₇ := (A₆ && L₇) || (H₇ && (A₆ ^^ L₇))
-  have A₂₇ := (A₂₆ && L₂₇) || (H₂₇ && (A₂₆ ^^ L₂₇))
-  have S₂₈ := l₄₃ ^^ H₅₆ ^^ H₃₅ ^^ H₂₈ ^^ A₂₇
-  have A₂₈ := (A₂₇ && L₂₈) || (H₂₈ && (A₂₇ ^^ L₂₈))
-  have S₂₉ := l₄₄ ^^ H₅₇ ^^ H₃₆ ^^ H₂₉ ^^ A₂₈
-  have A₂₉ := (A₂₈ && L₂₉) || (H₂₉ && (A₂₈ ^^ L₂₉))
-  have S₃₀ := l₄₅ ^^ H₅₈ ^^ H₃₇ ^^ H₃₀ ^^ A₂₉
-  have A₃₀ := (A₂₉ && L₃₀) || (H₃₀ && (A₂₉ ^^ L₃₀))
-  have S₃₁ := l₄₆ ^^ H₅₉ ^^ H₃₈ ^^ H₃₁ ^^ A₃₀
-  have A₃₁ := (A₃₀ && L₃₁) || (H₃₁ && (A₃₀ ^^ L₃₁))
-  have S₃₂ := l₄₇ ^^ H₆₀ ^^ H₃₉ ^^ H₃₂ ^^ A₃₁
-  have B₄₈ := l₄₇ ^^ l₀ ^^ H₆₀ ^^ H₅₆ ^^ H₃₉ ^^ H₃₂ ^^ H₁₃ ^^ A₃₁ ^^ Ω 49
-  have A₄₃ := (A₄₂ && L₄₃) || (H₄₃ && (A₄₂ ^^ L₄₃))
   have B₂₄ := (B₂₃ && S₇) || (L₂₄ && (B₂₃ ^^ S₇))
   have S₈ := l₄₀ ^^ H₅₃ ^^ H₃₂ ^^ B₂₄ ^^ Ω 25
   have H₈ := l₂₃ ^^ H₃₆ ^^ A₇ ^^ S₈
   have h₄₄ := l₄₄ ^^ H₈
   have s₄₄ := H₈ ^^ a₄₃
-  have L₄₄ := l₅₉ ^^ H₅₁ ^^ H₈
   have l₆₁ := H₈ ^^ a₄₃ ^^ b₆₀ ^^ ω 61
   have h₆₁ := l₆₁ ^^ H₂₅
-  have S₄₄ := l₅₉ ^^ H₅₁ ^^ H₄₄ ^^ H₈ ^^ A₄₃
-  have B₆₀ := l₅₉ ^^ L₆₁ ^^ H₅₁ ^^ H₄₄ ^^ H₈ ^^ A₄₃ ^^ Ω 61
-  have B₄₃ := l₅₉ ^^ l₄₂ ^^ H₅₅ ^^ H₅₁ ^^ H₃₄ ^^ H₂₇ ^^ H₈ ^^ A₂₆ ^^ Ω 44
   have a₄₄ := (a₄₃ && l₄₄) || (h₄₄ && (a₄₃ ^^ l₄₄))
   have b₆₁ := (b₆₀ && s₄₄) || (l₆₁ && (b₆₀ ^^ s₄₄))
   have A₈ := (A₇ && L₈) || (H₈ && (A₇ ^^ L₈))
-  have A₄₄ := (A₄₃ && L₄₄) || (H₄₄ && (A₄₃ ^^ L₄₄))
   have B₂₅ := (B₂₄ && S₈) || (L₂₅ && (B₂₄ ^^ S₈))
   have S₉ := l₄₁ ^^ H₅₄ ^^ H₃₃ ^^ B₂₅ ^^ Ω 26
   have H₉ := l₂₄ ^^ H₃₇ ^^ A₈ ^^ S₉
   have h₄₅ := l₄₅ ^^ H₉
   have s₄₅ := H₉ ^^ a₄₄
-  have L₄₅ := l₆₀ ^^ H₅₂ ^^ H₉
   have l₆₂ := H₉ ^^ a₄₄ ^^ b₆₁ ^^ ω 62
   have h₆₂ := l₆₂ ^^ H₂₆
   have L₄₇ := l₆₂ ^^ H₅₄ ^^ H₁₁
   have A₄₆ := l₆₂ ^^ H₅₄ ^^ H₄₇ ^^ H₁₁ ^^ S₄₇
-  have S₄₅ := l₆₀ ^^ H₅₂ ^^ H₄₅ ^^ H₉ ^^ A₄₄
-  have B₆₁ := l₆₀ ^^ L₆₂ ^^ H₅₂ ^^ H₄₅ ^^ H₉ ^^ A₄₄ ^^ Ω 62
-  have B₄₆ := l₆₂ ^^ l₄₅ ^^ H₅₈ ^^ H₅₄ ^^ H₃₇ ^^ H₃₀ ^^ H₁₁ ^^ A₂₉ ^^ Ω 47
-  have B₄₄ := l₆₀ ^^ l₄₃ ^^ H₅₆ ^^ H₅₂ ^^ H₃₅ ^^ H₉ ^^ s₀ ^^ A₂₇ ^^ Ω 45
   have a₄₅ := (a₄₄ && l₄₅) || (h₄₅ && (a₄₄ ^^ l₄₅))
   have b₆₂ := (b₆₁ && s₄₅) || (l₆₂ && (b₆₁ ^^ s₄₅))
-  have A₉ := (A₈ && L₉) || (H₉ && (A₈ ^^ L₉))
-  have A₄₅ := (A₄₄ && L₄₅) || (H₄₅ && (A₄₄ ^^ L₄₅))
   have A₄₇ := (A₄₆ && L₄₇) || (H₄₇ && (A₄₆ ^^ L₄₇))
   have L₄₈ := H₄₈ ^^ A₄₇ ^^ S₄₈
   have l₆₃ := L₄₈ ^^ H₅₅ ^^ H₁₂
@@ -636,28 +760,219 @@ set_option maxHeartbeats 0 in
   have s₄₆ := l₆₃ ^^ b₆₂ ^^ ω 63
   have H₁₀ := a₄₅ ^^ s₄₆
   have h₄₆ := l₄₆ ^^ H₁₀
-  have L₄₆ := l₆₁ ^^ H₅₃ ^^ H₁₀
-  have S₁₀ := l₂₅ ^^ H₃₈ ^^ H₁₀ ^^ A₉
-  have S₄₆ := l₆₁ ^^ H₅₃ ^^ H₄₆ ^^ H₁₀ ^^ A₄₅
-  have B₂₆ := l₄₂ ^^ l₂₅ ^^ H₅₅ ^^ H₃₈ ^^ H₃₄ ^^ H₁₀ ^^ A₉ ^^ Ω 27
-  have B₆₂ := l₆₁ ^^ l₁₄ ^^ H₅₃ ^^ H₄₆ ^^ H₂₇ ^^ H₁₀ ^^ H₆ ^^ A₄₅ ^^ Ω 63
-  have B₄₇ := l₆₃ ^^ l₄₆ ^^ H₅₉ ^^ H₅₅ ^^ H₃₈ ^^ H₃₁ ^^ H₁₂ ^^ A₃₀ ^^ Ω 48
-  have B₄₅ := l₆₁ ^^ l₄₄ ^^ H₅₇ ^^ H₅₃ ^^ H₃₆ ^^ H₂₉ ^^ H₁₀ ^^ A₂₈ ^^ Ω 46
-  have a₆₃ := (a₆₂ && l₆₃) || (h₆₃ && (a₆₂ ^^ l₆₃))
-  have b₆₃ := (b₆₂ && s₄₆) || (l₆₃ && (b₆₂ ^^ s₄₆))
-  have A₁₀ := (A₉ && L₁₀) || (H₁₀ && (A₉ ^^ L₁₀))
-  have S₁₁ := l₂₆ ^^ H₃₉ ^^ H₁₁ ^^ A₁₀
-  have B₂₇ := l₄₃ ^^ l₂₆ ^^ H₅₆ ^^ H₃₉ ^^ H₃₅ ^^ H₁₁ ^^ A₁₀ ^^ Ω 28
-  have A₁₁ := (A₁₀ && L₁₁) || (H₁₁ && (A₁₀ ^^ L₁₁))
-  have S₁₂ := l₂₇ ^^ H₄₀ ^^ H₁₂ ^^ A₁₁
-  have B₂₈ := l₄₄ ^^ l₂₇ ^^ H₅₇ ^^ H₄₀ ^^ H₃₆ ^^ H₁₂ ^^ A₁₁ ^^ Ω 29
-  have A₁₂ := (A₁₁ && L₁₂) || (H₁₂ && (A₁₁ ^^ L₁₂))
-  have S₁₃ := l₂₈ ^^ H₄₁ ^^ H₁₃ ^^ A₁₂
-  have B₂₉ := l₄₅ ^^ l₂₈ ^^ H₅₈ ^^ H₄₁ ^^ H₃₇ ^^ H₁₃ ^^ A₁₂ ^^ Ω 30
-  have A₁₃ := (A₁₂ && L₁₃) || (H₁₃ && (A₁₂ ^^ L₁₃))
-  have S₁₄ := l₂₉ ^^ H₄₂ ^^ H₁₄ ^^ A₁₃
-  have B₃₀ := l₄₆ ^^ l₂₉ ^^ H₅₉ ^^ H₄₂ ^^ H₃₈ ^^ H₁₄ ^^ A₁₃ ^^ Ω 31
-  have B₆₃ := (B₆₂ && S₄₆) || (L₆₃ && (B₆₂ ^^ S₄₆))
+  (
+    l₅₁, l₁₉, h₄₇, h₃₆, h₃₃, h₁, l₃₆, l₃₀,
+    l₀, h₃₀, h₀, l₄₇, h₅₁, l₁, l₂, l₃,
+    l₃₁, h₃₁, l₃₂, h₃₂, l₄₈, h₄₈, l₄₉, h₄₉,
+    l₁₅, h₁₅, l₃₃, l₅₀, h₅₀, l₄, l₅, h₅,
+    l₅₂, h₅₂, l₁₆, h₁₆, l₃₄, h₃₄, l₁₇, h₁₇,
+    l₁₈, h₂, l₆, h₁₈, l₃₅, h₃₅, l₅₃, h₅₃,
+    l₇, h₁₉, l₅₄, h₅₄, h₂₀, l₈, h₆, h₇,
+    h₈, l₂₀, l₃₇, h₃₇, h₃, l₅₅, h₅₅, l₉,
+    h₉, h₂₁, l₂₁, l₃₈, h₃₈, h₄, l₅₆, h₅₆,
+    l₁₀, h₁₀, l₂₂, l₂₃, l₂₄, l₂₅, l₂₆, l₂₇,
+    l₂₈, h₂₂, l₃₉, h₃₉, l₅₇, h₅₇, l₁₁, h₁₁,
+    l₂₉, h₂₉, h₂₃, l₄₀, h₄₀, h₂₄, l₄₁, h₂₅,
+    l₄₂, h₂₆, l₄₃, h₂₇, l₄₄, h₂₈, l₄₅, l₄₆,
+    h₄₁, l₅₈, h₅₈, l₁₂, h₁₂, h₄₂, l₅₉, h₅₉,
+    l₁₃, h₁₃, h₄₃, l₆₀, h₆₀, l₁₄, h₁₄, h₄₄,
+    l₆₁, h₆₁, h₄₅, l₆₂, h₆₂, l₆₃, h₆₃, h₄₆
+  )
+
+@[expose] public def reconstruct (ω Ω : BitVec 64) (g : BitVec nGuess) : BitVec 64 × BitVec 64 :=
+  let ω := ω.getLsbD
+  let Ω := Ω.getLsbD
+  let g := g.getLsbD
+  let (
+    l₅₁, l₁₉, h₄₇, h₃₆, h₃₃, h₁, L₅₀, L₄₀,
+    L₃₉, L₃₃, L₃₂, L₁₅, H₆₀, H₅₈, H₄₅, H₄₃,
+    H₄₁, H₁₈, H₁₆, H₁₂, H₀, a₁₄, s₆₃, s₃₅,
+    s₀, A₃₂, A₁₄, S₄₈, S₁₈, B₄₉, B₃₁, B₁₄,
+    H₂₈, l₃₆, l₃₀, l₀, h₃₀, h₀, H₁₁, l₄₇,
+    L₃₆, H₃₉, S₆₂, S₃₃, H₃₃, S₁₅, H₁₅, h₅₁,
+    H₅₉, l₁, H₂₉, s₁, a₁, l₂, L₅₁, l₃,
+    L₅₂, b₃, l₃₁, h₃₁, s₃₂, l₃₂, h₃₂, L₁₇,
+    a₃₂, b₃₂, l₄₈, h₄₈, b₄₈, l₄₉, h₄₉, a₄₉,
+    H₁₄, H₅₇
+  ) := reconstructStage0 ω Ω g
+  let (
+    l₅₁, l₁₉, h₄₇, h₃₆, h₃₃, h₁, L₅₀, L₄₀,
+    L₃₉, L₃₂, H₆₀, H₅₈, H₄₅, H₄₁, H₁₈, H₁₂,
+    H₀, S₄₈, S₁₈, B₄₉, H₂₈, l₃₆, l₃₀, l₀,
+    h₃₀, h₀, H₁₁, l₄₇, L₃₆, H₃₉, S₆₂, S₃₃,
+    H₃₃, h₅₁, H₅₉, l₁, H₂₉, l₂, L₅₁, l₃,
+    L₅₂, l₃₁, h₃₁, l₃₂, h₃₂, l₄₈, h₄₈, l₄₉,
+    h₄₉, H₅₇, A₃₃, S₆₃, l₁₅, h₁₅, S₄₇, l₃₃,
+    H₆₁, l₅₀, h₅₀, H₄₀, a₃₃, l₄, l₅, h₅,
+    L₅₄, s₃₄, H₆₂, L₃₄, l₅₂, h₅₂, b₅₂, A₀,
+    L₁, l₁₆, h₁₆, l₃₄, h₃₄, H₆₃, l₁₇, h₁₇,
+    l₁₈, H₃₀, h₂, L₂, a₂, b₁₉, b₃₄, B₂,
+    B₁₇, B₃₃, S₁₇, l₆, L₅₃, b₆, A₁₇, L₁₈,
+    H₄₆, h₁₈, s₁₈, l₃₅, h₃₅, S₁, H₁, L₃₇,
+    a₁₈, a₃₅, s₃₆, l₅₃, h₅₃, a₃₆, s₃₇, a₅₃
+  ) := reconstructStage1 ω Ω l₅₁ l₁₉ h₄₇ h₃₆ h₃₃ h₁
+    L₅₀ L₄₀ L₃₉ L₃₃ L₃₂ L₁₅ H₆₀ H₅₈
+    H₄₅ H₄₃ H₄₁ H₁₈ H₁₆ H₁₂ H₀ a₁₄
+    s₆₃ s₃₅ s₀ A₃₂ A₁₄ S₄₈ S₁₈ B₄₉
+    B₃₁ B₁₄ H₂₈ l₃₆ l₃₀ l₀ h₃₀ h₀
+    H₁₁ l₄₇ L₃₆ H₃₉ S₆₂ S₃₃ H₃₃ S₁₅
+    H₁₅ h₅₁ H₅₉ l₁ H₂₉ s₁ a₁ l₂
+    L₅₁ l₃ L₅₂ b₃ l₃₁ h₃₁ s₃₂ l₃₂
+    h₃₂ L₁₇ a₃₂ b₃₂ l₄₈ h₄₈ b₄₈ l₄₉
+    h₄₉ a₄₉ H₁₄ H₅₇
+  let (
+    l₅₁, l₁₉, h₄₇, h₃₆, h₃₃, h₁, L₅₀, L₄₀,
+    L₃₉, L₃₂, H₆₀, H₅₈, H₄₁, H₁₈, H₁₂, H₀,
+    S₄₈, H₂₈, l₃₆, l₃₀, l₀, h₃₀, h₀, H₁₁,
+    l₄₇, S₆₂, H₃₃, h₅₁, H₅₉, l₁, H₂₉, l₂,
+    L₅₁, l₃, L₅₂, l₃₁, h₃₁, l₃₂, h₃₂, l₄₈,
+    h₄₈, l₄₉, h₄₉, H₅₇, S₆₃, l₁₅, h₁₅, S₄₇,
+    l₃₃, H₆₁, l₅₀, h₅₀, H₄₀, a₃₃, l₄, l₅,
+    h₅, L₅₄, s₃₄, H₆₂, l₅₂, h₅₂, l₁₆, h₁₆,
+    l₃₄, h₃₄, H₆₃, l₁₇, h₁₇, l₁₈, H₃₀, h₂,
+    B₂, l₆, L₅₃, H₄₆, h₁₈, l₃₅, h₃₅, H₁,
+    a₃₅, s₃₆, l₅₃, h₅₃, l₇, H₄₇, h₁₉, b₃₆,
+    l₅₄, H₃, h₅₄, b₅₄, H₂, A₂, B₁₉, h₂₀,
+    L₃₅, H₄₂, l₈, L₅₅, A₁₉, S₂₀, S₂₁, S₂₂,
+    S₂₃, B₄₀, H₃₄, h₆, H₃₅, h₇, H₃₆, h₈,
+    H₃₇, H₃₈, A₃₈, S₃₉, A₃₉, S₄₀, B₅₅, L₅₆,
+    H₂₀, L₂₀, H₄₈, l₂₀, L₅, s₂₀, l₃₇, h₃₇,
+    S₃, L₃, H₃₁, h₃, S₅₀, a₃, a₂₀, a₃₇,
+    s₃₈, l₅₅, h₅₅, H₄, a₅₅, l₉, h₉, b₉,
+    b₂₀
+  ) := reconstructStage2 ω Ω l₅₁ l₁₉ h₄₇ h₃₆ h₃₃ h₁
+    L₅₀ L₄₀ L₃₉ L₃₂ H₆₀ H₅₈ H₄₅ H₄₁
+    H₁₈ H₁₂ H₀ S₄₈ S₁₈ B₄₉ H₂₈ l₃₆
+    l₃₀ l₀ h₃₀ h₀ H₁₁ l₄₇ L₃₆ H₃₉
+    S₆₂ S₃₃ H₃₃ h₅₁ H₅₉ l₁ H₂₉ l₂
+    L₅₁ l₃ L₅₂ l₃₁ h₃₁ l₃₂ h₃₂ l₄₈
+    h₄₈ l₄₉ h₄₉ H₅₇ A₃₃ S₆₃ l₁₅ h₁₅
+    S₄₇ l₃₃ H₆₁ l₅₀ h₅₀ H₄₀ a₃₃ l₄
+    l₅ h₅ L₅₄ s₃₄ H₆₂ L₃₄ l₅₂ h₅₂
+    b₅₂ A₀ L₁ l₁₆ h₁₆ l₃₄ h₃₄ H₆₃
+    l₁₇ h₁₇ l₁₈ H₃₀ h₂ L₂ a₂ b₁₉
+    b₃₄ B₂ B₁₇ B₃₃ S₁₇ l₆ L₅₃ b₆
+    A₁₇ L₁₈ H₄₆ h₁₈ s₁₈ l₃₅ h₃₅ S₁
+    H₁ L₃₇ a₁₈ a₃₅ s₃₆ l₅₃ h₅₃ a₃₆
+    s₃₇ a₅₃
+  let (
+    l₅₁, l₁₉, h₄₇, h₃₆, h₃₃, h₁, L₅₀, H₆₀,
+    H₅₈, H₁₈, H₁₂, S₄₈, l₃₆, l₃₀, l₀, h₃₀,
+    h₀, H₁₁, l₄₇, S₆₂, H₃₃, h₅₁, H₅₉, l₁,
+    l₂, L₅₁, l₃, L₅₂, l₃₁, h₃₁, l₃₂, h₃₂,
+    l₄₈, h₄₈, l₄₉, h₄₉, H₅₇, S₆₃, l₁₅, h₁₅,
+    S₄₇, l₃₃, H₆₁, l₅₀, h₅₀, H₄₀, a₃₃, l₄,
+    l₅, h₅, L₅₄, s₃₄, H₆₂, l₅₂, h₅₂, l₁₆,
+    h₁₆, l₃₄, h₃₄, H₆₃, l₁₇, h₁₇, l₁₈, H₃₀,
+    h₂, l₆, L₅₃, h₁₈, l₃₅, h₃₅, H₁, a₃₅,
+    s₃₆, l₅₃, h₅₃, l₇, H₄₇, h₁₉, l₅₄, H₃,
+    h₅₄, H₂, h₂₀, L₃₅, H₄₂, l₈, L₅₅, S₂₃,
+    B₄₀, h₆, h₇, H₃₆, h₈, H₃₇, L₅₆, H₂₀,
+    H₄₈, l₂₀, L₅, l₃₇, h₃₇, H₃₁, h₃, l₅₅,
+    h₅₅, H₄, l₉, h₉, h₂₁, L₅₇, l₂₁, L₆,
+    l₃₈, h₃₈, H₃₂, h₄, S₅₁, l₅₆, h₅₆, a₅₆,
+    l₁₀, h₁₀, a₁₀, s₁₁, b₁₀, l₂₂, L₇, l₂₃,
+    L₈, l₂₄, l₂₅, l₂₆, l₂₇, L₁₂, l₂₈, L₁₃,
+    b₂₈, b₃₈, b₅₆, A₄, A₂₁, S₅₂, S₅₃, S₅₄,
+    S₅₅, S₅₆, S₅₇, A₅₆, A₅₇, L₅₈, H₂₂, L₂₂,
+    H₅₀, h₂₂, s₂₂, l₃₉, A₄₉, h₃₉, a₂₂, a₃₉,
+    s₄₀
+  ) := reconstructStage3 ω Ω l₅₁ l₁₉ h₄₇ h₃₆ h₃₃ h₁
+    L₅₀ L₄₀ L₃₉ L₃₂ H₆₀ H₅₈ H₄₁ H₁₈
+    H₁₂ H₀ S₄₈ H₂₈ l₃₆ l₃₀ l₀ h₃₀
+    h₀ H₁₁ l₄₇ S₆₂ H₃₃ h₅₁ H₅₉ l₁
+    H₂₉ l₂ L₅₁ l₃ L₅₂ l₃₁ h₃₁ l₃₂
+    h₃₂ l₄₈ h₄₈ l₄₉ h₄₉ H₅₇ S₆₃ l₁₅
+    h₁₅ S₄₇ l₃₃ H₆₁ l₅₀ h₅₀ H₄₀ a₃₃
+    l₄ l₅ h₅ L₅₄ s₃₄ H₆₂ l₅₂ h₅₂
+    l₁₆ h₁₆ l₃₄ h₃₄ H₆₃ l₁₇ h₁₇ l₁₈
+    H₃₀ h₂ B₂ l₆ L₅₃ H₄₆ h₁₈ l₃₅
+    h₃₅ H₁ a₃₅ s₃₆ l₅₃ h₅₃ l₇ H₄₇
+    h₁₉ b₃₆ l₅₄ H₃ h₅₄ b₅₄ H₂ A₂
+    B₁₉ h₂₀ L₃₅ H₄₂ l₈ L₅₅ A₁₉ S₂₀
+    S₂₁ S₂₂ S₂₃ B₄₀ H₃₄ h₆ H₃₅ h₇
+    H₃₆ h₈ H₃₇ H₃₈ A₃₈ S₃₉ A₃₉ S₄₀
+    B₅₅ L₅₆ H₂₀ L₂₀ H₄₈ l₂₀ L₅ s₂₀
+    l₃₇ h₃₇ S₃ L₃ H₃₁ h₃ S₅₀ a₃
+    a₂₀ a₃₇ s₃₈ l₅₅ h₅₅ H₄ a₅₅ l₉
+    h₉ b₉ b₂₀
+  let (
+    l₅₁, l₁₉, h₄₇, h₃₆, h₃₃, h₁, H₁₂, S₄₈,
+    l₃₆, l₃₀, l₀, h₃₀, h₀, H₁₁, l₄₇, H₃₃,
+    h₅₁, l₁, l₂, l₃, l₃₁, h₃₁, l₃₂, h₃₂,
+    l₄₈, h₄₈, l₄₉, h₄₉, l₁₅, h₁₅, S₄₇, l₃₃,
+    l₅₀, h₅₀, l₄, l₅, h₅, l₅₂, h₅₂, l₁₆,
+    h₁₆, l₃₄, h₃₄, l₁₇, h₁₇, l₁₈, h₂, l₆,
+    h₁₈, l₃₅, h₃₅, l₅₃, h₅₃, l₇, H₄₇, h₁₉,
+    l₅₄, h₅₄, h₂₀, H₄₂, l₈, h₆, h₇, H₃₆,
+    h₈, H₃₇, H₄₈, l₂₀, l₃₇, h₃₇, H₃₁, h₃,
+    l₅₅, h₅₅, l₉, h₉, h₂₁, l₂₁, L₆, l₃₈,
+    h₃₈, H₃₂, h₄, l₅₆, h₅₆, l₁₀, h₁₀, l₂₂,
+    L₇, l₂₃, L₈, l₂₄, l₂₅, l₂₆, l₂₇, l₂₈,
+    L₁₃, h₂₂, l₃₉, h₃₉, l₅₇, h₅₇, l₁₁, h₁₁,
+    l₂₉, h₂₉, h₂₃, L₂₃, l₄₀, H₂₃, h₄₀, H₅₂,
+    h₂₄, l₄₁, L₂₄, H₅₃, h₂₅, l₄₂, L₂₅, H₅₄,
+    h₂₆, l₄₃, H₅₅, h₂₇, l₄₄, h₂₈, l₄₅, l₄₆,
+    H₂₄, H₅, h₄₁, l₅₈, h₅₈, a₄₁, a₅₈, l₁₂,
+    h₁₂, b₁₂, b₅₈, A₅, H₂₅, L₆₂, L₆₃, B₂₂,
+    S₆
+  ) := reconstructStage4 ω Ω l₅₁ l₁₉ h₄₇ h₃₆ h₃₃ h₁
+    L₅₀ H₆₀ H₅₈ H₁₈ H₁₂ S₄₈ l₃₆ l₃₀
+    l₀ h₃₀ h₀ H₁₁ l₄₇ S₆₂ H₃₃ h₅₁
+    H₅₉ l₁ l₂ L₅₁ l₃ L₅₂ l₃₁ h₃₁
+    l₃₂ h₃₂ l₄₈ h₄₈ l₄₉ h₄₉ H₅₇ S₆₃
+    l₁₅ h₁₅ S₄₇ l₃₃ H₆₁ l₅₀ h₅₀ H₄₀
+    a₃₃ l₄ l₅ h₅ L₅₄ s₃₄ H₆₂ l₅₂
+    h₅₂ l₁₆ h₁₆ l₃₄ h₃₄ H₆₃ l₁₇ h₁₇
+    l₁₈ H₃₀ h₂ l₆ L₅₃ h₁₈ l₃₅ h₃₅
+    H₁ a₃₅ s₃₆ l₅₃ h₅₃ l₇ H₄₇ h₁₉
+    l₅₄ H₃ h₅₄ H₂ h₂₀ L₃₅ H₄₂ l₈
+    L₅₅ S₂₃ B₄₀ h₆ h₇ H₃₆ h₈ H₃₇
+    L₅₆ H₂₀ H₄₈ l₂₀ L₅ l₃₇ h₃₇ H₃₁
+    h₃ l₅₅ h₅₅ H₄ l₉ h₉ h₂₁ L₅₇
+    l₂₁ L₆ l₃₈ h₃₈ H₃₂ h₄ S₅₁ l₅₆
+    h₅₆ a₅₆ l₁₀ h₁₀ a₁₀ s₁₁ b₁₀ l₂₂
+    L₇ l₂₃ L₈ l₂₄ l₂₅ l₂₆ l₂₇ L₁₂
+    l₂₈ L₁₃ b₂₈ b₃₈ b₅₆ A₄ A₂₁ S₅₂
+    S₅₃ S₅₄ S₅₅ S₅₆ S₅₇ A₅₆ A₅₇ L₅₈
+    H₂₂ L₂₂ H₅₀ h₂₂ s₂₂ l₃₉ A₄₉ h₃₉
+    a₂₂ a₃₉ s₄₀
+  let (
+    l₅₁, l₁₉, h₄₇, h₃₆, h₃₃, h₁, l₃₆, l₃₀,
+    l₀, h₃₀, h₀, l₄₇, h₅₁, l₁, l₂, l₃,
+    l₃₁, h₃₁, l₃₂, h₃₂, l₄₈, h₄₈, l₄₉, h₄₉,
+    l₁₅, h₁₅, l₃₃, l₅₀, h₅₀, l₄, l₅, h₅,
+    l₅₂, h₅₂, l₁₆, h₁₆, l₃₄, h₃₄, l₁₇, h₁₇,
+    l₁₈, h₂, l₆, h₁₈, l₃₅, h₃₅, l₅₃, h₅₃,
+    l₇, h₁₉, l₅₄, h₅₄, h₂₀, l₈, h₆, h₇,
+    h₈, l₂₀, l₃₇, h₃₇, h₃, l₅₅, h₅₅, l₉,
+    h₉, h₂₁, l₂₁, l₃₈, h₃₈, h₄, l₅₆, h₅₆,
+    l₁₀, h₁₀, l₂₂, l₂₃, l₂₄, l₂₅, l₂₆, l₂₇,
+    l₂₈, h₂₂, l₃₉, h₃₉, l₅₇, h₅₇, l₁₁, h₁₁,
+    l₂₉, h₂₉, h₂₃, l₄₀, h₄₀, h₂₄, l₄₁, h₂₅,
+    l₄₂, h₂₆, l₄₃, h₂₇, l₄₄, h₂₈, l₄₅, l₄₆,
+    h₄₁, l₅₈, h₅₈, l₁₂, h₁₂, h₄₂, l₅₉, h₅₉,
+    l₁₃, h₁₃, h₄₃, l₆₀, h₆₀, l₁₄, h₁₄, h₄₄,
+    l₆₁, h₆₁, h₄₅, l₆₂, h₆₂, l₆₃, h₆₃, h₄₆
+  ) := reconstructStage5 ω Ω l₅₁ l₁₉ h₄₇ h₃₆ h₃₃ h₁
+    H₁₂ S₄₈ l₃₆ l₃₀ l₀ h₃₀ h₀ H₁₁
+    l₄₇ H₃₃ h₅₁ l₁ l₂ l₃ l₃₁ h₃₁
+    l₃₂ h₃₂ l₄₈ h₄₈ l₄₉ h₄₉ l₁₅ h₁₅
+    S₄₇ l₃₃ l₅₀ h₅₀ l₄ l₅ h₅ l₅₂
+    h₅₂ l₁₆ h₁₆ l₃₄ h₃₄ l₁₇ h₁₇ l₁₈
+    h₂ l₆ h₁₈ l₃₅ h₃₅ l₅₃ h₅₃ l₇
+    H₄₇ h₁₉ l₅₄ h₅₄ h₂₀ H₄₂ l₈ h₆
+    h₇ H₃₆ h₈ H₃₇ H₄₈ l₂₀ l₃₇ h₃₇
+    H₃₁ h₃ l₅₅ h₅₅ l₉ h₉ h₂₁ l₂₁
+    L₆ l₃₈ h₃₈ H₃₂ h₄ l₅₆ h₅₆ l₁₀
+    h₁₀ l₂₂ L₇ l₂₃ L₈ l₂₄ l₂₅ l₂₆
+    l₂₇ l₂₈ L₁₃ h₂₂ l₃₉ h₃₉ l₅₇ h₅₇
+    l₁₁ h₁₁ l₂₉ h₂₉ h₂₃ L₂₃ l₄₀ H₂₃
+    h₄₀ H₅₂ h₂₄ l₄₁ L₂₄ H₅₃ h₂₅ l₄₂
+    L₂₅ H₅₄ h₂₆ l₄₃ H₅₅ h₂₇ l₄₄ h₂₈
+    l₄₅ l₄₆ H₂₄ H₅ h₄₁ l₅₈ h₅₈ a₄₁
+    a₅₈ l₁₂ h₁₂ b₁₂ b₅₈ A₅ H₂₅ L₆₂
+    L₆₃ B₂₂ S₆
   (pack8 l₅₆ l₅₇ l₅₈ l₅₉ l₆₀ l₆₁ l₆₂ l₆₃ ++
    pack8 l₄₈ l₄₉ l₅₀ l₅₁ l₅₂ l₅₃ l₅₄ l₅₅ ++
    pack8 l₄₀ l₄₁ l₄₂ l₄₃ l₄₄ l₄₅ l₄₆ l₄₇ ++
@@ -674,3 +989,4 @@ set_option maxHeartbeats 0 in
    pack8 h₁₆ h₁₇ h₁₈ h₁₉ h₂₀ h₂₁ h₂₂ h₂₃ ++
    pack8 h₈ h₉ h₁₀ h₁₁ h₁₂ h₁₃ h₁₄ h₁₅ ++
    pack8 h₀ h₁ h₂ h₃ h₄ h₅ h₆ h₇)
+

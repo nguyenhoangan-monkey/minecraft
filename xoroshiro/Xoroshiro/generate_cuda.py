@@ -187,7 +187,6 @@ def min_weight_dependent_row(dep_matrix: np.ndarray, dep: np.ndarray) -> int | N
     return None if valid.size == 0 else int(valid[np.argmin(dep_matrix[valid].sum(axis=1))])
 
 
-
 def solve_steps(
     full_system: np.ndarray,
     row_vars: list[str],
@@ -216,7 +215,19 @@ def solve_steps(
                 break
         else:
             break
-    return guess_syms, out_syms, steps, known
+
+    # Backward liveness pass: keep only steps that contribute to S1_lo or S1_hi
+    live = {f"{p}_{b:02d}" for p in ("S1_lo", "S1_hi") for b in range(64)}
+    pruned_steps: list[tuple[str, str, list[str]]] = []
+    for step in reversed(steps):
+        _, out_name, in_names = step
+        if out_name in live:
+            pruned_steps.append(step)
+            live.update(in_names)
+    pruned_steps.reverse()
+
+    return guess_syms, out_syms, pruned_steps, known
+
 
 def split_var(name: str) -> tuple[str, int]:
     prefix, suffix = name.rsplit("_", 1)
@@ -280,6 +291,23 @@ def _lean_pack64(prefix: str) -> str:
     )
 
 
+CHUNK_SIZE = 100
+
+
+def _tuple_expr(names: list[str]) -> str:
+    if not names:
+        return "()"
+    if len(names) == 1:
+        return names[0]
+    chunks = [", ".join(names[i : i + 8]) for i in range(0, len(names), 8)]
+    formatted = ",\n    ".join(chunks)
+    return f"(\n    {formatted}\n  )"
+
+
+def _pack64_vars(prefix: str) -> list[str]:
+    return [lean_var(f"{prefix}_{b:02d}") for b in range(64)]
+
+
 def generate_lean_code(
     full_system: np.ndarray,
     row_vars: list[str],
@@ -292,7 +320,13 @@ def generate_lean_code(
     if missing:
         raise ValueError(f"Incomplete derivation; missing target bits: {missing[:8]} (total {len(missing)})")
 
-    guess_spec = ", ".join(f"({reg}, {bit})" for reg, bit in (lean_hint(s) for s in guess_syms))
+    guess_items = [
+        f"({reg}, {bit})" for reg, bit in (lean_hint(s) for s in guess_syms)
+    ]
+    guess_chunks = [
+        ", ".join(guess_items[i : i + 8]) for i in range(0, len(guess_items), 8)
+    ]
+    guess_spec = ",\n    ".join(guess_chunks)
     out_set = set(out_syms)
 
     def ref(s: str) -> str:
@@ -301,18 +335,16 @@ def generate_lean_code(
             return f"{LEAN_STEM[stem]} {bit}"
         return lean_var(s)
 
-    out_lets = "\n".join([
-        "  let ω := ω.getLsbD",
-        "  let Ω := Ω.getLsbD",
-        "  let g := g.getLsbD",
-    ])
+    # Each item is (var_name, rhs_expr, referenced_internal_var_names)
+    items: list[tuple[str, str, list[str]]] = []
 
-    body_lines = [
-        f"  have {lean_var(sym)} := g {i}"
-        for i, sym in enumerate(guess_syms)
-    ]
+    for i, sym in enumerate(guess_syms):
+        vname = lean_var(sym)
+        items.append((vname, f"g {i}", []))
 
     for kind, out_name, in_names in steps:
+        vname = lean_var(out_name)
+        used_vars = [lean_var(n) for n in in_names if n not in out_set]
         if kind == "xor":
             expr = " ^^ ".join(ref(n) for n in in_names)
         else:
@@ -324,30 +356,111 @@ def generate_lean_code(
                 expr = f"({a} && {b}) || ({c} && ({a} ^^ {b}))"
             else:
                 raise ValueError(f"Carry expects 2 or 3 inputs, got {len(args)}")
-        body_lines.append(f"  have {lean_var(out_name)} := {expr}")
+        items.append((vname, expr, used_vars))
 
-    body = "\n".join(body_lines)
+    chunks = [items[i : i + CHUNK_SIZE] for i in range(0, len(items), CHUNK_SIZE)]
+    num_chunks = len(chunks)
+
+    # Collect variables used in each chunk and in the final return
+    final_used = set(_pack64_vars("S1_lo") + _pack64_vars("S1_hi"))
+    chunk_used: list[set[str]] = [
+        {u for _, _, used in chunk for u in used}
+        for chunk in chunks
+    ]
+
+    # Compute variables needed after chunk c (in chunks > c or final return)
+    later_used: list[set[str]] = []
+    for c in range(num_chunks):
+        after = set(final_used)
+        for later_c in range(c + 1, num_chunks):
+            after |= chunk_used[later_c]
+        later_used.append(after)
+
+    # Track all variables defined in chunks <= c in definition order
+    defined_so_far: list[str] = []
+    stage_defs: list[str] = []
+    reconstruct_calls: list[str] = []
+
+    for c, chunk in enumerate(chunks):
+        # Inputs to stage c: variables defined in earlier stages that are used in stage c or later
+        needed_now_or_later = chunk_used[c] | later_used[c]
+        stage_params = [v for v in defined_so_far if v in needed_now_or_later]
+
+        for vname, _, _ in chunk:
+            defined_so_far.append(vname)
+
+        # Outputs of stage c: variables defined up to chunk c that are used after chunk c
+        stage_outs = [v for v in defined_so_far if v in later_used[c]]
+
+        param_binder = f" ({' '.join(stage_params)} : Bool)" if stage_params else ""
+        stage_lines = [f"  have {vname} := {expr}" for vname, expr, _ in chunk]
+        stage_lines.append(f"  {_tuple_expr(stage_outs)}")
+
+        # lazy lol
+        if stage_params:
+            param_chunks = [
+                " ".join(stage_params[i : i + 8])
+                for i in range(0, len(stage_params), 8)
+            ]
+            joined_params = "\n    ".join(param_chunks)
+            param_binder = f" ({joined_params} : Bool)"
+        else:
+            param_binder = ""
+
+        base_params = "ω Ω g" if c == 0 else "ω Ω"
+        body = "\n".join(stage_lines)
+        stage_defs.append(
+            f"@[expose] public def reconstructStage{c}\n"
+            f"    ({base_params} : Nat → Bool){param_binder} :=\n"
+            f"{body}"
+        )
+
+        raw_args = (["ω", "Ω", "g"] if c == 0 else ["ω", "Ω"]) + stage_params
+        arg_chunks = [" ".join(raw_args[i : i + 8]) for i in range(0, len(raw_args), 8)]
+        call_args = "\n    ".join(arg_chunks)
+
+        if not stage_outs:
+            reconstruct_calls.append(f"  let () := reconstructStage{c} {call_args}")
+        elif len(stage_outs) == 1:
+            reconstruct_calls.append(f"  let {stage_outs[0]} := reconstructStage{c} {call_args}")
+        else:
+            chunks = [", ".join(stage_outs[i : i + 8]) for i in range(0, len(stage_outs), 8)]
+            formatted_outs = ",\n    ".join(chunks)
+            reconstruct_calls.append(
+                f"  let (\n    {formatted_outs}\n  ) := reconstructStage{c} {call_args}"
+            )
+
+    stages_block = "\n\n".join(stage_defs)
+    calls_block = "\n".join(reconstruct_calls)
+
+    def _format_pack64(name: str) -> str:
+        parts = _lean_pack64(name).split(" ++ ")
+        chunks = [" ++ ".join(parts[i : i + 2]) for i in range(0, len(parts), 2)]
+        return " ++\n    ".join(chunks)
+    
     return f"""module
 
 public inductive Reg | l | h | a | s | b | ω | L | H | A | S | B | Ω
 deriving Repr, DecidableEq
 
-public abbrev W := BitVec 64
-
 @[expose] public def pack8 (b0 b1 b2 b3 b4 b5 b6 b7 : Bool) : BitVec 8 :=
   BitVec.cons b7 (BitVec.cons b6 (BitVec.cons b5 (BitVec.cons b4
   (BitVec.cons b3 (BitVec.cons b2 (BitVec.cons b1 (BitVec.cons b0 0#0)))))))
 
-@[expose] public def guessSpec : List (Reg × Nat) := [{guess_spec}]
+@[expose] public def guessSpec : List (Reg × Nat) := [
+    {guess_spec}
+]
 public abbrev nGuess : Nat := guessSpec.length
 
-set_option maxRecDepth 4096 in
-set_option maxHeartbeats 0 in
-@[expose] public def reconstruct (ω Ω : W) (g : BitVec nGuess) : W × W :=
-{out_lets}
-{body}
-  ({_lean_pack64("S1_lo")},
-   {_lean_pack64("S1_hi")})
+{stages_block}
+
+@[expose] public def reconstruct (ω Ω : BitVec 64) (g : BitVec nGuess) : BitVec 64 × BitVec 64 :=
+  let ω := ω.getLsbD
+  let Ω := Ω.getLsbD
+  let g := g.getLsbD
+{calls_block}
+  ({_format_pack64("S1_lo")},
+   {_format_pack64("S1_hi")})
 """
 
 
