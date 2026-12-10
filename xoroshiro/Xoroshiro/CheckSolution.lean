@@ -156,7 +156,9 @@ theorem pseudogravity_reconstruct_decomp
   clear dec hdec
   unfold decomposition at hvω hvΩ hvg
   unfold carry64 at hvω hvΩ hvg
-  bv_decide (config := { timeout := 600 })
+  first
+  | bv_check "Pseudogravity-40bits.lrat"
+  | bv_decide? (config := { timeout := 600 })
 
 theorem pseudogravity_reconstruct_eq :
     ∀ s : u64 × u64,
@@ -171,22 +173,38 @@ theorem pseudogravity_reconstruct_eq :
   simp only [bruteForcer40, h_xoro]
   exact h_main
 
+/--
+*For all pair of input low and high 64 bits,*
+*there exists a guess of 40 bits*
+*that when you plug into Xoroshiro128++:*
+  - *input: s 128 bits input*
+  - *output: 64 low bits ω + 64 high bits Ω*
 
+*you can computably reconstruct the input by*
+*getting all of 128 bits output + 40 bits guess*
+*as deduced by my proofs.*
+-/
 theorem bound_of_40_bits :
--- *For all pair of input low and high 64 bits*
     ∀ s : u64 × u64,
-
--- *There exists a guess of 40 bits...*
     ∃ g : BitVec 40,
-
-  -- *that when you plug into Xoroshiro128++*
-    -- *input: s 128 bits input*
-    -- *output: 64 low bits ω + 64 high bits Ω*
       let (ω, Ω) := «Xoroshiro128++» s
-
-  -- *you can computably reconstruct the input by*
-  -- *getting all of 128 bits output + 40 bits guess.*
       reconstruct ω Ω g = s :=
-
-  -- as deduced by my proofs
   fun s => ⟨bruteForcer40 s, pseudogravity_reconstruct_eq s⟩
+
+/--
+*Even stronger, we can show both ways:*
+reconstruct + forward-checking recovers the exact solution set of Xoroshiro128++
+s = (ω, Ω) with no false positives and no false negatives
+-/
+theorem exact_fiber_recovery (ω Ω : u64) (s : u64 × u64) :
+    «Xoroshiro128++» s = (ω, Ω) ↔
+      ∃ g : BitVec 40, reconstruct ω Ω g = s
+      ∧ «Xoroshiro128++» (reconstruct ω Ω g) = (ω, Ω) := by
+  constructor
+  · intro hs
+    have h := pseudogravity_reconstruct_eq s
+    dsimp only at h
+    rw [hs] at h
+    exact ⟨bruteForcer40 s, h, by rw [h, hs]⟩
+  · rintro ⟨g, rfl, hcheck⟩
+    exact hcheck
