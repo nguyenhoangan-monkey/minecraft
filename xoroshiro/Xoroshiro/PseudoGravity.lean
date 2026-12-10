@@ -609,4 +609,3 @@ set_option maxHeartbeats 0 in
   set H 10 := a⟨45⟩ ⊻ s⟨46⟩;
   set h 46 := l⟨46⟩ ⊻ H⟨10⟩;
   (l, h)
-

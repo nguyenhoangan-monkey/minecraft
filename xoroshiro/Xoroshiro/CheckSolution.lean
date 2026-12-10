@@ -165,29 +165,12 @@ public theorem pseudogravity_reconstruct_eq :
   rw [bruteForcer40, h_xoro]
   exact h_main
 
+-- **Test**
+-- def target_ω : u64 := 0xe9b39f1f09778212#64
+-- def target_Ω : u64 := 0x0dba0e6f1e9ae117#64
 
-
--- public def HasVerifiedAttack (F : u64 × u64 → u64 × u64) (k maxGates : Nat) : Prop :=
---   ∃ inv : StraightLineInverter k,
---     inv.cost ≤ maxGates ∧
---     ∀ (ω Ω : u64) (s : u64 × u64),
---       F s = (ω, Ω) ↔
---         ∃ g : BitVec k, inv.eval ω Ω g = s ∧ F (inv.eval ω Ω g) = (ω, Ω)
-
--- theorem verified_attack_complexity
---     (inv : StraightLineInverter nGuess)
---     (maxGates : Nat)
---     (h_cost : inv.cost ≤ maxGates)
---     (h_eq : ∀ ω Ω g, inv.eval ω Ω g = reconstruct ω Ω g) :
---     HasVerifiedAttack «Xoroshiro128++» nGuess maxGates := by
---   refine ⟨inv, h_cost, ?_⟩
---   intro ω Ω s
---   constructor
---   · intro hs
---     have h := pseudogravity_reconstruct_eq s
---     rw [hs] at h
---     refine ⟨bruteForcer40 s, ?_, ?_⟩
---     · rw [h_eq]; exact h
---     · rw [h_eq, h, hs]
---   · rintro ⟨g, rfl, hcheck⟩
---     exact hcheck
+-- lol it will take a long time
+-- example (lo hi : u64) :
+--     «Xoroshiro128++» (lo, hi) ≠ (target_ω, target_Ω) := by
+--   simp only [«Xoroshiro128++», rotl, target_ω, target_Ω, ne_eq, Prod.mk.injEq]
+--   bv_decide
