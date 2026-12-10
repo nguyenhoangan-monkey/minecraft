@@ -85,16 +85,10 @@ theorem xoroshiro_eq_decomposition
 
 
 
--- # Proof
+-- # Proof that the inverse actually works
 theorem setBit0_eq {w : Nat} (x : BitVec w) (i : Nat) (b : Bool) :
     setBit0 x i b = x ||| (if b then (1#w <<< i) else 0#w) := by
   cases b <;> simp [setBit0]
-
-theorem getLsbD_setBit0_64 (x : BitVec 64) (i j : Nat) (b : Bool) :
-    (setBit0 x i b).getLsbD j = (x.getLsbD j || (decide (i = j) && decide (j < 64) && b)) := by
-  rw [setBit0_eq]
-  simp only [BitVec.getLsbD_or]
-  by_cases h1 : i = j <;> by_cases h2 : j < 64 <;> cases b <;> simp_all <;> omega
 
 def packGuesses (t : Trace) : BitVec 40 :=
   let l := t.l.getLsbD; let h := t.h.getLsbD
@@ -127,51 +121,26 @@ def packGuesses (t : Trace) : BitVec 40 :=
 def bruteForcer40Decomp (a49 : BitVec 49) (b15 : BitVec 15) (c64 : BitVec 64) : BitVec 40 :=
   packGuesses (decomposition a49 b15 c64)
 
-def bruteForcer40 (s : u64 × u64) : BitVec 40 :=
+public def bruteForcer40 (s : u64 × u64) : BitVec 40 :=
   bruteForcer40Decomp (s.1.extractLsb' 15 49) (s.1.extractLsb' 0 15) s.2
 
 
-set_option maxHeartbeats 0 in
-set_option maxRecDepth 100000 in
+set_option maxRecDepth 50000 in
 theorem pseudogravity_reconstruct_decomp
     (a49 : BitVec 49) (b15 : BitVec 15) (c64 : BitVec 64) :
     let dec := decomposition a49 b15 c64
     reconstruct dec.ω dec.Ω (bruteForcer40Decomp a49 b15 c64) = (a49 ++ b15, c64) := by
   intro dec
   unfold bruteForcer40Decomp
-  obtain ⟨vω, hvω⟩ : ∃ x, x = dec.ω := ⟨_, rfl⟩
-  obtain ⟨vΩ, hvΩ⟩ : ∃ x, x = dec.Ω := ⟨_, rfl⟩
-  obtain ⟨vg, hvg⟩ : ∃ x, x = packGuesses dec := ⟨_, rfl⟩
-  rw [← hvω, ← hvΩ, ← hvg]
+  generalize hvω : dec.ω = vω, hvΩ : dec.Ω = vΩ, hvg : packGuesses dec = vg
   unfold packGuesses at hvg
   simp only [setBit0_eq] at hvg
   unfold reconstruct
-  simp only [getLsbD_setBit0_64, BitVec.getLsbD_zero,
-    Nat.reduceEqDiff, Nat.reduceLT, eq_self, decide_true, decide_false,
-    Bool.false_and, Bool.true_and, Bool.and_true, Bool.false_or, Bool.or_false]
   simp only [setBit0_eq]
   rw [Prod.mk.injEq]
-  have hdec : dec = decomposition a49 b15 c64 := rfl
-  rw [hdec] at hvω hvΩ hvg
-  clear dec hdec
-  unfold decomposition at hvω hvΩ hvg
-  unfold carry64 at hvω hvΩ hvg
-  first
-  | bv_check "Pseudogravity-40bits.lrat"
-  | bv_decide? (config := { timeout := 600 })
-
-theorem pseudogravity_reconstruct_eq :
-    ∀ s : u64 × u64,
-      let (ω, Ω) := «Xoroshiro128++» s
-      reconstruct ω Ω (bruteForcer40 s) = s := by
-  intro ⟨lo, hi⟩
-  have h_split : lo.extractLsb' 15 49 ++ lo.extractLsb' 0 15 = lo := by bv_decide
-  have h_main := pseudogravity_reconstruct_decomp (lo.extractLsb' 15 49) (lo.extractLsb' 0 15) hi
-  have h_xoro := xoroshiro_eq_decomposition (lo.extractLsb' 15 49) (lo.extractLsb' 0 15) hi
-  dsimp only at h_main h_xoro ⊢
-  rw [h_split] at h_main h_xoro
-  simp only [bruteForcer40, h_xoro]
-  exact h_main
+  subst dec
+  unfold decomposition carry64 at hvω hvΩ hvg
+  bv_check "Pseudogravity-40bits.lrat"
 
 /--
 *For all pair of input low and high 64 bits,*
@@ -184,27 +153,41 @@ theorem pseudogravity_reconstruct_eq :
 *getting all of 128 bits output + 40 bits guess*
 *as deduced by my proofs.*
 -/
-theorem bound_of_40_bits :
+public theorem pseudogravity_reconstruct_eq :
     ∀ s : u64 × u64,
-    ∃ g : BitVec 40,
       let (ω, Ω) := «Xoroshiro128++» s
-      reconstruct ω Ω g = s :=
-  fun s => ⟨bruteForcer40 s, pseudogravity_reconstruct_eq s⟩
+      reconstruct ω Ω (bruteForcer40 s) = s := by
+  intro ⟨lo, hi⟩
+  have h_split : lo.extractLsb' 15 49 ++ lo.extractLsb' 0 15 = lo := by bv_decide
+  have h_main := pseudogravity_reconstruct_decomp (lo.extractLsb' 15 49) (lo.extractLsb' 0 15) hi
+  have h_xoro := xoroshiro_eq_decomposition (lo.extractLsb' 15 49) (lo.extractLsb' 0 15) hi
+  rw [h_split] at h_main h_xoro
+  rw [bruteForcer40, h_xoro]
+  exact h_main
 
-/--
-*Even stronger, we can show both ways:*
-reconstruct + forward-checking recovers the exact solution set of Xoroshiro128++
-s = (ω, Ω) with no false positives and no false negatives
--/
-theorem exact_fiber_recovery (ω Ω : u64) (s : u64 × u64) :
-    «Xoroshiro128++» s = (ω, Ω) ↔
-      ∃ g : BitVec 40, reconstruct ω Ω g = s
-      ∧ «Xoroshiro128++» (reconstruct ω Ω g) = (ω, Ω) := by
-  constructor
-  · intro hs
-    have h := pseudogravity_reconstruct_eq s
-    dsimp only at h
-    rw [hs] at h
-    exact ⟨bruteForcer40 s, h, by rw [h, hs]⟩
-  · rintro ⟨g, rfl, hcheck⟩
-    exact hcheck
+
+
+-- public def HasVerifiedAttack (F : u64 × u64 → u64 × u64) (k maxGates : Nat) : Prop :=
+--   ∃ inv : StraightLineInverter k,
+--     inv.cost ≤ maxGates ∧
+--     ∀ (ω Ω : u64) (s : u64 × u64),
+--       F s = (ω, Ω) ↔
+--         ∃ g : BitVec k, inv.eval ω Ω g = s ∧ F (inv.eval ω Ω g) = (ω, Ω)
+
+-- theorem verified_attack_complexity
+--     (inv : StraightLineInverter nGuess)
+--     (maxGates : Nat)
+--     (h_cost : inv.cost ≤ maxGates)
+--     (h_eq : ∀ ω Ω g, inv.eval ω Ω g = reconstruct ω Ω g) :
+--     HasVerifiedAttack «Xoroshiro128++» nGuess maxGates := by
+--   refine ⟨inv, h_cost, ?_⟩
+--   intro ω Ω s
+--   constructor
+--   · intro hs
+--     have h := pseudogravity_reconstruct_eq s
+--     rw [hs] at h
+--     refine ⟨bruteForcer40 s, ?_, ?_⟩
+--     · rw [h_eq]; exact h
+--     · rw [h_eq, h, hs]
+--   · rintro ⟨g, rfl, hcheck⟩
+--     exact hcheck
