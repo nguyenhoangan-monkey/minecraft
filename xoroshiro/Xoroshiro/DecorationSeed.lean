@@ -1,9 +1,11 @@
 module
 
-import Mathlib.Data.ZMod.Basic
+import Mathlib.Data.BitVec
 import Mathlib.Algebra.Ring.Parity
 import Mathlib.Data.Nat.Find
 import Mathlib.Tactic.LinearCombination
+import Mathlib.Tactic.Ring
+
 
 import Xoroshiro.WorldToDecoration
 
@@ -22,7 +24,7 @@ def mix64Stage1 (x : u64) : u64 :=
 
 Outside Literature: Aoki & Sasaki (CRYPTO 2009) and Sasaki & Aoki (EUROCRYPT 2009)
 introduced splice-and-cut meet-in-the-middle (MitM) preimage attacks with indirect
-partial matching for Davies–Meyer compression functions F(w) ⊕ w = D. Knellwolf &
+partial matching for Davies–Meyer compression functions F(world) ⊕ world = D. Knellwolf &
 Khovratovich (2012) reformulated MitM differentially: find two d-dimensional input
 spaces U, V whose differences do not interact on an r-bit matching projection P,
 allowing 2^(2d) candidates to be tested at the cost of 2^d evaluations.
@@ -82,12 +84,12 @@ theorem xsetseed_stage1_dual_decoupling (w₀ u v : u64)
 
 /-- Single-bit Gray-code step corollary for the GPU inner loop: flipping any
 carry-isolated bit `i < 30` updates BOTH Stage-1 branches by a single `± (kMix1 <<< i)`. -/
-theorem xsetseed_stage1_dual_gray_step (w : u64) (i : Nat) (hi : i < 30)
-    (hIso : (((w ^^^ kSilver) &&& ~~~(1#64 <<< i)) + kGolden).getLsbD i = false) :
-    let s := w ^^^ kSilver
+theorem xsetseed_stage1_dual_gray_step (world : u64) (i : Nat) (hi : i < 30)
+    (hIso : (((world ^^^ kSilver) &&& ~~~(1#64 <<< i)) + kGolden).getLsbD i = false) :
+    let s := world ^^^ kSilver
     let t := s + kGolden
-    let p := stage1Pair w
-    let p' := stage1Pair (w ^^^ (1#64 <<< i))
+    let p := stage1Pair world
+    let p' := stage1Pair (world ^^^ (1#64 <<< i))
     p'.1 = (if (s ^^^ (s >>> 30)).getLsbD i then p.1 - (kMix1 <<< i) else p.1 + (kMix1 <<< i)) ∧
     p'.2 = (if (t ^^^ (t >>> 30)).getLsbD i then p.2 - (kMix1 <<< i) else p.2 + (kMix1 <<< i)) := by
   sorry
@@ -120,7 +122,7 @@ loop induction variables by additive recurrences once non-linear dependencies ar
 hoisted into loop-invariant region constants.
 
 Mechanism in decorationSeed: In Stage 1 of `xSetSeed`, `mix64Stage1(s) =
-(s ^^^ (s >>> 30)) * kMix1` folds bits `30..63` of `s = w ^^^ kSilver` into bits
+(s ^^^ (s >>> 30)) * kMix1` folds bits `30..63` of `s = world ^^^ kSilver` into bits
 `0..29`, blocking direct strength reduction over sequential seeds. Holding the upper
 34 bits `H ∈ BitVec 34` as a region constant and reparameterizing the lower 30 bits
 via `L' = L ^^^ (H &&& 0x3fffffff)` cancels `s ^^^ (s >>> 30)` identically into
@@ -147,9 +149,9 @@ def cosetSeed (target chunkX chunkZ : u64) (H : BitVec 34) (q : BitVec 25) : u64
   blockSeed H L' ^^^ kSilver
 
 theorem coset_stage1_affine_cancellation (target chunkX chunkZ : u64) :
-    (∀ w : u64,
-      w &&& 31 = (target ^^^ (16 * chunkX + 16 * chunkZ)) &&& 31 ↔
-      ∃ H q, cosetSeed target chunkX chunkZ H q = w) ∧
+    (∀ world : u64,
+      world &&& 31 = (target ^^^ (16 * chunkX + 16 * chunkZ)) &&& 31 ↔
+      ∃ H q, cosetSeed target chunkX chunkZ H q = world) ∧
     Function.Injective (fun p : BitVec 34 × BitVec 25 =>
       cosetSeed target chunkX chunkZ p.1 p.2) ∧
     (∀ (H : BitVec 34) (q dq : BitVec 25),
@@ -165,11 +167,6 @@ theorem coset_stage1_affine_cancellation (target chunkX chunkZ : u64) :
 If I can represent chunk x-coordinate as 2^x and y-coordinate as 2^y,
 there is min(x, y) bits of information that is leaked from the world seed
 that we can directly access.
-
-In other words, if chunkX and chunkZ share a factor of 2^k, then we can reduce
-the search space by 2^k. As an example, if the two coordinates are even, then we
-can reduce the search space by a factor of 2, bringing it down to 2^58.
-However, if only one of them are even, it doesn't count.
 
 The expected information gained is (counting each bit revealed once each term):
 x%2=0 + x%4=0 + x%8=0 + x%16=0 + ...
@@ -188,15 +185,6 @@ def isEven (bits : u64) : Prop :=
 -- condition to use theorem: both chunk coordinates must be even
 def bothChunksEven (chunkX chunkZ : u64) : Prop :=
   isEven chunkX ∧ isEven chunkZ
-
--- How many bits can we reduce?
-def reducedBits (chunkX chunkZ : u64) : Nat :=
--- 2^x, 2^z
-let exponentX := trailingZeros chunkX
-let exponentZ := trailingZeros chunkZ
-let exponentBoth := min exponentX exponentZ
--- cap it at 59, else it break downstream proofs
-min exponentBoth 59
 
 /--
 **theorem 1: isolate the RNG**
@@ -237,108 +225,184 @@ theorem remove_monad {σ : Type} (f : StateM σ u64) (s : σ) :
   ⟨(f s).1, (f (f s).2).1, rfl⟩
 
 -- remove the decorationSeed wrapper
--- *There exist two 64-bit numbers that, when combined with*
--- *chunk coordinates and the hypothetical world seed, give us our*
--- *decoration seed.*
-theorem remove_rng (w chunkX chunkZ : u64) :
+theorem remove_rng (world chunkX chunkZ : u64) :
     ∃ a b : u64, Odd a.toNat ∧ Odd b.toNat ∧
-      decorationSeed w chunkX chunkZ = (16 * chunkX * a + 16 * chunkZ * b) ^^^ w := by
-  obtain ⟨x1, x2, h⟩ := remove_monad nextLongJ (xSetSeed w)
+      decorationSeed world chunkX chunkZ = (16 * chunkX * a + 16 * chunkZ * b) ^^^ world := by
+  obtain ⟨x1, x2, h⟩ := remove_monad nextLongJ (xSetSeed world)
   exact ⟨x1 ||| 1, x2 ||| 1, odd_or_one x1, odd_or_one x2, by unfold decorationSeed; rw [h]⟩
 
-/--
-**Interlude: proving that all u64 that has k trailing zeros is divisible by 2^k**
-Lean is dumb so we need to do this to make the downstream proofs visible
-Every `u64` with at least `k` trailing zeros is divisible by `2 ^ k`
--/
+-- Lean is dumb so we need to do this to make the downstream proofs visible
+-- Every `u64` with at least `k` trailing zeros is divisible by `2 ^ k`
 theorem u64_divisible_by_pow2_of_ctz {x : u64} {k : Nat}
     (hk : k ≤ trailingZeros x) : 2 ^ k ∣ x.toNat := by
-  by_cases hx0 : x = 0
-  · simp [hx0]
-  · rw [trailingZeros, BitVec.toNat_ctz_of_ne_zero hx0] at hk
-    have is_bit_clear_below_ctz {i : Nat}
-        (hi : i < x.toNat.trailingZeros) : x.toNat.testBit i = false := by
-      by_contra h
-      have hbi : x.toNat.testBit i = true := by simpa using h
-      have hex : ∃ j, x.toNat.testBit j = true := ⟨i, hbi⟩
-      have hctz : x.toNat.trailingZeros = Nat.find hex :=
-        Nat.trailingZeros_eq_of_testBit (Nat.find_spec hex)
-          (fun _ hj => Bool.eq_false_iff.mpr (Nat.find_min hex hj))
-      have hle : Nat.find hex ≤ i := Nat.find_min' hex hbi
-      omega
-    rw [Nat.dvd_iff_mod_eq_zero]
-    apply Nat.eq_of_testBit_eq
-    intro i
-    simp only [Nat.testBit_mod_two_pow, Nat.zero_testBit,
-      Bool.and_eq_false_imp, decide_eq_true_eq]
-    intro hi
-    exact is_bit_clear_below_ctz (by omega)
+  rw [Nat.dvd_iff_mod_eq_zero]
+  refine Nat.eq_of_testBit_eq fun i => ?_
+  simp only [Nat.testBit_mod_two_pow, Nat.zero_testBit,
+    Bool.and_eq_false_imp, decide_eq_true_eq]
+  exact fun hi => BitVec.getLsbD_false_of_lt_ctz (by rw [trailingZeros] at hk; omega)
 
+/--
+**theorem 2: define 2-adic algebra for u64**
 
+This section define 2-adic algebra with some of our custom rules
+since roughly speaking that's the only algebra where we can deal
+both integer arithmetic (+, -, *) and bitwise operations (^^^, &&&, |||)
+as if they are one kind of operation (T-functions), where it shift
+the information up.
 
-/-! ### 3. 2-Adic Cancellation in `ZMod (2 ^ (k + 5))` -/
-theorem linear_term_truncate (chunkX chunkZ a b : u64) {k : Nat}
-    (hk : k ≤ 59)
-    (hx : 2 ^ k ∣ chunkX.toNat) (hz : 2 ^ k ∣ chunkZ.toNat)
+One of the invariants that we care about is the
+*1-Lipschitz (congruence-preservation) property*.
+
+Basically, this property said that all numbers in the 2-adic system that go
+through operations in decorationSeed will preserve its shared factor of 2^k.
+Sound familiar... it's also the reason why if chunkX and chunkZ share 2^k,
+then we can reduce the search space by 2^k.
+
+Why then earlier we strip away the odd factor? this is because any 2-adic
+number can be broken apart to two parts: the 2^k, and everything "before":
+
+00001001010101010010101011000000000
+0000100101010101001010101|000000000
+100101010101001010101 with 1 in the middle, and 9 zeros
+2-adic: 100101010101001010101 with 9 zeros
+
+notice how we omitted the 1! the 1 acts as a barrier. thus, we can thus
+define all 2-adic numbers as the odd multiplier and exponent.
+-/
+
+abbrev TwoAdic (x : u64) (k : Nat) : Prop :=
+  k ≤ 59 ∧ 2 ^ k ∣ x.toNat
+
+-- Stripping an odd factor from 16 * x * a
+theorem strip_odd (x a : u64) {k : Nat}
+    (hx : TwoAdic x k) (ha : Odd a.toNat) :
+    (16 * x * a).setWidth (k + 5) = (16 * x).setWidth (k + 5) := by
+  rcases hx with ⟨hk, q, hq⟩
+  rcases ha with ⟨r, hr⟩
+
+  -- Lift `a.toNat = 2 * r + 1` from `Nat` into a `BitVec 64` equality
+  -- Supply `a.toNat < 2 ^ 64` so `omega` knows `2 * r + 1` does not overflow
+  have ha' : a = 2 * BitVec.ofNat 64 r + 1 := by
+    apply BitVec.eq_of_toNat_eq
+    have := a.isLt
+    simp [BitVec.toNat_add, BitVec.toNat_mul]
+    omega
+
+  -- Prove `32 * x` vanishes on the low `k + 5` bits because `2 ^ k ∣ x.toNat`
+  have h32 : (32 * x).setWidth (k + 5) = 0 := by
+    apply BitVec.eq_of_toNat_eq
+    simp [BitVec.toNat_setWidth, BitVec.toNat_mul, hq,
+      Nat.mod_mod_of_dvd _ (Nat.pow_dvd_pow 2 (by omega : k + 5 ≤ 64))]
+    exact Nat.dvd_iff_mod_eq_zero.mp ⟨q, by rw [Nat.pow_add]; ring⟩
+
+  -- Ensure target width `k + 5` does not exceed 64 bits
+  -- so `setWidth` distributes over `+` and `*`
+  have hle : k + 5 ≤ 64 := by omega
+  rw [ha', show 16 * x * (2 * BitVec.ofNat 64 r + 1) =
+      32 * x * BitVec.ofNat 64 r + 16 * x by ring,
+    BitVec.setWidth_add _ _ hle, BitVec.setWidth_mul _ _ hle, h32]
+  simp
+
+theorem two_adic_truncate (chunkX chunkZ a b : u64) {k : Nat}
+    (hx : TwoAdic chunkX k) (hz : TwoAdic chunkZ k)
     (ha : Odd a.toNat) (hb : Odd b.toNat) :
     (16 * chunkX * a + 16 * chunkZ * b).setWidth (k + 5) =
       (16 * chunkX + 16 * chunkZ).setWidth (k + 5) := by
-  rcases hx with ⟨qx, hqx⟩
-  rcases hz with ⟨qz, hqz⟩
-  rcases ha with ⟨rx, hrx⟩
-  rcases hb with ⟨rz, hrz⟩
-  have h64 : 2 ^ (k + 5) ∣ 2 ^ 64 := Nat.pow_dvd_pow 2 (by omega)
-  have mod64 (n : Nat) : ((n % 2 ^ 64 : Nat) : ZMod (2 ^ (k + 5))) = n := by
-    rw [ZMod.natCast_eq_natCast_iff', Nat.mod_mod_of_dvd _ h64]
-  have h16 : (16 : u64).toNat = 16 := by decide
-  have h0 : (2 : ZMod (2 ^ (k + 5))) ^ (k + 5) = 0 := by
-    exact_mod_cast ZMod.natCast_self (2 ^ (k + 5))
-  apply BitVec.eq_of_toNat_eq
-  simp only [BitVec.toNat_setWidth]
-  rw [← ZMod.natCast_eq_natCast_iff']
-  simp only [BitVec.toNat_add, BitVec.toNat_mul, mod64, Nat.cast_add, Nat.cast_mul,
-    h16, hqx, hqz, hrx, hrz]
-  push_cast
-  linear_combination ((qx : ZMod (2 ^ (k + 5))) * rx + qz * rz) * h0
 
+  -- Extract `k ≤ 59` from `hx.1` to prove `k + 5 ≤ 64` for `BitVec.setWidth_add`
+  have hle : k + 5 ≤ 64 := by have := hx.1; omega
+  rw [BitVec.setWidth_add _ _ hle, BitVec.setWidth_add _ _ hle,
+    strip_odd chunkX a hx ha, strip_odd chunkZ b hz hb]
 
-/-! ### 4. Bit Recovery via 1-Lipschitz Truncation -/
-theorem decorationSeed_bits_recover (w chunkX chunkZ : u64) {k : Nat}
-    (hk : k ≤ 59)
-    (hx : 2 ^ k ∣ chunkX.toNat) (hz : 2 ^ k ∣ chunkZ.toNat) :
-    (w >>> 5).toNat % 2 ^ k =
-      ((decorationSeed w chunkX chunkZ ^^^ (16 * chunkX + 16 * chunkZ)) >>> 5).toNat % 2 ^ k := by
-  obtain ⟨a, b, ha, hb, hD⟩ := remove_rng w chunkX chunkZ
-  have htrunc := linear_term_truncate chunkX chunkZ a b hk hx hz ha hb
-  -- Cancellation happens directly at the bitvector level on the low (k + 5) bits
-  have hlow : (decorationSeed w chunkX chunkZ ^^^ (16 * chunkX + 16 * chunkZ)).setWidth (k + 5) =
-      w.setWidth (k + 5) := by
-    simp only [hD, BitVec.setWidth_xor, htrunc]
-    rw [BitVec.xor_comm _ (w.setWidth _), BitVec.xor_assoc, BitVec.xor_self, BitVec.xor_zero]
-  -- Drop the bottom 5 bits via `>>> 5`
+/--
+**theorem 3: recover the truncated bits**
+Whenever chunkX and chunkZ are both divisible by 2^k, you can directly recover
+k bits of world (bits 5 through k + 4) from the public decorationSeed (D) and
+mask = 16 * chunkX + 16 * chunkZ.
+
+The theory behind it is... once again 2-adic analysis and T-functions.
+-/
+theorem lipschitz_bit_recovery (world chunkX chunkZ : u64) {k : Nat}
+    (hx : TwoAdic chunkX k) (hz : TwoAdic chunkZ k) :
+    let D := decorationSeed world chunkX chunkZ
+    let mask := 16 * chunkX + 16 * chunkZ
+    (world >>> 5).toNat % 2 ^ k = ((D ^^^ mask) >>> 5).toNat % 2 ^ k := by
+
+  let D := decorationSeed world chunkX chunkZ
+  let mask := 16 * chunkX + 16 * chunkZ
+
+  obtain ⟨a, b, ha, hb, hD⟩ := remove_rng world chunkX chunkZ
+
+  have htruncate := two_adic_truncate chunkX chunkZ a b hx hz ha hb
+
+  -- Linearize `decorationSeed` on the low `k + 5` bits
+  have hlinearize :
+    D.setWidth (k + 5) = mask.setWidth (k + 5) ^^^ world.setWidth (k + 5) := by
+    simp only [D, mask, hD, BitVec.setWidth_xor, htruncate]
+
+  -- Cancel `16 * chunkX + 16 * chunkZ` via XOR self-inverse on the low `k + 5` bits
+  have hlow :
+    (D ^^^ mask).setWidth (k + 5) = world.setWidth (k + 5) := by
+    rw [BitVec.setWidth_xor, hlinearize, BitVec.xor_comm _ (world.setWidth _),
+      BitVec.xor_assoc, BitVec.xor_self, BitVec.xor_zero]
+
+  -- Drop the bottom 5 bits via `>>> 5` to recover `(world >>> 5).toNat % 2 ^ k`
   have hdiv := congrArg (fun v => v.toNat / 2 ^ 5) hlow
-  simpa only [BitVec.toNat_setWidth, BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow,
-    Nat.pow_add, Nat.mod_mul_left_div_self] using hdiv.symm
+
+  simpa only [D, mask, BitVec.toNat_setWidth, BitVec.toNat_ushiftRight,
+    Nat.shiftRight_eq_div_pow, Nat.pow_add, Nat.mod_mul_left_div_self] using hdiv.symm
 
 
-/-! ### 5. Final Assembly -/
-theorem exact_2adic_coordinate_partition (chunkX chunkZ : u64)
-    (hxEven : isEven chunkX) (hzEven : isEven chunkZ) :
-    let k := min (min (trailingZeros chunkX) (trailingZeros chunkZ)) 59
-    let m := 2 ^ k
-    m ≥ 2 ∧
-    (∀ w : u64,
-      let D := decorationSeed w chunkX chunkZ
-      (w >>> 5).toNat % m =
-        ((D ^^^ (16 * chunkX + 16 * chunkZ)) >>> 5).toNat % m) := by
-  dsimp only [isEven] at hxEven hzEven ⊢
-  set k := min (min (trailingZeros chunkX) (trailingZeros chunkZ)) 59
-  refine ⟨by simpa using Nat.pow_le_pow_right (by decide : 0 < 2) (by omega : 1 ≤ k),
-    fun w => decorationSeed_bits_recover w chunkX chunkZ (by omega)
-      (u64_divisible_by_pow2_of_ctz (by omega))
-      (u64_divisible_by_pow2_of_ctz (by omega))⟩
+/--
+**theorem 4: final theorem**
+the two helper functions help it a bit more obvious what's happening
+-/
+-- oh god please Lean could just just be intelligent and...
+theorem twoAdic_of_ctz {x : u64} {k : Nat}
+    (hk : k ≤ min (trailingZeros x) 59) : TwoAdic x k :=
+  ⟨by omega, u64_divisible_by_pow2_of_ctz (by omega)⟩
 
+-- How many bits can we reduce? the formula is written:
+-- If chunkX and chunkZ share a factor of 2^k, then we can reduce
+-- the search space by 2^k. As an example, if the two coordinates are even, then we
+-- can reduce the search space by a factor of 2, bringing it down to 2^58.
+-- However, if only one of them are even, it doesn't count.
+def reducedBits (chunkX chunkZ : u64) : Nat :=
+  trailingZeros chunkX
+  |> min (trailingZeros chunkZ)
+  |> min 59
 
+-- **the theorem**
+-- *If `chunkX` is divisible by `2^x` and `chunkZ` is divisible by `2^y`*
+-- *(with `min(x, y) ≥ 1`), then `D ^^^ (16 * chunkX + 16 * chunkZ)` leaks*
+-- *`min(x, y) + 5` low bits of `world`; shifting right by 5 isolates those*
+-- *`min(x, y)` coordinate-dependent bits (bits `5 .. 4 + min(x, y)`).*
+abbrev Exact2AdicCoordinatePartition (chunkX chunkZ : u64) : Prop :=
+  let k := reducedBits chunkX chunkZ
+  let m := 2 ^ k
+  m ≥ 2 ∧
+    ∀ world : u64,
+      let D := decorationSeed world chunkX chunkZ
+      let offset := 16 * chunkX + 16 * chunkZ
+      (world >>> 5).toNat % m = ((D ^^^ offset) >>> 5).toNat % m
+
+-- **the proof**
+theorem exact_2adic_coordinate_partition
+    (chunkX chunkZ : u64)
+    (hEvenX : isEven chunkX)
+    (hEvenZ : isEven chunkZ) :
+    Exact2AdicCoordinatePartition chunkX chunkZ := by
+  unfold Exact2AdicCoordinatePartition
+  set k := reducedBits chunkX chunkZ with hk
+  dsimp only [isEven, reducedBits] at *
+  constructor
+  · have hkGeOne : 1 ≤ k := by omega
+    have hPow : 2 ^ 1 ≤ 2 ^ k := Nat.pow_le_pow_right (by decide : 0 < 2) hkGeOne
+    simpa using hPow
+  · intro world
+    refine lipschitz_bit_recovery world chunkX chunkZ ?_ ?_
+    · exact twoAdic_of_ctz (by omega)
+    · exact twoAdic_of_ctz (by omega)
 
 /--
 4. xSetSeed → Xoroshiro128++ Split-Call Biclique (Single-Chunk Structural Shortcut)
