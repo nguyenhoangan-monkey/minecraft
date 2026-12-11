@@ -1,6 +1,6 @@
 module
 
-import Xoroshiro.WorldToDecoration
+import Xoroshiro.Reference
 
 def ctz64 (x : u64) : Nat :=
   (List.range 64).find? (fun i => x.getLsbD i) |>.getD 64
@@ -109,7 +109,7 @@ theorem kgolden_carry_isolated_runs (s₀ : u64)
 ### Call-2/4 Approximate 32-Bit Projection & Asymmetric Call-2 Early-Exit Filter
 
 Instead of demanding a global `u/v` split across `xSetSeed` for all odd `(X, Z)`, we
-exploit two exact splits inside `Xoroshiro128++`:
+exploit two exact splits inside `From2NextLongs`:
 1. Bits `4..35` of `target ^^^ worldSeed` depend exclusively on Calls 2 and 4 (`st1`,
    `st3`), dropping Calls 1 and 3 from the inner loop. Dropping carries across bit 15 of
    `lo + hi` and bit 32 of `rotl(lo + hi, 17) + lo` confines each odd-forced scrambler

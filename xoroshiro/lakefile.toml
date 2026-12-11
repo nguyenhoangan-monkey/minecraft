@@ -1,9 +1,9 @@
-name = "xoroshiro"
+name = "MinecraftLib"
 version = "0.1.0"
-defaultTargets = ["Xoroshiro"]
+defaultTargets = ["Minecraft"]
 
 [[lean_lib]]
-name = "Xoroshiro"
+name = "Minecraft"
 
 [[require]]
 name = "mathlib"

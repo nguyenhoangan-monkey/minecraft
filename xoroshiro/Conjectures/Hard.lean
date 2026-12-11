@@ -1,6 +1,6 @@
 module
 
-import Xoroshiro.WorldToDecoration
+import Xoroshiro.Reference
 
 def popcount (x : u64) : Nat :=
   (List.range 64).foldl (fun acc i => acc + if ((x >>> i) &&& 1) == 1 then 1 else 0) 0
@@ -126,7 +126,7 @@ theorem dual_branch_stage2_low32_invariance (w : u64)
     yLo'.truncate 32 = yLo.truncate 32 ∧
     yHi'.truncate 32 = yHi.truncate 32 ∧
     (yLo' * kMix2) = (yLo * kMix2) +
-      ((((yLo' >>> 32).truncate 32 - (yLo >>> 32).truncate 32) * BitVec.ofNat 32 kMix2).zeroExtend 64 <<< 32) ∧
+      ((((yLo' >>> 32).truncate 32 - (yLo >>> 32).truncate 32) * kMix2.truncate 32).zeroExtend 64 <<< 32) ∧
     (yHi' * kMix2) = (yHi * kMix2) +
-      ((((yHi' >>> 32).truncate 32 - (yHi >>> 32).truncate 32) * BitVec.ofNat 32 kMix2).zeroExtend 64 <<< 32) := by
+      ((((yHi' >>> 32).truncate 32 - (yHi >>> 32).truncate 32) * kMix2.truncate 32).zeroExtend 64 <<< 32) := by
   sorry
