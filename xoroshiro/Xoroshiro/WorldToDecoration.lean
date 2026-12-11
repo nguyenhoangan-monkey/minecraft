@@ -47,7 +47,7 @@ public def nextLongJ : StateM (u64 × u64) u64 := do
   let lo32 := (← next64) >>> 32 |>.truncate 32
   return (hi32.signExtend 64 <<< 32) + lo32.signExtend 64
 
-public def decorationSeed (worldSeed chunkX chunkZ : u64) : u64 :=
+@[expose] public def decorationSeed (worldSeed chunkX chunkZ : u64) : u64 :=
   let (a, b) := (do
     let a := (← nextLongJ) ||| 1
     let b := (← nextLongJ) ||| 1
