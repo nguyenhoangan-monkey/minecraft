@@ -148,7 +148,7 @@ theorem pseudogravity_reconstruct_decomp
   rw [Prod.mk.injEq]
   subst dec
   unfold decomposition carry64 at hvω hvΩ hvg
-  bv_check "Pseudogravity-40bits.lrat"
+  bv_decide
 
 /--
 *For all pair of input low and high 64 bits,*
