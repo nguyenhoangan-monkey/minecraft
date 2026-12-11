@@ -1,5 +1,17 @@
 This is a formalization/documentation of everything MC@H has tried
 
+Credit to Pseudogravity's https://github.com/pseudogravity/xoroshiro,
+especially for the code used to make the CircuitGenerator scattered
+around 
+https://github.com/pseudogravity/xoroshiro/blob/main/solution-vector-to-symbolic-algo-001.ipynb
+and
+https://github.com/pseudogravity/xoroshiro/blob/main/fullsystem-003-tosymbolic.ipynb
+
+
+also I take
+
+https://github.com/pseudogravity/xoroshiro/blob/main/state_matrix_regular.npz
+
 
 # python
 
