@@ -6,7 +6,7 @@ import Mathlib.Data.Nat.Find
 import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.Ring
 
-public import Xoroshiro.Reference
+public import Minecraft.Reference
 
 /--
 0. Shared invariants and helper functions
@@ -33,6 +33,11 @@ def approxHi32Odd (st : u64 × u64) : BitVec 32 :=
 
 def fixedLsbCount (chunkX chunkZ : u64) : Nat :=
   min 64 (5 + min (chunkX.ctz.toNat) (chunkZ.ctz.toNat))
+
+def blockSeed (H : BitVec 34) (L' : BitVec 30) : u64 :=
+  let hLow := H.zeroExtend 64 &&& 0x3fffffff#64
+  (H.zeroExtend 64 <<< 30) ||| (L'.zeroExtend 64 ^^^ hLow)
+
 
 theorem fixed_lsb_sound (worldSeed chunkX chunkZ target : u64)
     (h : decorationSeed worldSeed chunkX chunkZ = target) :
@@ -199,10 +204,6 @@ strictly affinely over Z/(2^64):
 This eliminates the Stage-1 64-bit multiplication on the `lo` branch across 100% of
 candidates with zero guard-bit branching.
 -/
-def blockSeed (H : BitVec 34) (L' : BitVec 30) : u64 :=
-  let hLow := H.zeroExtend 64 &&& 0x3fffffff#64
-  (H.zeroExtend 64 <<< 30) ||| (L'.zeroExtend 64 ^^^ hLow)
-
 def cosetLow5 (target chunkX chunkZ : u64) (H : BitVec 34) : BitVec 5 :=
   (((target ^^^ (16 * chunkX + 16 * chunkZ)) ^^^ kSilver) ^^^ H.zeroExtend 64).truncate 5
 

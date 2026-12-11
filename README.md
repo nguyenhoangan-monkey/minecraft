@@ -1,1 +1,1 @@
-Please go to xoroshiro
+This is a formalization/documentation of everything MC@H has tried

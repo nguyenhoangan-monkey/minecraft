@@ -1,8 +1,16 @@
 module
 
 import Std.Tactic.BVDecide
-public import Xoroshiro.Pseudogravity
-public import Xoroshiro.Reference
+public import Minecraft.Xoroshiro.Pseudogravity
+public import Minecraft.Reference
+
+public import Minecraft.Reconstructor
+
+-- # formalization of "x-bit" solutions
+-- `2^k`-guess single-chunk `Xoroshiro` for fixed coordinates
+public abbrev From2NextLongsReconstructor (k : Nat) :=
+  BitReconstructor From2NextLongs k
+
 
 def carry64 (x y : u64) : u64 :=
   (x &&& y) ||| ((x ^^^ y) &&& ~~~(x + y))
@@ -75,7 +83,7 @@ def decomposition (a49 : BitVec 49) (b15 : BitVec 15) (c64 : BitVec 64) : Trace 
 
   { l, h, a, s := s1, b, ω := f47 ++ g17, L, H, A, S := S2, B, Ω := s47 ++ t17 }
 
-theorem xoroshiro_eq_decomposition
+theorem from2nextlongs_eq_decomposition
     (a49 : BitVec 49) (b15 : BitVec 15) (c64 : BitVec 64) :
     From2NextLongs (a49 ++ b15, c64) =
       let dec := decomposition a49 b15 c64
@@ -160,7 +168,7 @@ public theorem pseudogravity_reconstruct_eq :
   intro ⟨lo, hi⟩
   have h_split : lo.extractLsb' 15 49 ++ lo.extractLsb' 0 15 = lo := by bv_decide
   have h_main := pseudogravity_reconstruct_decomp (lo.extractLsb' 15 49) (lo.extractLsb' 0 15) hi
-  have h_xoro := xoroshiro_eq_decomposition (lo.extractLsb' 15 49) (lo.extractLsb' 0 15) hi
+  have h_xoro := from2nextlongs_eq_decomposition (lo.extractLsb' 15 49) (lo.extractLsb' 0 15) hi
   rw [h_split] at h_main h_xoro
   rw [bruteForcer40, h_xoro]
   exact h_main

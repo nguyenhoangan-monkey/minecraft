@@ -1,6 +1,6 @@
 module
 
-import Xoroshiro.Reference
+import Minecraft.Reference
 
 def ctz64 (x : u64) : Nat :=
   (List.range 64).find? (fun i => x.getLsbD i) |>.getD 64
