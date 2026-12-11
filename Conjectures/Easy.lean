@@ -1,6 +1,6 @@
 module
 
-import Xoroshiro.Reference
+import Minecraft.Reference
 
 def ctz64 (x : u64) : Nat :=
   (List.range 64).find? (fun i => x.getLsbD i) |>.getD 64
@@ -27,10 +27,6 @@ def approxHi32Odd (st : u64 × u64) : BitVec 32 :=
 
 def mix64Stage1 (x : u64) : u64 :=
   (x ^^^ (x >>> 30)) * kMix1
-
-def blockSeed (H : BitVec 34) (L' : BitVec 30) : u64 :=
-  let hLow := H.zeroExtend 64 &&& 0x3fffffff#64
-  (H.zeroExtend 64 <<< 30) ||| (L'.zeroExtend 64 ^^^ hLow)
 
 def secondDerivBit (chunkX chunkZ w : u64) (i j k : Nat) : Bool :=
   let f := fun x => (decorationSeed x chunkX chunkZ).getLsbD k
@@ -95,6 +91,11 @@ theorem no_golden_chaining (w1 w2 : u64)
     -- Consecutive SplitMix states s and s + kGolden correspond to worldSeeds of opposite parity
     w1.getLsbD 0 ≠ w2.getLsbD 0 := by
   sorry
+
+
+def blockSeed (H : BitVec 34) (L' : BitVec 30) : u64 :=
+  let hLow := H.zeroExtend 64 &&& 0x3fffffff#64
+  (H.zeroExtend 64 <<< 30) ||| (L'.zeroExtend 64 ^^^ hLow)
 
 
 theorem mix64_stage1_affine (H : BitVec 34) (L' delta : BitVec 30)

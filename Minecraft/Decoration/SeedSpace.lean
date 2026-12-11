@@ -6,7 +6,13 @@ import Mathlib.Data.Nat.Find
 import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.Ring
 
-public import Xoroshiro.Reference
+public import Minecraft.Reference
+public import Minecraft.Reconstructor
+
+-- # formalization of "x-bit" solutions
+-- `2^k`-guess single-chunk `decorationSeed` for fixed coordinates
+public abbrev DecorationReconstructor (chunkX chunkZ : u64) (k : Nat) :=
+  BitReconstructor (fun w => decorationSeed w chunkX chunkZ) k
 
 /-
 # 2-adic theorem to reduce seed space

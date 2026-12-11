@@ -1,6 +1,6 @@
 module
 
-import Xoroshiro.Reference
+import Minecraft.Reference
 
 def popcount (x : u64) : Nat :=
   (List.range 64).foldl (fun acc i => acc + if ((x >>> i) &&& 1) == 1 then 1 else 0) 0
