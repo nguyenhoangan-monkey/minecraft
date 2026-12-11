@@ -1,6 +1,6 @@
 module
 
-import Xoroshiro.WorldToDecoration
+import Xoroshiro.Reference
 
 
 /-!
@@ -10,7 +10,7 @@ import Xoroshiro.WorldToDecoration
 Instead of solving the underdetermined 128-bit `(lo₀, hi₀)` state space (where `≈ 2^64` states
 match `target` and only `≈ 1` lies on the `xSetSeed` manifold) or dropping carries inside the
 `++` scrambler (which widens the filter to 4 residues `{0, 2X, 2Z, 2X + 2Z}`), we exploit three
-exact identities inside `nextLongJ` and `Xoroshiro128++`:
+exact identities inside `nextLongJ` and `From2NextLongs`:
 1. `lo32.signExtend 64` leaves bits `0..31` untouched, so bits `4..35` of `target ^^^ worldSeed`
    match `X32 * exactHi32Odd st1 + Z32 * exactHi32Odd st3` identically over `BitVec 32`—a single
    exact residue that skips Calls 1 and 3 (`r0`, `r2`), sign extension, and 64-bit multiplies
@@ -60,7 +60,7 @@ theorem xoroshiro_asymmetric_call2_exact_filter (worldSeed chunkX chunkZ target 
     let X32 := chunkX.truncate 32
     let Z32 := chunkZ.truncate 32
     let res := ((target ^^^ worldSeed) >>> 4).truncate 32 - Z32 - X32 * exactHi32Odd st1
-    let k := min 32 (ctz64 chunkZ + 1)
+    let k := min 32 (chunkZ.ctz.toNat + 1)
     ∀ i, i < k → res.getLsbD i = false := by
   sorry
 
@@ -109,8 +109,8 @@ theorem davies_meyer_disjoint_mitm_split (w₀ u v chunkX chunkZ target : u64)
 Because `mix64` (Stafford Mix13) composes three exact bijections on `u64`, `mix64Inv` inverts
 it in 3 shift-XOR chains and 2 odd modular multiplications:
 - Re-anchoring the search at `lo₀` eliminates both multiplications on the `lo` branch and lets
-  structured bit-masks sweep `lo₀` directly inside the `Xoroshiro128++` state.
-- Any 128-bit `Xoroshiro128++` state `(lo, hi)` recovered by an output solver originates from a
+  structured bit-masks sweep `lo₀` directly inside the `From2NextLongs` state.
+- Any 128-bit `From2NextLongs` state `(lo, hi)` recovered by an output solver originates from a
   valid 64-bit `worldSeed` if and only if it lies on the 1-parameter manifold
   `mix64Inv hi = mix64Inv lo + kGolden`.
 -/
@@ -169,7 +169,7 @@ and wrap-around rotation in `rotl (lo + hi) 17` inject MSB entropy into bit 1 of
 -/
 
 theorem two_adic_mod64_tightness_obstruction (chunkX chunkZ : u64)
-    (hOdd : min (ctz64 chunkX) (ctz64 chunkZ) = 0) :
+    (hOdd : min (chunkX.ctz.toNat) (chunkZ.ctz.toNat) = 0) :
     ¬ ∃ (f : BitVec 6 → BitVec 1),
       ∀ w : u64,
         f ((decorationSeed w chunkX chunkZ).truncate 6) = (w >>> 5).truncate 1 := by

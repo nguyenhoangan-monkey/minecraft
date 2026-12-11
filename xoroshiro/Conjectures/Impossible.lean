@@ -1,6 +1,6 @@
 module
 
-import Xoroshiro.WorldToDecoration
+import Xoroshiro.Reference
 
 def abPair (worldSeed : u64) : u64 × u64 :=
   (do

@@ -11,10 +11,10 @@ This makes reasoning easier, though it is technically not the implementation
 
 public abbrev u64  := BitVec 64
 
-public def kSilver := 0x6a09e667f3bcc909
-public def kGolden := 0x9e3779b97f4a7c15
-public def kMix1   := 0xbf58476d1ce4e5b9
-public def kMix2   := 0x94d049bb133111eb
+public def kSilver : u64 := 0x6a09e667f3bcc909
+public def kGolden : u64 := 0x9e3779b97f4a7c15
+public def kMix1   : u64 := 0xbf58476d1ce4e5b9
+public def kMix2   : u64 := 0x94d049bb133111eb
 
 @[expose] public def rotl (x : u64) (r : Nat) : u64 :=
   (x <<< r) ||| (x >>> (64 - r))
@@ -67,7 +67,7 @@ public def nextLongJ : StateM (u64 × u64) u64 := do
   newHi := rol(hi, 28)
   output2 := rol(newLo + newHi, 17) + newLo
 -/
-@[expose] public def «Xoroshiro128++» (s : u64 × u64) : u64 × u64 :=
+@[expose] public def From2NextLongs (s : u64 × u64) : u64 × u64 :=
   let (lo, hi) := s
   let output1 := rotl (lo + hi) 17 + lo
   let hi      := hi ^^^ lo
@@ -77,7 +77,7 @@ public def nextLongJ : StateM (u64 × u64) u64 := do
   (output1, output2)
 
 
--- the given Xoroshiro128++ function is next64Twice, called twice
+-- the given From2NextLongs function is From2Nextongs, called twice
 def next64Twice (s : u64 × u64) : u64 × u64 :=
   (do
     let out1 ← next64
@@ -85,5 +85,46 @@ def next64Twice (s : u64 × u64) : u64 × u64 :=
     return (out1, out2)
   ).run' s
 
-theorem «next64Twice_iff_Xoroshiro128++» :
-    next64Twice = «Xoroshiro128++» := by rfl
+theorem «next64Twice_iff_From2NextLongs» :
+    next64Twice = From2NextLongs := by rfl
+
+
+-- Inversion of `f : In → Out` over an arbitrary guess space `Guess`
+public structure Reconstructor {In Out : Type} (f : In → Out) (Guess : Type) where
+  reconstruct : Out → Guess → In
+  witness     : In → Guess
+  complete    : ∀ x : In, reconstruct (f x) (witness x) = x
+
+-- Fixed `k`-bit guessing space (`2^k` candidates)
+public abbrev BitReconstructor {In Out : Type} (f : In → Out) (k : Nat) :=
+  Reconstructor f (BitVec k)
+
+
+-- Structural search tree? AI generated?
+public inductive SearchTree (α : Type) where
+  | prune
+  | emit   (vals : List α)
+  | branch (children : List (SearchTree α))
+
+@[expose] public def SearchTree.results : SearchTree α → List α
+  | .prune     => []
+  | .emit vs   => vs
+  | .branch cs => cs.flatMap SearchTree.results
+
+@[expose] public def SearchTree.nodes : SearchTree α → Nat
+  | .prune     => 1
+  | .emit vs   => 1 + vs.length
+  | .branch cs => 1 + (cs.map SearchTree.nodes).sum
+
+public structure TreeReconstructor {In Out : Type} (f : In → Out) where
+  search   : Out → SearchTree In
+  complete : ∀ x : In, x ∈ (search (f x)).results
+
+
+-- # formalization of "x-bit" solutions
+-- `2^k`-guess single-chunk `decorationSeed` for fixed coordinates
+public abbrev DecorationReconstructor (chunkX chunkZ : u64) (k : Nat) :=
+  BitReconstructor (fun w => decorationSeed w chunkX chunkZ) k
+
+public abbrev From2NextLongsReconstructor (k : Nat) :=
+  BitReconstructor From2NextLongs k

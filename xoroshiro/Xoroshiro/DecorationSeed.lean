@@ -6,7 +6,7 @@ import Mathlib.Data.Nat.Find
 import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.Ring
 
-public import Xoroshiro.WorldToDecoration
+public import Xoroshiro.Reference
 
 /--
 0. Shared invariants and helper functions
@@ -14,6 +14,73 @@ public import Xoroshiro.WorldToDecoration
 def mix64Stage1 (x : u64) : u64 :=
   (x ^^^ (x >>> 30)) * kMix1
 
+def stepState (st : u64 × u64) : u64 × u64 :=
+  let (lo, hi) := st
+  let h := hi ^^^ lo
+  let lo' := rotl lo 49 ^^^ h ^^^ (h <<< 21)
+  let hi' := rotl h 28
+  (lo', hi')
+
+def scramblerHi32 (st : u64 × u64) : BitVec 32 :=
+  let (lo, hi) := st
+  ((rotl (lo + hi) 17 + lo) >>> 32).truncate 32
+
+def approxHi32Odd (st : u64 × u64) : BitVec 32 :=
+  let (lo, hi) := st
+  let u := (lo >>> 15).truncate 32 + (hi >>> 15).truncate 32
+  let v := (lo >>> 32).truncate 32
+  (u + v) ||| 1
+
+def fixedLsbCount (chunkX chunkZ : u64) : Nat :=
+  min 64 (5 + min (chunkX.ctz.toNat) (chunkZ.ctz.toNat))
+
+theorem fixed_lsb_sound (worldSeed chunkX chunkZ target : u64)
+    (h : decorationSeed worldSeed chunkX chunkZ = target) :
+    -- Every valid worldSeed agrees with target ^^^ (16 * chunkX + 16 * chunkZ) on all fixedLsbCount bits
+    ∀ i, i < fixedLsbCount chunkX chunkZ →
+      worldSeed.getLsbD i = (target ^^^ (16 * chunkX + 16 * chunkZ)).getLsbD i := by
+  sorry
+
+theorem block_preserves_lsb (H : BitVec 34) (L' : BitVec 30) (i : Nat) (hi : i < 30) :
+    -- For i < 30, fixing bit i of worldSeed fixes bit i of L' (stepping L' by 2^r enumerates block H cleanly)
+    (blockSeed H L' ^^^ kSilver).getLsbD i =
+      Bool.xor (Bool.xor (L'.getLsbD i) (H.getLsbD i)) (kSilver.getLsbD i) := by
+  sorry
+
+theorem low32_projection (worldSeed chunkX chunkZ target : u64)
+    (h : decorationSeed worldSeed chunkX chunkZ = target) :
+    -- Bits 4..35 of target ^^^ worldSeed depend exclusively on Calls 2 and 4
+    let st1 := stepState (xSetSeed worldSeed)
+    let st3 := stepState (stepState st1)
+    let a32 := scramblerHi32 st1 ||| 1
+    let b32 := scramblerHi32 st3 ||| 1
+    chunkX.truncate 32 * a32 + chunkZ.truncate 32 * b32 =
+      ((target ^^^ worldSeed) >>> 4).truncate 32 := by
+  sorry
+
+theorem approx_scrambler_bound (st : u64 × u64) :
+    -- Dropping carries across bit 15 of (lo + hi) and bit 32 of rotl(lo + hi, 17) + lo perturbs by 0 or 2 (mod 2^32)
+    let d := (scramblerHi32 st ||| 1) - approxHi32Odd st
+    d = 0 ∨ d = 2 := by
+  sorry
+
+theorem mix64_stage1_affine (H : BitVec 34) (L' delta : BitVec 30)
+    (hNoOverflow : L'.toNat + delta.toNat < 2 ^ 30) :
+    -- For fixed upper 34 bits H, Stage 1 of mix64 (blockSeed H L') is strictly affine in L'
+    mix64Stage1 (blockSeed H (L' + delta)) =
+      mix64Stage1 (blockSeed H L') + delta.zeroExtend 64 * kMix1 := by
+  sorry
+
+
+theorem asymmetric_call2_filter (worldSeed chunkX chunkZ target : u64)
+    (h : decorationSeed worldSeed chunkX chunkZ = target) :
+    -- When ctz64 chunkZ > ctz64 chunkX, Call 2 alone filters candidates mod 2^(min 32 (ctz64 chunkZ))
+    let st1 := stepState (xSetSeed worldSeed)
+    let a32 := scramblerHi32 st1 ||| 1
+    ∀ i, i < min 32 chunkZ.ctz.toNat →
+      (chunkX.truncate 32 * a32).getLsbD i =
+        (((target ^^^ worldSeed) >>> 4).truncate 32).getLsbD i := by
+  sorry
 
 /--
 1. Second-Order Differential Decoupling (Differential MitM)
@@ -159,18 +226,18 @@ theorem coset_stage1_affine_cancellation (target chunkX chunkZ : u64) :
 
 
 /--
-3. xSetSeed → Xoroshiro128++ Split-Call Biclique (Single-Chunk Structural Shortcut)
+3. xSetSeed → From2NextLongs Split-Call Biclique (Single-Chunk Structural Shortcut)
 
 Outside Literature: Bogdanov, Khovratovich & Rechberger (ASIACRYPT 2011) introduced
 independent bicliques and matching with precomputations to accelerate full-space
 preimage search on Davies–Meyer functions with success probability 1. Blackman &
-Vigna (2018 / ACM TOMS 2021) showed that Xoroshiro128++'s state update is a pure
+Vigna (2018 / ACM TOMS 2021) showed that From2NextLongs's state update is a pure
 128 × 128 F₂-linear engine X₁₂₈ with nonlinearity isolated to the ++ scrambler,
 while Steele, Lea & Flood (OOPSLA 2014) defined SplitMix64 (mix64) as a 64-bit
 bijection.
 
 Mechanism in decorationSeed: xSetSeed embeds the 64-bit seed onto a 1-dimensional
-curve C = {(mix64(s), mix64(s + kGolden))} ⊂ u64², and Xoroshiro128++ evaluates
+curve C = {(mix64(s), mix64(s + kGolden))} ⊂ u64², and From2NextLongs evaluates
 four linearly related states (S, L S, L² S, L³ S) to form a (Calls 1–2) and b
 (Calls 3–4). If there exist disjoint d-dimensional subspaces U, V (with V
 supported strictly above bit 3 + k) such that modulo 2^k (k ≥ d + 1), a decouples
@@ -187,7 +254,7 @@ with zero coordinate dependence.
 Call-2/4 Approximate 32-Bit Projection & Asymmetric Call-2 Early-Exit Filter
 
 Instead of demanding a global `u/v` split across `xSetSeed` for all odd `(X, Z)`, we
-exploit two exact splits inside `Xoroshiro128++`:
+exploit two exact splits inside `From2NextLongs`:
 1. Bits `4..35` of `target ^^^ worldSeed` depend exclusively on Calls 2 and 4 (`st1`,
    `st3`), dropping Calls 1 and 3 from the inner loop. Dropping carries across bit 15 of
    `lo + hi` and bit 32 of `rotl(lo + hi, 17) + lo` confines each odd-forced scrambler
@@ -197,28 +264,6 @@ exploit two exact splits inside `Xoroshiro128++`:
    `2^(min 32 chunkZ.ctz.toNat)`, letting Call 2 (`approxHi32Odd st1`) filter to 2 residues
    before advancing to `st2` and `st3`.
 -/
-def scramblerHi32 (st : u64 × u64) : BitVec 32 :=
-  let (lo, hi) := st
-  ((rotl (lo + hi) 17 + lo) >>> 32).truncate 32
-
-def approxHi32Odd (st : u64 × u64) : BitVec 32 :=
-  let (lo, hi) := st
-  let u := (lo >>> 15).truncate 32 + (hi >>> 15).truncate 32
-  let v := (lo >>> 32).truncate 32
-  (u + v) ||| 1
-
-def stepState (st : u64 × u64) : u64 × u64 :=
-  let (lo, hi) := st
-  let h := hi ^^^ lo
-  let lo' := rotl lo 49 ^^^ h ^^^ (h <<< 21)
-  let hi' := rotl h 28
-  (lo', hi')
-
-theorem approx_scrambler_bound (st : u64 × u64) :
-    -- Dropping carries across bit 15 of (lo + hi) and bit 32 of rotl(lo + hi, 17) + lo perturbs by 0 or 2 (mod 2^32)
-    let d := (scramblerHi32 st ||| 1) - approxHi32Odd st
-    d = 0 ∨ d = 2 := by
-  sorry
 
 theorem xoroshiro_call24_approx_filter (worldSeed chunkX chunkZ target : u64)
     (h : decorationSeed worldSeed chunkX chunkZ = target) :

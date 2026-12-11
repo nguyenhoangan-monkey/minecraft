@@ -2,7 +2,7 @@ module
 
 import Std.Tactic.BVDecide
 public import Xoroshiro.Pseudogravity
-public import Xoroshiro.WorldToDecoration
+public import Xoroshiro.Reference
 
 def carry64 (x y : u64) : u64 :=
   (x &&& y) ||| ((x ^^^ y) &&& ~~~(x + y))
@@ -77,10 +77,10 @@ def decomposition (a49 : BitVec 49) (b15 : BitVec 15) (c64 : BitVec 64) : Trace 
 
 theorem xoroshiro_eq_decomposition
     (a49 : BitVec 49) (b15 : BitVec 15) (c64 : BitVec 64) :
-    «Xoroshiro128++» (a49 ++ b15, c64) =
+    From2NextLongs (a49 ++ b15, c64) =
       let dec := decomposition a49 b15 c64
       (dec.ω, dec.Ω) := by
-  simp only [«Xoroshiro128++», decomposition, rotl, Prod.mk.injEq]
+  simp only [From2NextLongs, decomposition, rotl, Prod.mk.injEq]
   bv_decide
 
 
@@ -145,7 +145,7 @@ theorem pseudogravity_reconstruct_decomp
 /--
 *For all pair of input low and high 64 bits,*
 *there exists a guess of 40 bits*
-*that when you plug into Xoroshiro128++:*
+*that when you plug into From2NextLongs:*
   - *input: s 128 bits input*
   - *output: 64 low bits ω + 64 high bits Ω*
 
@@ -155,7 +155,7 @@ theorem pseudogravity_reconstruct_decomp
 -/
 public theorem pseudogravity_reconstruct_eq :
     ∀ s : u64 × u64,
-      let (ω, Ω) := «Xoroshiro128++» s
+      let (ω, Ω) := From2NextLongs s
       reconstruct ω Ω (bruteForcer40 s) = s := by
   intro ⟨lo, hi⟩
   have h_split : lo.extractLsb' 15 49 ++ lo.extractLsb' 0 15 = lo := by bv_decide
@@ -171,6 +171,6 @@ public theorem pseudogravity_reconstruct_eq :
 
 -- lol it will take a long time
 -- example (lo hi : u64) :
---     «Xoroshiro128++» (lo, hi) ≠ (target_ω, target_Ω) := by
---   simp only [«Xoroshiro128++», rotl, target_ω, target_Ω, ne_eq, Prod.mk.injEq]
+--     From2NextLongs (lo, hi) ≠ (target_ω, target_Ω) := by
+--   simp only [From2NextLongs, rotl, target_ω, target_Ω, ne_eq, Prod.mk.injEq]
 --   bv_decide

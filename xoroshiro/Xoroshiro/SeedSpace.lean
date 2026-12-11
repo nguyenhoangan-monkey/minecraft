@@ -6,7 +6,7 @@ import Mathlib.Data.Nat.Find
 import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.Ring
 
-public import Xoroshiro.WorldToDecoration
+public import Xoroshiro.Reference
 
 /-
 # 2-adic theorem to reduce seed space
