@@ -178,13 +178,29 @@ This property is best used strategicly to reduce search space, i.e. go to a chun
 that has both coords a multiple of 16 or 32.
 -/
 
--- all binary numbers that ends with a zero is even
-def isEven (bits : u64) : Prop :=
-  trailingZeros bits >= 1
+-- **How many bits can we reduce?**
+-- If chunkX and chunkZ share a factor of 2^k, then we can reduce
+-- the search space by 2^k. As an example, if the two coordinates are even, then we
+-- can reduce the search space by a factor of 2, bringing it down to 2^58.
+-- However, if only one of them are even, it doesn't count.
+def reducedBits (chunkX chunkZ : u64) : Nat :=
+  trailingZeros chunkX
+  |> min (trailingZeros chunkZ)
+  |> min 59
 
--- condition to use theorem: both chunk coordinates must be even
-def bothChunksEven (chunkX chunkZ : u64) : Prop :=
-  isEven chunkX ∧ isEven chunkZ
+-- **the theorem**
+-- *If `chunkX` is divisible by `2^x` and `chunkZ` is divisible by `2^y`*
+-- *(with `min(x, y) ≥ 1`), then `D ^^^ (16 * chunkX + 16 * chunkZ)` leaks*
+-- *`min(x, y) + 5` low bits of `world`; shifting right by 5 isolates those*
+-- *`min(x, y)` coordinate-dependent bits (bits `5 .. 4 + min(x, y)`).*
+abbrev Exact2AdicCoordinatePartition (chunkX chunkZ : u64) : Prop :=
+  let k := reducedBits chunkX chunkZ
+  let m := 2 ^ k
+  m ≥ 2 ∧
+    ∀ world : u64,
+      let D := decorationSeed world chunkX chunkZ
+      let offset := 16 * chunkX + 16 * chunkZ
+      (world >>> 5).toNat % m = ((D ^^^ offset) >>> 5).toNat % m
 
 /--
 **theorem 1: isolate the RNG**
@@ -215,7 +231,7 @@ theorem odd_or_one (x : u64) : Odd (x ||| 1).toNat := by
   rw [Nat.odd_iff]
   apply of_decide_eq_true
   rw [← Nat.testBit_zero, BitVec.toNat_or, Nat.testBit_or]
-  simp
+  exact Bool.or_true _
 
 -- remove the state monad that represent prng.nextLongJ()
 theorem remove_monad {σ : Type} (f : StateM σ u64) (s : σ) :
@@ -285,13 +301,15 @@ theorem strip_odd (x a : u64) {k : Nat}
   have ha' : a = 2 * BitVec.ofNat 64 r + 1 := by
     apply BitVec.eq_of_toNat_eq
     have := a.isLt
-    simp [BitVec.toNat_add, BitVec.toNat_mul]
+    simp only [BitVec.ofNat_eq_ofNat, BitVec.toNat_add,
+      BitVec.toNat_mul, BitVec.toNat_ofNat]
     omega
 
   -- Prove `32 * x` vanishes on the low `k + 5` bits because `2 ^ k ∣ x.toNat`
   have h32 : (32 * x).setWidth (k + 5) = 0 := by
     apply BitVec.eq_of_toNat_eq
-    simp [BitVec.toNat_setWidth, BitVec.toNat_mul, hq,
+    simp only [BitVec.ofNat_eq_ofNat, BitVec.toNat_setWidth,
+      BitVec.toNat_mul, BitVec.toNat_ofNat, hq,
       Nat.mod_mod_of_dvd _ (Nat.pow_dvd_pow 2 (by omega : k + 5 ≤ 64))]
     exact Nat.dvd_iff_mod_eq_zero.mp ⟨q, by rw [Nat.pow_add]; ring⟩
 
@@ -304,13 +322,14 @@ theorem strip_odd (x a : u64) {k : Nat}
   simp
 
 theorem two_adic_truncate (chunkX chunkZ a b : u64) {k : Nat}
-    (hx : TwoAdic chunkX k) (hz : TwoAdic chunkZ k)
-    (ha : Odd a.toNat) (hb : Odd b.toNat) :
-    (16 * chunkX * a + 16 * chunkZ * b).setWidth (k + 5) =
-      (16 * chunkX + 16 * chunkZ).setWidth (k + 5) := by
+  (hx : TwoAdic chunkX k) (hz : TwoAdic chunkZ k)
+  (ha : Odd a.toNat) (hb : Odd b.toNat) :
 
-  -- Extract `k ≤ 59` from `hx.1` to prove `k + 5 ≤ 64` for `BitVec.setWidth_add`
-  have hle : k + 5 ≤ 64 := by have := hx.1; omega
+  (16 * chunkX * a + 16 * chunkZ * b).setWidth (k + 5) =
+    (16 * chunkX + 16 * chunkZ).setWidth (k + 5) := by
+
+  -- Given `k + 5 ≤ 64` and a bunch of other expression rewrites, it works.
+  have hle : k + 5 ≤ 64 := by omega
   rw [BitVec.setWidth_add _ _ hle, BitVec.setWidth_add _ _ hle,
     strip_odd chunkX a hx ha, strip_odd chunkZ b hz hb]
 
@@ -354,55 +373,33 @@ theorem lipschitz_bit_recovery (world chunkX chunkZ : u64) {k : Nat}
 
 
 /--
-**theorem 4: final theorem**
+**theorem 4: the proof**
 the two helper functions help it a bit more obvious what's happening
 -/
 -- oh god please Lean could just just be intelligent and...
-theorem twoAdic_of_ctz {x : u64} {k : Nat}
+theorem two_adic_of_ctz {x : u64} {k : Nat}
     (hk : k ≤ min (trailingZeros x) 59) : TwoAdic x k :=
   ⟨by omega, u64_divisible_by_pow2_of_ctz (by omega)⟩
 
--- How many bits can we reduce? the formula is written:
--- If chunkX and chunkZ share a factor of 2^k, then we can reduce
--- the search space by 2^k. As an example, if the two coordinates are even, then we
--- can reduce the search space by a factor of 2, bringing it down to 2^58.
--- However, if only one of them are even, it doesn't count.
-def reducedBits (chunkX chunkZ : u64) : Nat :=
-  trailingZeros chunkX
-  |> min (trailingZeros chunkZ)
-  |> min 59
+-- bit pattern end with a zero is always even
+def IsEven (bits : u64) : Prop := 1 ≤ trailingZeros bits
 
--- **the theorem**
--- *If `chunkX` is divisible by `2^x` and `chunkZ` is divisible by `2^y`*
--- *(with `min(x, y) ≥ 1`), then `D ^^^ (16 * chunkX + 16 * chunkZ)` leaks*
--- *`min(x, y) + 5` low bits of `world`; shifting right by 5 isolates those*
--- *`min(x, y)` coordinate-dependent bits (bits `5 .. 4 + min(x, y)`).*
-abbrev Exact2AdicCoordinatePartition (chunkX chunkZ : u64) : Prop :=
-  let k := reducedBits chunkX chunkZ
-  let m := 2 ^ k
-  m ≥ 2 ∧
-    ∀ world : u64,
-      let D := decorationSeed world chunkX chunkZ
-      let offset := 16 * chunkX + 16 * chunkZ
-      (world >>> 5).toNat % m = ((D ^^^ offset) >>> 5).toNat % m
-
--- **the proof**
 theorem exact_2adic_coordinate_partition
     (chunkX chunkZ : u64)
-    (hEvenX : isEven chunkX)
-    (hEvenZ : isEven chunkZ) :
+    (hEvenX : IsEven chunkX)
+    (hEvenZ : IsEven chunkZ) :
     Exact2AdicCoordinatePartition chunkX chunkZ := by
   unfold Exact2AdicCoordinatePartition
   set k := reducedBits chunkX chunkZ with hk
-  dsimp only [isEven, reducedBits] at *
+  dsimp only [IsEven, reducedBits] at *
   constructor
   · have hkGeOne : 1 ≤ k := by omega
     have hPow : 2 ^ 1 ≤ 2 ^ k := Nat.pow_le_pow_right (by decide : 0 < 2) hkGeOne
     simpa using hPow
   · intro world
     refine lipschitz_bit_recovery world chunkX chunkZ ?_ ?_
-    · exact twoAdic_of_ctz (by omega)
-    · exact twoAdic_of_ctz (by omega)
+    · exact two_adic_of_ctz (by omega)
+    · exact two_adic_of_ctz (by omega)
 
 /--
 4. xSetSeed → Xoroshiro128++ Split-Call Biclique (Single-Chunk Structural Shortcut)
