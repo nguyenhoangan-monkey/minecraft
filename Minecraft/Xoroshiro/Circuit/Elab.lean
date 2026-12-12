@@ -2,11 +2,13 @@ module
 
 import Lean
 
-import all Init.Data.Nat.Bitwise.Basic
 public import Lean.Elab.Term.TermElabM
+public import Lean.Elab.Command
+public import Minecraft.Xoroshiro.Circuit.Codegen
 public meta import Minecraft.Xoroshiro.Circuit.Synth
+public meta import Minecraft.Xoroshiro.Circuit.Codegen
 
-open Lean Elab Term Meta
+open Lean Elab Command Term Meta
 open CircuitIR
 
 @[expose] public section
@@ -68,4 +70,14 @@ elab "xoroshiro_from_mask " maskTerm:term : term =>
     let u ← getLevel cleanType
     return mkApp2 (mkConst ``id [u]) cleanType result
 
+elab "#cuda_from_mask " maskTerm:term : command => do
+  let cudaStr ← liftTermElabM do
+    let bv768 := mkApp (mkConst ``BitVec) (mkNatLit 768)
+    let maskExpr ← instantiateMVars (← elabTermEnsuringType maskTerm bv768)
+    let mask ← unsafe evalExpr (BitVec 768) bv768 maskExpr
+    let circ ← match synthesizeCircuit xoroshiroSystem (guessesFromMask mask) with
+      | .ok c    => pure c
+      | .error e => throwError e
+    pure (circ.emitCudaBitsliced xoroshiroSystem "xoroshiro_recover" (fun r => s!"r{r}"))
+  logInfo cudaStr
 end
