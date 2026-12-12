@@ -1,5 +1,6 @@
 module
 
+import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.SplitIfs
 
 public import Minecraft.Xoroshiro.Common
@@ -14,187 +15,57 @@ namespace XoroshiroModel
 -- Bit-level arithmetic, carry, and rotation lemmas (self-contained)
 -- ============================================================================
 
-theorem testBit_eq (n i : Nat) :
-    n.testBit i = decide ((n / 2 ^ i) % 2 = 1) := by
-  rw [Nat.testBit, Nat.shiftRight_eq_div_pow, Nat.and_comm, Nat.and_one_is_mod]
-  have hlt : (n / 2 ^ i) % 2 < 2 := Nat.mod_lt _ (by omega)
-  cases h : (n / 2 ^ i) % 2 with
-  | zero => simp
-  | succ k =>
-    have hk : k = 0 := by omega
-    subst hk
-    simp
-
-theorem getLsbD_eq {w : Nat} (x : BitVec w) (i : Nat) :
-    x.getLsbD i = decide ((x.toNat / 2 ^ i) % 2 = 1) :=
-  testBit_eq x.toNat i
-
 theorem getLsbD_of_ge {w : Nat} (x : BitVec w) {j : Nat} (hj : w ≤ j) :
     x.getLsbD j = false := by
-  rw [getLsbD_eq]
-  have hpow : 2 ^ w ≤ 2 ^ j := Nat.pow_le_pow_right (by omega) hj
-  have hlt : x.toNat < 2 ^ j := Nat.lt_of_lt_of_le x.isLt hpow
-  rw [Nat.div_eq_of_lt hlt]
-  simp
+  simp [hj]
 
-theorem mod_two_pow_succ (n i : Nat) :
-    n % 2 ^ (i + 1) = n % 2 ^ i + ((n / 2 ^ i) % 2) * 2 ^ i := by
-  have h1 : 2 ^ i * (n / 2 ^ i) + n % 2 ^ i = n := Nat.div_add_mod n (2 ^ i)
-  have h2 : 2 * (n / 2 ^ i / 2) + (n / 2 ^ i) % 2 = n / 2 ^ i := Nat.div_add_mod (n / 2 ^ i) 2
-  have hpow : 2 ^ (i + 1) = 2 ^ i * 2 := Nat.pow_succ 2 i
-  have ha : n % 2 ^ i < 2 ^ i := Nat.mod_lt n (Nat.two_pow_pos i)
-  have hb : (n / 2 ^ i) % 2 < 2 := Nat.mod_lt _ (by omega)
-  have hlt : n % 2 ^ i + ((n / 2 ^ i) % 2) * 2 ^ i < 2 ^ (i + 1) := by
-    rw [hpow]
-    have hmul : ((n / 2 ^ i) % 2) * 2 ^ i ≤ 2 ^ i := by
-      cases h : (n / 2 ^ i) % 2 with
-      | zero => simp
-      | succ k =>
-        have hk : k = 0 := by omega
-        subst hk
-        simp
-    omega
-  have hmul : 2 ^ i * (2 * (n / 2 ^ i / 2) + (n / 2 ^ i) % 2) =
-      2 ^ (i + 1) * (n / 2 ^ i / 2) + ((n / 2 ^ i) % 2) * 2 ^ i := by
-    rw [hpow, Nat.mul_add, ← Nat.mul_assoc, Nat.mul_comm (2 ^ i) ((n / 2 ^ i) % 2)]
-  rw [← h2, hmul] at h1
-  have hdecomp : n = 2 ^ (i + 1) * (n / 2 ^ i / 2) + (n % 2 ^ i + ((n / 2 ^ i) % 2) * 2 ^ i) := by
-    omega
-  conv =>
-   lhs
-   rw [hdecomp]
-  rw [Nat.mul_add_mod, Nat.mod_eq_of_lt hlt]
-
-theorem div_mod_two_of_mod_two_pow (n w i : Nat) (hi : i < w) :
-    ((n % 2 ^ w) / 2 ^ i) % 2 = (n / 2 ^ i) % 2 := by
-  have hw : w = i + 1 + (w - (i + 1)) := by omega
-  have hpow : 2 ^ w = 2 ^ i * (2 * 2 ^ (w - (i + 1))) := by
-    conv =>
-      lhs
-      rw [hw, Nat.pow_add, Nat.pow_succ, Nat.mul_assoc]
-  have hdiv : n = 2 ^ i * ((2 * 2 ^ (w - (i + 1))) * (n / 2 ^ w)) + n % 2 ^ w := by
-    have h := Nat.div_add_mod n (2 ^ w)
-    conv at h =>
-      lhs
-      lhs
-      lhs
-      rw [hpow]
-    rw [Nat.mul_assoc] at h
-    exact h.symm
-  conv =>
-    rhs
-    rw [hdiv]
-  rw [Nat.mul_add_div (Nat.two_pow_pos i), Nat.mul_assoc, Nat.mul_add_mod]
-
-def carryIn {w : Nat} (x y : BitVec w) (i : Nat) : Bool :=
-  decide (2 ^ i ≤ x.toNat % 2 ^ i + y.toNat % 2 ^ i)
-
-theorem carryIn_zero {w : Nat} (x y : BitVec w) :
-    carryIn x y 0 = false := by
-  simp [carryIn, Nat.mod_one]
-
-theorem getLsbD_add_eq {w : Nat} (x y : BitVec w) (i : Nat) (hi : i < w) :
-    (x + y).getLsbD i = Bool.xor (Bool.xor (x.getLsbD i) (y.getLsbD i)) (carryIn x y i) := by
-  rw [getLsbD_eq, getLsbD_eq, getLsbD_eq, BitVec.toNat_add,
-      div_mod_two_of_mod_two_pow _ w i hi]
-  have hx := Nat.div_add_mod x.toNat (2 ^ i)
-  have hy := Nat.div_add_mod y.toNat (2 ^ i)
-  have hsum : x.toNat + y.toNat =
-      2 ^ i * (x.toNat / 2 ^ i + y.toNat / 2 ^ i) + (x.toNat % 2 ^ i + y.toNat % 2 ^ i) := by
-    rw [Nat.mul_add]
-    omega
-  rw [hsum, Nat.mul_add_div (Nat.two_pow_pos i)]
-  have hlt1 : x.toNat % 2 ^ i < 2 ^ i := Nat.mod_lt _ (Nat.two_pow_pos i)
-  have hlt2 : y.toNat % 2 ^ i < 2 ^ i := Nat.mod_lt _ (Nat.two_pow_pos i)
-  unfold carryIn
-  by_cases hc : 2 ^ i ≤ x.toNat % 2 ^ i + y.toNat % 2 ^ i
-  · have hdiv1 : (x.toNat % 2 ^ i + y.toNat % 2 ^ i) / 2 ^ i = 1 := by
-      have hdecomp : x.toNat % 2 ^ i + y.toNat % 2 ^ i =
-          2 ^ i * 1 + (x.toNat % 2 ^ i + y.toNat % 2 ^ i - 2 ^ i) := by omega
-      rw [hdecomp, Nat.mul_add_div (Nat.two_pow_pos i), Nat.div_eq_of_lt (by omega)]
-    rw [hdiv1, decide_eq_true hc]
-    have hmx : (x.toNat / 2 ^ i) % 2 < 2 := Nat.mod_lt _ (by omega)
-    have hmy : (y.toNat / 2 ^ i) % 2 < 2 := Nat.mod_lt _ (by omega)
-    by_cases h1 : (x.toNat / 2 ^ i) % 2 = 1 <;> by_cases h2 : (y.toNat / 2 ^ i) % 2 = 1 <;>
-      simp [h1, h2] <;> omega
-  · have hdiv0 : (x.toNat % 2 ^ i + y.toNat % 2 ^ i) / 2 ^ i = 0 :=
-      Nat.div_eq_of_lt (by omega)
-    rw [hdiv0, decide_eq_false hc]
-    have hmx : (x.toNat / 2 ^ i) % 2 < 2 := Nat.mod_lt _ (by omega)
-    have hmy : (y.toNat / 2 ^ i) % 2 < 2 := Nat.mod_lt _ (by omega)
-    by_cases h1 : (x.toNat / 2 ^ i) % 2 = 1 <;> by_cases h2 : (y.toNat / 2 ^ i) % 2 = 1 <;>
-      simp [h1, h2] <;> omega
-
-theorem carryIn_succ {w : Nat} (x y : BitVec w) (i : Nat) :
-    carryIn x y (i + 1) = carry3Val (x.getLsbD i) (y.getLsbD i) (carryIn x y i) := by
-  unfold carryIn carry3Val
-  rw [getLsbD_eq, getLsbD_eq, mod_two_pow_succ x.toNat i, mod_two_pow_succ y.toNat i]
-  have hpow : 2 ^ (i + 1) = 2 * 2 ^ i := by rw [Nat.pow_succ, Nat.mul_comm]
-  have hlt1 : x.toNat % 2 ^ i < 2 ^ i := Nat.mod_lt _ (Nat.two_pow_pos i)
-  have hlt2 : y.toNat % 2 ^ i < 2 ^ i := Nat.mod_lt _ (Nat.two_pow_pos i)
-  have hmx : (x.toNat / 2 ^ i) % 2 < 2 := Nat.mod_lt _ (by omega)
-  have hmy : (y.toNat / 2 ^ i) % 2 < 2 := Nat.mod_lt _ (by omega)
-  by_cases h1 : (x.toNat / 2 ^ i) % 2 = 1 <;>
-  by_cases h2 : (y.toNat / 2 ^ i) % 2 = 1 <;>
-  by_cases hc : 2 ^ i ≤ x.toNat % 2 ^ i + y.toNat % 2 ^ i
-  all_goals
-    have hx0 : (x.toNat / 2 ^ i) % 2 = 0 ∨ (x.toNat / 2 ^ i) % 2 = 1 := by omega
-    have hy0 : (y.toNat / 2 ^ i) % 2 = 0 ∨ (y.toNat / 2 ^ i) % 2 = 1 := by omega
-    rcases hx0 with hx | hx <;> rcases hy0 with hy | hy <;>
-      simp_all
-    omega
+theorem carry_succ_eq {w : Nat} (x y : BitVec w) (i : Nat) :
+    BitVec.carry (i + 1) x y false =
+      carry3Val (x.getLsbD i) (y.getLsbD i) (BitVec.carry i x y false) := by
+  rw [BitVec.carry_succ]
+  unfold Bool.atLeastTwo carry3Val
+  generalize x.getLsbD i = a, y.getLsbD i = b, BitVec.carry i x y false = c
+  revert a b c; decide
 
 theorem getLsbD_carry {w : Nat} (x y : BitVec w) (i : Nat) (hi : i < w) :
-    (carry x y).getLsbD i = carryIn x y (i + 1) := by
-  unfold carry
-  simp only [BitVec.getLsbD_or, BitVec.getLsbD_and, BitVec.getLsbD_xor,
-             BitVec.getLsbD_not, hi, decide_true, Bool.true_and]
-  rw [getLsbD_add_eq x y i hi, carryIn_succ x y i]
-  unfold carry3Val
-  cases x.getLsbD i <;> cases y.getLsbD i <;> cases carryIn x y i <;> rfl
+    (carry x y).getLsbD i = BitVec.carry (i + 1) x y false := by
+  simp only [carry, BitVec.getLsbD_or, BitVec.getLsbD_and, BitVec.getLsbD_xor,
+             BitVec.getLsbD_not, hi, decide_true, Bool.true_and,
+             BitVec.getLsbD_add hi, carry_succ_eq, carry3Val]
+  generalize x.getLsbD i = a, y.getLsbD i = b, BitVec.carry i x y false = c
+  revert a b c; decide
 
 theorem getLsbD_carry_zero {w : Nat} (x y : BitVec w) (h0 : 0 < w) :
     (carry x y).getLsbD 0 = carry2Val (x.getLsbD 0) (y.getLsbD 0) := by
-  rw [getLsbD_carry x y 0 h0, carryIn_succ x y 0, carryIn_zero]
-  simp [carry2Val, carry3Val]
+  simp [getLsbD_carry x y 0 h0, carry_succ_eq, BitVec.carry_zero, carry2Val, carry3Val]
 
 theorem getLsbD_carry_succ {w : Nat} (x y : BitVec w) (i : Nat)
     (hi : i < w) (hpos : 0 < i) :
     (carry x y).getLsbD i =
       carry3Val (x.getLsbD i) (y.getLsbD i) ((carry x y).getLsbD (i - 1)) := by
-  rw [getLsbD_carry x y i hi, carryIn_succ x y i, getLsbD_carry x y (i - 1) (by omega)]
-  have heq : i - 1 + 1 = i := by omega
-  rw [heq]
+  rw [getLsbD_carry x y i hi, getLsbD_carry x y (i - 1) (by omega),
+      Nat.sub_add_cancel hpos, carry_succ_eq]
 
 theorem getLsbD_add_with_carry {w : Nat} (x y : BitVec w) (i : Nat) (hi : i < w) :
     (x + y).getLsbD i =
       if i == 0 then Bool.xor (x.getLsbD i) (y.getLsbD i)
       else Bool.xor (Bool.xor (x.getLsbD i) (y.getLsbD i)) ((carry x y).getLsbD (i - 1)) := by
-  rw [getLsbD_add_eq x y i hi]
-  by_cases h0 : i = 0
-  · subst h0
-    simp [carryIn_zero]
-  · simp only [beq_iff_eq, h0, ite_false]
-    rw [getLsbD_carry x y (i - 1) (by omega)]
-    have heq : i - 1 + 1 = i := by omega
-    rw [heq]
+  rw [BitVec.getLsbD_add hi, Bool.xor_assoc]
+  cases i with
+  | zero => simp [BitVec.carry_zero]
+  | succ j => simp [getLsbD_carry x y j (by omega)]
 
 theorem getLsbD_rotl {w : Nat} (x : BitVec w) (k i : Nat) (hk : k < w) (hi : i < w) :
     (rotl x k).getLsbD i = x.getLsbD ((i + w - k % w) % w) := by
-  unfold rotl
-  rw [BitVec.getLsbD_or, BitVec.getLsbD_shiftLeft, BitVec.getLsbD_ushiftRight]
-  have hkmod : k % w = k := Nat.mod_eq_of_lt hk
-  rw [hkmod]
+  simp only [rotl, BitVec.getLsbD_or, BitVec.getLsbD_shiftLeft, BitVec.getLsbD_ushiftRight,
+             hi, decide_true, Bool.true_and, Nat.mod_eq_of_lt hk]
   by_cases hlt : i < k
-  · have h1 : (w - k) + i = (i + w - k) % w := by rw [Nat.mod_eq_of_lt (by omega)]; omega
-    have h2 : i + (w - k) = (i + w - k) % w := by omega
-    simp [hi, hlt, h1]
-  · have h1 : x.getLsbD ((w - k) + i) = false := getLsbD_of_ge x (by omega)
-    have h2 : x.getLsbD (i + (w - k)) = false := getLsbD_of_ge x (by omega)
-    have hmod : (i + w - k) % w = i - k := by
-      have heq : i + w - k = w + (i - k) := by omega
-      rw [heq, Nat.add_mod_left, Nat.mod_eq_of_lt (by omega)]
-    simp [hi, hlt, h1, hmod]
+  · simp only [hlt, decide_true, Bool.not_true, Bool.false_and, Bool.false_or]
+    rw [Nat.mod_eq_of_lt (by omega)]
+    congr 1; omega
+  · simp only [hlt, decide_false, Bool.not_false, Bool.true_and,
+               getLsbD_of_ge x (j := (w - k) + i) (by omega), Bool.or_false]
+    rw [show i + w - k = w + (i - k) by omega, Nat.add_mod_left, Nat.mod_eq_of_lt (by omega)]
 
 -- ============================================================================
 -- GF(2) inner product with basis unit vectors
@@ -202,20 +73,10 @@ theorem getLsbD_rotl {w : Nat} (x : BitVec w) (k i : Nat) (hk : k < w) (hi : i <
 
 theorem getLsbD_one_shiftLeft' {n : Nat} (r j : Nat) (hr : r < n) :
     (1#n <<< r).getLsbD j = decide (r = j) := by
-  rw [BitVec.getLsbD_shiftLeft]
-  have h0 : 0 < n := by omega
+  rw [BitVec.getLsbD_shiftLeft, BitVec.getLsbD_one]
   by_cases h : r = j
-  · subst h
-    have h1 : (1#n).getLsbD 0 = true := by
-      rw [BitVec.getLsbD_one]; simp [h0]
-    simp [hr, h1]
-  · by_cases hj : j < n
-    · by_cases hlt : j < r
-      · simp [hj, hlt, h]
-      · have h1 : (1#n).getLsbD (j - r) = false := by
-          rw [BitVec.getLsbD_one]; simp [show j - r ≠ 0 by omega]
-        simp [hj, hlt, h, h1]
-    · simp [hj, h]
+  · subst h; simp [hr, show 0 < n by omega]
+  · simp [h]; omega
 
 theorem gf2DotAux_one_shiftLeft {m : Nat} (k j : Nat) (v : BitVec m) (hj : j < m) :
     gf2DotAux k (1#m <<< j) v = if j < k then v.getLsbD j else false := by
@@ -223,14 +84,9 @@ theorem gf2DotAux_one_shiftLeft {m : Nat} (k j : Nat) (v : BitVec m) (hj : j < m
   | zero => simp [gf2DotAux]
   | succ k ih =>
     simp only [gf2DotAux, ih, getLsbD_one_shiftLeft' j k hj]
-    by_cases hlt : j < k
-    · have hne : j ≠ k := by omega
-      have hlt' : j < k + 1 := by omega
-      simp [hlt, hne, hlt']
-    · by_cases heq : j = k
-      · subst heq; simp
-      · have hlt' : ¬ j < k + 1 := by omega
-        simp [hlt, heq, hlt']
+    by_cases heq : j = k
+    · subst heq; simp
+    · simp [heq, show j < k + 1 ↔ j < k by omega]
 
 theorem gf2Dot_one_shiftLeft {m : Nat} (j : Nat) (v : BitVec m) (hj : j < m) :
     gf2Dot (1#m <<< j) v = v.getLsbD j := by
