@@ -149,17 +149,16 @@ public theorem Circuit.evalState_u64_toBitVec
 /-- Every lane `j < 64` of `UInt64` bitsliced evaluation matches `Bool` evaluation. -/
 public theorem Circuit.evalState_u64_getLsbD
     (sys : LinearCarrySystem) (c : Circuit)
-    (obsBit : Nat → UInt64) (guessBit : Nat → UInt64) (j : Nat) :
+    (obsBit guessBit : Nat → UInt64) (j : Nat) :
     let stU := c.evalState sys obsBit guessBit
     let stBool := c.evalState sys
       (fun i => (obsBit i).toBitVec.getLsbD j)
       (fun i => (guessBit i).toBitVec.getLsbD j)
     ∀ r, (getAt stU r 0).toBitVec.getLsbD j = getAt stBool r false := by
-  intro stU stBool r
-  have hU := (c.evalState_u64_toBitVec sys obsBit guessBit).2 r
-  have hB := (c.evalState_getLsbD (lane := 64) sys
-    (fun i => (obsBit i).toBitVec) (fun i => (guessBit i).toBitVec) j).2 r
-  rw [hU, hB]
+  intro _ _ r
+  rw [(c.evalState_u64_toBitVec sys obsBit guessBit).2 r,
+      (c.evalState_getLsbD (lane := 64) sys (fun i => (obsBit i).toBitVec)
+        (fun i => (guessBit i).toBitVec) j).2 r]
 
 -- ============================================================================
 -- 2. 64-Way Bitsliced CPU Brute-Force Sweeper

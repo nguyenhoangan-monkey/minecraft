@@ -555,111 +555,79 @@ public theorem Circuit.check_sound (sys : LinearCarrySystem) (c : Circuit)
 -- ============================================================================
 -- Verified Bitsliced Lane Agreement (`BitVec lane` ↔ `Bool`)
 -- ============================================================================
+structure BitWordHom (α β : Type) [BitWord α] [BitWord β] where
+  toFun    : α → β
+  map_zero : toFun BitWord.zero = BitWord.zero
+  map_band : ∀ x y, toFun (BitWord.band x y) = BitWord.band (toFun x) (toFun y)
+  map_bor  : ∀ x y, toFun (BitWord.bor x y)  = BitWord.bor (toFun x) (toFun y)
+  map_bxor : ∀ x y, toFun (BitWord.bxor x y) = BitWord.bxor (toFun x) (toFun y)
 
-theorem setAt_getLsbD {lane : Nat}
-    (stL : Array (BitVec lane)) (stB : Array Bool)
-    (dst : Nat) (vL : BitVec lane) (vB : Bool) (j : Nat)
-    (hsize : stL.size = stB.size)
-    (hagree : ∀ r, (getAt stL r (0#lane)).getLsbD j = getAt stB r false)
-    (hv : vL.getLsbD j = vB) :
-    (setAt stL dst vL).size = (setAt stB dst vB).size ∧
-    ∀ r, (getAt (setAt stL dst vL) r (0#lane)).getLsbD j =
-      getAt (setAt stB dst vB) r false := by
-  constructor
-  · rw [size_setAt, size_setAt, hsize]
-  · intro r
-    by_cases hdst : dst < stL.size
-    · have hdstB : dst < stB.size := hsize ▸ hdst
-      rw [getAt_setAt _ _ _ _ _ hdst, getAt_setAt _ _ _ _ _ hdstB]
-      split
-      · exact hv
-      · exact hagree r
-    · have hdstB : ¬ dst < stB.size := fun h => hdst (hsize.symm ▸ h)
-      simp [setAt, hdst, hdstB, hagree r]
+def StateRel {α β : Type} [BitWord α] [BitWord β]
+    (φ : BitWordHom α β) (stA : Array α) (stB : Array β) : Prop :=
+  stA.size = stB.size ∧
+  ∀ r, φ.toFun (getAt stA r BitWord.zero) = getAt stB r BitWord.zero
 
-theorem loadBitsGo_getLsbD {lane : Nat}
-    (getBitL : Nat → BitVec lane) (rs : List Nat) (i j : Nat)
-    (stL : Array (BitVec lane)) (stB : Array Bool)
-    (hsize : stL.size = stB.size)
-    (hagree : ∀ r, (getAt stL r (0#lane)).getLsbD j = getAt stB r false) :
-    let stL' := loadBitsGo getBitL rs i stL
-    let stB' := loadBitsGo (fun k => (getBitL k).getLsbD j) rs i stB
-    stL'.size = stB'.size ∧
-    ∀ r, (getAt stL' r (0#lane)).getLsbD j = getAt stB' r false := by
-  induction rs generalizing i stL stB with
-  | nil => exact ⟨hsize, hagree⟩
-  | cons r rs ih =>
-    simp only [loadBitsGo]
-    have hstep := setAt_getLsbD stL stB r (getBitL i) ((getBitL i).getLsbD j) j hsize hagree rfl
-    exact ih (i + 1) _ _ hstep.1 hstep.2
+def BitWordHom.getLsbD {lane : Nat} (j : Nat) : BitWordHom (BitVec lane) Bool where
+  toFun x  := x.getLsbD j
+  map_zero := by simp [BitWord.zero]
+  map_band := fun _ _ => by simp [BitWord.band]
+  map_bor  := fun _ _ => by simp [BitWord.bor]
+  map_bxor := fun _ _ => by simp [BitWord.bxor]
 
-theorem evalXor_getLsbD {lane : Nat}
-    (stL : Array (BitVec lane)) (stB : Array Bool) (srcs : List Nat)
-    (accL : BitVec lane) (accB : Bool) (j : Nat)
-    (hacc : accL.getLsbD j = accB)
-    (hagree : ∀ r, (getAt stL r (0#lane)).getLsbD j = getAt stB r false) :
-    (srcs.foldl (fun acc r => acc ^^^ getAt stL r (0#lane)) accL).getLsbD j =
-      srcs.foldl (fun acc r => Bool.xor acc (getAt stB r false)) accB := by
-  induction srcs generalizing accL accB with
-  | nil => exact hacc
-  | cons r rs ih =>
-    simp only [List.foldl_cons]
-    apply ih
-    rw [BitVec.getLsbD_xor, hacc, hagree r]
-
-theorem evalStep_getLsbD {lane : Nat}
-    (stL : Array (BitVec lane)) (stB : Array Bool) (s : Step) (j : Nat)
-    (hsize : stL.size = stB.size)
-    (hagree : ∀ r, (getAt stL r (0#lane)).getLsbD j = getAt stB r false) :
-    (evalStep stL s).size = (evalStep stB s).size ∧
-    ∀ r, (getAt (evalStep stL s) r (0#lane)).getLsbD j =
-      getAt (evalStep stB s) r false := by
-  cases s with
-  | xor dst srcs =>
-    simp only [evalStep, BitWord.zero, BitWord.bxor]
-    exact setAt_getLsbD stL stB dst _ _ j hsize hagree
-      (evalXor_getLsbD stL stB srcs (0#lane) false j BitVec.getLsbD_zero hagree)
-  | carry2 dst x y =>
-    simp only [evalStep, BitWord.zero, BitWord.band]
-    exact setAt_getLsbD stL stB dst _ _ j hsize hagree
-      (by rw [BitVec.getLsbD_and, hagree x, hagree y])
-  | carry3 dst x y cin =>
-    simp only [evalStep, BitWord.zero, BitWord.band, BitWord.bor, BitWord.bxor]
-    exact setAt_getLsbD stL stB dst _ _ j hsize hagree
-      (by rw [BitVec.getLsbD_or, BitVec.getLsbD_and, BitVec.getLsbD_and,
-              BitVec.getLsbD_xor, hagree x, hagree y, hagree cin])
-
-/-- Every lane `j` of a bitsliced `BitVec lane` evaluation matches Boolean evaluation. -/
 public theorem Circuit.evalState_getLsbD {lane : Nat}
     (sys : LinearCarrySystem) (c : Circuit)
     (obsBit : Nat → BitVec lane) (guessBit : Nat → BitVec lane) (j : Nat) :
     let stL := c.evalState sys obsBit guessBit
     let stB := c.evalState sys (fun i => (obsBit i).getLsbD j) (fun i => (guessBit i).getLsbD j)
     stL.size = stB.size ∧ ∀ r, (getAt stL r (0#lane)).getLsbD j = getAt stB r false := by
-  unfold Circuit.evalState
-  simp only [BitWord.zero]
-  have h0 : (Array.replicate sys.nRows (0#lane)).size = (Array.replicate sys.nRows false).size ∧
-      ∀ r, (getAt (Array.replicate sys.nRows (0#lane)) r (0#lane)).getLsbD j =
-        getAt (Array.replicate sys.nRows false) r false := by
-    refine ⟨by simp, fun r => ?_⟩
-    rw [getAt_replicate, getAt_replicate, BitVec.getLsbD_zero]
-  have h1 := loadBitsGo_getLsbD obsBit sys.obs 0 j _ _ h0.1 h0.2
-  have h2 := loadBitsGo_getLsbD guessBit c.guesses 0 j _ _ h1.1 h1.2
-  suffices ∀ (steps : List Step) (stL : Array (BitVec lane)) (stB : Array Bool),
-      stL.size = stB.size →
-      (∀ r, (getAt stL r (0#lane)).getLsbD j = getAt stB r false) →
-      (steps.foldl evalStep stL).size = (steps.foldl evalStep stB).size ∧
-      ∀ r, (getAt (steps.foldl evalStep stL) r (0#lane)).getLsbD j =
-        getAt (steps.foldl evalStep stB) r false by
-    exact this c.steps _ _ h2.1 h2.2
-  intro steps
-  induction steps with
-  | nil => intro stL stB hs ha; exact ⟨hs, ha⟩
-  | cons s ss ih =>
-    intro stL stB hs ha
-    simp only [List.foldl_cons]
-    have hstep := evalStep_getLsbD stL stB s j hs ha
-    exact ih _ _ hstep.1 hstep.2
+  have hfold : ∀ {γ δ L} (R : γ → δ → Prop) (f : γ → L → γ) (g : δ → L → δ)
+      (xs : List L) {a b}, R a b → (∀ a b x, R a b → R (f a x) (g b x)) →
+      R (xs.foldl f a) (xs.foldl g b) := by
+    intro _ _ _ R f g xs
+    induction xs with
+    | nil => exact fun h _ => h
+    | cons x xs ih => exact fun h step => ih (step _ _ x h) step
+  have hsetAt : ∀ {α β} [BitWord α] [BitWord β] (φ : BitWordHom α β)
+      {stA stB dst vA vB}, StateRel φ stA stB → φ.toFun vA = vB →
+      StateRel φ (setAt stA dst vA) (setAt stB dst vB) := by
+    rintro α β _ _ φ stA stB dst vA vB ⟨hsize, hagree⟩ hv
+    refine ⟨by simpa [size_setAt] using hsize, fun r => ?_⟩
+    by_cases hdst : dst < stA.size
+    · have hdstB : dst < stB.size := hsize ▸ hdst
+      rw [getAt_setAt _ _ _ _ _ hdst, getAt_setAt _ _ _ _ _ hdstB]
+      split <;> simp [hv, hagree]
+    · simp [setAt, hdst, show ¬ dst < stB.size from hsize ▸ hdst, hagree]
+  have hload : ∀ {α β} [BitWord α] [BitWord β] (φ : BitWordHom α β)
+      (getBitA : Nat → α) (rs : List Nat) (i : Nat) {stA stB},
+      StateRel φ stA stB →
+      StateRel φ (loadBitsGo getBitA rs i stA)
+        (loadBitsGo (fun k => φ.toFun (getBitA k)) rs i stB) := by
+    intro _ _ _ _ φ getBitA rs
+    induction rs with
+    | nil => exact fun _ {_ _} h => h
+    | cons r rs ih => exact fun i {_ _} h => ih (i + 1) (hsetAt φ h rfl)
+  have hevalStep : ∀ {α β} [BitWord α] [BitWord β] (φ : BitWordHom α β)
+      {stA stB} (s : Step), StateRel φ stA stB → StateRel φ (evalStep stA s) (evalStep stB s) := by
+    intro _ _ _ _ φ stA stB s h
+    cases s with
+    | xor dst srcs =>
+      exact hsetAt φ h (hfold (fun a b => φ.toFun a = b) _ _ srcs φ.map_zero
+        fun _ _ r ha => by rw [φ.map_bxor, ha, h.2 r])
+    | carry2 dst x y =>
+      exact hsetAt φ h (by simp [φ.map_band, h.2])
+    | carry3 dst x y cin =>
+      exact hsetAt φ h (by simp [φ.map_bor, φ.map_band, φ.map_bxor, h.2])
+  have hevalState : ∀ {β} [BitWord β] (φ : BitWordHom (BitVec lane) β),
+      StateRel φ (c.evalState sys obsBit guessBit)
+        (c.evalState sys (fun i => φ.toFun (obsBit i)) (fun i => φ.toFun (guessBit i))) := by
+    intro _ _ φ
+    unfold Circuit.evalState
+    refine hfold (StateRel φ) _ _ c.steps ?_ fun _ _ s => hevalStep φ s
+    refine hload φ _ _ 0 (hload φ _ _ 0 ⟨by simp, fun r => ?_⟩)
+    simp [getAt_replicate, φ.map_zero]
+  simpa only [StateRel, BitWordHom.getLsbD, BitWord.zero] using
+    hevalState (BitWordHom.getLsbD j)
+
 
 -- ============================================================================
 -- Connecting Any PRNG / Function to `BitReconstructor`

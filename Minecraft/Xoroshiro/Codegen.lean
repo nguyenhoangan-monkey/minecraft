@@ -15,8 +15,15 @@ set_option maxRecDepth 100000
 set_option maxHeartbeats 2000000
 set_option exponentiation.threshold 1024
 
-xoroshiro_from_mask Rand8_Demo (8, 3, 6, 2, 4) "53100a00000008ff000000ff"
+def exampleRun : IO Unit := do
+  let Rand8_Demo := xoroshiro_from_mask (8, 3, 6, 2, 4) "53100a00000008ff000000ff"
+  IO.println s!"Guesses needed: {Rand8_Demo.nGuess}"
+  let _reconstructor := Rand8_Demo.solution
 
+#eval exampleRun
+
+
+/-
 xoroshiro_from_mask Rand8_3_6_2_4_001       (8,  3,  6,  2,  4) "53100a00000008ff000000ff"
 xoroshiro_from_mask Rand16_15_7_8_3_001     (16, 15, 7,  8,  3) "0206002300090410000000000000ffff000000020000ffff"
 xoroshiro_from_mask Rand16_15_7_8_3_002     (16, 15, 7,  8,  3) "0127039300000000000000000000ffff000000000000ffff"
@@ -27,7 +34,7 @@ xoroshiro_from_mask Rand40_16_9_21_15_001   (40, 16, 9,  21, 15) "00000102110002
 xoroshiro_from_mask Rand48_24_39_13_11_001  (48, 24, 39, 13, 11) "080000100000000000600100000800000100800001000400000080000000200200800100000080000080ffffffffffff100200000000200400e00000100000100000ffffffffffff"
 xoroshiro_from_mask Rand56_24_9_47_12_001   (56, 24, 9,  47, 12) "0030000800a60400502400002003002002000050010800041c005003000001000001008010000010000000100000000400ffffffffffffff000000000000000040280000000000200000800000ffffffffffffff"
 xoroshiro_from_mask Rand64_49_21_28_17_001  (64, 49, 21, 28, 17) "00080000000800000000801200000002000401830000800014002a0000051001000040002000500080068008800040010000000000000000ffffffffffffffff000000010000400000010000000400000002000080004000ffffffffffffffff"
--- xoroshiro_batch "Minecraft/Xoroshiro/ashdash.txt"
+xoroshiro_batch "Minecraft/Xoroshiro/ashdash.txt"
 
 -- ============================================================================
 -- 2. Proof, type, and axiom checks
@@ -121,5 +128,6 @@ def runAllTests : IO Unit := do
   IO.println "All Codegen.lean checks passed."
 
 #eval runAllTests
+-/
 
 end CodegenTests

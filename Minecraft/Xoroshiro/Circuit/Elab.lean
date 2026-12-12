@@ -10,17 +10,24 @@ public meta import Minecraft.Xoroshiro.Circuit.IR
 public meta import Minecraft.Xoroshiro.Circuit.Synth
 public meta import Minecraft.Xoroshiro.Circuit.Model
 
-open Lean Elab Command
+open Lean Elab Term Command
 open CircuitIR CircuitSynth
 
 namespace CircuitElab
 
 public section
 
-/-- Synthesize and verify a single Xoroshiro circuit from its SMT hex mask:
-    `xoroshiro_from_mask Rand8_3_6_2_4_001 (8, 3, 6, 2, 4) "53100a00000008ff000000ff"` -/
-syntax (name := xoroshiroFromMaskCmd)
-  "xoroshiro_from_mask " ident "(" num "," num "," num "," num "," num ")" str : command
+structure XoroshiroSolution (w a b c d : Nat) where
+  sys      : CircuitIR.LinearCarrySystem
+  circuit  : CircuitIR.Circuit
+  nGuess   : Nat
+  valid    : circuit.check sys = true
+  solution : From2NextLongsReconstructor w a b c d nGuess
+
+/-- Synthesize and verify a single Xoroshiro circuit as a term:
+    `let Rand8_Demo := xoroshiro_from_mask (8, 3, 6, 2, 4) "53100a00000008ff000000ff"` -/
+syntax (name := xoroshiroFromMaskTerm)
+  "xoroshiro_from_mask " "(" num "," num "," num "," num "," num ")" str : term
 
 /-- Synthesize and verify every entry in an SMT batch manifest file:
     `xoroshiro_batch "data/batch.txt"` -/
@@ -34,11 +41,11 @@ public meta section
 def mkNum (n : Nat) : TSyntax `term :=
   Syntax.mkNumLit (toString n)
 
-def quoteNatList (xs : List Nat) : CommandElabM (TSyntax `term) := do
+def quoteNatList [Monad m] [MonadQuotation m] (xs : List Nat) : m (TSyntax `term) := do
   let elems := xs.toArray.map mkNum
   `([ $elems,* ])
 
-def quoteStep : Step → CommandElabM (TSyntax `term)
+def quoteStep [Monad m] [MonadQuotation m] : Step → m (TSyntax `term)
   | .xor dst srcs => do
     let d := mkNum dst
     let ss ← quoteNatList srcs
@@ -55,10 +62,51 @@ def quoteStep : Step → CommandElabM (TSyntax `term)
     let sc := mkNum cin
     `(CircuitIR.Step.carry3 $d $sx $sy $sc)
 
-def quoteCircuit (c : Circuit) : CommandElabM (TSyntax `term) := do
+def quoteCircuit [Monad m] [MonadQuotation m] (c : Circuit) : m (TSyntax `term) := do
   let gs ← quoteNatList c.guesses
   let ss ← c.steps.toArray.mapM quoteStep
   `({ guesses := $gs, steps := [ $ss,* ] : CircuitIR.Circuit })
+
+def buildSolutionStx [Monad m] [MonadQuotation m]
+    (wStx aStx bStx cStx dStx : TSyntax `term) (circ : Circuit) : m (TSyntax `term) := do
+  let circStx ← quoteCircuit circ
+  let kStx := mkNum circ.guesses.length
+  `(
+    let sys : CircuitIR.LinearCarrySystem :=
+      CircuitSynth.xoroshiroSystem $wStx $aStx $bStx $cStx $dStx
+    let circuit : CircuitIR.Circuit := $circStx
+    let nGuess : Nat := $kStx
+    have valid : circuit.check sys = true := by decide
+    ({
+      sys := sys
+      circuit := circuit
+      nGuess := nGuess
+      valid := valid
+      solution := XoroshiroModel.mkXoroshiroSolution $wStx $aStx $bStx $cStx $dStx
+        (by omega) (by omega) (by omega) circuit valid
+    } : CircuitElab.XoroshiroSolution $wStx $aStx $bStx $cStx $dStx)
+  )
+
+@[term_elab xoroshiroFromMaskTerm]
+def elabXoroshiroFromMaskTerm : TermElab
+  | `(xoroshiro_from_mask ($wStx, $aStx, $bStx, $cStx, $dStx) $hexStx), expectedType? => do
+    let w := wStx.getNat
+    let a := aStx.getNat
+    let b := bStx.getNat
+    let c := cStx.getNat
+    let d := dStx.getNat
+    let guesses ← match parseXoroshiroMask w hexStx.getString with
+      | .ok gs => pure gs
+      | .error err => throwError err
+    let sys := xoroshiroSystem w a b c d
+    let circ ← match synthesizeCircuit sys guesses with
+      | .ok c => pure c
+      | .error err => throwError "{err}"
+    if !circ.check sys then
+      throwError "synthesized circuit failed self-check"
+    let stx ← buildSolutionStx wStx aStx bStx cStx dStx circ
+    elabTerm stx expectedType?
+  | _, _ => throwUnsupportedSyntax
 
 def resolveBatchPath (raw : String) : CommandElabM System.FilePath := do
   let p : System.FilePath := raw
@@ -83,51 +131,17 @@ def elabOneXoroshiro (name : Name) (w a b c d : Nat) (solHex : String)
     throwError "{name}: synthesized circuit failed self-check"
 
   let nsIdent := mkIdent name
-  let wStx := mkNum w
-  let aStx := mkNum a
-  let bStx := mkNum b
-  let cStx := mkNum c
-  let dStx := mkNum d
-  let circStx ← quoteCircuit circ
-  let kStx := mkNum circ.guesses.length
-
+  let solStx ← buildSolutionStx (mkNum w) (mkNum a) (mkNum b) (mkNum c) (mkNum d) circ
   let cmd ←
     if (← getEnv).header.isModule then
       `(
-        namespace $nsIdent
-          public section
-            @[expose] def sys : CircuitIR.LinearCarrySystem :=
-              CircuitSynth.xoroshiroSystem $wStx $aStx $bStx $cStx $dStx
-            @[expose] def circuit : CircuitIR.Circuit := $circStx
-            @[expose] def nGuess : Nat := $kStx
-            theorem valid : circuit.check sys = true := by decide
-            @[expose] def solution : From2NextLongsReconstructor $wStx $aStx $bStx $cStx $dStx nGuess :=
-              XoroshiroModel.mkXoroshiroSolution $wStx $aStx $bStx $cStx $dStx
-                (by omega) (by omega) (by omega) circuit valid
-          end
-        end $nsIdent
+        public section
+          @[expose] def $nsIdent := $solStx
+        end
       )
     else
-      `(
-        namespace $nsIdent
-          def sys : CircuitIR.LinearCarrySystem :=
-            CircuitSynth.xoroshiroSystem $wStx $aStx $bStx $cStx $dStx
-          def circuit : CircuitIR.Circuit := $circStx
-          def nGuess : Nat := $kStx
-          theorem valid : circuit.check sys = true := by decide
-          def solution : From2NextLongsReconstructor $wStx $aStx $bStx $cStx $dStx nGuess :=
-            XoroshiroModel.mkXoroshiroSolution $wStx $aStx $bStx $cStx $dStx
-              (by omega) (by omega) (by omega) circuit valid
-        end $nsIdent
-      )
-
+      `(def $nsIdent := $solStx)
   elabCommand cmd
-
-@[command_elab xoroshiroFromMaskCmd]
-def elabXoroshiroFromMask : CommandElab
-  | `(xoroshiro_from_mask $id ($w, $a, $b, $c, $d) $hex) =>
-    elabOneXoroshiro id.getId w.getNat a.getNat b.getNat c.getNat d.getNat hex.getString
-  | _ => throwUnsupportedSyntax
 
 @[command_elab xoroshiroBatchCmd]
 def elabXoroshiroBatch : CommandElab
