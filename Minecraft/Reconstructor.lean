@@ -1,5 +1,8 @@
 module
 
+import Mathlib.Data.Fintype.Card
+import Mathlib.Data.BitVec
+
 -- Inversion of `f : In → Out` over an arbitrary guess space `Guess`
 public structure Reconstructor {In Out : Type} (f : In → Out) (Guess : Type) where
   reconstruct : Out → Guess → In
