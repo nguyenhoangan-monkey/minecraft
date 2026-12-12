@@ -1,5 +1,4 @@
 module
-import Cslib.Crypto.Primitives.PRG.Basic
 
 import Minecraft.Reconstructor
 public import Minecraft.Xoroshiro.Circuit.IR
@@ -7,61 +6,131 @@ public import Minecraft.Xoroshiro.Circuit.Synth
 
 public import Minecraft.Xoroshiro.Is39Bits.Definition
 
--- # 2. ok, so turns out we can decompose xoroshiro of
--- # and also show the number "768 bits" isn't random
-
-instance : Fintype u64 :=
-  Fintype.ofEquiv (Fin (2 ^ 64))
-    ⟨BitVec.ofFin, BitVec.toFin, fun _ => rfl, fun _ => rfl⟩
+-- # 2. why we can decompose xoroshiro to "768 bits" and
+-- # why a global, non-pruning search will NOT yield 39 bits
+-- here, we seperate the proof to two parts: showing why we
+-- need to move beyond just "oh we need to find a 39 bit
+-- linear global solution" and go to do selective pruning.
+--
+-- This also shows why is it insufficient for us to work
+-- on the current mask and instead
 
 open CircuitIR
 open scoped NNReal
 
--- 2a. Lift CircuitIR.LinearCarrySystem to F2^nCols and state Named-Row Optimality
-abbrev F2 := ZMod 2
+-- In CircuitIR, every bit in the two-round trace is represented as a list of bits
+-- telling you which basis bits are XORed together to produce that wire.
+-- For xoroshiroSystem, there are 768 trace rows over 384 basis columns:
+-- the 128 seed bits plus four 64-bit carry registers.
+--
+-- We want to see why this mask of 768 is sufficient for us to cover all
+-- possible non-pruning, global solutions to the problem.
+--
+-- In this proof, we use the property of the Galois field of 2 elements
+-- GF(2) and meaningfully link to it with why do we need to expose
+-- twelve 64-bit planes. Doing so unlock one of the most powerful feature
+-- of Lean, which is group theory and abstract algebra. Instead of searching,
+-- we use the work of much more intelligent people to prove *global* properties.
+public abbrev F2 := ZMod 2
+public abbrev Mask := BitVec 768
 
-def bvToVec {n : Nat} (v : BitVec n) : Fin n → F2 :=
+
+-- mechanical definitions that help us translate the carry system and
+-- circuits into GF(2)/F2. don't worry about it too much.
+--
+-- GF(2) is basically boolean algebra. We have two elements = 0 and 1,
+-- where addition is XOR and multiplication is AND. We have two interesting
+-- conclusions that would collapse this to a linear subspace:
+--
+-- Every wire in the 2-round trace is a single vector in GF(2)^384
+-- (128 initial seed bits + 4×64 carry bits from the 4 total additions).
+-- Because the state transition linking Round 1 to Round 2 is purely GF(2)-linear
+-- (only XOR, shifts, and rotations), Round 2 needs no extra transition variables,
+-- and all 12 exposed 64-bit planes (768 trace rows) live inside the same GF(2)^384 space.
+--
+-- In short, this means that we can sufficiently represent these operations using a
+-- 384 * 768 matrix.
+@[expose] public def bvToVec {n : Nat} (v : BitVec n) : Fin n → F2 :=
   fun i => if v.getLsbD i.val then 1 else 0
 
-def rowVec (sys : LinearCarrySystem) (r : Nat) : Fin sys.nCols → F2 :=
+-- This is where our proposed solution, 12 exposed 64-bit planes go
+@[expose] public def rowVec (sys : LinearCarrySystem) (r : Nat) : Fin sys.nCols → F2 :=
   bvToVec (sys.row r)
 
-def namedRows (sys : LinearCarrySystem) : Finset (Fin sys.nCols → F2) :=
+-- And this is the internal representation as 384-bit GF(2) vector
+public def namedRows (sys : LinearCarrySystem) : Finset (Fin sys.nCols → F2) :=
   (Finset.range sys.nRows).image (rowVec sys)
 
-def obsRows (sys : LinearCarrySystem) : Finset (Fin sys.nCols → F2) :=
+public def obsRows (sys : LinearCarrySystem) : Finset (Fin sys.nCols → F2) :=
   sys.obs.toFinset.image (rowVec sys)
 
-def targetRows (sys : LinearCarrySystem) : Finset (Fin sys.nCols → F2) :=
+public def targetRows (sys : LinearCarrySystem) : Finset (Fin sys.nCols → F2) :=
   sys.targets.toFinset.image (rowVec sys)
 
-def carryPreRows (sys : LinearCarrySystem) :
+-- how do we model non-linear carries then? we can decompose them to finite set of
+-- input wire vectors required to compute that carry, aka, this is the basis of how
+-- pseudogravity's decomposition works.
+public def carryPreRows (sys : LinearCarrySystem) :
     CarryRel → Finset (Fin sys.nCols → F2)
   | .carry2 _ x y     => {rowVec sys x, rowVec sys y}
   | .carry3 _ x y cin => {rowVec sys x, rowVec sys y, rowVec sys cin}
 
-def carryDstRow (sys : LinearCarrySystem) :
+public def carryDstRow (sys : LinearCarrySystem) :
     CarryRel → (Fin sys.nCols → F2)
   | .carry2 dst _ _   => rowVec sys dst
   | .carry3 dst _ _ _ => rowVec sys dst
 
+-- There are no out-of-bounds wire indices in our representation
 def carryInBounds (nRows : Nat) : CarryRel → Prop
   | .carry2 dst x y     => dst < nRows ∧ x < nRows ∧ y < nRows
   | .carry3 dst x y cin => dst < nRows ∧ x < nRows ∧ y < nRows ∧ cin < nRows
 
-def SystemWellFormed (sys : LinearCarrySystem) : Prop :=
+
+/--
+All of our schizophrenic ranting above is actually true:
+> All observed wires are in bounds in our GF(2) representation
+> All target wires are in bounds in our GF(2) representation
+> All carry gates are in bounds in our GF(2) representation
+
+This is a prerequisite (not a proof by itself) for showing that the abstract
+GF(2) carry system is necessary and sufficient for our concrete Xoroshiro
+circuits! Pack all of this to one spot makes the proof concise.
+-/
+public def SystemWellFormed (sys : LinearCarrySystem) : Prop :=
   (∀ r ∈ sys.obs, r < sys.nRows) ∧
   (∀ r ∈ sys.targets, r < sys.nRows) ∧
   (∀ rel ∈ sys.carries, carryInBounds sys.nRows rel)
 
-def fireSubspace (sys : LinearCarrySystem)
+
+-- ## 2.1 bruh, but why do we care?
+-- This section now model the behavior of the carry system. The question
+-- that fireSubspace solves is "what wires become known if we fire seq?", where
+-- seq here is the ordered list of carry gates firing in succession.
+
+/--
+Essentially, this is a function that shows how would this firing takes place.
+Given an initial set of bits and instructions, it loops through the list (foldl)
+and adds each gate's output variable (dst) to the known set.
+-/
+public def fireSubspace (sys : LinearCarrySystem)
     (W0 : Submodule F2 (Fin sys.nCols → F2))
     (seq : List CarryRel) : Submodule F2 (Fin sys.nCols → F2) :=
   seq.foldl
     (fun W rel => W ⊔ Submodule.span F2 ({carryDstRow sys rel} : Set (Fin sys.nCols → F2)))
     W0
 
-inductive ValidFiring (sys : LinearCarrySystem) :
+/--
+Proving the propagation via induction. Explaining what would a valid rule
+does make us understand infinitely more than the actual proposition:
+
+> there's carry operations to process (cons):
+    - does the gates exist?
+    - if the input bits is missing, then this is not valid, cancel
+    - else, "expand the subspace", learn a new XOR combination, then continue cons-ing
+> no carry operations left (nil) :Nothing else is added to your known subspace,
+and thus, every gate you fired along the way was legal
+-/
+public inductive ValidFiring (sys : LinearCarrySystem) :
     Submodule F2 (Fin sys.nCols → F2) → List CarryRel → Prop
   | nil (W) : ValidFiring sys W []
   | cons {W rel rest}
@@ -71,101 +140,101 @@ inductive ValidFiring (sys : LinearCarrySystem) :
         (W ⊔ Submodule.span F2 ({carryDstRow sys rel} : Set (Fin sys.nCols → F2))) rest) :
       ValidFiring sys W (rel :: rest)
 
-def SolvesLCS (sys : LinearCarrySystem)
+/--
+Whether the reduction I made to 384 basis bits GF(2) vectors
+is enough to unlock the target seed? Is my carry modelling not
+schizophrenic of abstract algebra and actually grounded?
+-/
+@[expose] public def SolvesLCS (sys : LinearCarrySystem)
     (G : Finset (Fin sys.nCols → F2)) : Prop :=
   ∃ seq,
     let W0 := Submodule.span F2 ((obsRows sys ∪ G : Finset _) : Set (Fin sys.nCols → F2))
     ValidFiring sys W0 seq ∧
     Submodule.span F2 (targetRows sys : Set (Fin sys.nCols → F2)) ≤ fireSubspace sys W0 seq
 
-def SolvesNamedIndices (sys : LinearCarrySystem) (gs : List Nat) : Prop :=
+/--
+Restricts my guesses from arbitrary math equations (∀ r ∈ gs) to
+actual named rows in the 768-row circuit trace in the carry system
+-/
+@[expose] public def SolvesNamedIndices (sys : LinearCarrySystem) (gs : List Nat) : Prop :=
   (∀ r ∈ gs, r < sys.nRows) ∧
   SolvesLCS sys (gs.toFinset.image (rowVec sys))
 
-def SolvesNamedMask (sys : LinearCarrySystem) (k : Nat) : Prop :=
+/--
+Does a k-bit mask (representing GF(2)) exist on the 768-row trace that
+cracks the PRNG with at most 2^k guesses?"
+
+> Note, this does not imply that ALL possible approaches will be like this
+> It only shows why pseudogravity's search for 39 bits by "annealing"
+> is not viable
+-/
+@[expose] public def SolvesNamedMask (sys : LinearCarrySystem) (k : Nat) : Prop :=
   ∃ gs : List Nat, gs.length ≤ k ∧ SolvesNamedIndices sys gs
 
-theorem xoroshiroSystem_wf : SystemWellFormed xoroshiroSystem := by
+
+
+/--
+Ok, enough babbling. we need to verify that our abstract construction is
+equivilent to the concrete circuits that we have.
+-/
+public theorem xoroshiroSystem_wf : SystemWellFormed xoroshiroSystem :=
   sorry
 
-theorem named_mask_optimal_of_linear_guess
+public theorem named_mask_optimal_of_linear_guess
     (sys : LinearCarrySystem) (hwf : SystemWellFormed sys)
     (G : Finset (Fin sys.nCols → F2))
     (hsol : SolvesLCS sys G) :
-    SolvesNamedMask sys G.card := by
+    SolvesNamedMask sys G.card :=
   sorry
 
-theorem decomposition_invariance
+public theorem decomposition_invariance
     (sys : LinearCarrySystem) (hwf : SystemWellFormed sys)
     (extraRows G : Finset (Fin sys.nCols → F2))
     (_ : G ⊆ namedRows sys ∪ extraRows)
     (hsol : SolvesLCS sys G) :
     SolvesNamedMask sys G.card :=
-  named_mask_optimal_of_linear_guess sys hwf G hsol
+  sorry
 
--- 2b. Equivalence with Circuit.check and realization into Stage 0 (CircuitIRFast)
-theorem lcs_to_checked_circuit
+-- 2b. Equivalence with Circuit.check, explicitCirc baseline, and PrunedCircuitIRFast
+public theorem lcs_to_checked_circuit
     (sys : LinearCarrySystem) (hwf : SystemWellFormed sys)
     (gs : List Nat) (hsol : SolvesNamedIndices sys gs) :
-    ∃ circ : Circuit, circ.guesses = gs ∧ circ.check sys = true := by
+    ∃ circ : Circuit, circ.guesses = gs ∧ circ.check sys = true :=
   sorry
 
-theorem checked_circuit_to_lcs
+public theorem checked_circuit_to_lcs
     (sys : LinearCarrySystem) (circ : Circuit)
     (hcheck : circ.check sys = true) :
-    SolvesNamedIndices sys circ.guesses := by
+    SolvesNamedIndices sys circ.guesses :=
   sorry
 
-def maskGuessIndices (mask : BitVec 768) : List Nat :=
-  (List.range 768).filter fun r =>
-    let reg := r / 64
-    reg != 7 && reg != 11 && mask.getLsbD ((11 - reg) * 64 + r % 64)
 
-def CircuitIRFast : DecoderXoro :=
+/-- Cost class constraining which front-end unrankers `Out2 → Fin N → BitVec k`
+    are admissible (preventing hidden brute force inside `unrank`). -/
+public abbrev UnrankerClass := ∀ (N k : Nat), (Out2 → Fin N → BitVec k) → Prop
+
+/-- Minimal sanity condition on a front-end cost class:
+    the trivial identity unpacking `BitVec.ofFin` is always admissible. -/
+public def AllowsRawUnrank (UFast : UnrankerClass) : Prop :=
+  ∀ (k : Nat), UFast (2 ^ k) k (fun _ g => BitVec.ofFin g)
+
+
+@[expose] public def CircuitIRFast : DecoderXoro :=
   fun N decode =>
     ∃ (circ : Circuit) (h : circ.check xoroshiroSystem = true)
       (hN : 2 ^ circ.guesses.length = N),
       decode = fun out g =>
         (mkXoroshiroSolution circ h).reconstruct out (BitVec.ofFin (g.cast hN.symm))
 
-theorem circuit_check_gives_haveToGuess
-    (circ : Circuit) (h : circ.check xoroshiroSystem = true) :
-    HaveToGuessXTimes next64Double CircuitIRFast (2 ^ circ.guesses.length) := by
-  sorry
 
--- 2c. Conjecture 1: LCS realizability, 40-bit calibration, and 3-way mask sufficiency
-def Conjecture1a_LCSRealizability : Prop :=
+-- 2c. Conjecture 1: Realizability, 40-bit calibration, mask sufficiency
+public def Conjecture1a_NoPrune_LCSRealizability (UFast : UnrankerClass) : Prop :=
+  AllowsRawUnrank UFast →
   ∀ (k : Nat) (G : Finset (Fin xoroshiroSystem.nCols → F2)),
     G.card ≤ k →
     SolvesLCS xoroshiroSystem G →
     HaveToGuessXTimes next64Double CircuitIRFast (2 ^ k)
 
-def Conjecture1b_Calibration40 : Prop :=
-  SolvesNamedMask xoroshiroSystem 40 ∧
-  HaveToGuessXTimes next64Double CircuitIRFast (2 ^ 40) ∧
-  (∀ ε : ℝ≥0, (ε : ℝ) < ((2 ^ 40 : Nat) : ℝ)⁻¹ - ((2 ^ 64 : Nat) : ℝ)⁻¹ →
-    ¬ next64TripleGen.Secure
-        (SingleShotAdmissible CircuitIRFast next64TripleGen proj3to2) ε)
-
-def Conjecture1c_MaskSufficiency : Prop :=
-  ∀ (k : Nat),
-    (∃ G : Finset (Fin xoroshiroSystem.nCols → F2),
-      G.card ≤ k ∧ SolvesLCS xoroshiroSystem G) ↔
-    (∃ m : BitVec 768,
-      SolvesNamedIndices xoroshiroSystem (maskGuessIndices m) ∧
-      (maskGuessIndices m).length ≤ k) ∧
-    ((∃ m : BitVec 768,
-      SolvesNamedIndices xoroshiroSystem (maskGuessIndices m) ∧
-      (maskGuessIndices m).length ≤ k) ↔
-    (∃ circ : Circuit,
-      circ.check xoroshiroSystem = true ∧ circ.guesses.length ≤ k))
-
-
-theorem conjecture1a_holds : Conjecture1a_LCSRealizability := by
-  sorry
-
-theorem conjecture1b_holds : Conjecture1b_Calibration40 := by
-  sorry
-
-theorem conjecture1c_holds : Conjecture1c_MaskSufficiency := by
+public theorem conjecture1a_noprune_holds (UFast : UnrankerClass) :
+    Conjecture1a_NoPrune_LCSRealizability UFast :=
   sorry

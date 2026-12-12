@@ -1,17 +1,17 @@
 module
 
-import Mathlib.Data.Fintype.Card
-import Mathlib.Data.FinEnum
+public import Mathlib.Data.Fintype.Card
+public import Mathlib.Data.FinEnum
 public import Cslib.Crypto.Primitives.PRG.Basic
 
 public import Minecraft.Reference
 public import Minecraft.Reconstructor
 
 -- sugar
-public abbrev Out2  := u64 × u64
-public abbrev Out3  := u64 × u64 × u64
-public abbrev Out4  := u64 × u64 × u64 × u64
-public abbrev In2   := u64 × u64
+public abbrev In2  := u64 × u64
+public abbrev Out2 := u64 × u64
+public abbrev Out3 := u64 × u64 × u64
+public abbrev Out4 := u64 × u64 × u64 × u64
 public abbrev State := Out2
 
 -- # 0. Definition and new types
