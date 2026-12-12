@@ -336,7 +336,7 @@ public def synthesizeCircuit (sys : LinearCarrySystem) (guesses : List Nat) :
   return .ok { guesses, steps := pruned }
 
 -- ============================================================================
--- Xoroshiro `From2NextLongs` system builder (w=64, a=49, b=21, c=28, d=17)
+-- Xoroshiro `Xoroshiro` system builder (w=64, a=49, b=21, c=28, d=17)
 -- ============================================================================
 
 def basisRow (b i : Nat) : BitVec 384 := 1#384 <<< (b * 64 + i)
@@ -387,7 +387,7 @@ public abbrev regL (lo hi : BitVec 64) : BitVec 64 := let t := lo ^^^ hi; rotl l
 public abbrev regH (lo hi : BitVec 64) : BitVec 64 := rotl (lo ^^^ hi) 28
 public abbrev regS (lo hi : BitVec 64) : BitVec 64 := regL lo hi + regH lo hi
 
-@[expose] public def From2NextLongs (s : BitVec 64 × BitVec 64) : BitVec 64 × BitVec 64 :=
+@[expose] public def Xoroshiro (s : BitVec 64 × BitVec 64) : BitVec 64 × BitVec 64 :=
   (rotl (s.1 + s.2) 17 + s.1, rotl (regS s.1 s.2) 17 + regL s.1 s.2)
 
 public def reg (lo hi : BitVec 64) : Nat → BitVec 64
@@ -566,7 +566,7 @@ public theorem carryChain_ok (lo hi : BitVec 64) (rc rx ry : Nat) (rotX : Bool)
 -- Model & public entry points
 -- ============================================================================
 
-@[expose] public def xoroshiroModel : SystemModel xoroshiroSystem From2NextLongs where
+@[expose] public def xoroshiroModel : SystemModel xoroshiroSystem Xoroshiro where
   basisOf    := fun (lo, hi) => packBasis lo hi
   extractObs := fun y => BitVec.cast (by simp [xoroshiroSystem]) (y.2 ++ y.1)
   packTarget := fun v => (BitVec.extractLsb' 0 64 v, BitVec.extractLsb' 64 64 v)
@@ -610,20 +610,7 @@ public theorem carryChain_ok (lo hi : BitVec 64) (rc rx ry : Nat) (rotX : Bool)
 
 @[expose] public def mkXoroshiroSolution (circ : Circuit)
     (h : circ.check xoroshiroSystem = true) :
-    BitReconstructor From2NextLongs circ.guesses.length :=
+    BitReconstructor Xoroshiro circ.guesses.length :=
   xoroshiroModel.mkReconstructor circ h
-
-
--- compile time, usually fails, need to simplify further
-public def fromMask (mask : BitVec 768) :
-    Except String (Σ k, BitReconstructor From2NextLongs k) := do
-  let gs := (List.range 768).filter fun r =>
-    let reg := r / 64
-    reg != 7 && reg != 11 && mask.getLsbD ((11 - reg) * 64 + r % 64)
-  let circ ← synthesizeCircuit xoroshiroSystem gs
-  if h : circ.check xoroshiroSystem = true then
-    .ok ⟨circ.guesses.length, mkXoroshiroSolution circ h⟩
-  else
-    .error "synthesized circuit failed self-check"
 
 end CircuitIR
