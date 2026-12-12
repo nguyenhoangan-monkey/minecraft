@@ -1,7 +1,6 @@
-import Minecraft.Xoroshiro.Circuit.Model
-import Minecraft.Xoroshiro.Circuit.Elab
+import Minecraft.Xoroshiro.Circuit.Synth
 
-open CircuitIR CircuitSynth XoroshiroModel CircuitElab
+open CircuitIR XoroshiroModel
 
 namespace CodegenTests
 
