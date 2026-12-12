@@ -1,10 +1,11 @@
 module
 
 import Std.Tactic.BVDecide
-public import Minecraft.Xoroshiro.Pseudogravity
 public import Minecraft.Reference
-
 public import Minecraft.Reconstructor
+public import Minecraft.Xoroshiro.Pseudogravity
+public import Minecraft.Xoroshiro.Circuit
+
 
 -- # formalization of "x-bit" solutions
 -- `2^k`-guess single-chunk `Xoroshiro` for fixed coordinates
@@ -93,7 +94,7 @@ theorem from2nextlongs_eq_decomposition
 
 
 
--- # Proof that the inverse actually works
+-- # Proof of pseudogravity's explicit inverse
 theorem setBit0_eq {w : Nat} (x : BitVec w) (i : Nat) (b : Bool) :
     setBit0 x i b = x ||| (if b then (1#w <<< i) else 0#w) := by
   cases b <;> simp [setBit0]
@@ -173,12 +174,63 @@ public theorem pseudogravity_reconstruct_eq :
   rw [bruteForcer40, h_xoro]
   exact h_main
 
--- **Test**
--- def target_ω : u64 := 0xe9b39f1f09778212#64
--- def target_Ω : u64 := 0x0dba0e6f1e9ae117#64
+-- # Proof of my implicit inverse
+def explicitMask : BitVec 768 :=
+  0x0008000000080000#64 ++  -- S1_lo
+  0x0000801200000002#64 ++  -- S1_hi
+  0x0004018300008000#64 ++  -- S2_lo
+  0x14002a0000051001#64 ++  -- S2_hi
+  0x0000400020005000#64 ++  -- S1_ca
+  0x8006800880004001#64 ++  -- S1_is
+  0x0000000000000000#64 ++  -- S1_cb
+  0xffffffffffffffff#64 ++  -- S1_out
+  0x0000000100004000#64 ++  -- S2_ca
+  0x0001000000040000#64 ++  -- S2_is
+  0x0002000080004000#64 ++  -- S2_cb
+  0xffffffffffffffff#64    -- S2_out
 
--- lol it will take a long time
--- example (lo hi : u64) :
---     From2NextLongs (lo, hi) ≠ (target_ω, target_Ω) := by
---   simp only [From2NextLongs, rotl, target_ω, target_Ω, ne_eq, Prod.mk.injEq]
---   bv_decide
+set_option maxHeartbeats 0 in
+set_option maxRecDepth 100000 in
+def rand64 := xoroshiro_from_mask explicitMask
+
+theorem from2NextLongs_funext : CircuitIR.From2NextLongs = From2NextLongs := by
+  funext ⟨s1, s2⟩
+  simp only [CircuitIR.From2NextLongs, From2NextLongs,
+    CircuitIR.regS, CircuitIR.regL, CircuitIR.rotl, rotl]
+  simp only [Prod.mk.injEq]
+  bv_decide
+
+attribute [local irreducible] rand64
+
+def sol : BitReconstructor From2NextLongs 40 :=
+  from2NextLongs_funext ▸ rand64
+
+attribute [local irreducible] sol
+
+def bruteForcer (s : BitVec 64 × BitVec 64) : BitVec 40 :=
+  sol.witness s
+
+def reconstruct2 (ω Ω : BitVec 64) (g : BitVec 40) : BitVec 64 × BitVec 64 :=
+  sol.reconstruct (ω, Ω) g
+
+theorem newMask_reconstruct_eq :
+    ∀ s : BitVec 64 × BitVec 64,
+      let (ω, Ω) := From2NextLongs s
+      reconstruct2 ω Ω (bruteForcer s) = s := by
+  intro s
+  cases h : From2NextLongs s with
+  | mk ω Ω =>
+    have hc := sol.complete s
+    rw [h] at hc
+    exact hc
+
+-- proof that they are the same
+theorem reconstruct_agree_on_valid (s : BitVec 64 × BitVec 64) :
+    let (ω, Ω) := From2NextLongs s
+    reconstruct2 ω Ω (bruteForcer s) = reconstruct ω Ω (bruteForcer40 s) := by
+  have h1 := newMask_reconstruct_eq s
+  have h2 := pseudogravity_reconstruct_eq s
+  cases h : From2NextLongs s with
+  | mk ω Ω =>
+    rw [h] at h1 h2
+    exact h1.trans h2.symm

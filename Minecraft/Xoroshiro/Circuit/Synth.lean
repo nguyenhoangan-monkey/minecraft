@@ -3,341 +3,397 @@ module
 public import Minecraft.Reconstructor
 public import Minecraft.Xoroshiro.Circuit.IR
 
-open CircuitIR
-
-namespace CircuitSynth
+namespace CircuitIR
 
 -- ============================================================================
--- Bit-level helpers
+-- 64-bit word-level bit helpers
 -- ============================================================================
 
-def popcountAux : Nat → Nat → Nat → Nat
-  | 0, _, acc => acc
-  | fuel + 1, x, acc =>
-    if x == 0 then acc
-    else popcountAux fuel (x >>> 1) (acc + (x &&& 1))
+@[inline] def popcountUInt64 (x : UInt64) : Nat :=
+  let x := x - ((x >>> 1) &&& (0x5555555555555555 : UInt64))
+  let x := (x &&& (0x3333333333333333 : UInt64)) + ((x >>> 2) &&& (0x3333333333333333 : UInt64))
+  let x := (x + (x >>> 4)) &&& (0x0f0f0f0f0f0f0f0f : UInt64)
+  ((x * 0x0101010101010101) >>> 56).toNat
 
-def popcount {n : Nat} (v : BitVec n) : Nat :=
-  popcountAux n v.toNat 0
+@[inline] def ctzUInt64 (x : UInt64) : Nat := Id.run do
+  let mut n : Nat := 0
+  let mut v := x
+  if (v &&& 0xFFFFFFFF) == 0 then n := n + 32; v := v >>> 32
+  if (v &&& 0xFFFF) == 0     then n := n + 16; v := v >>> 16
+  if (v &&& 0xFF) == 0       then n := n + 8;  v := v >>> 8
+  if (v &&& 0xF) == 0        then n := n + 4;  v := v >>> 4
+  if (v &&& 0x3) == 0        then n := n + 2;  v := v >>> 2
+  if (v &&& 0x1) == 0        then n := n + 1
+  return n
+
+def popcountNat (x : Nat) : Nat := Id.run do
+  let mut x := x
+  let mut acc : Nat := 0
+  while x != 0 do
+    acc := acc + popcountUInt64 (UInt64.ofNat x)
+    x := x >>> 64
+  return acc
+
+def ctzNat (x : Nat) : Nat := Id.run do
+  let mut x := x
+  let mut shift : Nat := 0
+  while x != 0 do
+    let lo := UInt64.ofNat x
+    if lo != 0 then
+      return shift + ctzUInt64 lo
+    x := x >>> 64
+    shift := shift + 64
+  return 0
+
+def bitsOfNat (x : Nat) : List Nat := Id.run do
+  let mut x := x
+  let mut shift : Nat := 0
+  let mut acc : List Nat := []
+  while x != 0 do
+    let mut lo := UInt64.ofNat x
+    while lo != 0 do
+      let bit := ctzUInt64 lo
+      acc := (shift + bit) :: acc
+      lo := lo &&& (lo - 1)
+    x := x >>> 64
+    shift := shift + 64
+  return acc.reverse
 
 -- ============================================================================
--- Min-weight representative in GF(2) coset `c0 + span(basis)`
+-- Low-weight representative in GF(2) coset `c0 + span(basis)`
 -- ============================================================================
 
-def greedyDescent {k : Nat} (seed : BitVec k) (basis : Array (BitVec k)) : BitVec k × Nat :=
-  Id.run do
-    let mut cur := seed
-    let mut bestW := popcount seed
-    let mut improved := true
+/-- Keeps up to 32 lightest `(weight, vec)` nullspace vectors sorted ascending by weight. -/
+def insertLight (light : Array (Nat × Nat)) (vec w : Nat) : Array (Nat × Nat) := Id.run do
+  if h : light.size == 32 then
+    if w >= (light[31]'(by simp_all)).1 then
+      return light
+  let mut arr := if light.size < 32 then light.push (w, vec) else light.setIfInBounds 31 (w, vec)
+  let mut i := arr.size - 1
+  while i > 0 do
+    let prev := arr.getD (i - 1) (0, 0)
+    if w < prev.1 then
+      arr := arr.setIfInBounds i prev
+      arr := arr.setIfInBounds (i - 1) (w, vec)
+      i := i - 1
+    else
+      break
+  return arr
+
+def exactMinWeight (c0 : Nat) (basis : Array Nat) (limit : Nat := basis.size) : Nat × Nat := Id.run do
+  let mut best := c0
+  let mut bestW := popcountNat c0
+  if limit == 0 || bestW <= 1 then return (best, bestW)
+  let mut cand := c0
+  let mut prevGray : Nat := 0
+  for g in [1 : 1 <<< limit] do
+    let gray := g ^^^ (g >>> 1)
+    cand := cand ^^^ basis.getD (ctzUInt64 (UInt64.ofNat (gray ^^^ prevGray))) 0
+    prevGray := gray
+    let w := popcountNat cand
+    if w < bestW then
+      best := cand
+      bestW := w
+      if bestW <= 1 then break
+  return (best, bestW)
+
+def greedyDescent (init initW : Nat) (basis : Array Nat) (light : Array (Nat × Nat)) :
+    Nat × Nat := Id.run do
+  let mut best := init
+  let mut bestW := initW
+  if bestW <= 1 then return (best, bestW)
+  let mut improved := true
+  while improved do
+    improved := false
+    for vec in basis do
+      let cand := best ^^^ vec
+      let w := popcountNat cand
+      if w < bestW then
+        best := cand
+        bestW := w
+        improved := true
+        if bestW <= 1 then return (best, bestW)
+  if light.size > 1 then
+    improved := true
     while improved do
       improved := false
-      for vec in basis do
-        let cand := cur ^^^ vec
-        let w := popcount cand
-        if w < bestW then
-          cur := cand
-          bestW := w
-          improved := true
-    return (cur, bestW)
+      for i in [:light.size] do
+        let li := (light.getD i (0, 0)).2
+        let mut bi := best ^^^ li
+        for j in [i + 1 : light.size] do
+          let cand := bi ^^^ (light.getD j (0, 0)).2
+          let w := popcountNat cand
+          if w < bestW then
+            best := cand
+            bestW := w
+            bi := best ^^^ li
+            improved := true
+            if bestW <= 1 then return (best, bestW)
+  return (best, bestW)
 
-/-- Finds a low-weight vector in `c0 + span(basis)`.
-    Uses exact Gray-code search when `basis.size ≤ exhaustiveLimit`,
-    otherwise greedy 1-flip + pairwise 2-flip descent. -/
-def minWeightRep {k : Nat} (c0 : BitVec k) (basis : Array (BitVec k))
-    (exhaustiveLimit : Nat := 10) (pairLimit : Nat := 32) : BitVec k :=
-  Id.run do
-    let nullDim := basis.size
-    if nullDim == 0 then
-      return c0
-    if nullDim ≤ exhaustiveLimit then
-      let mut best := c0
-      let mut bestW := popcount c0
-      let mut combo := 0#k
-      let mut prevGray : Nat := 0
-      let limit := 1 <<< nullDim
-      for g in [1:limit] do
-        let gray := g ^^^ (g >>> 1)
-        let flip := gray ^^^ prevGray
-        combo := combo ^^^ getAt basis (Nat.log2 flip) (0#k)
-        prevGray := gray
-        let cand := c0 ^^^ combo
-        let w := popcount cand
+def minWeightRep (c0 : Nat) (basis : Array Nat) (light : Array (Nat × Nat)) : Nat × Nat :=
+  if basis.size <= 10 then
+    exactMinWeight c0 basis
+  else
+    greedyDescent c0 (popcountNat c0) basis light
+
+/-- Incrementally refines an already-minimized `(curRep, curW)` after appending `newNull`. -/
+def refineRep (curRep curW newNull : Nat) (basis : Array Nat)
+    (light : Array (Nat × Nat)) : Nat × Nat := Id.run do
+  if curW <= 1 then return (curRep, curW)
+  let nullDim := basis.size
+  if nullDim <= 10 then
+    let (cand, w) := exactMinWeight (curRep ^^^ newNull) basis (nullDim - 1)
+    if w < curW then return (cand, w) else return (curRep, curW)
+  else
+    let mut best := curRep
+    let mut bestW := curW
+    let shifted := curRep ^^^ newNull
+    let w1 := popcountNat shifted
+    if w1 < bestW then
+      best := shifted
+      bestW := w1
+    for (_, lvec) in light do
+      if lvec != newNull then
+        let cand := shifted ^^^ lvec
+        let w := popcountNat cand
         if w < bestW then
           best := cand
           bestW := w
-          if bestW == 0 then break
-      return best
-    else
-      let (best0, bestW0) := greedyDescent c0 basis
-      let mut best := best0
-      let mut bestW := bestW0
-      if nullDim > 1 then
-        let light := (basis.qsort (fun a b => popcount a < popcount b)).extract 0 pairLimit
-        let mut improved := true
-        while improved do
-          improved := false
-          for i in [:light.size] do
-            for j in [i + 1 : light.size] do
-              let cand := best ^^^ getAt light i (0#k) ^^^ getAt light j (0#k)
-              let w := popcount cand
-              if w < bestW then
-                best := cand
-                bestW := w
-                improved := true
-      return best
+    if bestW < curW then
+      return greedyDescent best bestW basis light
+    return (best, bestW)
 
 -- ============================================================================
--- Generic GF(2) dependency finder and circuit synthesizer
+-- Incremental GF(2) circuit synthesizer
 -- ============================================================================
-
-/-- Finds the unknown row with the minimum-fanin GF(2) linear expression
-    in terms of currently `known` rows. -/
-def findBestXorDep (sys : LinearCarrySystem) (known : Array Bool) :
-    Option (Nat × List Nat) :=
-  Id.run do
-    let mut selectedRows : Array Nat := #[]
-    let mut unselectedRows : Array Nat := #[]
-    for r in [:sys.nRows] do
-      if getAt known r false then
-        selectedRows := selectedRows.push r
-      else
-        unselectedRows := unselectedRows.push r
-    let k := selectedRows.size
-    if k == 0 || unselectedRows.isEmpty then
-      return none
-
-    let mut work : Array (BitVec sys.nCols) := selectedRows.map sys.row
-    let mut comb : Array (BitVec k) := Array.ofFn (fun (i : Fin k) => 1#k <<< i.val)
-    let mut pivCols : Array Nat := #[]
-    let mut row : Nat := 0
-
-    for col in [:sys.nCols] do
-      if row == k then break
-      let mut pivOpt : Option Nat := none
-      for r in [row:k] do
-        if (getAt work r (0#sys.nCols)).getLsbD col then
-          pivOpt := some r
-          break
-      match pivOpt with
-      | none => pure ()
-      | some piv =>
-        if piv != row then
-          work := work.swapIfInBounds row piv
-          comb := comb.swapIfInBounds row piv
-        let pivVec := getAt work row (0#sys.nCols)
-        let pivComb := getAt comb row (0#k)
-        pivCols := pivCols.push col
-        for r in [:k] do
-          if r != row then
-            let wr := getAt work r (0#sys.nCols)
-            if wr.getLsbD col then
-              work := setAt work r (wr ^^^ pivVec)
-              comb := setAt comb r (getAt comb r (0#k) ^^^ pivComb)
-        row := row + 1
-
-    let basis : Array (BitVec k) := comb.extract row k
-    let mut bestDep : Option (Nat × Nat × BitVec k) := none
-
-    for idx in unselectedRows do
-      let mut v := sys.row idx
-      let mut c := 0#k
-      for p in [:row] do
-        let col := getAt pivCols p 0
-        if v.getLsbD col then
-          v := v ^^^ getAt work p (0#sys.nCols)
-          c := c ^^^ getAt comb p (0#k)
-      if v == 0#sys.nCols then
-        let rep := minWeightRep c basis
-        let w := popcount rep
-        let isBetter := match bestDep with
-          | none => true
-          | some (_, bestW, _) => w < bestW
-        if isBetter then
-          bestDep := some (idx, w, rep)
-
-    match bestDep with
-    | none => return none
-    | some (dst, _, rep) =>
-      let mut srcs : List Nat := []
-      for j in [:k] do
-        if rep.getLsbD j then
-          srcs := getAt selectedRows j 0 :: srcs
-      return some (dst, srcs.reverse)
-
-def stepDst : Step → Nat
-  | .xor dst _        => dst
-  | .carry2 dst _ _   => dst
-  | .carry3 dst _ _ _ => dst
-
-def stepSrcs : Step → List Nat
-  | .xor _ srcs        => srcs
-  | .carry2 _ x y      => [x, y]
-  | .carry3 _ x y cin  => [x, y, cin]
 
 /-- Synthesizes a pruned `Circuit` for any `LinearCarrySystem` given `guesses`
     (unknown bits to brute-force; `sys.obs` are automatically marked known). -/
-def synthesizeCircuit (sys : LinearCarrySystem) (guesses : List Nat) :
-    Except String Circuit :=
-  Id.run do
-    let mut known := Array.replicate sys.nRows false
-    for r in sys.obs do
-      known := setAt known r true
-    for r in guesses do
-      known := setAt known r true
+public def synthesizeCircuit (sys : LinearCarrySystem) (guesses : List Nat) :
+    Except String Circuit := Id.run do
+  let nRows := sys.nRows
+  let mut known := Array.replicate nRows false
+  let mut pivCols : Array Nat := #[]
+  let mut pivWork : Array Nat := #[]
+  let mut pivComb : Array Nat := #[]
+  let mut nullBasis : Array Nat := #[]
+  let mut light : Array (Nat × Nat) := #[]
 
-    let mut steps : Array Step := #[]
-    for _ in [:sys.nRows] do
-      match findBestXorDep sys known with
-      | some (dst, srcs) =>
-        steps := steps.push (.xor dst srcs)
-        known := setAt known dst true
-      | none =>
-        let mut fired := false
-        for rel in sys.carries do
-          let step : Step := match rel with
-            | .carry2 d x y     => .carry2 d x y
-            | .carry3 d x y cin => .carry3 d x y cin
-          if !getAt known (stepDst step) false && (stepSrcs step).all (getAt known · false) then
-            steps := steps.push step
-            known := setAt known (stepDst step) true
-            fired := true
-            break
-        if !fired then break
+  -- Build initial sequential-pivot echelon basis from `obs` and `guesses`
+  for r in sys.obs ++ guesses do
+    if r < nRows && !known.getD r false then
+      known := known.setIfInBounds r true
+      let mut v := (sys.row r).toNat
+      let mut c := 1 <<< r
+      for p in [:pivCols.size] do
+        if v.testBit (pivCols.getD p 0) then
+          v := v ^^^ pivWork.getD p 0
+          c := c ^^^ pivComb.getD p 0
+      if v == 0 then
+        nullBasis := nullBasis.push c
+        light := insertLight light c (popcountNat c)
+      else
+        pivCols := pivCols.push (ctzNat v)
+        pivWork := pivWork.push v
+        pivComb := pivComb.push c
 
-    let missing := sys.targets.filter (fun r => !getAt known r false)
-    if !missing.isEmpty then
-      return .error s!"Incomplete derivation; missing {missing.length} target bits (first: {missing.take 8})"
+  -- Reduce every unknown row once against the initial pivots
+  let mut remWork := Array.replicate nRows 0
+  let mut remComb := Array.replicate nRows 0
+  let mut unknowns : Array Nat := #[]
+  let mut depRows : Array (Nat × Nat × Nat) := #[]
 
-    -- Backward dead-code pruning from `sys.targets`
-    let mut live := Array.replicate sys.nRows false
-    for r in sys.targets do
-      live := setAt live r true
+  for r in [:nRows] do
+    if !known.getD r false then
+      let mut v := (sys.row r).toNat
+      let mut c : Nat := 0
+      for p in [:pivCols.size] do
+        if v.testBit (pivCols.getD p 0) then
+          v := v ^^^ pivWork.getD p 0
+          c := c ^^^ pivComb.getD p 0
+      if v == 0 then
+        let (rep, w) := minWeightRep c nullBasis light
+        depRows := depRows.push (r, rep, w)
+      else
+        remWork := remWork.setIfInBounds r v
+        remComb := remComb.setIfInBounds r c
+        unknowns := unknowns.push r
 
-    let mut pruned : List Step := []
-    for s in steps.reverse do
-      if getAt live (stepDst s) false then
+  let mut carries : Array CarryRel := sys.carries.toArray
+  let mut steps : Array Step := #[]
+
+  for _ in [:nRows] do
+    if !depRows.isEmpty then
+      let mut bestIdx : Nat := 0
+      let mut bestEntry := depRows.getD 0 (0, 0, 0)
+      for i in [1 : depRows.size] do
+        let e := depRows.getD i (0, 0, 0)
+        if e.2.2 < bestEntry.2.2 || (e.2.2 == bestEntry.2.2 && e.1 < bestEntry.1) then
+          bestIdx := i
+          bestEntry := e
+      let (dst, rep, w) := bestEntry
+      let lastIdx := depRows.size - 1
+      if bestIdx != lastIdx then
+        depRows := depRows.setIfInBounds bestIdx (depRows.getD lastIdx (0, 0, 0))
+      depRows := depRows.pop
+
+      steps := steps.push (.xor dst (bitsOfNat rep))
+      known := known.setIfInBounds dst true
+
+      -- Sparse nullspace generator `rep ^^^ (1 <<< dst)` (weight `w + 1`)
+      let newNull := rep ^^^ (1 <<< dst)
+      nullBasis := nullBasis.push newNull
+      light := insertLight light newNull (w + 1)
+
+      for i in [:depRows.size] do
+        let (u, curRep, curW) := depRows.getD i (0, 0, 0)
+        let (rep', w') := refineRep curRep curW newNull nullBasis light
+        if w' < curW then
+          depRows := depRows.setIfInBounds i (u, rep', w')
+    else
+      let mut fired : Option (Step × Nat) := none
+      let mut nextCarries : Array CarryRel := #[]
+      for rel in carries do
+        match fired with
+        | some _ => nextCarries := nextCarries.push rel
+        | none =>
+          match rel with
+          | .carry2 d x y =>
+            if known.getD d false then
+              pure ()
+            else if known.getD x false && known.getD y false then
+              fired := some (.carry2 d x y, d)
+            else
+              nextCarries := nextCarries.push rel
+          | .carry3 d x y cin =>
+            if known.getD d false then
+              pure ()
+            else if known.getD x false && known.getD y false && known.getD cin false then
+              fired := some (.carry3 d x y cin, d)
+            else
+              nextCarries := nextCarries.push rel
+      carries := nextCarries
+      match fired with
+      | none => break
+      | some (step, dst) =>
+        steps := steps.push step
+        known := known.setIfInBounds dst true
+        let pivV := remWork.getD dst 0
+        let pivC := remComb.getD dst 0 ^^^ (1 <<< dst)
+        if pivV == 0 then
+          nullBasis := nullBasis.push pivC
+          light := insertLight light pivC (popcountNat pivC)
+        else
+          let col := ctzNat pivV
+          let mut nextUnknowns : Array Nat := #[]
+          for u in unknowns do
+            if u != dst then
+              let v := remWork.getD u 0
+              if v.testBit col then
+                let v' := v ^^^ pivV
+                let c' := remComb.getD u 0 ^^^ pivC
+                if v' == 0 then
+                  let (rep, w) := minWeightRep c' nullBasis light
+                  depRows := depRows.push (u, rep, w)
+                else
+                  remWork := remWork.setIfInBounds u v'
+                  remComb := remComb.setIfInBounds u c'
+                  nextUnknowns := nextUnknowns.push u
+              else
+                nextUnknowns := nextUnknowns.push u
+          unknowns := nextUnknowns
+
+  let missing := sys.targets.filter (fun r => !known.getD r false)
+  if !missing.isEmpty then
+    return .error s!"Incomplete derivation; missing {missing.length} target bits (first: {missing.take 8})"
+
+  -- Backward dead-code pruning from `sys.targets`
+  let mut live := Array.replicate nRows false
+  for r in sys.targets do
+    live := live.setIfInBounds r true
+
+  let mut pruned : List Step := []
+  for s in steps.reverse do
+    match s with
+    | .xor d xs =>
+      if live.getD d false then
         pruned := s :: pruned
-        for src in stepSrcs s do
-          live := setAt live src true
+        for src in xs do
+          live := live.setIfInBounds src true
+    | .carry2 d x y =>
+      if live.getD d false then
+        pruned := s :: pruned
+        live := live.setIfInBounds x true
+        live := live.setIfInBounds y true
+    | .carry3 d x y c =>
+      if live.getD d false then
+        pruned := s :: pruned
+        live := live.setIfInBounds x true
+        live := live.setIfInBounds y true
+        live := live.setIfInBounds c true
 
-    return .ok { guesses, steps := pruned }
+  return .ok { guesses, steps := pruned }
 
 -- ============================================================================
 -- Xoroshiro `From2NextLongs` system builder (w=64, a=49, b=21, c=28, d=17)
 -- ============================================================================
 
-def xoroshiroBasis (colBlock i : Nat) : BitVec 384 :=
-  1#384 <<< (colBlock * 64 + i)
+def basisRow (b i : Nat) : BitVec 384 := 1#384 <<< (b * 64 + i)
+def xorRow (f g : Nat → BitVec 384) (i : Nat) : BitVec 384 := f i ^^^ g i
+def rotlRow (f : Nat → BitVec 384) (k i : Nat) : BitVec 384 := f ((i + (64 - k)) % 64)
+def shlRow (f : Nat → BitVec 384) (k i : Nat) : BitVec 384 := if k ≤ i then f (i - k) else 0#384
+def addRow (fx fy fc : Nat → BitVec 384) (i : Nat) : BitVec 384 :=
+  fx i ^^^ fy i ^^^ (if i == 0 then 0#384 else fc (i - 1))
 
-def xoroshiroRowL (i : Nat) : BitVec 384 :=
-  let la := xoroshiroBasis 0 ((i + 15) % 64)
-  let li := xoroshiroBasis 0 i
-  let hi := xoroshiroBasis 1 i
-  let base := la ^^^ li ^^^ hi
-  if 21 ≤ i then
-    base ^^^ xoroshiroBasis 0 (i - 21) ^^^ xoroshiroBasis 1 (i - 21)
-  else
-    base
+abbrev rowLo := basisRow 0
+abbrev rowHi := basisRow 1
+abbrev rowT  := xorRow rowLo rowHi
+abbrev rowL  := xorRow (xorRow (rotlRow rowLo 49) rowT) (shlRow rowT 21)
+abbrev rowH  := rotlRow rowT 28
+abbrev rowC0 := basisRow 2
+abbrev rowS1 := addRow rowLo rowHi rowC0
+abbrev rowC1 := basisRow 3
+abbrev rowO1 := addRow (rotlRow rowS1 17) rowLo rowC1
+abbrev rowC2 := basisRow 4
+abbrev rowS2 := addRow rowL rowH rowC2
+abbrev rowC3 := basisRow 5
+abbrev rowO2 := addRow (rotlRow rowS2 17) rowL rowC3
 
-def xoroshiroRowH (i : Nat) : BitVec 384 :=
-  let ic := (i + 36) % 64
-  xoroshiroBasis 0 ic ^^^ xoroshiroBasis 1 ic
+public def regRow : Nat → Nat → BitVec 384
+  | 0  => rowLo | 1  => rowHi | 2  => rowL  | 3  => rowH
+  | 4  => rowC0 | 5  => rowS1 | 6  => rowC1 | 7  => rowO1
+  | 8  => rowC2 | 9  => rowS2 | 10 => rowC3 | _  => rowO2
 
-def xoroshiroRowS1 (i : Nat) : BitVec 384 :=
-  let base := xoroshiroBasis 0 i ^^^ xoroshiroBasis 1 i
-  if i == 0 then base else base ^^^ xoroshiroBasis 2 (i - 1)
+public def carryChain (rc rx ry : Nat) (rotX : Bool := false) : List CarryRel :=
+  let idxX (i : Nat) := rx * 64 + cond rotX ((i + 47) % 64) i
+  .carry2 (rc * 64 + 0) (idxX 0) (ry * 64 + 0) ::
+    (List.range 63).map fun k =>
+      .carry3 (rc * 64 + (k + 1)) (idxX (k + 1)) (ry * 64 + (k + 1)) (rc * 64 + k)
 
-def xoroshiroRowS2 (i : Nat) : BitVec 384 :=
-  let base := xoroshiroRowL i ^^^ xoroshiroRowH i
-  if i == 0 then base else base ^^^ xoroshiroBasis 4 (i - 1)
+@[expose] public def xoroshiroSystem : LinearCarrySystem :=
+  { nRows   := 768
+    nCols   := 384
+    rows    := Array.ofFn fun (idx : Fin 768) => regRow (idx.val / 64) (idx.val % 64)
+    carries := carryChain 4 0 1 ++ carryChain 6 5 0 true ++
+               carryChain 8 2 3 ++ carryChain 10 9 2 true
+    obs     := List.range' 448 64 ++ List.range' 704 64
+    targets := List.range 128 }
 
-def xoroshiroRow (r : Nat) : BitVec 384 :=
-  let reg := r / 64
-  let i := r % 64
-  match reg with
-  | 0  => xoroshiroBasis 0 i
-  | 1  => xoroshiroBasis 1 i
-  | 2  => xoroshiroRowL i
-  | 3  => xoroshiroRowH i
-  | 4  => xoroshiroBasis 2 i
-  | 5  => xoroshiroRowS1 i
-  | 6  => xoroshiroBasis 3 i
-  | 7  =>
-    let base := xoroshiroRowS1 ((i + 47) % 64) ^^^ xoroshiroBasis 0 i
-    if i == 0 then base else base ^^^ xoroshiroBasis 3 (i - 1)
-  | 8  => xoroshiroBasis 4 i
-  | 9  => xoroshiroRowS2 i
-  | 10 => xoroshiroBasis 5 i
-  | 11 =>
-    let base := xoroshiroRowS2 ((i + 47) % 64) ^^^ xoroshiroRowL i
-    if i == 0 then base else base ^^^ xoroshiroBasis 5 (i - 1)
-  | _  => 0#384
+@[expose] public def rotl (x : BitVec 64) (k : Nat) : BitVec 64 := (x <<< k) ||| (x >>> (64 - k))
+public def carry (x y : BitVec 64) : BitVec 64 := (x &&& y) ||| ((x ^^^ y) &&& ~~~(x + y))
 
-def xoroshiroCarries : List CarryRel :=
-  (List.range 64).flatMap fun i =>
-    let rotIdx := (i + 47) % 64
-    if i == 0 then
-      [ .carry2 (4 * 64 + 0) (0 * 64 + 0) (1 * 64 + 0),
-        .carry2 (6 * 64 + 0) (5 * 64 + rotIdx) (0 * 64 + 0),
-        .carry2 (8 * 64 + 0) (2 * 64 + 0) (3 * 64 + 0),
-        .carry2 (10 * 64 + 0) (9 * 64 + rotIdx) (2 * 64 + 0) ]
-    else
-      [ .carry3 (4 * 64 + i) (0 * 64 + i) (1 * 64 + i) (4 * 64 + (i - 1)),
-        .carry3 (6 * 64 + i) (5 * 64 + rotIdx) (0 * 64 + i) (6 * 64 + (i - 1)),
-        .carry3 (8 * 64 + i) (2 * 64 + i) (3 * 64 + i) (8 * 64 + (i - 1)),
-        .carry3 (10 * 64 + i) (9 * 64 + rotIdx) (2 * 64 + i) (10 * 64 + (i - 1)) ]
+public abbrev regL (lo hi : BitVec 64) : BitVec 64 := let t := lo ^^^ hi; rotl lo 49 ^^^ t ^^^ (t <<< 21)
+public abbrev regH (lo hi : BitVec 64) : BitVec 64 := rotl (lo ^^^ hi) 28
+public abbrev regS (lo hi : BitVec 64) : BitVec 64 := regL lo hi + regH lo hi
 
-public def xoroshiroSystem : LinearCarrySystem :=
-  let nRows := 768
-  let nCols := 384
-  let rows := Array.ofFn (fun (idx : Fin nRows) => xoroshiroRow idx.val)
-  let obs := (List.range 64).map (fun i => 7 * 64 + i) ++ (List.range 64).map (fun i => 11 * 64 + i)
-  let targets := List.range 128
-  { nRows, nCols, rows, carries := xoroshiroCarries, obs, targets }
-
-def hexNibble (ch : Char) : Except String Nat :=
-  if '0' ≤ ch && ch ≤ '9' then .ok (ch.toNat - '0'.toNat)
-  else if 'a' ≤ ch && ch ≤ 'f' then .ok (ch.toNat - 'a'.toNat + 10)
-  else if 'A' ≤ ch && ch ≤ 'F' then .ok (ch.toNat - 'A'.toNat + 10)
-  else .error s!"Invalid hex char: '{ch}'"
-
-/-- Parses a Python SMT `sol_hex` bitmask (MSB-first within each 64-bit `ROW_ORDER` block)
-    into the list of non-observed guess row indices for `xoroshiroSystem`. -/
-def parseXoroshiroMask (hex : String) : Except String (List Nat) := do
-  let slice := hex.trimAscii
-  let slice := if slice.startsWith "0x" || slice.startsWith "0X" then slice.drop 2 else slice
-  let clean : String := slice.copy
-  if clean.length != 192 then
-    throw s!"Expected 192 hex chars, got {clean.length}"
-  let mut guessesRev : List Nat := []
-  let mut k : Nat := 0
-  for ch in clean.toList do
-    let nib ← hexNibble ch
-    for b in [:4] do
-      if ((nib >>> (3 - b)) &&& 1) == 1 then
-        let regIdx := k / 64
-        let bit := 63 - (k % 64)
-        -- Skip S1_out (7) and S2_out (11), which are observed
-        if regIdx != 7 && regIdx != 11 then
-          guessesRev := (regIdx * 64 + bit) :: guessesRev
-      k := k + 1
-  return guessesRev.reverse
-
-
-def rotl (x : BitVec 64) (k : Nat) : BitVec 64 := (x <<< k) ||| (x >>> (64 - k))
-def carry (x y : BitVec 64) : BitVec 64 := (x &&& y) ||| ((x ^^^ y) &&& ~~~(x + y))
-
-abbrev regL (lo hi : BitVec 64) : BitVec 64 := let t := lo ^^^ hi; rotl lo 49 ^^^ t ^^^ (t <<< 21)
-abbrev regH (lo hi : BitVec 64) : BitVec 64 := rotl (lo ^^^ hi) 28
-abbrev regS (lo hi : BitVec 64) : BitVec 64 := regL lo hi + regH lo hi
-
-public def From2NextLongs (s : BitVec 64 × BitVec 64) : BitVec 64 × BitVec 64 :=
+@[expose] public def From2NextLongs (s : BitVec 64 × BitVec 64) : BitVec 64 × BitVec 64 :=
   (rotl (s.1 + s.2) 17 + s.1, rotl (regS s.1 s.2) 17 + regL s.1 s.2)
 
 public abbrev From2NextLongsReconstructor (k : Nat) :=
   BitReconstructor From2NextLongs k
 
-def reg (lo hi : BitVec 64) : Nat → BitVec 64
+public def reg (lo hi : BitVec 64) : Nat → BitVec 64
   | 0  => lo
   | 1  => hi
   | 2  => regL lo hi
@@ -351,30 +407,25 @@ def reg (lo hi : BitVec 64) : Nat → BitVec 64
   | 10 => carry (rotl (regS lo hi) 17) (regL lo hi)
   | _  => rotl (regS lo hi) 17 + regL lo hi
 
-def basisToReg : Nat → Nat
-  | 0 => 0 | 1 => 1 | 2 => 4 | 3 => 6 | 4 => 8 | _ => 10
-
-def packBasis (lo hi : BitVec 64) : BitVec 384 :=
+public def packBasis (lo hi : BitVec 64) : BitVec 384 :=
   reg lo hi 10 ++ (reg lo hi 8 ++ (reg lo hi 6 ++ (reg lo hi 4 ++ (reg lo hi 1 ++ reg lo hi 0))))
 
 -- ============================================================================
--- Bit-level lemmas
+-- Bit-level & combinator representation lemmas
 -- ============================================================================
 
 theorem carry_succ_eq (x y : BitVec 64) (i : Nat) :
     BitVec.carry (i + 1) x y false =
       carry3Val (x.getLsbD i) (y.getLsbD i) (BitVec.carry i x y false) := by
-  rw [BitVec.carry_succ]; unfold Bool.atLeastTwo carry3Val
-  generalize x.getLsbD i = a, y.getLsbD i = b, BitVec.carry i x y false = c
-  revert a b c; decide
+  simp only [BitVec.carry_succ, Bool.atLeastTwo, carry3Val]
+  cases x.getLsbD i <;> cases y.getLsbD i <;> cases BitVec.carry i x y false <;> rfl
 
 theorem getLsbD_carry (x y : BitVec 64) (i : Nat) (hi : i < 64) :
     (carry x y).getLsbD i = BitVec.carry (i + 1) x y false := by
   simp only [carry, BitVec.getLsbD_or, BitVec.getLsbD_and, BitVec.getLsbD_xor,
              BitVec.getLsbD_not, hi, decide_true, Bool.true_and,
              BitVec.getLsbD_add hi, carry_succ_eq, carry3Val]
-  generalize x.getLsbD i = a, y.getLsbD i = b, BitVec.carry i x y false = c
-  revert a b c; decide
+  cases x.getLsbD i <;> cases y.getLsbD i <;> cases BitVec.carry i x y false <;> rfl
 
 theorem getLsbD_rotl (x : BitVec 64) (k i : Nat) (hi : i < 64) (hk : k < 64 := by decide) :
     (rotl x k).getLsbD i = x.getLsbD ((i + (64 - k)) % 64) := by
@@ -385,227 +436,197 @@ theorem getLsbD_rotl (x : BitVec 64) (k i : Nat) (hi : i < 64) (hk : k < 64 := b
   · rw [show (i + (64 - k)) % 64 = i - k by omega]
     simp [hlt, show 64 ≤ 64 - k + i by omega]
 
-theorem gf2DotAux_one_shiftLeft {m : Nat} (k j : Nat) (v : BitVec m) (hj : j < m) :
-    gf2DotAux k (1#m <<< j) v = if j < k then v.getLsbD j else false := by
-  induction k with
-  | zero => simp [gf2DotAux]
-  | succ k ih =>
-    have hbit : (1#m <<< j).getLsbD k = decide (j = k) := by
-      rw [BitVec.getLsbD_shiftLeft, BitVec.getLsbD_one]
-      by_cases h : j = k
-      · subst h; simp [hj, show 0 < m by omega]
-      · simp [h]; omega
-    simp only [gf2DotAux, ih, hbit]
-    by_cases h : j = k
-    · subst h; simp
-    · simp [h, show j < k + 1 ↔ j < k by omega]
 
-theorem gf2Dot_add_row {m : Nat} (basis : BitVec m) (x y : BitVec 64)
-    (rx ry rc : BitVec m) (i : Nat) (hi : i < 64)
-    (hx : gf2Dot rx basis = x.getLsbD i)
-    (hy : gf2Dot ry basis = y.getLsbD i)
-    (hc : i ≠ 0 → gf2Dot rc basis = (carry x y).getLsbD (i - 1)) :
-    gf2Dot (if i == 0 then rx ^^^ ry else rx ^^^ ry ^^^ rc) basis = (x + y).getLsbD i := by
-  rw [BitVec.getLsbD_add hi, ← Bool.xor_assoc]
+theorem gf2Dot_unit {n : Nat} (v : BitVec n) (idx : Nat) (h : idx < n) :
+    gf2Dot (1#n <<< idx) v = v.getLsbD idx := by
+  have haux : ∀ k ≤ n, gf2DotAux k (1#n <<< idx) v = if idx < k then v.getLsbD idx else false := by
+    intro k
+    induction k with
+    | zero => intro _; simp [gf2DotAux]
+    | succ k ih =>
+      intro hk
+      have hbit : (1#n <<< idx).getLsbD k = decide (idx = k) := by
+        rw [BitVec.getLsbD_shiftLeft, BitVec.getLsbD_one]
+        by_cases h' : idx = k
+        · subst h'; simp; omega
+        · simp [h']; omega
+      simp only [gf2DotAux, ih (by omega), hbit]
+      by_cases h' : idx = k
+      · subst h'; simp
+      · simp [h', show idx < k + 1 ↔ idx < k by omega]
+  rw [gf2Dot, haux n (Nat.le_refl _), ite_eq_left h]
+
+abbrev Represents (B : BitVec 384) (f : Nat → BitVec 384) (x : BitVec 64) : Prop :=
+  ∀ i < 64, gf2Dot (f i) B = x.getLsbD i
+
+theorem Represents.xor {B : BitVec 384} {f g : Nat → BitVec 384} {x y : BitVec 64}
+    (hf : Represents B f x) (hg : Represents B g y) :
+    Represents B (xorRow f g) (x ^^^ y) := fun i hi => by
+  rw [xorRow, gf2Dot_xor, hf i hi, hg i hi, BitVec.getLsbD_xor]
+
+theorem Represents.rotl {B : BitVec 384} {f : Nat → BitVec 384} {x : BitVec 64}
+    (hf : Represents B f x) (k : Nat) (hk : k < 64 := by decide) :
+    Represents B (rotlRow f k) (rotl x k) := fun i hi => by
+  rw [rotlRow, getLsbD_rotl x k i hi hk, hf _ (Nat.mod_lt _ (by decide))]
+
+theorem Represents.shl {B : BitVec 384} {f : Nat → BitVec 384} {x : BitVec 64}
+    (hf : Represents B f x) (k : Nat) :
+    Represents B (shlRow f k) (x <<< k) := fun i hi => by
+  simp only [shlRow, BitVec.getLsbD_shiftLeft, hi, decide_true, Bool.true_and]
+  split
+  · rw [hf (i - k) (by omega)]; simp [show ¬ i < k by omega]
+  · rw [gf2Dot_zero]; simp [show i < k by omega]
+
+theorem Represents.add {B : BitVec 384} {fx fy fc : Nat → BitVec 384} {x y : BitVec 64}
+    (hx : Represents B fx x) (hy : Represents B fy y) (hc : Represents B fc (carry x y)) :
+    Represents B (addRow fx fy fc) (x + y) := fun i hi => by
+  rw [addRow, gf2Dot_xor, gf2Dot_xor, hx i hi, hy i hi, BitVec.getLsbD_add hi]
   cases i with
-  | zero => simp [gf2Dot_xor, hx, hy, BitVec.carry_zero]
-  | succ j => simp [gf2Dot_xor, hx, hy, hc (Nat.succ_ne_zero j), getLsbD_carry x y j (by omega)]
+  | zero => simp [gf2Dot_zero, BitVec.carry_zero]
+  | succ k =>
+    simp only [beq_iff_eq, Nat.succ_ne_zero, ite_false, Nat.add_sub_cancel]
+    rw [hc k (by omega), getLsbD_carry x y k (by omega)]
+    cases x.getLsbD (k + 1) <;> cases y.getLsbD (k + 1) <;>
+      cases BitVec.carry (k + 1) x y false <;> rfl
 
--- ============================================================================
--- Row agreement between `xoroshiroSystem` and `reg`
--- ============================================================================
-
-theorem eval_basis (lo hi : BitVec 64) (r i : Nat) (hi' : i < 64) (hr : r < 6 := by decide) :
-    gf2Dot (xoroshiroBasis r i) (packBasis lo hi) = (reg lo hi (basisToReg r)).getLsbD i := by
-  unfold xoroshiroBasis
-  rw [gf2Dot, gf2DotAux_one_shiftLeft _ _ _ (by omega), ite_eq_left (by omega)]
-  match r, hr with
+theorem represents_basis (lo hi : BitVec 64) (b : Nat) (hb : b < 6 := by decide) :
+    Represents (packBasis lo hi) (basisRow b)
+      (reg lo hi (match b with | 0 => 0 | 1 => 1 | 2 => 4 | 3 => 6 | 4 => 8 | _ => 10)) := by
+  intro j hj
+  rw [basisRow, gf2Dot_unit _ _ (by omega)]
+  match b, hb with
   | 0, _ | 1, _ | 2, _ | 3, _ | 4, _ | 5, _ =>
-    simp only [packBasis, basisToReg, reg, BitVec.getLsbD_append]
+    simp only [packBasis, reg, BitVec.getLsbD_append]
     repeat (split <;> try omega)
     exact congrArg _ (by omega)
   | _ + 6, h => omega
 
-theorem eval_rowL (lo hi : BitVec 64) (i : Nat) (h : i < 64) :
-    gf2Dot (xoroshiroRowL i) (packBasis lo hi) = (regL lo hi).getLsbD i := by
-  have hrot : (i + 15) % 64 < 64 := Nat.mod_lt _ (by decide)
-  unfold xoroshiroRowL
-  by_cases hbi : 21 ≤ i
-  · simp only [hbi, ite_true, gf2Dot_xor]
-    rw [eval_basis lo hi 0 _ hrot, eval_basis lo hi 0 i h, eval_basis lo hi 1 i h,
-        eval_basis lo hi 0 (i - 21) (by omega), eval_basis lo hi 1 (i - 21) (by omega)]
-    simp only [regL, basisToReg, reg, BitVec.getLsbD_xor, BitVec.getLsbD_shiftLeft, h,
-               decide_true, Bool.true_and, show ¬ i < 21 by omega, decide_false, Bool.not_false,
-               getLsbD_rotl lo 49 i h, Bool.xor_assoc] <;> rfl
-  · simp only [hbi, ite_false, gf2Dot_xor]
-    rw [eval_basis lo hi 0 _ hrot, eval_basis lo hi 0 i h, eval_basis lo hi 1 i h]
-    simp only [regL, basisToReg, reg, BitVec.getLsbD_xor, BitVec.getLsbD_shiftLeft, h,
-               decide_true, Bool.true_and, show i < 21 by omega, Bool.not_true, Bool.false_and,
-               Bool.xor_false, getLsbD_rotl lo 49 i h, Bool.xor_assoc] <;> rfl
+theorem represents_reg (lo hi : BitVec 64) :
+    ∀ r < 12, Represents (packBasis lo hi) (regRow r) (reg lo hi r) := by
+  have h0  := represents_basis lo hi 0
+  have h1  := represents_basis lo hi 1
+  have hT  := h0.xor h1
+  have h2  := ((h0.rotl 49).xor hT).xor (hT.shl 21)
+  have h3  := hT.rotl 28
+  have h4  := represents_basis lo hi 2
+  have h5  := h0.add h1 h4
+  have h6  := represents_basis lo hi 3
+  have h7  := (h5.rotl 17).add h0 h6
+  have h8  := represents_basis lo hi 4
+  have h9  := h2.add h3 h8
+  have h10 := represents_basis lo hi 5
+  have h11 := (h9.rotl 17).add h2 h10
+  intro r hr
+  match r, hr with
+  | 0, _  => exact h0  | 1, _  => exact h1  | 2, _  => exact h2  | 3, _  => exact h3
+  | 4, _  => exact h4  | 5, _  => exact h5  | 6, _  => exact h6  | 7, _  => exact h7
+  | 8, _  => exact h8  | 9, _  => exact h9  | 10, _ => exact h10 | 11, _ => exact h11
+  | _ + 12, h => omega
 
-theorem eval_rowH (lo hi : BitVec 64) (i : Nat) (h : i < 64) :
-    gf2Dot (xoroshiroRowH i) (packBasis lo hi) = (regH lo hi).getLsbD i := by
-  unfold xoroshiroRowH
-  rw [gf2Dot_xor, eval_basis lo hi 0 _ (Nat.mod_lt _ (by decide)),
-      eval_basis lo hi 1 _ (Nat.mod_lt _ (by decide))]
-  simp only [regH, basisToReg, reg, getLsbD_rotl (lo ^^^ hi) 28 i h, BitVec.getLsbD_xor] <;> rfl
-
-theorem eval_rowS1 (lo hi : BitVec 64) (i : Nat) (h : i < 64) :
-    gf2Dot (xoroshiroRowS1 i) (packBasis lo hi) = (lo + hi).getLsbD i := by
-  unfold xoroshiroRowS1
-  exact gf2Dot_add_row _ lo hi _ _ _ i h
-    (eval_basis lo hi 0 i h) (eval_basis lo hi 1 i h)
-    (fun _ => eval_basis lo hi 2 (i - 1) (by omega))
-
-theorem eval_rowS2 (lo hi : BitVec 64) (i : Nat) (h : i < 64) :
-    gf2Dot (xoroshiroRowS2 i) (packBasis lo hi) = (regS lo hi).getLsbD i := by
-  unfold xoroshiroRowS2
-  exact gf2Dot_add_row _ (regL lo hi) (regH lo hi) _ _ _ i h
-    (eval_rowL lo hi i h) (eval_rowH lo hi i h)
-    (fun _ => eval_basis lo hi 4 (i - 1) (by omega))
-
-theorem evalRow_reg (lo hi : BitVec 64) (r i : Nat) (h : i < 64)
+theorem evalRow_reg (lo hi : BitVec 64) (r i : Nat) (hi' : i < 64)
     (hr : r < 12 := by decide) :
     xoroshiroSystem.evalRow (packBasis lo hi) (r * 64 + i) = (reg lo hi r).getLsbD i := by
   have hlt : r * 64 + i < 768 := by omega
-  have hrow : xoroshiroSystem.evalRow (packBasis lo hi) (r * 64 + i) =
-      gf2Dot (xoroshiroRow (r * 64 + i)) (packBasis lo hi) := by
-    simp [LinearCarrySystem.evalRow, LinearCarrySystem.row, getAt, xoroshiroSystem, hlt]
-  have hdiv : (r * 64 + i) / 64 = r := by omega
-  have hmod : (r * 64 + i) % 64 = i := by omega
-  rw [hrow]
-  simp only [xoroshiroRow, hdiv, hmod]
-  match r, hr with
-  | 0, _  => exact eval_basis lo hi 0 i h
-  | 1, _  => exact eval_basis lo hi 1 i h
-  | 2, _  => exact eval_rowL lo hi i h
-  | 3, _  => exact eval_rowH lo hi i h
-  | 4, _  => exact eval_basis lo hi 2 i h
-  | 5, _  => exact eval_rowS1 lo hi i h
-  | 6, _  => exact eval_basis lo hi 3 i h
-  | 8, _  => exact eval_basis lo hi 4 i h
-  | 9, _  => exact eval_rowS2 lo hi i h
-  | 10, _ => exact eval_basis lo hi 5 i h
-  | 7, _  =>
-    exact gf2Dot_add_row _ (rotl (lo + hi) 17) lo _ _ _ i h
-      (by rw [getLsbD_rotl _ 17 i h]; exact eval_rowS1 lo hi _ (Nat.mod_lt _ (by decide)))
-      (eval_basis lo hi 0 i h)
-      (fun _ => eval_basis lo hi 3 (i - 1) (by omega))
-  | 11, _ =>
-    exact gf2Dot_add_row _ (rotl (regS lo hi) 17) (regL lo hi) _ _ _ i h
-      (by rw [getLsbD_rotl _ 17 i h]; exact eval_rowS2 lo hi _ (Nat.mod_lt _ (by decide)))
-      (eval_rowL lo hi i h)
-      (fun _ => eval_basis lo hi 5 (i - 1) (by omega))
-  | _ + 12, h => omega
+  have hsize : xoroshiroSystem.rows.size = 768 := by
+    simp only [xoroshiroSystem, Array.size_ofFn]
+  rw [show xoroshiroSystem.evalRow (packBasis lo hi) (r * 64 + i) =
+      gf2Dot (xoroshiroSystem.rows[r * 64 + i]'(by omega)) (packBasis lo hi) by
+    simp [LinearCarrySystem.evalRow, LinearCarrySystem.row, getAt, hsize, hlt]]
+  simp only [xoroshiroSystem, Array.getElem_ofFn,
+             show (r * 64 + i) / 64 = r by omega,
+             show (r * 64 + i) % 64 = i by omega]
+  exact represents_reg lo hi r hr i hi'
 
-theorem evalRow_rot17 (lo hi : BitVec 64) (r i : Nat) (h : i < 64)
-    (hr : r < 12 := by decide) :
-    xoroshiroSystem.evalRow (packBasis lo hi) (r * 64 + (i + 47) % 64) =
-      (rotl (reg lo hi r) 17).getLsbD i := by
-  rw [getLsbD_rotl _ 17 i h]
-  exact evalRow_reg lo hi r _ (Nat.mod_lt _ (by decide)) hr
-
-theorem carry2_holds {lo hi x y : BitVec 64} {rc rx ry : Nat}
-    (hx : xoroshiroSystem.evalRow (packBasis lo hi) rx = x.getLsbD 0)
-    (hy : xoroshiroSystem.evalRow (packBasis lo hi) ry = y.getLsbD 0)
-    (hc : xoroshiroSystem.evalRow (packBasis lo hi) rc = (carry x y).getLsbD 0) :
-    (CarryRel.carry2 rc rx ry).holds (xoroshiroSystem.evalRow (packBasis lo hi)) := by
-  simp only [CarryRel.holds, hx, hy, hc, getLsbD_carry x y 0 (by decide),
-             carry_succ_eq, BitVec.carry_zero, carry2Val, carry3Val]
-  simp
-
-theorem carry3_holds {lo hi x y : BitVec 64} (i : Nat)
-    (hi' : i < 64) (hpos : 0 < i) {rc rx ry rcin : Nat}
-    (hx : xoroshiroSystem.evalRow (packBasis lo hi) rx = x.getLsbD i)
-    (hy : xoroshiroSystem.evalRow (packBasis lo hi) ry = y.getLsbD i)
-    (hc : xoroshiroSystem.evalRow (packBasis lo hi) rc = (carry x y).getLsbD i)
-    (hcin : xoroshiroSystem.evalRow (packBasis lo hi) rcin = (carry x y).getLsbD (i - 1)) :
-    (CarryRel.carry3 rc rx ry rcin).holds (xoroshiroSystem.evalRow (packBasis lo hi)) := by
-  simp only [CarryRel.holds, hx, hy, hc, hcin]
-  rw [getLsbD_carry x y i hi', getLsbD_carry x y (i - 1) (by omega),
-      Nat.sub_add_cancel hpos, carry_succ_eq]
+public theorem carryChain_ok (lo hi : BitVec 64) (rc rx ry : Nat) (rotX : Bool)
+    (hrc : rc < 12) (hrx : rx < 12) (hry : ry < 12)
+    (hcarry : reg lo hi rc =
+      carry (cond rotX (rotl (reg lo hi rx) 17) (reg lo hi rx)) (reg lo hi ry))
+    {rel : CarryRel} (hrel : rel ∈ carryChain rc rx ry rotX) :
+    rel.holds (xoroshiroSystem.evalRow (packBasis lo hi)) := by
+  let x := cond rotX (rotl (reg lo hi rx) 17) (reg lo hi rx)
+  let y := reg lo hi ry
+  have hx (i : Nat) (hi' : i < 64) :
+      xoroshiroSystem.evalRow (packBasis lo hi) (rx * 64 + cond rotX ((i + 47) % 64) i) =
+        x.getLsbD i := by
+    cases rotX
+    · exact evalRow_reg lo hi rx i hi' hrx
+    · rw [show x = rotl (reg lo hi rx) 17 from rfl, getLsbD_rotl _ 17 i hi']
+      exact evalRow_reg lo hi rx _ (Nat.mod_lt _ (by decide)) hrx
+  simp only [carryChain, List.mem_cons, List.mem_map, List.mem_range] at hrel
+  rcases hrel with rfl | ⟨k, hk, rfl⟩
+  · simp only [CarryRel.holds, carry2Val]
+    rw [hx 0 (by decide), evalRow_reg lo hi ry 0 (by decide) hry,
+        evalRow_reg lo hi rc 0 (by decide) hrc, hcarry,
+        getLsbD_carry x y 0 (by decide), carry_succ_eq, BitVec.carry_zero]
+    simp [carry3Val, y]
+  · simp only [CarryRel.holds]
+    rw [hx (k + 1) (by omega), evalRow_reg lo hi ry (k + 1) (by omega) hry,
+        evalRow_reg lo hi rc (k + 1) (by omega) hrc, evalRow_reg lo hi rc k (by omega) hrc,
+        hcarry, getLsbD_carry x y (k + 1) (by omega), getLsbD_carry x y k (by omega),
+        carry_succ_eq]
 
 -- ============================================================================
 -- Model & public entry points
 -- ============================================================================
 
-def xoroshiroModel : SystemModel xoroshiroSystem From2NextLongs where
+@[expose] public def xoroshiroModel : SystemModel xoroshiroSystem From2NextLongs where
   basisOf    := fun (lo, hi) => packBasis lo hi
   extractObs := fun y => BitVec.cast (by simp [xoroshiroSystem]) (y.2 ++ y.1)
   packTarget := fun v => (BitVec.extractLsb' 0 64 v, BitVec.extractLsb' 64 64 v)
   carries_ok := by
     intro ⟨lo, hi⟩ rel hrel
-    dsimp only [xoroshiroSystem, xoroshiroCarries] at hrel
-    have ⟨i, hi', hmem⟩ := List.mem_flatMap.mp hrel
-    rw [List.mem_range] at hi'
-    by_cases h0 : i = 0
-    · subst h0
-      simp only [beq_self_eq_true, ite_true, List.mem_cons, List.not_mem_nil, or_false] at hmem
-      rcases hmem with rfl | rfl | rfl | rfl
-      · exact carry2_holds (evalRow_reg lo hi 0 0 hi') (evalRow_reg lo hi 1 0 hi')
-          (evalRow_reg lo hi 4 0 hi')
-      · exact carry2_holds (evalRow_rot17 lo hi 5 0 hi') (evalRow_reg lo hi 0 0 hi')
-          (evalRow_reg lo hi 6 0 hi')
-      · exact carry2_holds (evalRow_reg lo hi 2 0 hi') (evalRow_reg lo hi 3 0 hi')
-          (evalRow_reg lo hi 8 0 hi')
-      · exact carry2_holds (evalRow_rot17 lo hi 9 0 hi') (evalRow_reg lo hi 2 0 hi')
-          (evalRow_reg lo hi 10 0 hi')
-    · have hpos : 0 < i := by omega
-      simp only [beq_iff_eq, h0, ite_false, List.mem_cons, List.not_mem_nil, or_false] at hmem
-      rcases hmem with rfl | rfl | rfl | rfl
-      · exact carry3_holds i hi' hpos (evalRow_reg lo hi 0 i hi') (evalRow_reg lo hi 1 i hi')
-          (evalRow_reg lo hi 4 i hi') (evalRow_reg lo hi 4 (i - 1) (by omega))
-      · exact carry3_holds i hi' hpos (evalRow_rot17 lo hi 5 i hi') (evalRow_reg lo hi 0 i hi')
-          (evalRow_reg lo hi 6 i hi') (evalRow_reg lo hi 6 (i - 1) (by omega))
-      · exact carry3_holds i hi' hpos (evalRow_reg lo hi 2 i hi') (evalRow_reg lo hi 3 i hi')
-          (evalRow_reg lo hi 8 i hi') (evalRow_reg lo hi 8 (i - 1) (by omega))
-      · exact carry3_holds i hi' hpos (evalRow_rot17 lo hi 9 i hi') (evalRow_reg lo hi 2 i hi')
-          (evalRow_reg lo hi 10 i hi') (evalRow_reg lo hi 10 (i - 1) (by omega))
+    simp only [xoroshiroSystem, List.mem_append] at hrel
+    rcases hrel with ((h | h) | h) | h
+    · exact carryChain_ok lo hi 4 0 1 false (by decide) (by decide) (by decide) rfl h
+    · exact carryChain_ok lo hi 6 5 0 true  (by decide) (by decide) (by decide) rfl h
+    · exact carryChain_ok lo hi 8 2 3 false (by decide) (by decide) (by decide) rfl h
+    · exact carryChain_ok lo hi 10 9 2 true (by decide) (by decide) (by decide) rfl h
   obs_ok := by
     intro ⟨lo, hi⟩
-    apply BitVec.eq_of_getLsbD_eq
-    intro j hj
-    have hjw : j < 128 := by simpa [xoroshiroSystem] using hj
     dsimp only
+    apply BitVec.eq_of_getLsbD_eq; intro j hj
+    have hjw : j < 128 := by simpa [xoroshiroSystem] using hj
     rw [getLsbD_packTrace _ _ j hj, BitVec.getLsbD_cast, BitVec.getLsbD_append]
     by_cases hlt : j < 64
     · simp only [hlt, ite_true]
-      have hidx : xoroshiroSystem.obs[j] = 7 * 64 + j := by
-        simp [xoroshiroSystem, List.getElem_append_left, hlt]
-      exact ((congrArg _ hidx).trans (evalRow_reg lo hi 7 j hlt)).symm
+      rw [show xoroshiroSystem.obs[j] = 7 * 64 + j by
+        simp [xoroshiroSystem, List.getElem_append_left, hlt]]
+      exact (evalRow_reg lo hi 7 j hlt).symm
     · simp only [hlt, ite_false]
-      have hidx : xoroshiroSystem.obs[j] = 11 * 64 + (j - 64) := by
-        simp [xoroshiroSystem, List.getElem_append_right, show 64 ≤ j by omega]
-      exact ((congrArg _ hidx).trans (evalRow_reg lo hi 11 (j - 64) (by omega))).symm
+      rw [show xoroshiroSystem.obs[j] = 11 * 64 + (j - 64) by
+        simp [xoroshiroSystem, List.getElem_append_right, show 64 ≤ j by omega]]
+      exact (evalRow_reg lo hi 11 (j - 64) (by omega)).symm
   target_ok := by
     intro ⟨lo, hi⟩
     dsimp only
     apply Prod.ext <;> (apply BitVec.eq_of_getLsbD_eq; intro i hi')
-    · rw [BitVec.getLsbD_extractLsb']
-      simp only [hi', decide_true, Bool.true_and, Nat.zero_add]
-      have hlen : i < xoroshiroSystem.targets.length := by simp [xoroshiroSystem]; omega
-      have hidx : xoroshiroSystem.targets[i] = 0 * 64 + i := by simp [xoroshiroSystem]
-      rw [getLsbD_packTrace _ _ i hlen]
-      exact (congrArg _ hidx).trans (evalRow_reg lo hi 0 i hi')
-    · rw [BitVec.getLsbD_extractLsb']
-      simp only [hi', decide_true, Bool.true_and]
-      have hlen : 64 + i < xoroshiroSystem.targets.length := by simp [xoroshiroSystem]; omega
-      have hidx : xoroshiroSystem.targets[64 + i] = 1 * 64 + i := by simp [xoroshiroSystem]
-      rw [getLsbD_packTrace _ _ (64 + i) hlen]
-      exact (congrArg _ hidx).trans (evalRow_reg lo hi 1 i hi')
+    · have hlen : i < xoroshiroSystem.targets.length := by simp [xoroshiroSystem]; omega
+      simp only [BitVec.getLsbD_extractLsb', hi', decide_true, Bool.true_and, Nat.zero_add,
+                 getLsbD_packTrace _ _ i hlen]
+      rw [show xoroshiroSystem.targets[i] = 0 * 64 + i by simp [xoroshiroSystem]]
+      exact evalRow_reg lo hi 0 i hi'
+    · have hlen : 64 + i < xoroshiroSystem.targets.length := by simp [xoroshiroSystem]; omega
+      simp only [BitVec.getLsbD_extractLsb', hi', decide_true, Bool.true_and,
+                 getLsbD_packTrace _ _ (64 + i) hlen]
+      rw [show xoroshiroSystem.targets[64 + i] = 1 * 64 + i by simp [xoroshiroSystem]]
+      exact evalRow_reg lo hi 1 i hi'
 
-public def mkXoroshiroSolution (circ : Circuit)
+@[expose] public def mkXoroshiroSolution (circ : Circuit)
     (h : circ.check xoroshiroSystem = true) :
     From2NextLongsReconstructor circ.guesses.length :=
   xoroshiroModel.mkReconstructor circ h
 
-public def fromMask (hex : String) :
+
+-- compile time, usually fails, need to simplify further
+public def fromMask (mask : BitVec 768) :
     Except String (Σ k, From2NextLongsReconstructor k) := do
-  let gs ← parseXoroshiroMask hex
+  let gs := (List.range 768).filter fun r =>
+    let reg := r / 64
+    reg != 7 && reg != 11 && mask.getLsbD ((11 - reg) * 64 + r % 64)
   let circ ← synthesizeCircuit xoroshiroSystem gs
   if h : circ.check xoroshiroSystem = true then
     .ok ⟨circ.guesses.length, mkXoroshiroSolution circ h⟩
   else
     .error "synthesized circuit failed self-check"
 
-end CircuitSynth
+end CircuitIR
