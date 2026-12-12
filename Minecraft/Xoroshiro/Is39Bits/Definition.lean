@@ -2,17 +2,17 @@ module
 
 import Mathlib.Data.Fintype.Card
 import Mathlib.Data.FinEnum
-import Cslib.Crypto.Primitives.PRG.Basic
+public import Cslib.Crypto.Primitives.PRG.Basic
 
-import Minecraft.Reference
-import Minecraft.Reconstructor
+public import Minecraft.Reference
+public import Minecraft.Reconstructor
 
 -- sugar
-abbrev Out2  := u64 × u64
-abbrev Out3  := u64 × u64 × u64
-abbrev Out4  := u64 × u64 × u64 × u64
-abbrev In2   := u64 × u64
-abbrev State := Out2
+public abbrev Out2  := u64 × u64
+public abbrev Out3  := u64 × u64 × u64
+public abbrev Out4  := u64 × u64 × u64 × u64
+public abbrev In2   := u64 × u64
+public abbrev State := Out2
 
 -- # 0. Definition and new types
 -- since 2 input -> 2 output is bijective, this means that guessing
@@ -32,7 +32,7 @@ abbrev State := Out2
 
 -- our OG algorithm
 -- (a, b)
-def next64Double (s : In2) : Out2 :=
+public def next64Double (s : In2) : Out2 :=
   (do
     let out1 ← next64
     let out2 ← next64
@@ -81,7 +81,7 @@ theorem next64Quadruple_fst3 : ∀ s,
   exact ⟨rfl, rfl, rfl⟩
 
 -- projections, help to shorten proofs significantly
-abbrev proj3to2 (o : Out3) : Out2 := (o.1, o.2.1)
+public abbrev proj3to2 (o : Out3) : Out2 := (o.1, o.2.1)
 abbrev proj4to2 (o : Out4) : Out2 := (o.1, o.2.1)
 
 theorem next64Triple_proj (s : In2) :
@@ -95,7 +95,7 @@ theorem next64Quadruple_proj (s : In2) :
 -- there are many hypothesis variants here
 -- the first is *civilian*, or the bound of a seed-recovery algorithm
 -- of you guessing below 2^40 times
-abbrev DecoderXoro :=
+public abbrev DecoderXoro :=
   DecoderClass In2 Out2
 
 abbrev BoundedDecoderXoro
@@ -139,7 +139,7 @@ noncomputable def singleGuessAdversary
 -- Fast bounds per-guess work (e.g. O(1) gates), NOT `N`
 -- so you don't get situation where you offer 2 guesses
 -- and precompute 2^48 times
-def SingleShotAdmissible
+public def SingleShotAdmissible
     {Out : Type*} [DecidableEq Out]
     (Fast : DecoderXoro)
     (G : Generator In2 Out)
@@ -193,15 +193,15 @@ noncomputable def advantageGap (Out : Type*) [Fintype Out] (N : Nat) : ℝ :=
 -- we need to link them together for the contrapositive
 -- this is a glue theorem essentially
 
-/-
+/--
 If we actually brute force or do whatever intelligent to reverse
 the RNG, decode is guaranteed to return s for
 at least one guess index of "bound", picking a guess g uniformly
 at random hits go with probability 1/"bound"
 
-> averaging something (≥ 1/N) over a probability distribution gives (≥ 1/N)
+> 1/"bounds of searched cases" ≤ probability
 -/
-theorem probability_lt_1_over_bound
+theorem probability_gt_1_over_bound
     {Out : Type*} [Fintype Out] [Nonempty Out] [DecidableEq Out]
     (From2NextLongs : In2 → Out2)
     (G : Generator In2 Out)
@@ -227,7 +227,7 @@ theorem probability_lt_1_over_bound
     exact tsum_le_tsum fun s => by gcongr; exact hpt s
   simpa using ENNReal.toReal_mono (PMF.apply_ne_top _ _) hENN
 
-/-
+/--
 Any adversary that rejects all outputs outside `Set.range G` has ideal
 acceptance probability at most `|Seed| / |Output|`.
 This is a CSlib thing, see below for explanation that makes more sense
@@ -260,17 +260,17 @@ theorem idealExperiment_le_of_support_range
           simpa using Finite.card_range_le G
         gcongr
 
-/-
+/--
 If we think in terms of information, out is sampled uniformly from
 the full output space. Thus, the probability upper bound is
 "all the valid inputs"/"all outputs, including flawed", which is
 an upper bound because the actual bound would be
 
-> "all the valid inputs"/"all the valid outputs"
+> probability ≤ |valid outputs| / |all outputs|
 
 though this depends on our proofs and invariants discovered
 -/
-theorem probability_gt_input_over_output
+theorem probability_lt_input_over_output
     {Out : Type*} [Fintype Out] [Nonempty Out] [DecidableEq Out]
     (G : Generator In2 Out)
     (proj2 : Out → Out2)
@@ -290,8 +290,8 @@ Isolates the pure information-theoretic math
 no proof by contradiction). this makes the proof below much simpler.
 
 Essentially it's a synthesis of:
-> averaging something (≥ 1/N) over a probability distribution gives (≥ 1/N)
-> "all the valid inputs"/"all the valid outputs"
+> 1/"bounds of searched cases" ≤ probability
+> probability ≤ "all the valid inputs"/"all the valid outputs"
 -/
 theorem advantage_singleGuess_ge
     {Out : Type*} [Fintype Out] [Nonempty Out] [DecidableEq Out]
@@ -305,8 +305,8 @@ theorem advantage_singleGuess_ge
     advantageGap Out N ≤
       G.advantage (singleGuessAdversary G proj2 decode) :=
   (sub_le_sub
-    (probability_lt_1_over_bound From2NextLongs G proj2 decode hproj hrec)
-    (probability_gt_input_over_output G proj2 decode)).trans (le_abs_self _)
+    (probability_gt_1_over_bound From2NextLongs G proj2 decode hproj hrec)
+    (probability_lt_input_over_output G proj2 decode)).trans (le_abs_self _)
 
 /--
 combining both, it mean that Having an guess bound N recovery algorithm
@@ -334,8 +334,9 @@ theorem Bridge_NotSecureOfGuessBound
 
 /--
 for us it matters more in the contrapositive side:
-if the minimum advantage a is proven to not exist, then
-there won't be a recovery algorithm that has advantage a
+if G is proven & secure against SingleShotAdmissible (so no admissible
+single-shot adversary achieves advantage > E),
+then no fast N -guess recovery algorithm exists.
 -/
 theorem not_haveToGuess_of_secure
     {Out : Type*} [Fintype Out] [Nonempty Out] [DecidableEq Out]
@@ -368,7 +369,7 @@ theorem card_Out3 : Fintype.card Out3 = 2 ^ 192 := by
 theorem card_Out4 : Fintype.card Out4 = 2 ^ 256 := by
   simp only [Out4, Fintype.card_prod, card_u64]; norm_num
 
-def next64TripleGen : Generator In2 Out3 := ⟨next64Triple⟩
+public def next64TripleGen : Generator In2 Out3 := ⟨next64Triple⟩
 def next64QuadrupleGen : Generator In2 Out4 := ⟨next64Quadruple⟩
 
 -- glue theorem that appllies our Bridge_NotSecureOfGuessBound
@@ -413,5 +414,3 @@ theorem Bridge_2pow40_sub1 (Fast : DecoderXoro) :
     Next64Twice_2pow40_sub1 next64QuadrupleGen Fast :=
   fun hguess => Bridge_Sub2pow40 Fast
     ⟨2 ^ 40 - 1, by norm_num, by norm_num, hguess⟩
-
--- 2.
