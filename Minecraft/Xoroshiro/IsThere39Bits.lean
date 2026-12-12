@@ -80,6 +80,15 @@ theorem next64Quadruple_fst3 : ∀ s,
   intro s
   exact ⟨rfl, rfl, rfl⟩
 
+-- projections, help to shorten proofs significantly
+abbrev proj3to2 (o : Out3) : Out2 := (o.1, o.2.1)
+abbrev proj4to2 (o : Out4) : Out2 := (o.1, o.2.1)
+
+theorem next64Triple_proj (s : In2) :
+    proj3to2 (next64Triple s) = next64Double s := rfl
+
+theorem next64Quadruple_proj (s : In2) :
+    proj4to2 (next64Quadruple s) = next64Double s := rfl
 
 
 -- # 0a. Hypothesis
@@ -164,45 +173,245 @@ def Next64Twice_2pow40_sub1
       ((2 ^ 40 : ℝ≥0)⁻¹)
 
 
+def ProjectsTo {Out : Type*} (G : Generator In2 Out) (proj2 : Out → Out2) (f : In2 → Out2) : Prop :=
+  ∀ s, proj2 (G s) = f s
+
+def RecoversIn {N : Nat} (decode : Out2 → Fin N → In2) (f : In2 → Out2) : Prop :=
+  ∀ s, ∃ g : Fin N, decode (f s) g = s
+
+def RejectsOutOfRange
+    {Seed Output : Type*} (G : Generator Seed Output) (adv : Adversary Output) : Prop :=
+  ∀ out, out ∉ Set.range G → adv out true = 0
+
+noncomputable def advantageGap (Out : Type*) [Fintype Out] (N : Nat) : ℝ :=
+  (N : ℝ)⁻¹ - (Fintype.card In2 : ℝ) / (Fintype.card Out : ℝ)
+
+
 -- # 1. why should we care?
 -- if the civilian solution exists, then the military invariant exists
 -- if the military invariant don't exist, then you can get rid of it
 -- we need to link them together for the contrapositive
 -- this is a glue theorem essentially
 
-/-- General quantitative link: any `N`-guess recovery bound on `From2NextLongs`
-    breaks `G.Secure` on an expanding `G` at advantage `1 / N - |In2| / |Out|`. -/
+/-
+If we actually brute force or do whatever intelligent to reverse
+the RNG, decode is guaranteed to return s for
+at least one guess index of "bound", picking a guess g uniformly
+at random hits go with probability 1/"bound"
+
+> averaging something (≥ 1/N) over a probability distribution gives (≥ 1/N)
+-/
+theorem probability_lt_1_over_bound
+    {Out : Type*} [Fintype Out] [Nonempty Out] [DecidableEq Out]
+    (From2NextLongs : In2 → Out2)
+    (G : Generator In2 Out)
+    (proj2 : Out → Out2)
+    {N : Nat} [NeZero N]
+    (decode : Out2 → Fin N → In2)
+    (hproj : ProjectsTo G proj2 From2NextLongs)
+    (hrec : RecoversIn decode From2NextLongs) :
+    (N : ℝ)⁻¹ ≤
+      (G.realExperiment (singleGuessAdversary G proj2 decode) true).toReal := by
+  have hpt : ∀ s : In2,
+      (N : ENNReal)⁻¹ ≤ singleGuessAdversary G proj2 decode (G s) true := by
+    intro s
+    obtain ⟨g₀, hg₀⟩ := hrec s
+    rw [singleGuessAdversary, PMF.map_apply]
+    refine le_trans ?_ (le_tsum _ g₀)
+    simp [hproj s, hg₀, uniformOfFintype_apply]
+  have hENN : (N : ENNReal)⁻¹ ≤
+      G.realExperiment (singleGuessAdversary G proj2 decode) true := by
+    rw [Generator.realExperiment, Generator.outputDist, PMF.bind_map, PMF.bind_apply,
+      ← one_mul (N : ENNReal)⁻¹, ← PMF.tsum_coe (uniformOfFintype In2),
+      ← ENNReal.tsum_mul_right]
+    exact tsum_le_tsum fun s => by gcongr; exact hpt s
+  simpa using ENNReal.toReal_mono (PMF.apply_ne_top _ _) hENN
+
+/-
+Any adversary that rejects all outputs outside `Set.range G` has ideal
+acceptance probability at most `|Seed| / |Output|`.
+This is a CSlib thing, see below for explanation that makes more sense
+-/
+theorem idealExperiment_le_of_support_range
+    {Seed Output : Type*} [Fintype Seed] [Nonempty Seed]
+    [Fintype Output] [Nonempty Output] [DecidableEq Output]
+    (G : Generator Seed Output)
+    (adv : Adversary Output)
+    (hzero : RejectsOutOfRange G adv) :
+    (Generator.idealExperiment adv true).toReal ≤
+      (Fintype.card Seed : ℝ) / (Fintype.card Output : ℝ) := by
+  have hpt : ∀ out : Output, adv out true ≤ G.rangeAdversary out true := by
+    intro out
+    by_cases h : out ∈ Set.range G
+    · simp [Generator.rangeAdversary, Generator.rangeTest,
+        decide_eq_true (Set.mem_range.mp h), PMF.pure_apply, PMF.coe_le_one]
+    · simp [hzero out h]
+  have hENN : Generator.idealExperiment adv true ≤
+      Generator.idealExperiment G.rangeAdversary true := by
+    simp only [Generator.idealExperiment, PMF.bind_apply]
+    exact tsum_le_tsum fun out => by gcongr; exact hpt out
+  calc (Generator.idealExperiment adv true).toReal
+      ≤ (Generator.idealExperiment G.rangeAdversary true).toReal :=
+        ENNReal.toReal_mono (PMF.apply_ne_top _ _) hENN
+    _ = Nat.card (Set.range G) / (Fintype.card Output : ℝ) :=
+        G.idealExperiment_rangeAdversary
+    _ ≤ (Fintype.card Seed : ℝ) / (Fintype.card Output : ℝ) := by
+        have : Nat.card (Set.range G) ≤ Fintype.card Seed := by
+          simpa using Finite.card_range_le G
+        gcongr
+
+/-
+If we think in terms of information, out is sampled uniformly from
+the full output space. Thus, the probability upper bound is
+"all the valid inputs"/"all outputs, including flawed", which is
+an upper bound because the actual bound would be
+
+> "all the valid inputs"/"all the valid outputs"
+
+though this depends on our proofs and invariants discovered
+-/
+theorem probability_gt_input_over_output
+    {Out : Type*} [Fintype Out] [Nonempty Out] [DecidableEq Out]
+    (G : Generator In2 Out)
+    (proj2 : Out → Out2)
+    {N : Nat} [NeZero N]
+    (decode : Out2 → Fin N → In2) :
+    (Generator.idealExperiment (singleGuessAdversary G proj2 decode) true).toReal ≤
+      (Fintype.card In2 : ℝ) / (Fintype.card Out : ℝ) := by
+  refine idealExperiment_le_of_support_range G _ fun out hout => ?_
+  rw [singleGuessAdversary, PMF.map_apply]
+  refine tsum_eq_zero_iff.mpr fun g => ?_
+  have hne : G (decode (proj2 out) g) ≠ out := fun heq => hout ⟨_, heq⟩
+  simp [hne]
+
+/--
+Isolates the pure information-theoretic math
+(no complexity classes, no BoundedReconstructor, no G.Secure,
+no proof by contradiction). this makes the proof below much simpler.
+
+Essentially it's a synthesis of:
+> averaging something (≥ 1/N) over a probability distribution gives (≥ 1/N)
+> "all the valid inputs"/"all the valid outputs"
+-/
+theorem advantage_singleGuess_ge
+    {Out : Type*} [Fintype Out] [Nonempty Out] [DecidableEq Out]
+    (From2NextLongs : In2 → Out2)
+    (G : Generator In2 Out)
+    (proj2 : Out → Out2)
+    {N : Nat} [NeZero N]
+    (decode : Out2 → Fin N → In2)
+    (hproj : ProjectsTo G proj2 From2NextLongs)
+    (hrec : RecoversIn decode From2NextLongs) :
+    advantageGap Out N ≤
+      G.advantage (singleGuessAdversary G proj2 decode) :=
+  (sub_le_sub
+    (probability_lt_1_over_bound From2NextLongs G proj2 decode hproj hrec)
+    (probability_gt_input_over_output G proj2 decode)).trans (le_abs_self _)
+
+/--
+combining both, it mean that Having an guess bound N recovery algorithm
+automatically means we found an advantage of
+1/"bound" - "all the valid inputs"/"all outputs, including flawed"
+-/
 theorem Bridge_NotSecureOfGuessBound
     {Out : Type*} [Fintype Out] [Nonempty Out] [DecidableEq Out]
     (From2NextLongs : In2 → Out2)
     (Fast : DecoderXoro)
     (G : Generator In2 Out)
     (proj2 : Out → Out2)
-    (N : Nat) [NeZero N] :
-  (∀ s, proj2 (G s) = From2NextLongs s) →
-  HaveToGuessXTimes From2NextLongs Fast N →
-  ∀ ε : ℝ≥0,
-    (ε : ℝ) < (N : ℝ)⁻¹ - (Fintype.card In2 : ℝ) / (Fintype.card Out : ℝ) →
-    ¬ G.Secure (SingleShotAdmissible Fast G proj2) ε := by sorry
+    (N : Nat) [NeZero N]
+    (hproj : ProjectsTo G proj2 From2NextLongs)
+    (hguess : HaveToGuessXTimes From2NextLongs Fast N)
+    (ε : ℝ≥0)
+    (hε : (ε : ℝ) < advantageGap Out N) :
+    ¬ G.Secure (SingleShotAdmissible Fast G proj2) ε := by
+  intro hsec
+  obtain ⟨decode, -⟩ := hguess
+  have hadv := advantage_singleGuess_ge From2NextLongs G proj2 decode.reconstruct hproj
+    (fun s => ⟨decode.witness s, decode.complete s⟩)
+  have hle := hsec _ ⟨N, inferInstance, decode.reconstruct, decode.complexity, rfl⟩
+  exact (hε.trans_le hadv).not_ge hle
 
+/--
+for us it matters more in the contrapositive side:
+if the minimum advantage a is proven to not exist, then
+there won't be a recovery algorithm that has advantage a
+-/
+theorem not_haveToGuess_of_secure
+    {Out : Type*} [Fintype Out] [Nonempty Out] [DecidableEq Out]
+    (From2NextLongs : In2 → Out2)
+    (Fast : DecoderXoro)
+    (G : Generator In2 Out)
+    (proj2 : Out → Out2)
+    (N : Nat) [NeZero N]
+    (hproj : ProjectsTo G proj2 From2NextLongs)
+    (ε : ℝ≥0)
+    (hε : (ε : ℝ) < advantageGap Out N)
+    (hsec : G.Secure (SingleShotAdmissible Fast G proj2) ε) :
+    ¬ HaveToGuessXTimes From2NextLongs Fast N :=
+  fun hguess =>
+    Bridge_NotSecureOfGuessBound From2NextLongs Fast G proj2 N hproj hguess ε hε hsec
 
 
 -- abstracting for CSlib's Generator
+theorem card_u64 : Fintype.card u64 = 2 ^ 64 := by
+  rw [Fintype.card_congr ⟨BitVec.toFin, BitVec.ofFin,
+      fun _ => rfl, fun _ => rfl⟩,
+      Fintype.card_fin]
+
+theorem card_In2 : Fintype.card In2 = 2 ^ 128 := by
+  simp only [In2, Fintype.card_prod, card_u64]; norm_num
+
+theorem card_Out3 : Fintype.card Out3 = 2 ^ 192 := by
+  simp only [Out3, Fintype.card_prod, card_u64]; norm_num
+
+theorem card_Out4 : Fintype.card Out4 = 2 ^ 256 := by
+  simp only [Out4, Fintype.card_prod, card_u64]; norm_num
+
 def next64TripleGen : Generator In2 Out3 := ⟨next64Triple⟩
 def next64QuadrupleGen : Generator In2 Out4 := ⟨next64Quadruple⟩
 
--- specific lowering
+-- glue theorem that appllies our Bridge_NotSecureOfGuessBound
+-- bound: <=2^39
 theorem Bridge_2pow39 (Fast : DecoderXoro) :
-  Hypothesis_2pow39 next64Double Fast →
-  Next64Twice_2pow39 next64TripleGen Fast := by sorry
+    Hypothesis_2pow39 next64Double Fast →
+    Next64Twice_2pow39 next64TripleGen Fast := by
+  intro hguess ε hε
+  have : NeZero (2 ^ 39) := ⟨by norm_num⟩
+  refine Bridge_NotSecureOfGuessBound
+    next64Double Fast next64TripleGen proj3to2 (2 ^ 39)
+    next64Triple_proj hguess ε ?_
+  rw [advantageGap, card_In2, card_Out3]
+  push_cast at hε ⊢
+  norm_num at hε ⊢
+  linarith
 
-theorem Bridge_2pow40_sub1 (Fast : DecoderXoro) :
-  Hypothesis_2pow40_sub1 next64Double Fast →
-  Next64Twice_2pow40_sub1 next64QuadrupleGen Fast := by sorry
-
+-- glue theorem that applies our Bridge_NotSecureOfGuessBound
+-- bound: <2^40
 theorem Bridge_Sub2pow40 (Fast : DecoderXoro) :
-  Hypothesis_Sub2pow40 next64Double Fast →
-  Next64Twice_2pow40_sub1 next64QuadrupleGen Fast := by sorry
+    Hypothesis_Sub2pow40 next64Double Fast →
+    Next64Twice_2pow40_sub1 next64QuadrupleGen Fast := by
+  rintro ⟨N, hNpos, hNlt, hguess⟩
+  have : NeZero N := ⟨by omega⟩
+  refine Bridge_NotSecureOfGuessBound
+    next64Double Fast next64QuadrupleGen proj4to2 N
+    next64Quadruple_proj hguess ((2 ^ 40 : ℝ≥0)⁻¹) ?_
+  have hN_le : (N : ℝ) ≤ ((2 ^ 40 - 1 : Nat) : ℝ) := by
+    exact_mod_cast (show N ≤ 2 ^ 40 - 1 by omega)
+  have hinv : (((2 ^ 40 - 1 : Nat) : ℝ))⁻¹ ≤ (N : ℝ)⁻¹ :=
+    (inv_le_inv₀ (by norm_num) (Nat.cast_pos.mpr hNpos)).mpr hN_le
+  rw [advantageGap, card_In2, card_Out4]
+  push_cast at hinv ⊢
+  norm_num at hinv ⊢
+  linarith
 
+-- glue theorem that applies our Bridge_NotSecureOfGuessBound
+-- special: the exact proof for Bridge_Sub2pow40 can also be used
+-- for 2 ^ 40 - 1 as it is the largest number smaller than 2^40
+theorem Bridge_2pow40_sub1 (Fast : DecoderXoro) :
+    Hypothesis_2pow40_sub1 next64Double Fast →
+    Next64Twice_2pow40_sub1 next64QuadrupleGen Fast :=
+  fun hguess => Bridge_Sub2pow40 Fast
+    ⟨2 ^ 40 - 1, by norm_num, by norm_num, hguess⟩
 
 -- 2.
