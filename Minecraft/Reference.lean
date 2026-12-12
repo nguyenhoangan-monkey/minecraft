@@ -32,7 +32,7 @@ public def xSetSeed (s : u64) : u64 × u64 :=
 
 -- there is a mutation of lo and hi in next64()
 -- to make this pure, we give the result and newly mutated state
-public def next64 : StateM (u64 × u64) u64 := do
+@[expose] public def next64 : StateM (u64 × u64) u64 := do
   let (lo, hi) ← get
   let result  := rotl (lo + hi) 17 + lo
 
