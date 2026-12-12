@@ -6,5 +6,6 @@ defaultTargets = ["Minecraft"]
 name = "Minecraft"
 
 [[require]]
-name = "mathlib"
-scope = "leanprover-community"
+name = "cslib"
+scope = "leanprover"
+rev = "main"
