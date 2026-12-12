@@ -1,9 +1,10 @@
 module
 
+import Mathlib.FieldTheory.Finite.GaloisField
+
 import Minecraft.Reconstructor
 public import Minecraft.Xoroshiro.Circuit.IR
 public import Minecraft.Xoroshiro.Circuit.Synth
-
 public import Minecraft.Xoroshiro.Is39Bits.Definition
 
 -- # 2. why we can decompose xoroshiro to "768 bits" and
@@ -29,11 +30,15 @@ open scoped NNReal
 -- In this proof, we use the property of the Galois field of 2 elements
 -- GF(2) and meaningfully link to it with why do we need to expose
 -- twelve 64-bit planes. Doing so unlock one of the most powerful feature
--- of Lean, which is group theory and abstract algebra. Instead of searching,
--- we use the work of much more intelligent people to prove *global* properties.
+-- of Lean, which is abstract algebra. Instead of searching, we use the work
+-- of much more intelligent people to prove *global* properties.
 public abbrev F2 := ZMod 2
 public abbrev Mask := BitVec 768
 
+-- Ok so ZMod 2 is a computable representation of GF(2)
+theorem f2_is_galoisField2 : Nonempty (F2 ≃+* GaloisField 2 1) := by
+  have : Fact (Nat.Prime 2) := ⟨by decide⟩
+  exact ⟨(GaloisField.equivZmodP 2).symm.toRingEquiv⟩
 
 -- mechanical definitions that help us translate the carry system and
 -- circuits into GF(2)/F2. don't worry about it too much.
@@ -49,7 +54,7 @@ public abbrev Mask := BitVec 768
 -- and all 12 exposed 64-bit planes (768 trace rows) live inside the same GF(2)^384 space.
 --
 -- In short, this means that we can sufficiently represent these operations using a
--- 384 * 768 matrix.
+-- 768 × 384 matrix.
 @[expose] public def bvToVec {n : Nat} (v : BitVec n) : Fin n → F2 :=
   fun i => if v.getLsbD i.val then 1 else 0
 
@@ -161,7 +166,7 @@ actual named rows in the 768-row circuit trace in the carry system
   SolvesLCS sys (gs.toFinset.image (rowVec sys))
 
 /--
-Does a k-bit mask (representing GF(2)) exist on the 768-row trace that
+Does a k-bit mask (an element of GF(2)^k) exist on the 768-row trace that
 cracks the PRNG with at most 2^k guesses?" See why below
 -/
 @[expose] public def SolvesNamedMask (sys : LinearCarrySystem) (k : Nat) : Prop :=
@@ -178,9 +183,9 @@ public theorem xoroshiroSystem_wf : SystemWellFormed xoroshiroSystem :=
 
 
 /--
-Thus, the mask of 786 bits that pseudogravity provided above is optimal,
-aka, you can't come up with a smaller set of 786 bits that would represent
-all possible global linear solutions to the inverse of Xoroshiro
+Being clever with XOR equations never beats just picking plain wires
+from the 768-wire list. So don't even try to hand-pick a the list of
+wires in hoping that Z3 would lead to a better solution
 -/
 public theorem named_mask_optimal_of_linear_guess
     (sys : LinearCarrySystem) (hwf : SystemWellFormed sys)
@@ -204,11 +209,12 @@ public theorem decomposition_invariance
 
 
 /--
-below is the proof for the bridge between our abstract model
-of GF(2) and jargon to the actual circuit implementation that
-yield a solid solution
+Whether the reduction I made to 384 basis bits GF(2) vectors
+is enough to unlock the target seed? Is my carry modelling not
+schizophrenic of abstract algebra and actually grounded?
+
 > LinearCarrySystem → checked_circuit proves completeness
-> that if we somehow found a system of GF(2), it would lead to a
+> that if we somehow found a valid guess list, it would lead to a
 > real checked circuit
 
 > checked_circuit → LinearCarrySystem proves soundness,
@@ -235,8 +241,13 @@ convert guess index to k-bit guess vector for an external algo to evaluate
 -/
 public abbrev UnrankerClass := ∀ (N k : Nat), (Out2 → Fin N → BitVec k) → Prop
 
--- But interpreting the integer index directly as raw bits
--- is always allowed due to Lean's limitations
+/--
+Whatever 'fast' means in your rulebook, reading a loop counter in binary
+has to count as free and O(1)
+
+> Note: Without a sanity check of what is sticked to UFast, someone could
+plug in a bogus rulebook where literally nothing is allowed
+-/
 public def AllowsRawUnrank (UFast : UnrankerClass) : Prop :=
   ∀ (k : Nat), UFast (2 ^ k) k (fun _ g => BitVec.ofFin g)
 
@@ -258,7 +269,12 @@ circ with k guessed bits.
 
 /--
 Finally, the actual meat.
+> assuming `AllowsRawUnrank UFast`, any set `G` of `≤ k` linear combinations
+> of seed and carry bits that uniquely determines the state in our math model
+> compiles into an executable `CircuitIRFast` decoder that cracks Xoroshiro
+> in at most `2^k` guesses
 
+This informally implies:
 > Searching for a 39-bit guess mask or annealing 40-bit masks in Python using Z3
 > is computationally unviable because each candidate mask requires
 > an expensive black-box SMT check over a massive search space.
