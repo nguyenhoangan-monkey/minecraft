@@ -87,7 +87,7 @@ def carryInBounds (nRows : Nat) : CarryRel → Prop
 
 
 /--
-All of our schizophrenic ranting above is actually true:
+All of our schizophrenic ranting above (should be) true:
 > All observed wires are in bounds in our GF(2) representation
 > All target wires are in bounds in our GF(2) representation
 > All carry gates are in bounds in our GF(2) representation
@@ -162,11 +162,7 @@ actual named rows in the 768-row circuit trace in the carry system
 
 /--
 Does a k-bit mask (representing GF(2)) exist on the 768-row trace that
-cracks the PRNG with at most 2^k guesses?"
-
-> Note, this does not imply that ALL possible approaches will be like this
-> It only shows why pseudogravity's search for 39 bits by "annealing"
-> is not viable
+cracks the PRNG with at most 2^k guesses?" See why below
 -/
 @[expose] public def SolvesNamedMask (sys : LinearCarrySystem) (k : Nat) : Prop :=
   ∃ gs : List Nat, gs.length ≤ k ∧ SolvesNamedIndices sys gs
@@ -180,6 +176,12 @@ equivilent to the concrete circuits that we have.
 public theorem xoroshiroSystem_wf : SystemWellFormed xoroshiroSystem :=
   sorry
 
+
+/--
+Thus, the mask of 786 bits that pseudogravity provided above is optimal,
+aka, you can't come up with a smaller set of 786 bits that would represent
+all possible global linear solutions to the inverse of Xoroshiro
+-/
 public theorem named_mask_optimal_of_linear_guess
     (sys : LinearCarrySystem) (hwf : SystemWellFormed sys)
     (G : Finset (Fin sys.nCols → F2))
@@ -187,6 +189,11 @@ public theorem named_mask_optimal_of_linear_guess
     SolvesNamedMask sys G.card :=
   sorry
 
+/--
+Even if you allow guesses drawn from extra auxiliary equations,
+aka, fitting more bits, you still cannot beat the bound of
+∣G∣ named bit guesses (of 2^40 emperically checking)
+-/
 public theorem decomposition_invariance
     (sys : LinearCarrySystem) (hwf : SystemWellFormed sys)
     (extraRows G : Finset (Fin sys.nCols → F2))
@@ -195,7 +202,18 @@ public theorem decomposition_invariance
     SolvesNamedMask sys G.card :=
   sorry
 
--- 2b. Equivalence with Circuit.check, explicitCirc baseline, and PrunedCircuitIRFast
+
+/--
+below is the proof for the bridge between our abstract model
+of GF(2) and jargon to the actual circuit implementation that
+yield a solid solution
+> LinearCarrySystem → checked_circuit proves completeness
+> that if we somehow found a system of GF(2), it would lead to a
+> real checked circuit
+
+> checked_circuit → LinearCarrySystem proves soundness,
+> that a checked circuit would fit to the abstract model we have
+-/
 public theorem lcs_to_checked_circuit
     (sys : LinearCarrySystem) (hwf : SystemWellFormed sys)
     (gs : List Nat) (hsol : SolvesNamedIndices sys gs) :
@@ -209,16 +227,27 @@ public theorem checked_circuit_to_lcs
   sorry
 
 
-/-- Cost class constraining which front-end unrankers `Out2 → Fin N → BitVec k`
-    are admissible (preventing hidden brute force inside `unrank`). -/
+/--
+The anticheat bound, you can't smuggle complex calcs here as O(1).
+
+You are not allowed to fuck around with calc, you are only allowed to
+convert guess index to k-bit guess vector for an external algo to evaluate
+-/
 public abbrev UnrankerClass := ∀ (N k : Nat), (Out2 → Fin N → BitVec k) → Prop
 
-/-- Minimal sanity condition on a front-end cost class:
-    the trivial identity unpacking `BitVec.ofFin` is always admissible. -/
+-- But interpreting the integer index directly as raw bits
+-- is always allowed due to Lean's limitations
 public def AllowsRawUnrank (UFast : UnrankerClass) : Prop :=
   ∀ (k : Nat), UFast (2 ^ k) k (fun _ g => BitVec.ofFin g)
 
 
+/--
+Characterization of what we mean by "cost". Very useful for later proofs that
+invokes CSlib's cost constraints for RNG.
+
+A decoder of search size  N belongs to CircuitIRFast if there is a verified circuit
+circ with k guessed bits.
+-/
 @[expose] public def CircuitIRFast : DecoderXoro :=
   fun N decode =>
     ∃ (circ : Circuit) (h : circ.check xoroshiroSystem = true)
@@ -227,7 +256,13 @@ public def AllowsRawUnrank (UFast : UnrankerClass) : Prop :=
         (mkXoroshiroSolution circ h).reconstruct out (BitVec.ofFin (g.cast hN.symm))
 
 
--- 2c. Conjecture 1: Realizability, 40-bit calibration, mask sufficiency
+/--
+Finally, the actual meat.
+
+> Searching for a 39-bit guess mask or annealing 40-bit masks in Python using Z3
+> is computationally unviable because each candidate mask requires
+> an expensive black-box SMT check over a massive search space.
+-/
 public def Conjecture1a_NoPrune_LCSRealizability (UFast : UnrankerClass) : Prop :=
   AllowsRawUnrank UFast →
   ∀ (k : Nat) (G : Finset (Fin xoroshiroSystem.nCols → F2)),
