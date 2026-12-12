@@ -7,12 +7,6 @@ public import Minecraft.Xoroshiro.Pseudogravity
 public import Minecraft.Xoroshiro.Circuit
 
 
--- # formalization of "x-bit" solutions
--- `2^k`-guess single-chunk `Xoroshiro` for fixed coordinates
-public abbrev From2NextLongsReconstructor (k : Nat) :=
-  BitReconstructor From2NextLongs k
-
-
 def carry64 (x y : u64) : u64 :=
   (x &&& y) ||| ((x ^^^ y) &&& ~~~(x + y))
 
@@ -149,7 +143,7 @@ theorem pseudogravity_reconstruct_decomp
   rw [Prod.mk.injEq]
   subst dec
   unfold decomposition carry64 at hvω hvΩ hvg
-  bv_decide
+  bv_check "Pseudogravity.lrat"
 
 /--
 *For all pair of input low and high 64 bits,*
@@ -174,7 +168,7 @@ public theorem pseudogravity_reconstruct_eq :
   rw [bruteForcer40, h_xoro]
   exact h_main
 
--- # Proof of my implicit inverse
+-- # Proof of my inverse generated in lean
 def explicitMask : BitVec 768 :=
   0x0008000000080000#64 ++  -- S1_lo
   0x0000801200000002#64 ++  -- S1_hi
@@ -198,7 +192,7 @@ theorem from2NextLongs_funext : CircuitIR.From2NextLongs = From2NextLongs := by
   simp only [CircuitIR.From2NextLongs, From2NextLongs,
     CircuitIR.regS, CircuitIR.regL, CircuitIR.rotl, rotl]
   simp only [Prod.mk.injEq]
-  bv_decide
+  bv_check "DrifAssault.lrat"
 
 attribute [local irreducible] rand64
 
@@ -234,3 +228,5 @@ theorem reconstruct_agree_on_valid (s : BitVec 64 × BitVec 64) :
   | mk ω Ω =>
     rw [h] at h1 h2
     exact h1.trans h2.symm
+
+#cuda_from_mask explicitMask

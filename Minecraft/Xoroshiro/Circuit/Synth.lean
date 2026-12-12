@@ -390,9 +390,6 @@ public abbrev regS (lo hi : BitVec 64) : BitVec 64 := regL lo hi + regH lo hi
 @[expose] public def From2NextLongs (s : BitVec 64 × BitVec 64) : BitVec 64 × BitVec 64 :=
   (rotl (s.1 + s.2) 17 + s.1, rotl (regS s.1 s.2) 17 + regL s.1 s.2)
 
-public abbrev From2NextLongsReconstructor (k : Nat) :=
-  BitReconstructor From2NextLongs k
-
 public def reg (lo hi : BitVec 64) : Nat → BitVec 64
   | 0  => lo
   | 1  => hi
@@ -613,13 +610,13 @@ public theorem carryChain_ok (lo hi : BitVec 64) (rc rx ry : Nat) (rotX : Bool)
 
 @[expose] public def mkXoroshiroSolution (circ : Circuit)
     (h : circ.check xoroshiroSystem = true) :
-    From2NextLongsReconstructor circ.guesses.length :=
+    BitReconstructor From2NextLongs circ.guesses.length :=
   xoroshiroModel.mkReconstructor circ h
 
 
 -- compile time, usually fails, need to simplify further
 public def fromMask (mask : BitVec 768) :
-    Except String (Σ k, From2NextLongsReconstructor k) := do
+    Except String (Σ k, BitReconstructor From2NextLongs k) := do
   let gs := (List.range 768).filter fun r =>
     let reg := r / 64
     reg != 7 && reg != 11 && mask.getLsbD ((11 - reg) * 64 + r % 64)

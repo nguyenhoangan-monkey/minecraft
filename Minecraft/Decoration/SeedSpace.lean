@@ -9,11 +9,6 @@ import Mathlib.Tactic.Ring
 public import Minecraft.Reference
 public import Minecraft.Reconstructor
 
--- # formalization of "x-bit" solutions
--- `2^k`-guess single-chunk `decorationSeed` for fixed coordinates
-public abbrev DecorationReconstructor (chunkX chunkZ : u64) (k : Nat) :=
-  BitReconstructor (fun w => decorationSeed w chunkX chunkZ) k
-
 /-
 # 2-adic theorem to reduce seed space
 If I can represent chunk x-coordinate as 2^x and y-coordinate as 2^y,
