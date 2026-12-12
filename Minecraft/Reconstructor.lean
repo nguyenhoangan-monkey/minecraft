@@ -10,6 +10,11 @@ public structure Reconstructor {In Out : Type} (f : In → Out) (Guess : Type) w
 public abbrev BitReconstructor {In Out : Type} (f : In → Out) (k : Nat) :=
   Reconstructor f (BitVec k)
 
+
+-- downhere everything here is AI
+
+
+
 -- 0-guess reconstructor for an invertible function
 @[expose] public def Reconstructor.ofEquiv {In Out : Type}
     (f : In → Out) (fInv : Out → In) (h : ∀ x, fInv (f x) = x) :
@@ -50,13 +55,6 @@ public abbrev BitReconstructor {In Out : Type} (f : In → Out) (k : Nat) :=
   witness x       := r.witness x
   complete x      := by simp [Function.comp, h, r.complete]
 
--- Move an unobserved second output component into the guess space
-@[expose] public def Reconstructor.forgetSnd {In Out₁ Out₂ G : Type} {f : In → Out₁ × Out₂}
-    (r : Reconstructor f G) : Reconstructor (Prod.fst ∘ f) (Out₂ × G) where
-  reconstruct y₁ := fun (y₂, g) => r.reconstruct (y₁, y₂) g
-  witness x      := ((f x).2, r.witness x)
-  complete x     := by simp [Function.comp, r.complete]
-
 public theorem unpack_append {k₂ k₁ : Nat} (g₂ : BitVec k₂) (g₁ : BitVec k₁) :
     (BitVec.extractLsb' k₁ k₂ (g₂ ++ g₁), BitVec.extractLsb' 0 k₁ (g₂ ++ g₁)) = (g₂, g₁) := by
   apply Prod.ext
@@ -83,12 +81,6 @@ public theorem unpack_append {k₂ k₁ : Nat} (g₂ : BitVec k₂) (g₁ : BitV
     (r₁ : BitReconstructor f k₁) (r₂ : BitReconstructor g k₂) :
     BitReconstructor (g ∘ f) (k₂ + k₁) :=
   BitReconstructor.packPair (Reconstructor.comp r₁ r₂)
-
--- Forget a `BitVec w₂` output component, adding `w₂` guess bits
-@[expose] public def BitReconstructor.forgetSnd {In Out₁ : Type} {w₂ k : Nat}
-    {f : In → Out₁ × BitVec w₂} (r : BitReconstructor f k) :
-    BitReconstructor (Prod.fst ∘ f) (w₂ + k) :=
-  BitReconstructor.packPair (Reconstructor.forgetSnd r)
 
 -- Rewrite the guess bit-width along a `Nat` equality
 @[expose] public def BitReconstructor.castGuess {In Out : Type} {f : In → Out} {k₁ k₂ : Nat}

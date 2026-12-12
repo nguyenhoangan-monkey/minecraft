@@ -17,14 +17,14 @@ namespace CircuitIR
 @[expose] public def setAt {α : Type} (a : Array α) (i : Nat) (v : α) : Array α :=
   if h : i < a.size then a.set i v h else a
 
-theorem size_setAt {α : Type} (a : Array α) (i : Nat) (v : α) :
+public theorem size_setAt {α : Type} (a : Array α) (i : Nat) (v : α) :
     (setAt a i v).size = a.size := by
   unfold setAt
   split
   · simp
   · rfl
 
-theorem getAt_setAt {α : Type} (a : Array α) (i j : Nat) (v d : α)
+public theorem getAt_setAt {α : Type} (a : Array α) (i j : Nat) (v d : α)
     (hi : i < a.size) :
     getAt (setAt a i v) j d = if i = j then v else getAt a j d := by
   unfold setAt getAt
@@ -36,7 +36,7 @@ theorem getAt_setAt {α : Type} (a : Array α) (i j : Nat) (v d : α)
     · simp [hj, hij]
     · simp [hj, hij]
 
-theorem getAt_replicate {α : Type} (n r : Nat) (v : α) :
+public theorem getAt_replicate {α : Type} (n r : Nat) (v : α) :
     getAt (Array.replicate n v) r v = v := by
   unfold getAt
   split
@@ -555,7 +555,7 @@ public theorem Circuit.check_sound (sys : LinearCarrySystem) (c : Circuit)
 -- ============================================================================
 -- Verified Bitsliced Lane Agreement (`BitVec lane` ↔ `Bool`)
 -- ============================================================================
-structure BitWordHom (α β : Type) [BitWord α] [BitWord β] where
+public structure BitWordHom (α β : Type) [BitWord α] [BitWord β] where
   toFun    : α → β
   map_zero : toFun BitWord.zero = BitWord.zero
   map_band : ∀ x y, toFun (BitWord.band x y) = BitWord.band (toFun x) (toFun y)
@@ -574,12 +574,12 @@ def BitWordHom.getLsbD {lane : Nat} (j : Nat) : BitWordHom (BitVec lane) Bool wh
   map_bor  := fun _ _ => by simp [BitWord.bor]
   map_bxor := fun _ _ => by simp [BitWord.bxor]
 
-public theorem Circuit.evalState_getLsbD {lane : Nat}
-    (sys : LinearCarrySystem) (c : Circuit)
-    (obsBit : Nat → BitVec lane) (guessBit : Nat → BitVec lane) (j : Nat) :
-    let stL := c.evalState sys obsBit guessBit
-    let stB := c.evalState sys (fun i => (obsBit i).getLsbD j) (fun i => (guessBit i).getLsbD j)
-    stL.size = stB.size ∧ ∀ r, (getAt stL r (0#lane)).getLsbD j = getAt stB r false := by
+public theorem Circuit.evalState_hom {α β : Type} [BitWord α] [BitWord β]
+    (φ : BitWordHom α β) (sys : LinearCarrySystem) (c : Circuit)
+    (obsBit : Nat → α) (guessBit : Nat → α) :
+    let stA := c.evalState sys obsBit guessBit
+    let stB := c.evalState sys (fun i => φ.toFun (obsBit i)) (fun i => φ.toFun (guessBit i))
+    stA.size = stB.size ∧ ∀ r, φ.toFun (getAt stA r BitWord.zero) = getAt stB r BitWord.zero := by
   have hfold : ∀ {γ δ L} (R : γ → δ → Prop) (f : γ → L → γ) (g : δ → L → δ)
       (xs : List L) {a b}, R a b → (∀ a b x, R a b → R (f a x) (g b x)) →
       R (xs.foldl f a) (xs.foldl g b) := by
@@ -587,47 +587,49 @@ public theorem Circuit.evalState_getLsbD {lane : Nat}
     induction xs with
     | nil => exact fun h _ => h
     | cons x xs ih => exact fun h step => ih (step _ _ x h) step
-  have hsetAt : ∀ {α β} [BitWord α] [BitWord β] (φ : BitWordHom α β)
-      {stA stB dst vA vB}, StateRel φ stA stB → φ.toFun vA = vB →
+  have hsetAt : ∀ {stA stB dst vA vB}, StateRel φ stA stB → φ.toFun vA = vB →
       StateRel φ (setAt stA dst vA) (setAt stB dst vB) := by
-    rintro α β _ _ φ stA stB dst vA vB ⟨hsize, hagree⟩ hv
+    rintro stA stB dst vA vB ⟨hsize, hagree⟩ hv
     refine ⟨by simpa [size_setAt] using hsize, fun r => ?_⟩
     by_cases hdst : dst < stA.size
     · have hdstB : dst < stB.size := hsize ▸ hdst
       rw [getAt_setAt _ _ _ _ _ hdst, getAt_setAt _ _ _ _ _ hdstB]
       split <;> simp [hv, hagree]
     · simp [setAt, hdst, show ¬ dst < stB.size from hsize ▸ hdst, hagree]
-  have hload : ∀ {α β} [BitWord α] [BitWord β] (φ : BitWordHom α β)
-      (getBitA : Nat → α) (rs : List Nat) (i : Nat) {stA stB},
+  have hload : ∀ (getBitA : Nat → α) (rs : List Nat) (i : Nat) {stA stB},
       StateRel φ stA stB →
       StateRel φ (loadBitsGo getBitA rs i stA)
         (loadBitsGo (fun k => φ.toFun (getBitA k)) rs i stB) := by
-    intro _ _ _ _ φ getBitA rs
+    intro getBitA rs
     induction rs with
     | nil => exact fun _ {_ _} h => h
-    | cons r rs ih => exact fun i {_ _} h => ih (i + 1) (hsetAt φ h rfl)
-  have hevalStep : ∀ {α β} [BitWord α] [BitWord β] (φ : BitWordHom α β)
-      {stA stB} (s : Step), StateRel φ stA stB → StateRel φ (evalStep stA s) (evalStep stB s) := by
-    intro _ _ _ _ φ stA stB s h
+    | cons r rs ih => exact fun i {_ _} h => ih (i + 1) (hsetAt h rfl)
+  have hevalStep : ∀ {stA stB} (s : Step),
+      StateRel φ stA stB → StateRel φ (evalStep stA s) (evalStep stB s) := by
+    intro stA stB s h
     cases s with
     | xor dst srcs =>
-      exact hsetAt φ h (hfold (fun a b => φ.toFun a = b) _ _ srcs φ.map_zero
+      exact hsetAt h (hfold (fun a b => φ.toFun a = b) _ _ srcs φ.map_zero
         fun _ _ r ha => by rw [φ.map_bxor, ha, h.2 r])
     | carry2 dst x y =>
-      exact hsetAt φ h (by simp [φ.map_band, h.2])
+      exact hsetAt h (by simp [φ.map_band, h.2])
     | carry3 dst x y cin =>
-      exact hsetAt φ h (by simp [φ.map_bor, φ.map_band, φ.map_bxor, h.2])
-  have hevalState : ∀ {β} [BitWord β] (φ : BitWordHom (BitVec lane) β),
-      StateRel φ (c.evalState sys obsBit guessBit)
-        (c.evalState sys (fun i => φ.toFun (obsBit i)) (fun i => φ.toFun (guessBit i))) := by
-    intro _ _ φ
-    unfold Circuit.evalState
-    refine hfold (StateRel φ) _ _ c.steps ?_ fun _ _ s => hevalStep φ s
-    refine hload φ _ _ 0 (hload φ _ _ 0 ⟨by simp, fun r => ?_⟩)
-    simp [getAt_replicate, φ.map_zero]
-  simpa only [StateRel, BitWordHom.getLsbD, BitWord.zero] using
-    hevalState (BitWordHom.getLsbD j)
+      exact hsetAt h (by simp [φ.map_bor, φ.map_band, φ.map_bxor, h.2])
+  change StateRel φ (c.evalState sys obsBit guessBit)
+    (c.evalState sys (fun i => φ.toFun (obsBit i)) (fun i => φ.toFun (guessBit i)))
+  unfold Circuit.evalState
+  refine hfold (StateRel φ) _ _ c.steps ?_ fun _ _ s => hevalStep s
+  refine hload _ _ 0 (hload _ _ 0 ⟨by simp, fun r => ?_⟩)
+  simp [getAt_replicate, φ.map_zero]
 
+public theorem Circuit.evalState_getLsbD {lane : Nat}
+    (sys : LinearCarrySystem) (c : Circuit)
+    (obsBit : Nat → BitVec lane) (guessBit : Nat → BitVec lane) (j : Nat) :
+    let stL := c.evalState sys obsBit guessBit
+    let stB := c.evalState sys (fun i => (obsBit i).getLsbD j) (fun i => (guessBit i).getLsbD j)
+    stL.size = stB.size ∧ ∀ r, (getAt stL r (0#lane)).getLsbD j = getAt stB r false := by
+  simpa only [BitWordHom.getLsbD, BitWord.zero] using
+    Circuit.evalState_hom (BitWordHom.getLsbD j) sys c obsBit guessBit
 
 -- ============================================================================
 -- Connecting Any PRNG / Function to `BitReconstructor`
@@ -655,22 +657,5 @@ public structure SystemModel (sys : LinearCarrySystem) {In Out : Type} (f : In �
     rw [c.check_sound sys h (model.basisOf x) (model.carries_ok x)]
     exact model.target_ok x
 
--- ============================================================================
--- CUDA / C Emitter Directly From Verified Circuits
--- ============================================================================
-
-@[expose] public def Circuit.emitCuda (c : Circuit) (rowName : Nat → String) : String :=
-  let guessLines := c.guesses.zipIdx.map fun (r, i) =>
-    s!"{rowName r} = guess_bits[{i}];"
-  let stepLines := c.steps.map fun
-    | .xor dst srcs =>
-      let rhs := String.intercalate " ^ " (srcs.map rowName)
-      s!"{rowName dst} = {rhs};"
-    | .carry2 dst x y =>
-      s!"{rowName dst} = {rowName x} & {rowName y};"
-    | .carry3 dst x y cin =>
-      let (a, b, k) := (rowName x, rowName y, rowName cin)
-      s!"{rowName dst} = (({a} & {b}) | ({b} & {k}) | ({a} & {k}));"
-  String.intercalate "\n" (guessLines ++ stepLines)
 
 end CircuitIR

@@ -5,31 +5,6 @@ public import Minecraft.Xoroshiro.Circuit.IR
 namespace CircuitIR
 
 -- ============================================================================
--- Local array helpers (avoids needing lemmas from CircuitIR)
--- ============================================================================
-
-theorem size_setAt' {α : Type} (a : Array α) (i : Nat) (v : α) :
-    (setAt a i v).size = a.size := by
-  unfold setAt
-  split <;> simp
-
-theorem getAt_setAt' {α : Type} (a : Array α) (i j : Nat) (v d : α)
-    (hi : i < a.size) :
-    getAt (setAt a i v) j d = if i = j then v else getAt a j d := by
-  unfold setAt getAt
-  rw [dite_eq_left hi]
-  by_cases hij : i = j
-  · subst hij; simp [hi]
-  · by_cases hj : j < a.size
-    · simp [hj, hij]
-    · simp [hj, hij]
-
-theorem getAt_replicate' {α : Type} (n r : Nat) (v : α) :
-    getAt (Array.replicate n v) r v = v := by
-  unfold getAt
-  split <;> simp
-
--- ============================================================================
 -- 1. Verified 64-Lane Bitsliced `UInt64` CPU Evaluator
 -- ============================================================================
 
@@ -40,77 +15,12 @@ theorem getAt_replicate' {α : Type} (n r : Nat) (v : α) :
   let st := c.evalState sys obsBit guessBit
   sys.targets.toArray.map (fun r => getAt st r 0)
 
-theorem setAt_toBitVec
-    (stU : Array UInt64) (stB : Array (BitVec 64))
-    (dst : Nat) (vU : UInt64) (vB : BitVec 64)
-    (hsize : stU.size = stB.size)
-    (hagree : ∀ r, (getAt stU r 0).toBitVec = getAt stB r (0#64))
-    (hv : vU.toBitVec = vB) :
-    (setAt stU dst vU).size = (setAt stB dst vB).size ∧
-    ∀ r, (getAt (setAt stU dst vU) r 0).toBitVec =
-      getAt (setAt stB dst vB) r (0#64) := by
-  constructor
-  · rw [size_setAt', size_setAt', hsize]
-  · intro r
-    by_cases hdst : dst < stU.size
-    · have hdstB : dst < stB.size := hsize ▸ hdst
-      rw [getAt_setAt' _ _ _ _ _ hdst, getAt_setAt' _ _ _ _ _ hdstB]
-      split
-      · exact hv
-      · exact hagree r
-    · have hdstB : ¬ dst < stB.size := fun h => hdst (hsize.symm ▸ h)
-      simp [setAt, hdst, hdstB, hagree r]
-
-theorem loadBitsGo_toBitVec
-    (getBitU : Nat → UInt64) (rs : List Nat) (i : Nat)
-    (stU : Array UInt64) (stB : Array (BitVec 64))
-    (hsize : stU.size = stB.size)
-    (hagree : ∀ r, (getAt stU r 0).toBitVec = getAt stB r (0#64)) :
-    let stU' := loadBitsGo getBitU rs i stU
-    let stB' := loadBitsGo (fun k => (getBitU k).toBitVec) rs i stB
-    stU'.size = stB'.size ∧
-    ∀ r, (getAt stU' r 0).toBitVec = getAt stB' r (0#64) := by
-  induction rs generalizing i stU stB with
-  | nil => exact ⟨hsize, hagree⟩
-  | cons r rs ih =>
-    simp only [loadBitsGo]
-    have hstep := setAt_toBitVec stU stB r (getBitU i) (getBitU i).toBitVec hsize hagree rfl
-    exact ih (i + 1) _ _ hstep.1 hstep.2
-
-theorem evalXor_toBitVec
-    (stU : Array UInt64) (stB : Array (BitVec 64)) (srcs : List Nat)
-    (accU : UInt64) (accB : BitVec 64)
-    (hacc : accU.toBitVec = accB)
-    (hagree : ∀ r, (getAt stU r 0).toBitVec = getAt stB r (0#64)) :
-    (srcs.foldl (fun acc r => acc ^^^ getAt stU r 0) accU).toBitVec =
-      srcs.foldl (fun acc r => acc ^^^ getAt stB r (0#64)) accB := by
-  induction srcs generalizing accU accB with
-  | nil => exact hacc
-  | cons r rs ih =>
-    simp only [List.foldl_cons]
-    apply ih
-    rw [UInt64.toBitVec_xor, hacc, hagree r]
-
-theorem evalStep_toBitVec
-    (stU : Array UInt64) (stB : Array (BitVec 64)) (s : Step)
-    (hsize : stU.size = stB.size)
-    (hagree : ∀ r, (getAt stU r 0).toBitVec = getAt stB r (0#64)) :
-    (evalStep stU s).size = (evalStep stB s).size ∧
-    ∀ r, (getAt (evalStep stU s) r 0).toBitVec = getAt (evalStep stB s) r (0#64) := by
-  cases s with
-  | xor dst srcs =>
-    simp only [evalStep, BitWord.zero, BitWord.bxor]
-    exact setAt_toBitVec stU stB dst _ _ hsize hagree
-      (evalXor_toBitVec stU stB srcs 0 (0#64) rfl hagree)
-  | carry2 dst x y =>
-    simp only [evalStep, BitWord.zero, BitWord.band]
-    exact setAt_toBitVec stU stB dst _ _ hsize hagree
-      (by rw [UInt64.toBitVec_and, hagree x, hagree y])
-  | carry3 dst x y cin =>
-    simp only [evalStep, BitWord.zero, BitWord.band, BitWord.bor, BitWord.bxor]
-    exact setAt_toBitVec stU stB dst _ _ hsize hagree
-      (by rw [UInt64.toBitVec_or, UInt64.toBitVec_and, UInt64.toBitVec_and,
-              UInt64.toBitVec_xor, hagree x, hagree y, hagree cin])
+def BitWordHom.u64ToBitVec : BitWordHom UInt64 (BitVec 64) where
+  toFun x  := x.toBitVec
+  map_zero := by simp [BitWord.zero]
+  map_band := fun _ _ => by simp [BitWord.band]
+  map_bor  := fun _ _ => by simp [BitWord.bor]
+  map_bxor := fun _ _ => by simp [BitWord.bxor]
 
 /-- `UInt64` evaluation agrees bit-for-bit with `BitVec 64` evaluation. -/
 public theorem Circuit.evalState_u64_toBitVec
@@ -118,33 +28,8 @@ public theorem Circuit.evalState_u64_toBitVec
     (obsBit : Nat → UInt64) (guessBit : Nat → UInt64) :
     let stU := c.evalState sys obsBit guessBit
     let stB := c.evalState sys (fun i => (obsBit i).toBitVec) (fun i => (guessBit i).toBitVec)
-    stU.size = stB.size ∧ ∀ r, (getAt stU r 0).toBitVec = getAt stB r (0#64) := by
-  unfold Circuit.evalState
-  simp only [BitWord.zero]
-  have h0 : (Array.replicate sys.nRows (0 : UInt64)).size =
-      (Array.replicate sys.nRows (0#64)).size ∧
-      ∀ r, (getAt (Array.replicate sys.nRows (0 : UInt64)) r 0).toBitVec =
-        getAt (Array.replicate sys.nRows (0#64)) r (0#64) := by
-    refine ⟨by simp, fun r => ?_⟩
-    rw [getAt_replicate', getAt_replicate']
-    rfl
-  have h1 := loadBitsGo_toBitVec obsBit sys.obs 0 _ _ h0.1 h0.2
-  have h2 := loadBitsGo_toBitVec guessBit c.guesses 0 _ _ h1.1 h1.2
-  suffices ∀ (steps : List Step) (stU : Array UInt64) (stB : Array (BitVec 64)),
-      stU.size = stB.size →
-      (∀ r, (getAt stU r 0).toBitVec = getAt stB r (0#64)) →
-      (steps.foldl evalStep stU).size = (steps.foldl evalStep stB).size ∧
-      ∀ r, (getAt (steps.foldl evalStep stU) r 0).toBitVec =
-        getAt (steps.foldl evalStep stB) r (0#64) by
-    exact this c.steps _ _ h2.1 h2.2
-  intro steps
-  induction steps with
-  | nil => intro stU stB hs ha; exact ⟨hs, ha⟩
-  | cons s ss ih =>
-    intro stU stB hs ha
-    simp only [List.foldl_cons]
-    have hstep := evalStep_toBitVec stU stB s hs ha
-    exact ih _ _ hstep.1 hstep.2
+    stU.size = stB.size ∧ ∀ r, (getAt stU r 0).toBitVec = getAt stB r (0#64) :=
+  Circuit.evalState_hom BitWordHom.u64ToBitVec sys c obsBit guessBit
 
 /-- Every lane `j < 64` of `UInt64` bitsliced evaluation matches `Bool` evaluation. -/
 public theorem Circuit.evalState_u64_getLsbD
