@@ -4,6 +4,9 @@ public import Minecraft.Xoroshiro.StateRecovery.Statements
 import Minecraft.Xoroshiro.StateRecovery.AntiCheat
 import all Minecraft.Xoroshiro.StateRecovery.Tetrahedron
 
+local instance : Std.Associative xor := ⟨Bool.xor_assoc⟩
+local instance : Std.Commutative xor := ⟨Bool.xor_comm⟩
+
 def bvOfFn {n : Nat} (f : Fin n → Bool) : BitVec n :=
   BitVec.cast (List.length_range (n := n))
     (packTrace (fun i => if h : i < n then f ⟨i, h⟩ else false) (List.range n))
@@ -21,6 +24,65 @@ theorem getElem_bvOfFn {n : Nat} (f : Fin n → Bool) (i : Nat) (hi : i < n) :
   rw [← BitVec.getLsbD_eq_getElem hi]
   exact getLsbD_bvOfFn f i hi
 
+/-- Permute the bits of an `n`-bit vector along an equivalence `σ : Fin n ≃ Fin n`. -/
+def bvPermEquiv {n : Nat} (σ : Fin n ≃ Fin n) : BitVec n ≃ BitVec n where
+  toFun v := bvOfFn fun i => v.getLsbD (σ i).1
+  invFun v := bvOfFn fun j => v.getLsbD (σ.symm j).1
+  left_inv v := by
+    apply BitVec.eq_of_getLsbD_eq
+    intro j hj
+    rw [getLsbD_bvOfFn _ j hj, getLsbD_bvOfFn _ (σ.symm ⟨j, hj⟩).1 (σ.symm ⟨j, hj⟩).2]
+    congr 1
+    exact congrArg Fin.val (σ.apply_symm_apply ⟨j, hj⟩)
+  right_inv v := by
+    apply BitVec.eq_of_getLsbD_eq
+    intro i hi
+    rw [getLsbD_bvOfFn _ i hi, getLsbD_bvOfFn _ (σ ⟨i, hi⟩).1 (σ ⟨i, hi⟩).2]
+    congr 1
+    exact congrArg Fin.val (σ.symm_apply_apply ⟨i, hi⟩)
+
+@[simp]
+theorem getLsbD_bvPermEquiv {n : Nat} (σ : Fin n ≃ Fin n) (v : BitVec n) (i : Nat) (hi : i < n) :
+    (bvPermEquiv σ v).getLsbD i = v.getLsbD (σ ⟨i, hi⟩).1 :=
+  getLsbD_bvOfFn _ i hi
+
+/-- Split an `(a + b)`-bit vector into its low `a` bits and high `b` bits. -/
+def bvSplitEquiv (a b : Nat) : BitVec (a + b) ≃ BitVec a × BitVec b where
+  toFun z := (bvOfFn fun i => z.getLsbD i.1, bvOfFn fun i => z.getLsbD (a + i.1))
+  invFun p := bvOfFn fun i => if i.1 < a then p.1.getLsbD i.1 else p.2.getLsbD (i.1 - a)
+  left_inv z := by
+    apply BitVec.eq_of_getLsbD_eq
+    intro i hi
+    rw [getLsbD_bvOfFn _ i hi]
+    dsimp only
+    split_ifs with ha
+    · rw [getLsbD_bvOfFn _ i ha]
+    · have hsub : i - a < b := by omega
+      rw [getLsbD_bvOfFn _ (i - a) hsub]
+      dsimp only
+      rw [show a + (i - a) = i from by omega]
+  right_inv p := by
+    rcases p with ⟨u, r⟩
+    apply Prod.ext
+    · apply BitVec.eq_of_getLsbD_eq
+      intro i hi
+      rw [getLsbD_bvOfFn _ i hi, getLsbD_bvOfFn _ i (by omega)]
+      simp [hi]
+    · apply BitVec.eq_of_getLsbD_eq
+      intro i hi
+      rw [getLsbD_bvOfFn _ i hi, getLsbD_bvOfFn _ (a + i) (by omega)]
+      simp
+
+@[simp]
+theorem getLsbD_bvSplitEquiv_fst (a b : Nat) (z : BitVec (a + b)) (i : Nat) (hi : i < a) :
+    (bvSplitEquiv a b z).1.getLsbD i = z.getLsbD i :=
+  getLsbD_bvOfFn _ i hi
+
+@[simp]
+theorem getLsbD_bvSplitEquiv_snd (a b : Nat) (z : BitVec (a + b)) (i : Nat) (hi : i < b) :
+    (bvSplitEquiv a b z).2.getLsbD i = z.getLsbD (a + i) :=
+  getLsbD_bvOfFn _ i hi
+
 theorem foldl_xor_filter (p f : Nat → Bool) (xs : List Nat) (init : Bool) :
     xs.foldl (fun acc i => acc ^^ (p i && f i)) init =
       (xs.filter p).foldl (fun acc i => acc ^^ f i) init := by
@@ -30,6 +92,27 @@ theorem foldl_xor_filter (p f : Nat → Bool) (xs : List Nat) (init : Bool) :
     simp only [List.foldl_cons, List.filter_cons]
     cases hp : p x <;> simp [ih]
 
+theorem foldl_xor_congr (xs : List Nat) (f g : Nat → Bool) (init : Bool)
+    (h : ∀ i ∈ xs, f i = g i) :
+    xs.foldl (fun acc i => acc ^^ f i) init =
+      xs.foldl (fun acc i => acc ^^ g i) init := by
+  induction xs generalizing init with
+  | nil => rfl
+  | cons x xs ih =>
+    simp only [List.foldl_cons]
+    rw [h x (by simp)]
+    exact ih (init ^^ g x) (fun i hi => h i (by simp [hi]))
+
+theorem foldl_xor_xor (xs : List Nat) (f g : Nat → Bool) (i1 i2 : Bool) :
+    xs.foldl (fun acc i => acc ^^ (f i ^^ g i)) (i1 ^^ i2) =
+      (xs.foldl (fun acc i => acc ^^ f i) i1 ^^ xs.foldl (fun acc i => acc ^^ g i) i2) := by
+  induction xs generalizing i1 i2 with
+  | nil => rfl
+  | cons x xs ih =>
+    simp only [List.foldl_cons]
+    have hinit : ((i1 ^^ i2) ^^ (f x ^^ g x)) = ((i1 ^^ f x) ^^ (i2 ^^ g x)) := by ac_rfl
+    rw [hinit, ih]
+
 theorem bvDot_eq_foldl_filter {n : Nat} (mask v : BitVec n) :
     bvDot mask v =
       ((List.range n).filter (fun i => mask.getLsbD i)).foldl
@@ -37,67 +120,66 @@ theorem bvDot_eq_foldl_filter {n : Nat} (mask v : BitVec n) :
   unfold bvDot
   simpa using foldl_xor_filter (fun i => mask.getLsbD i) (fun i => v.getLsbD i) (List.range n) false
 
+theorem bvDot_filter_eq {n : Nat} {mask v : BitVec n} {xs : List Nat}
+    (hfilt : ((List.range n).filter fun i => mask.getLsbD i) = xs) :
+    bvDot mask v = xs.foldl (fun acc i => acc ^^ v.getLsbD i) false := by
+  rw [bvDot_eq_foldl_filter, hfilt]
+
+theorem bvDot_xor_mask {n : Nat} (a b v : BitVec n) :
+    bvDot (a ^^^ b) v = (bvDot a v ^^ bvDot b v) := by
+  unfold bvDot
+  have hcongr :
+      (List.range n).foldl (fun acc i => acc ^^ ((a ^^^ b).getLsbD i && v.getLsbD i)) false =
+        (List.range n).foldl
+          (fun acc i => acc ^^ ((a.getLsbD i && v.getLsbD i) ^^ (b.getLsbD i && v.getLsbD i)))
+          (false ^^ false) := by
+    apply foldl_xor_congr
+    intro i _
+    simp only [BitVec.getLsbD_xor]
+    cases a.getLsbD i <;> cases b.getLsbD i <;> cases v.getLsbD i <;> rfl
+  rw [hcongr, foldl_xor_xor]
+
 theorem bvDot_zero_obs (out : Out2) :
     bvDot (0x0#128) (packOut2 out) = false := by
-  rw [bvDot_eq_foldl_filter]
-  have hfilt : ((List.range 128).filter fun i => (0x0#128 : BitVec 128).getLsbD i) = [] := by
-    decide
-  rw [hfilt]
+  rw [bvDot_filter_eq (xs := []) (by decide)]
   rfl
 
 theorem bvDot_packOut2_obs49 (out : Out2) :
     bvDot (0x00000000000000000002000000000000#128) (packOut2 out) = out.2.getLsbD 49 := by
-  rw [bvDot_eq_foldl_filter]
-  have hfilt :
-      ((List.range 128).filter fun i =>
-        (0x00000000000000000002000000000000#128 : BitVec 128).getLsbD i) = [49] := by
-    decide
-  rw [hfilt]
+  rw [bvDot_filter_eq (xs := [49]) (by decide)]
   simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor, packOut2]
   rw [BitVec.getLsbD_append]
   simp
 
 theorem bvDot_guess_23_24 (w : BitVec 40) :
     bvDot (0x0001800000#40) w = (w.getLsbD 23 ^^ w.getLsbD 24) := by
-  rw [bvDot_eq_foldl_filter]
-  have hfilt : ((List.range 40).filter fun i => (0x0001800000#40 : BitVec 40).getLsbD i) =
-      [23, 24] := by decide
-  rw [hfilt, List.foldl_cons, List.foldl_cons, List.foldl_nil, Bool.false_xor]
+  rw [bvDot_filter_eq (xs := [23, 24]) (by decide)]
+  simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor]
 
 theorem bvDot_guess_19 (w : BitVec 40) :
     bvDot (0x0000080000#40) w = w.getLsbD 19 := by
-  rw [bvDot_eq_foldl_filter]
-  have hfilt : ((List.range 40).filter fun i => (0x0000080000#40 : BitVec 40).getLsbD i) =
-      [19] := by decide
-  rw [hfilt, List.foldl_cons, List.foldl_nil, Bool.false_xor]
+  rw [bvDot_filter_eq (xs := [19]) (by decide)]
+  simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor]
 
 theorem bvDot_guess_24_25 (w : BitVec 40) :
     bvDot (0x0003000000#40) w = (w.getLsbD 24 ^^ w.getLsbD 25) := by
-  rw [bvDot_eq_foldl_filter]
-  have hfilt : ((List.range 40).filter fun i => (0x0003000000#40 : BitVec 40).getLsbD i) =
-      [24, 25] := by decide
-  rw [hfilt, List.foldl_cons, List.foldl_cons, List.foldl_nil, Bool.false_xor]
+  rw [bvDot_filter_eq (xs := [24, 25]) (by decide)]
+  simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor]
 
 theorem bvDot_guess_24_29 (w : BitVec 40) :
     bvDot (0x0021000000#40) w = (w.getLsbD 24 ^^ w.getLsbD 29) := by
-  rw [bvDot_eq_foldl_filter]
-  have hfilt : ((List.range 40).filter fun i => (0x0021000000#40 : BitVec 40).getLsbD i) =
-      [24, 29] := by decide
-  rw [hfilt, List.foldl_cons, List.foldl_cons, List.foldl_nil, Bool.false_xor]
+  rw [bvDot_filter_eq (xs := [24, 29]) (by decide)]
+  simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor]
 
 theorem bvDot_guess_12_39 (w : BitVec 40) :
     bvDot (0x8000001000#40) w = (w.getLsbD 12 ^^ w.getLsbD 39) := by
-  rw [bvDot_eq_foldl_filter]
-  have hfilt : ((List.range 40).filter fun i => (0x8000001000#40 : BitVec 40).getLsbD i) =
-      [12, 39] := by decide
-  rw [hfilt, List.foldl_cons, List.foldl_cons, List.foldl_nil, Bool.false_xor]
+  rw [bvDot_filter_eq (xs := [12, 39]) (by decide)]
+  simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor]
 
 theorem bvDot_guess_12 (w : BitVec 40) :
     bvDot (0x0000001000#40) w = w.getLsbD 12 := by
-  rw [bvDot_eq_foldl_filter]
-  have hfilt : ((List.range 40).filter fun i => (0x0000001000#40 : BitVec 40).getLsbD i) =
-      [12] := by decide
-  rw [hfilt, List.foldl_cons, List.foldl_nil, Bool.false_xor]
+  rw [bvDot_filter_eq (xs := [12]) (by decide)]
+  simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor]
 
 /-- The six affine coordinates enforced by `tetraConstraints`: three independent pairs
 whose `(true, true)` outcomes are excluded. -/
@@ -203,87 +285,38 @@ def swap6 (i : Fin 40) : Fin 40 :=
 theorem swap6_invol (i : Fin 40) : swap6 (swap6 i) = i := by
   fin_cases i <;> rfl
 
-def permuteBitVec (v : BitVec 40) : BitVec 40 :=
-  bvOfFn fun i => v.getLsbD (swap6 i).1
-
-def permuteEquiv : BitVec 40 ≃ BitVec 40 where
-  toFun := permuteBitVec
-  invFun := permuteBitVec
-  left_inv v := by
-    apply BitVec.eq_of_getLsbD_eq
-    intro i hi
-    unfold permuteBitVec
-    rw [getLsbD_bvOfFn _ i hi, getLsbD_bvOfFn _ (swap6 ⟨i, hi⟩).1 (swap6 ⟨i, hi⟩).2, swap6_invol]
-  right_inv v := by
-    apply BitVec.eq_of_getLsbD_eq
-    intro i hi
-    unfold permuteBitVec
-    rw [getLsbD_bvOfFn _ i hi, getLsbD_bvOfFn _ (swap6 ⟨i, hi⟩).1 (swap6 ⟨i, hi⟩).2, swap6_invol]
-
-def splitBv (z : BitVec 40) : BitVec 6 × BitVec 34 :=
-  (bvOfFn fun i => z.getLsbD i.1, bvOfFn fun i => z.getLsbD (6 + i.1))
-
-def unsplitBv (p : BitVec 6 × BitVec 34) : BitVec 40 :=
-  bvOfFn fun i => if i.1 < 6 then p.1.getLsbD i.1 else p.2.getLsbD (i.1 - 6)
-
-def splitEquiv : BitVec 40 ≃ BitVec 6 × BitVec 34 where
-  toFun := splitBv
-  invFun := unsplitBv
-  left_inv z := by
-    apply BitVec.eq_of_getLsbD_eq
-    intro i hi
-    unfold unsplitBv splitBv
-    rw [getLsbD_bvOfFn _ i hi]
-    dsimp only
-    split_ifs with h6
-    · rw [getLsbD_bvOfFn _ i h6]
-    · have hsub : i - 6 < 34 := by omega
-      rw [getLsbD_bvOfFn _ (i - 6) hsub]
-      dsimp only
-      rw [show 6 + (i - 6) = i from by omega]
-  right_inv p := by
-    rcases p with ⟨u, r⟩
-    apply Prod.ext
-    · apply BitVec.eq_of_getLsbD_eq
-      intro i hi
-      unfold splitBv unsplitBv
-      rw [getLsbD_bvOfFn _ i hi, getLsbD_bvOfFn _ i (by omega)]
-      simp [hi]
-    · apply BitVec.eq_of_getLsbD_eq
-      intro i hi
-      unfold splitBv unsplitBv
-      rw [getLsbD_bvOfFn _ i hi, getLsbD_bvOfFn _ (6 + i) (by omega)]
-      simp
+def permuteEquiv : BitVec 40 ≃ BitVec 40 :=
+  bvPermEquiv ⟨swap6, swap6, swap6_invol, swap6_invol⟩
 
 def totalEquiv (out : Out2) : BitVec 40 ≃ BitVec 6 × BitVec 34 :=
-  (phiEquiv out).trans (permuteEquiv.trans splitEquiv)
+  (phiEquiv out).trans (permuteEquiv.trans (bvSplitEquiv 6 34))
 
 def Valid6 (u : BitVec 6) : Bool :=
   (!(u.getLsbD 0 && u.getLsbD 1)) &&
   (!(u.getLsbD 2 && u.getLsbD 3)) &&
   (!(u.getLsbD 4 && u.getLsbD 5))
 
+theorem totalEquiv_coord (out : Out2) (w : BitVec 40) (j : Nat) (hj : j < 6) :
+    (totalEquiv out w).1.getLsbD j = (phiEquiv out w).getLsbD (swap6 ⟨j, by omega⟩).1 := by
+  simp only [totalEquiv, Equiv.trans_apply, permuteEquiv]
+  rw [getLsbD_bvSplitEquiv_fst 6 34 _ j hj, getLsbD_bvPermEquiv _ _ j (by omega)]
+  rfl
+
 theorem satisfiesPolytope_iff_valid6 (out : Out2) (w : BitVec 40) :
     SatisfiesPolytope tetraConstraints out w ↔ Valid6 (totalEquiv out w).1 = true := by
   rw [satisfiesPolytope_tetraConstraints_iff]
   have hb0 : (totalEquiv out w).1.getLsbD 0 = triCoord0 w := by
-    simp [totalEquiv, splitEquiv, splitBv, permuteEquiv, permuteBitVec, swap6, phiEquiv, phiFwd,
-      triCoord0, BitVec.getLsbD_eq_getElem]
+    rw [totalEquiv_coord _ _ 0 (by decide)]; simp [swap6, phiEquiv, phiFwd, triCoord0]
   have hb1 : (totalEquiv out w).1.getLsbD 1 = triCoord1 w := by
-    simp [totalEquiv, splitEquiv, splitBv, permuteEquiv, permuteBitVec, swap6, phiEquiv, phiFwd,
-      triCoord1, BitVec.getLsbD_eq_getElem]
+    rw [totalEquiv_coord _ _ 1 (by decide)]; simp [swap6, phiEquiv, phiFwd, triCoord1]
   have hb2 : (totalEquiv out w).1.getLsbD 2 = triCoord2 w := by
-    simp [totalEquiv, splitEquiv, splitBv, permuteEquiv, permuteBitVec, swap6, phiEquiv, phiFwd,
-      triCoord2, BitVec.getLsbD_eq_getElem]
+    rw [totalEquiv_coord _ _ 2 (by decide)]; simp [swap6, phiEquiv, phiFwd, triCoord2]
   have hb3 : (totalEquiv out w).1.getLsbD 3 = triCoord3 w := by
-    simp [totalEquiv, splitEquiv, splitBv, permuteEquiv, permuteBitVec, swap6, phiEquiv, phiFwd,
-      triCoord3, BitVec.getLsbD_eq_getElem]
+    rw [totalEquiv_coord _ _ 3 (by decide)]; simp [swap6, phiEquiv, phiFwd, triCoord3]
   have hb4 : (totalEquiv out w).1.getLsbD 4 = triCoord4 w := by
-    simp [totalEquiv, splitEquiv, splitBv, permuteEquiv, permuteBitVec, swap6, phiEquiv, phiFwd,
-      triCoord4, BitVec.getLsbD_eq_getElem]
+    rw [totalEquiv_coord _ _ 4 (by decide)]; simp [swap6, phiEquiv, phiFwd, triCoord4]
   have hb5 : (totalEquiv out w).1.getLsbD 5 = triCoord5 out w := by
-    simp [totalEquiv, splitEquiv, splitBv, permuteEquiv, permuteBitVec, swap6, phiEquiv, phiFwd,
-      triCoord5, BitVec.getLsbD_eq_getElem]
+    rw [totalEquiv_coord _ _ 5 (by decide)]; simp [swap6, phiEquiv, phiFwd, triCoord5]
   simp only [Valid6, hb0, hb1, hb2, hb3, hb4, hb5, InTriangle, Bool.and_eq_true, Bool.not_eq_true']
   tauto
 
@@ -604,18 +637,6 @@ theorem decomp38_sound (s : In2) :
 
 /-! ### Elementary 1-bit affine shear involutions -/
 
-theorem foldl_xor_congr (xs : List Nat) (f g : Nat → Bool) (init : Bool)
-    (h : ∀ i ∈ xs, f i = g i) :
-    xs.foldl (fun acc i => acc ^^ f i) init =
-      xs.foldl (fun acc i => acc ^^ g i) init := by
-  induction xs generalizing init with
-  | nil => rfl
-  | cons x xs ih =>
-    simp only [List.foldl_cons]
-    have hx : f x = g x := h x (by simp)
-    rw [hx]
-    exact ih (init ^^ g x) (fun i hi => h i (by simp [hi]))
-
 /-- XOR `bvDot mask w ^^ c` into bit `p` while leaving all other bits unchanged. -/
 def shearBitFun (p : Fin 40) (mask : BitVec 40) (c : Bool) (w : BitVec 40) : BitVec 40 :=
   bvOfFn fun i =>
@@ -717,11 +738,6 @@ tetrahedral components. -/
 def phiEquiv38 (out : Out2) : BitVec 40 ≃ BitVec 40 :=
   (phi5 out).trans ((phi9 out).trans ((phi3 out).trans (phi241 out)))
 
-theorem bvDot_filter_eq {mask w : BitVec 40} {xs : List Nat}
-    (hfilt : ((List.range 40).filter fun i => mask.getLsbD i) = xs) :
-    bvDot mask w = xs.foldl (fun acc i => acc ^^ w.getLsbD i) false := by
-  rw [bvDot_eq_foldl_filter, hfilt]
-
 theorem phi5_preserves (out : Out2) (w : BitVec 40) (i : Nat) (hi : i < 40)
     (h1 : i ≠ 31) (h2 : i ≠ 26) (h3 : i ≠ 13) :
     (phi5 out w).getLsbD i = w.getLsbD i := by
@@ -760,7 +776,7 @@ theorem phiEquiv38_bit24 (out : Out2) (w : BitVec 40) :
   simp only [phi3, Equiv.trans_apply]
   rw [getLsbD_shearBit_ne _ _ _ _ _ 24 (by decide) (by decide),
     getLsbD_shearBit_eq ⟨24, by decide⟩]
-  rw [bvDot_filter_eq (xs := [23]) (by decide)]
+  rw [bvDot_filter_eq (n := 40) (xs := [23]) (by decide)]
   simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor]
   rw [getLsbD_shearBit_ne _ _ _ _ _ 24 (by decide) (by decide),
     getLsbD_shearBit_ne _ _ _ _ _ 24 (by decide) (by decide),
@@ -792,7 +808,7 @@ theorem phiEquiv38_bit25 (out : Out2) (w : BitVec 40) :
   rw [getLsbD_shearBit_ne _ _ _ _ _ 25 (by decide) (by decide),
     getLsbD_shearBit_ne _ _ _ _ _ 25 (by decide) (by decide),
     getLsbD_shearBit_eq ⟨25, by decide⟩]
-  rw [bvDot_filter_eq (xs := [24]) (by decide)]
+  rw [bvDot_filter_eq (n := 40) (xs := [24]) (by decide)]
   simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor]
   rw [getLsbD_shearBit_ne _ _ _ _ _ 25 (by decide) (by decide),
     getLsbD_shearBit_ne _ _ _ _ _ 25 (by decide) (by decide),
@@ -814,7 +830,7 @@ theorem phiEquiv38_bit29 (out : Out2) (w : BitVec 40) :
     getLsbD_shearBit_ne _ _ _ _ _ 29 (by decide) (by decide),
     getLsbD_shearBit_ne _ _ _ _ _ 29 (by decide) (by decide),
     getLsbD_shearBit_eq ⟨29, by decide⟩]
-  rw [bvDot_filter_eq (xs := [24]) (by decide)]
+  rw [bvDot_filter_eq (n := 40) (xs := [24]) (by decide)]
   simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor]
   rw [getLsbD_shearBit_ne _ _ _ _ _ 29 (by decide) (by decide),
     getLsbD_shearBit_ne _ _ _ _ _ 24 (by decide) (by decide),
@@ -853,9 +869,6 @@ theorem phiEquiv38_bit12 (out : Out2) (w : BitVec 40) :
     phi5_preserves _ _ 12 (by decide) (by decide) (by decide) (by decide)]
   unfold triCoord5
   cases out.2.getLsbD 49 <;> cases w.getLsbD 12 <;> rfl
-
-local instance : Std.Associative xor := ⟨Bool.xor_assoc⟩
-local instance : Std.Commutative xor := ⟨Bool.xor_comm⟩
 
 theorem phiEquiv38_bit36 (out : Out2) (w : BitVec 40) :
     (phiEquiv38 out w).getLsbD 36 =
@@ -903,7 +916,7 @@ theorem phiEquiv38_bit28 (out : Out2) (w : BitVec 40) :
     phi3_preserves _ _ 28 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)]
   simp only [phi9, Equiv.trans_apply]
   rw [getLsbD_shearBit_eq ⟨28, by decide⟩]
-  rw [bvDot_filter_eq (xs := [2]) (by decide)]
+  rw [bvDot_filter_eq (n := 40) (xs := [2]) (by decide)]
   simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor]
   rw [getLsbD_shearBit_ne _ _ _ _ _ 28 (by decide) (by decide),
     getLsbD_shearBit_ne _ _ _ _ _ 2 (by decide) (by decide),
@@ -959,7 +972,7 @@ theorem phiEquiv38_bit23 (out : Out2) (w : BitVec 40) :
   rw [phi241_preserves _ _ 23 (by decide) (by decide) (by decide)]
   simp only [phi3, Equiv.trans_apply]
   rw [getLsbD_shearBit_eq ⟨23, by decide⟩]
-  rw [bvDot_filter_eq (xs := [18]) (by decide)]
+  rw [bvDot_filter_eq (n := 40) (xs := [18]) (by decide)]
   simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor]
   rw [getLsbD_shearBit_ne _ _ _ _ _ 23 (by decide) (by decide),
     getLsbD_shearBit_ne _ _ _ _ _ 23 (by decide) (by decide),
@@ -987,7 +1000,7 @@ theorem phiEquiv38_bit13 (out : Out2) (w : BitVec 40) :
     phi9_preserves _ _ 13 (by decide) (by decide) (by decide)]
   simp only [phi5, Equiv.trans_apply]
   rw [getLsbD_shearBit_eq ⟨13, by decide⟩]
-  rw [bvDot_filter_eq (xs := [0, 15]) (by decide)]
+  rw [bvDot_filter_eq (n := 40) (xs := [0, 15]) (by decide)]
   simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor]
   rw [getLsbD_shearBit_ne _ _ _ _ _ 13 (by decide) (by decide),
     getLsbD_shearBit_ne _ _ _ _ _ 13 (by decide) (by decide),
@@ -1028,7 +1041,7 @@ theorem phiEquiv38_bit26 (out : Out2) (w : BitVec 40) :
   simp only [phi5, Equiv.trans_apply]
   rw [getLsbD_shearBit_ne _ _ _ _ _ 26 (by decide) (by decide),
     getLsbD_shearBit_eq ⟨26, by decide⟩]
-  rw [bvDot_filter_eq (xs := [0, 13, 15]) (by decide)]
+  rw [bvDot_filter_eq (n := 40) (xs := [0, 13, 15]) (by decide)]
   simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor]
   rw [getLsbD_shearBit_ne _ _ _ _ _ 26 (by decide) (by decide),
     getLsbD_shearBit_ne _ _ _ _ _ 0 (by decide) (by decide),
@@ -1058,61 +1071,13 @@ theorem perm14_inv_left (i : Fin 40) : perm14Inv (perm14 i) = i := by
 theorem perm14_inv_right (j : Fin 40) : perm14 (perm14Inv j) = j := by
   fin_cases j <;> rfl
 
-def permuteEquiv38 : BitVec 40 ≃ BitVec 40 where
-  toFun v := bvOfFn fun i => v.getLsbD (perm14 i).1
-  invFun v := bvOfFn fun j => v.getLsbD (perm14Inv j).1
-  left_inv v := by
-    apply BitVec.eq_of_getLsbD_eq
-    intro j hj
-    rw [getLsbD_bvOfFn _ j hj, getLsbD_bvOfFn _ (perm14Inv ⟨j, hj⟩).1 (perm14Inv ⟨j, hj⟩).2]
-    congr 1
-    exact congrArg Fin.val (perm14_inv_right ⟨j, hj⟩)
-  right_inv v := by
-    apply BitVec.eq_of_getLsbD_eq
-    intro i hi
-    rw [getLsbD_bvOfFn _ i hi, getLsbD_bvOfFn _ (perm14 ⟨i, hi⟩).1 (perm14 ⟨i, hi⟩).2]
-    congr 1
-    exact congrArg Fin.val (perm14_inv_left ⟨i, hi⟩)
-
-def splitBv14 (z : BitVec 40) : BitVec 14 × BitVec 26 :=
-  (bvOfFn fun i => z.getLsbD i.1, bvOfFn fun i => z.getLsbD (14 + i.1))
-
-def unsplitBv14 (p : BitVec 14 × BitVec 26) : BitVec 40 :=
-  bvOfFn fun i => if i.1 < 14 then p.1.getLsbD i.1 else p.2.getLsbD (i.1 - 14)
-
-def splitEquiv14 : BitVec 40 ≃ BitVec 14 × BitVec 26 where
-  toFun := splitBv14
-  invFun := unsplitBv14
-  left_inv z := by
-    apply BitVec.eq_of_getLsbD_eq
-    intro i hi
-    unfold unsplitBv14 splitBv14
-    rw [getLsbD_bvOfFn _ i hi]
-    dsimp only
-    split_ifs with h14
-    · rw [getLsbD_bvOfFn _ i h14]
-    · have hsub : i - 14 < 26 := by omega
-      rw [getLsbD_bvOfFn _ (i - 14) hsub]
-      dsimp only
-      rw [show 14 + (i - 14) = i from by omega]
-  right_inv p := by
-    rcases p with ⟨u, r⟩
-    apply Prod.ext
-    · apply BitVec.eq_of_getLsbD_eq
-      intro i hi
-      unfold splitBv14 unsplitBv14
-      rw [getLsbD_bvOfFn _ i hi, getLsbD_bvOfFn _ i (by omega)]
-      simp [hi]
-    · apply BitVec.eq_of_getLsbD_eq
-      intro i hi
-      unfold splitBv14 unsplitBv14
-      rw [getLsbD_bvOfFn _ i hi, getLsbD_bvOfFn _ (14 + i) (by omega)]
-      simp
+def permuteEquiv38 : BitVec 40 ≃ BitVec 40 :=
+  bvPermEquiv ⟨perm14, perm14Inv, perm14_inv_left, perm14_inv_right⟩
 
 /-- Complete coordinate equivalence routing all 14 tetrahedral constraint coordinates into
 `BitVec 14` and the 26 remaining unconstrained bits into `BitVec 26`. -/
 def totalEquiv38 (out : Out2) : BitVec 40 ≃ BitVec 14 × BitVec 26 :=
-  (phiEquiv38 out).trans (permuteEquiv38.trans splitEquiv14)
+  (phiEquiv38 out).trans (permuteEquiv38.trans (bvSplitEquiv 14 26))
 
 def Valid14 (u : BitVec 14) : Bool :=
   (!(u.getLsbD 0 && u.getLsbD 1)) &&
@@ -1124,9 +1089,9 @@ def Valid14 (u : BitVec 14) : Bool :=
 
 theorem totalEquiv38_coord (out : Out2) (w : BitVec 40) (j : Nat) (hj : j < 14) :
     (totalEquiv38 out w).1.getLsbD j = (phiEquiv38 out w).getLsbD (perm14 ⟨j, by omega⟩).1 := by
-  simp only [totalEquiv38, Equiv.trans_apply, splitEquiv14, permuteEquiv38]
-  dsimp only [Equiv.coe_fn_mk, splitBv14]
-  rw [getLsbD_bvOfFn _ j hj, getLsbD_bvOfFn _ j (by omega)]
+  simp only [totalEquiv38, Equiv.trans_apply, permuteEquiv38]
+  rw [getLsbD_bvSplitEquiv_fst 14 26 _ j hj, getLsbD_bvPermEquiv _ _ j (by omega)]
+  rfl
 
 theorem satisfiesDecomp38_iff_valid14 (out : Out2) (w : BitVec 40) :
     SatisfiesDecomp38 out w ↔ Valid14 (totalEquiv38 out w).1 = true := by
@@ -1520,35 +1485,6 @@ theorem decomp148_sound (s : In2) :
 
 /-! ### Expressing the 15 new forms in `(phiEquiv38 out w, obs4 out)` coordinates -/
 
-theorem foldl_xor_xor (xs : List Nat) (f g : Nat → Bool) (i1 i2 : Bool) :
-    xs.foldl (fun acc i => acc ^^ (f i ^^ g i)) (i1 ^^ i2) =
-      (xs.foldl (fun acc i => acc ^^ f i) i1 ^^ xs.foldl (fun acc i => acc ^^ g i) i2) := by
-  induction xs generalizing i1 i2 with
-  | nil => rfl
-  | cons x xs ih =>
-    simp only [List.foldl_cons]
-    have hinit : ((i1 ^^ i2) ^^ (f x ^^ g x)) = ((i1 ^^ f x) ^^ (i2 ^^ g x)) := by ac_rfl
-    rw [hinit, ih]
-
-theorem bvDot_xor_mask {n : Nat} (a b v : BitVec n) :
-    bvDot (a ^^^ b) v = (bvDot a v ^^ bvDot b v) := by
-  unfold bvDot
-  have hcongr :
-      (List.range n).foldl (fun acc i => acc ^^ ((a ^^^ b).getLsbD i && v.getLsbD i)) false =
-        (List.range n).foldl
-          (fun acc i => acc ^^ ((a.getLsbD i && v.getLsbD i) ^^ (b.getLsbD i && v.getLsbD i)))
-          (false ^^ false) := by
-    apply foldl_xor_congr
-    intro i _
-    simp only [BitVec.getLsbD_xor]
-    cases a.getLsbD i <;> cases b.getLsbD i <;> cases v.getLsbD i <;> rfl
-  rw [hcongr, foldl_xor_xor]
-
-theorem bvDot128_filter_eq {mask v : BitVec 128} {xs : List Nat}
-    (hfilt : ((List.range 128).filter fun i => mask.getLsbD i) = xs) :
-    bvDot mask v = xs.foldl (fun acc i => acc ^^ v.getLsbD i) false := by
-  rw [bvDot_eq_foldl_filter, hfilt]
-
 theorem phiEquiv38_preserves_untouched (out : Out2) (w : BitVec 40) (i : Nat) (hi : i < 40)
     (h241a : i ≠ 39) (h241b : i ≠ 12)
     (h3a : i ≠ 8) (h3b : i ≠ 29) (h3c : i ≠ 25) (h3d : i ≠ 24) (h3e : i ≠ 23)
@@ -1602,9 +1538,6 @@ def obs4 (out : Out2) : BitVec 4 :=
 @[simp] theorem obs4_bit3 (out : Out2) : (obs4 out).getLsbD 3 = (packOut2 out).getLsbD 31 := by
   simp [obs4]
 
-theorem bool_xor_cancel_2 (a b : Bool) : (a ^^ (a ^^ b)) = b := by
-  cases a <;> cases b <;> rfl
-
 theorem c4f1_eq (out : Out2) (w : BitVec 40) :
     c4f1.eval out w =
       ((phiEquiv38 out w).getLsbD 8 ^^ (phiEquiv38 out w).getLsbD 23 ^^
@@ -1616,8 +1549,8 @@ theorem c4f1_eq (out : Out2) (w : BitVec 40) :
   rw [bvDot_xor_mask, bvDot_xor_mask, bvDot_xor_mask]
   rw [show c4f1.obsMask = c3b.obsMask from rfl,
     show c5a.obsMask = 0x0#128 from rfl, bvDot_zero_obs]
-  rw [bvDot128_filter_eq (mask := c3c.obsMask) (xs := [93]) (by decide),
-    bvDot128_filter_eq (mask := c5c.obsMask) (xs := [110]) (by decide)]
+  rw [bvDot_filter_eq (mask := c3c.obsMask) (xs := [93]) (by decide),
+    bvDot_filter_eq (mask := c5c.obsMask) (xs := [110]) (by decide)]
   simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor, Bool.xor_false,
     show c4f1.const = false from rfl, show c3b.const = false from rfl,
     show c3c.const = false from rfl, show c5a.const = false from rfl,
@@ -1641,8 +1574,8 @@ theorem c4f2_eq (out : Out2) (w : BitVec 40) :
   simp only [AffineBit.eval]
   rw [show c4f2.guessMask = c5a.guessMask ^^^ c5c.guessMask from by decide, bvDot_xor_mask]
   rw [show c5a.obsMask = 0x0#128 from rfl, bvDot_zero_obs,
-    bvDot128_filter_eq (mask := c4f2.obsMask) (xs := [93]) (by decide),
-    bvDot128_filter_eq (mask := c5c.obsMask) (xs := [110]) (by decide)]
+    bvDot_filter_eq (mask := c4f2.obsMask) (xs := [93]) (by decide),
+    bvDot_filter_eq (mask := c5c.obsMask) (xs := [110]) (by decide)]
   simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor, Bool.xor_false,
     show c4f2.const = false from rfl, show c5a.const = false from rfl,
     show c5c.const = false from rfl]
@@ -1671,7 +1604,7 @@ theorem c6f2_eq (out : Out2) (w : BitVec 40) :
   simp only [AffineBit.eval]
   rw [show c6f2.obsMask = 0x0#128 from rfl, bvDot_zero_obs,
     show c5a.obsMask = 0x0#128 from rfl, bvDot_zero_obs,
-    bvDot128_filter_eq (mask := c5c.obsMask) (xs := [110]) (by decide),
+    bvDot_filter_eq (mask := c5c.obsMask) (xs := [110]) (by decide),
     bvDot_filter_eq (mask := c6f2.guessMask) (xs := [24, 26, 29, 33]) (by decide),
     bvDot_filter_eq (mask := c5a.guessMask) (xs := [0, 13, 15]) (by decide),
     bvDot_filter_eq (mask := c5c.guessMask) (xs := [0, 13, 15, 26]) (by decide)]
@@ -1698,7 +1631,7 @@ theorem c7f1_eq (out : Out2) (w : BitVec 40) :
   simp only [AffineBit.eval]
   rw [show c7f1.obsMask = 0x0#128 from rfl, bvDot_zero_obs,
     show c5a.obsMask = 0x0#128 from rfl, bvDot_zero_obs,
-    bvDot128_filter_eq (mask := c5c.obsMask) (xs := [110]) (by decide),
+    bvDot_filter_eq (mask := c5c.obsMask) (xs := [110]) (by decide),
     bvDot_filter_eq (mask := c7f1.guessMask) (xs := [24, 26, 29, 37]) (by decide),
     bvDot_filter_eq (mask := c5a.guessMask) (xs := [0, 13, 15]) (by decide),
     bvDot_filter_eq (mask := c5c.guessMask) (xs := [0, 13, 15, 26]) (by decide)]
@@ -1724,8 +1657,8 @@ theorem c7f2_eq (out : Out2) (w : BitVec 40) :
   unfold triCoord3
   simp only [AffineBit.eval]
   rw [show c5a.obsMask = 0x0#128 from rfl, bvDot_zero_obs,
-    bvDot128_filter_eq (mask := c7f2.obsMask) (xs := [14]) (by decide),
-    bvDot128_filter_eq (mask := c5c.obsMask) (xs := [110]) (by decide),
+    bvDot_filter_eq (mask := c7f2.obsMask) (xs := [14]) (by decide),
+    bvDot_filter_eq (mask := c5c.obsMask) (xs := [110]) (by decide),
     bvDot_filter_eq (mask := c7f2.guessMask) (xs := [24, 26, 29]) (by decide),
     bvDot_filter_eq (mask := c5a.guessMask) (xs := [0, 13, 15]) (by decide),
     bvDot_filter_eq (mask := c5c.guessMask) (xs := [0, 13, 15, 26]) (by decide)]
@@ -1750,7 +1683,7 @@ theorem c10f1_eq (out : Out2) (w : BitVec 40) :
   unfold triCoord3
   simp only [AffineBit.eval]
   rw [show c10f1.obsMask = c3b.obsMask from rfl,
-    bvDot128_filter_eq (mask := c3c.obsMask) (xs := [93]) (by decide),
+    bvDot_filter_eq (mask := c3c.obsMask) (xs := [93]) (by decide),
     bvDot_filter_eq (mask := c10f1.guessMask) (xs := [8, 19, 20, 23, 24, 29, 33]) (by decide),
     bvDot_filter_eq (mask := c3b.guessMask) (xs := [8, 18, 19, 20]) (by decide),
     bvDot_filter_eq (mask := c3c.guessMask) (xs := [18, 23]) (by decide)]
@@ -1775,7 +1708,7 @@ theorem c10f2_eq (out : Out2) (w : BitVec 40) :
   rw [phiEquiv38_bit29, phiEquiv38_bit33, obs4_bit0]
   unfold triCoord3
   simp only [AffineBit.eval]
-  rw [bvDot128_filter_eq (mask := c10f2.obsMask) (xs := [93]) (by decide),
+  rw [bvDot_filter_eq (mask := c10f2.obsMask) (xs := [93]) (by decide),
     bvDot_filter_eq (mask := c10f2.guessMask) (xs := [24, 29, 33]) (by decide)]
   simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor, Bool.xor_false,
     show c10f2.const = false from rfl]
@@ -1789,7 +1722,7 @@ theorem c11f0_eq (out : Out2) (w : BitVec 40) :
   unfold triCoord3
   simp only [AffineBit.eval]
   rw [show c11f0.obsMask = c3b.obsMask from rfl,
-    bvDot128_filter_eq (mask := c3c.obsMask) (xs := [93]) (by decide),
+    bvDot_filter_eq (mask := c3c.obsMask) (xs := [93]) (by decide),
     bvDot_filter_eq (mask := c11f0.guessMask) (xs := [8, 19, 20, 23, 24, 29, 37]) (by decide),
     bvDot_filter_eq (mask := c3b.guessMask) (xs := [8, 18, 19, 20]) (by decide),
     bvDot_filter_eq (mask := c3c.guessMask) (xs := [18, 23]) (by decide)]
@@ -1812,7 +1745,7 @@ theorem c11f1_eq (out : Out2) (w : BitVec 40) :
     c11f1.eval out w = ((phiEquiv38 out w).getLsbD 37 ^^ (obs4 out).getLsbD 2) := by
   rw [phiEquiv38_bit37, obs4_bit2]
   simp only [AffineBit.eval]
-  rw [bvDot128_filter_eq (mask := c11f1.obsMask) (xs := [14]) (by decide),
+  rw [bvDot_filter_eq (mask := c11f1.obsMask) (xs := [14]) (by decide),
     bvDot_filter_eq (mask := c11f1.guessMask) (xs := [37]) (by decide)]
   simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor, Bool.xor_false,
     show c11f1.const = false from rfl]
@@ -1824,7 +1757,7 @@ theorem c11f2_eq (out : Out2) (w : BitVec 40) :
   rw [phiEquiv38_bit29, phiEquiv38_bit37, obs4_bit0]
   unfold triCoord3
   simp only [AffineBit.eval]
-  rw [bvDot128_filter_eq (mask := c11f2.obsMask) (xs := [93]) (by decide),
+  rw [bvDot_filter_eq (mask := c11f2.obsMask) (xs := [93]) (by decide),
     bvDot_filter_eq (mask := c11f2.guessMask) (xs := [24, 29, 37]) (by decide)]
   simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor, Bool.xor_false,
     show c11f2.const = false from rfl]
@@ -1842,7 +1775,7 @@ theorem c12f2_eq (out : Out2) (w : BitVec 40) :
     c12f2.eval out w = ((phiEquiv38 out w).getLsbD 33 ^^ (obs4 out).getLsbD 2) := by
   rw [phiEquiv38_bit33, obs4_bit2]
   simp only [AffineBit.eval]
-  rw [bvDot128_filter_eq (mask := c12f2.obsMask) (xs := [14]) (by decide),
+  rw [bvDot_filter_eq (mask := c12f2.obsMask) (xs := [14]) (by decide),
     bvDot_filter_eq (mask := c12f2.guessMask) (xs := [33]) (by decide)]
   simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor, Bool.xor_false,
     show c12f2.const = false from rfl]
@@ -1852,7 +1785,7 @@ theorem c13f1_eq (out : Out2) (w : BitVec 40) :
     c13f1.eval out w = ((phiEquiv38 out w).getLsbD 38 ^^ (obs4 out).getLsbD 3) := by
   rw [phiEquiv38_bit38, obs4_bit3]
   simp only [AffineBit.eval]
-  rw [bvDot128_filter_eq (mask := c13f1.obsMask) (xs := [31]) (by decide),
+  rw [bvDot_filter_eq (mask := c13f1.obsMask) (xs := [31]) (by decide),
     bvDot_filter_eq (mask := c13f1.guessMask) (xs := [38]) (by decide)]
   simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor, Bool.xor_false,
     show c13f1.const = false from rfl]
@@ -1885,75 +1818,11 @@ theorem perm18_inv_left (i : Fin 40) : perm18Inv (perm18 i) = i := by
 theorem perm18_inv_right (j : Fin 40) : perm18 (perm18Inv j) = j := by
   fin_cases j <;> rfl
 
-def permuteEquiv148 : BitVec 40 ≃ BitVec 40 where
-  toFun v := bvOfFn fun i => v.getLsbD (perm18 i).1
-  invFun v := bvOfFn fun j => v.getLsbD (perm18Inv j).1
-  left_inv v := by
-    apply BitVec.eq_of_getLsbD_eq
-    intro j hj
-    rw [getLsbD_bvOfFn _ j hj, getLsbD_bvOfFn _ (perm18Inv ⟨j, hj⟩).1 (perm18Inv ⟨j, hj⟩).2]
-    congr 1
-    exact congrArg Fin.val (perm18_inv_right ⟨j, hj⟩)
-  right_inv v := by
-    apply BitVec.eq_of_getLsbD_eq
-    intro i hi
-    rw [getLsbD_bvOfFn _ i hi, getLsbD_bvOfFn _ (perm18 ⟨i, hi⟩).1 (perm18 ⟨i, hi⟩).2]
-    congr 1
-    exact congrArg Fin.val (perm18_inv_left ⟨i, hi⟩)
+def permuteEquiv148 : BitVec 40 ≃ BitVec 40 :=
+  bvPermEquiv ⟨perm18, perm18Inv, perm18_inv_left, perm18_inv_right⟩
 
-def splitBv18 (z : BitVec 40) : BitVec 6 × BitVec 12 × BitVec 22 :=
-  (bvOfFn fun i => z.getLsbD i.1,
-   bvOfFn fun i => z.getLsbD (6 + i.1),
-   bvOfFn fun i => z.getLsbD (18 + i.1))
-
-def unsplitBv18 (p : BitVec 6 × BitVec 12 × BitVec 22) : BitVec 40 :=
-  bvOfFn fun i =>
-    if i.1 < 6 then p.1.getLsbD i.1
-    else if i.1 < 18 then p.2.1.getLsbD (i.1 - 6)
-    else p.2.2.getLsbD (i.1 - 18)
-
-def splitEquiv18 : BitVec 40 ≃ BitVec 6 × BitVec 12 × BitVec 22 where
-  toFun := splitBv18
-  invFun := unsplitBv18
-  left_inv z := by
-    apply BitVec.eq_of_getLsbD_eq
-    intro i hi
-    unfold unsplitBv18 splitBv18
-    rw [getLsbD_bvOfFn _ i hi]
-    dsimp only
-    split_ifs with h6 h18
-    · rw [getLsbD_bvOfFn _ i h6]
-    · have hsub : i - 6 < 12 := by omega
-      rw [getLsbD_bvOfFn _ (i - 6) hsub]
-      dsimp only
-      rw [show 6 + (i - 6) = i from by omega]
-    · have hsub : i - 18 < 22 := by omega
-      rw [getLsbD_bvOfFn _ (i - 18) hsub]
-      dsimp only
-      rw [show 18 + (i - 18) = i from by omega]
-  right_inv p := by
-    rcases p with ⟨u6, u12, r22⟩
-    apply Prod.ext
-    · apply BitVec.eq_of_getLsbD_eq
-      intro i hi
-      unfold splitBv18 unsplitBv18
-      rw [getLsbD_bvOfFn _ i hi, getLsbD_bvOfFn _ i (by omega)]
-      simp [hi]
-    · apply Prod.ext
-      · apply BitVec.eq_of_getLsbD_eq
-        intro i hi
-        unfold splitBv18 unsplitBv18
-        rw [getLsbD_bvOfFn _ i hi, getLsbD_bvOfFn _ (6 + i) (by omega)]
-        dsimp only
-        simp [show ¬(6 + i < 6) from by omega, show 6 + i < 18 from by omega,
-          show 6 + i - 6 = i from by omega]
-      · apply BitVec.eq_of_getLsbD_eq
-        intro i hi
-        unfold splitBv18 unsplitBv18
-        rw [getLsbD_bvOfFn _ i hi, getLsbD_bvOfFn _ (18 + i) (by omega)]
-        dsimp only
-        simp [show ¬(18 + i < 6) from by omega, show ¬(18 + i < 18) from by omega,
-          show 18 + i - 18 = i from by omega]
+def splitEquiv18 : BitVec 40 ≃ BitVec 6 × BitVec 12 × BitVec 22 :=
+  (bvSplitEquiv 6 34).trans (Equiv.prodCongr (Equiv.refl _) (bvSplitEquiv 12 22))
 
 /-- Complete coordinate equivalence routing the 3 independent triangles into `BitVec 6`, the 12
 Component 2 coordinates into `BitVec 12`, and the 22 free bits into `BitVec 22`. -/
@@ -1962,16 +1831,19 @@ def totalEquiv148 (out : Out2) : BitVec 40 ≃ BitVec 6 × BitVec 12 × BitVec 2
 
 theorem totalEquiv148_fst (out : Out2) (w : BitVec 40) (j : Nat) (hj : j < 6) :
     (totalEquiv148 out w).1.getLsbD j = (phiEquiv38 out w).getLsbD (perm18 ⟨j, by omega⟩).1 := by
-  simp only [totalEquiv148, Equiv.trans_apply, splitEquiv18, permuteEquiv148]
-  dsimp only [Equiv.coe_fn_mk, splitBv18]
-  rw [getLsbD_bvOfFn _ j hj, getLsbD_bvOfFn _ j (by omega)]
+  simp only [totalEquiv148, Equiv.trans_apply, splitEquiv18, Equiv.prodCongr_apply, Prod.map_fst,
+    Equiv.refl_apply, permuteEquiv148]
+  rw [getLsbD_bvSplitEquiv_fst 6 34 _ j hj, getLsbD_bvPermEquiv _ _ j (by omega)]
+  rfl
 
 theorem totalEquiv148_snd (out : Out2) (w : BitVec 40) (j : Nat) (hj : j < 12) :
     (totalEquiv148 out w).2.1.getLsbD j =
       (phiEquiv38 out w).getLsbD (perm18 ⟨6 + j, by omega⟩).1 := by
-  simp only [totalEquiv148, Equiv.trans_apply, splitEquiv18, permuteEquiv148]
-  dsimp only [Equiv.coe_fn_mk, splitBv18]
-  rw [getLsbD_bvOfFn _ j hj, getLsbD_bvOfFn _ (6 + j) (by omega)]
+  simp only [totalEquiv148, Equiv.trans_apply, splitEquiv18, Equiv.prodCongr_apply, Prod.map_snd,
+    permuteEquiv148]
+  rw [getLsbD_bvSplitEquiv_fst 12 22 _ j hj, getLsbD_bvSplitEquiv_snd 6 34 _ j (by omega),
+    getLsbD_bvPermEquiv _ _ (6 + j) (by omega)]
+  rfl
 
 /-- Validity of a 12-bit Component 2 vector given the 4 observation bits `obs4 out`. -/
 def comp2Valid (o : BitVec 4) (u : BitVec 12) : Bool :=
