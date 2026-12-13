@@ -1446,266 +1446,190 @@ def obs4 (out : Out2) : BitVec 4 :=
 @[simp] theorem obs4_bit3 (out : Out2) : (obs4 out).getLsbD 3 = (packOut2 out).getLsbD 31 := by
   simp [obs4]
 
+/-- Pointwise XOR of two affine forms on `(out, w)`. -/
+def AffineBit.xor (a b : AffineBit 40) : AffineBit 40 :=
+  { obsMask := a.obsMask ^^^ b.obsMask
+    guessMask := a.guessMask ^^^ b.guessMask
+    const := a.const ^^ b.const }
+
+theorem AffineBit.eq_of_fields {a b : AffineBit 40}
+    (ho : a.obsMask = b.obsMask := by decide)
+    (hg : a.guessMask = b.guessMask := by decide)
+    (hc : a.const = b.const := by decide) : a = b := by
+  cases a; cases b; simp_all
+
+theorem AffineBit.eval_xor (a b : AffineBit 40) (out : Out2) (w : BitVec 40) :
+    (a.xor b).eval out w = (a.eval out w ^^ b.eval out w) := by
+  simp only [AffineBit.eval, AffineBit.xor, bvDot_xor_mask]
+  ac_rfl
+
+theorem bvDot_one_shiftLeft {n : Nat} (i : Nat) (hi : i < n) (x : BitVec n) :
+    bvDot (1#n <<< i) x = x.getLsbD i := by
+  rw [bvDot_eq_foldl_filter]
+  have hmem : ∀ j ∈ List.range n, (1#n <<< i).getLsbD j = decide (j = i) := by
+    intro j hj
+    simp only [List.mem_range] at hj
+    simp only [BitVec.getLsbD_shiftLeft, BitVec.getLsbD_one]
+    by_cases hji : j = i
+    · subst hji; simp [hi]; omega
+    · by_cases hlt : j < i
+      · simp [hji, hlt]
+      · have hsub : j - i ≠ 0 := by omega
+        simp [hji, hsub]
+  have hrange : ∀ m, i < m → (List.range m).filter (fun j => decide (j = i)) = [i] := by
+    intro m hm
+    induction m with
+    | zero => omega
+    | succ k ih =>
+      rw [List.range_succ, List.filter_append, List.filter_cons, List.filter_nil]
+      by_cases hki : k = i
+      · subst hki
+        have hnil : (List.range k).filter (fun j => decide (j = k)) = [] := by
+          rw [List.filter_eq_nil_iff]
+          intro j hj
+          simp only [List.mem_range] at hj
+          simp [Nat.ne_of_lt hj]
+        simp [hnil]
+      · simp [hki, ih (by omega)]
+  rw [List.filter_congr hmem, hrange n hi]
+  simp
+
+/-- Affine form reading bit `i` of `packOut2 out`. -/
+def obsBit (i : Fin 128) : AffineBit 40 :=
+  { obsMask := 1#128 <<< i.1, guessMask := 0#40, const := false }
+
+/-- Affine form reading bit `i` of `w`. -/
+def guessBit (i : Fin 40) : AffineBit 40 :=
+  { obsMask := 0#128, guessMask := 1#40 <<< i.1, const := false }
+
+/-- Affine form for `triCoord3 w = w[24] ^^ w[29]`. -/
+def triCoord3Bit : AffineBit 40 :=
+  (guessBit 24).xor (guessBit 29)
+
+theorem eval_obsBit (i : Fin 128) (out : Out2) (w : BitVec 40) :
+    (obsBit i).eval out w = (packOut2 out).getLsbD i.1 := by
+  simp [obsBit, AffineBit.eval, bvDot_one_shiftLeft i.1 i.2, bvDot_eq_foldl_filter]
+
+theorem eval_guessBit (i : Fin 40) (out : Out2) (w : BitVec 40) :
+    (guessBit i).eval out w = w.getLsbD i.1 := by
+  simp [guessBit, AffineBit.eval, bvDot_zero_obs, bvDot_one_shiftLeft i.1 i.2]
+
+theorem eval_triCoord3Bit (out : Out2) (w : BitVec 40) :
+    triCoord3Bit.eval out w = triCoord3 w := by
+  simp [triCoord3Bit, AffineBit.eval_xor, eval_guessBit, triCoord3]
+
 theorem c4f1_eq (out : Out2) (w : BitVec 40) :
     c4f1.eval out w =
       ((phiEquiv38 out w).getLsbD 8 ^^ (phiEquiv38 out w).getLsbD 23 ^^
        (phiEquiv38 out w).getLsbD 13 ^^ (phiEquiv38 out w).getLsbD 26 ^^
        (obs4 out).getLsbD 0 ^^ (obs4 out).getLsbD 1) := by
-  rw [phiEquiv38_bit8, phiEquiv38_bit23, phiEquiv38_bit13, phiEquiv38_bit26, obs4_bit0, obs4_bit1]
-  simp only [AffineBit.eval]
-  rw [show c4f1.guessMask = c3b.guessMask ^^^ c3c.guessMask ^^^ c5a.guessMask ^^^ c5c.guessMask from by decide]
-  rw [bvDot_xor_mask, bvDot_xor_mask, bvDot_xor_mask]
-  rw [show c4f1.obsMask = c3b.obsMask from rfl,
-    show c5a.obsMask = 0x0#128 from rfl, bvDot_zero_obs]
-  rw [bvDot_filter_eq (mask := c3c.obsMask) (xs := [93]) (by decide),
-    bvDot_filter_eq (mask := c5c.obsMask) (xs := [110]) (by decide)]
-  simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor, Bool.xor_false,
-    show c4f1.const = false from rfl, show c3b.const = false from rfl,
-    show c3c.const = false from rfl, show c5a.const = false from rfl,
-    show c5c.const = false from rfl]
-  generalize bvDot c3b.obsMask (packOut2 out) = o94
-  generalize (packOut2 out).getLsbD 93 = o93
-  generalize (packOut2 out).getLsbD 110 = o110
-  generalize bvDot c3b.guessMask w = g1
-  generalize bvDot c3c.guessMask w = g2
-  generalize bvDot c5a.guessMask w = g3
-  generalize bvDot c5c.guessMask w = g4
-  have hl : (o94 ^^ g1 ^^ (o93 ^^ g2) ^^ g3 ^^ (o110 ^^ g4) ^^ o93 ^^ o110) =
-      ((o93 ^^ o93) ^^ (o110 ^^ o110) ^^ (o94 ^^ (g1 ^^ g2 ^^ g3 ^^ g4))) := by ac_rfl
-  rw [hl, Bool.xor_self, Bool.xor_self, Bool.false_xor, Bool.false_xor]
+  have h : c4f1 = (((((c3b.xor c3c).xor c5a).xor c5c).xor (obsBit 93)).xor (obsBit 110)) :=
+    AffineBit.eq_of_fields
+  rw [h, phiEquiv38_bit8, phiEquiv38_bit23, phiEquiv38_bit13, phiEquiv38_bit26, obs4_bit0, obs4_bit1]
+  simp only [AffineBit.eval_xor, eval_obsBit]; rfl
 
 theorem c4f2_eq (out : Out2) (w : BitVec 40) :
     c4f2.eval out w =
       ((phiEquiv38 out w).getLsbD 13 ^^ (phiEquiv38 out w).getLsbD 26 ^^
        (obs4 out).getLsbD 0 ^^ (obs4 out).getLsbD 1) := by
-  rw [phiEquiv38_bit13, phiEquiv38_bit26, obs4_bit0, obs4_bit1]
-  simp only [AffineBit.eval]
-  rw [show c4f2.guessMask = c5a.guessMask ^^^ c5c.guessMask from by decide, bvDot_xor_mask]
-  rw [show c5a.obsMask = 0x0#128 from rfl, bvDot_zero_obs,
-    bvDot_filter_eq (mask := c4f2.obsMask) (xs := [93]) (by decide),
-    bvDot_filter_eq (mask := c5c.obsMask) (xs := [110]) (by decide)]
-  simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor, Bool.xor_false,
-    show c4f2.const = false from rfl, show c5a.const = false from rfl,
-    show c5c.const = false from rfl]
-  generalize (packOut2 out).getLsbD 93 = o93
-  generalize (packOut2 out).getLsbD 110 = o110
-  generalize bvDot c5a.guessMask w = g1
-  generalize bvDot c5c.guessMask w = g2
-  have hl : (g1 ^^ (o110 ^^ g2) ^^ o93 ^^ o110) = ((o110 ^^ o110) ^^ (o93 ^^ (g1 ^^ g2))) := by
-    ac_rfl
-  rw [hl, Bool.xor_self, Bool.false_xor]
+  have h : c4f2 = (((c5a.xor c5c).xor (obsBit 93)).xor (obsBit 110)) := AffineBit.eq_of_fields
+  rw [h, phiEquiv38_bit13, phiEquiv38_bit26, obs4_bit0, obs4_bit1]
+  simp only [AffineBit.eval_xor, eval_obsBit]; rfl
 
 theorem c6f0_eq (out : Out2) (w : BitVec 40) :
     c6f0.eval out w = ((phiEquiv38 out w).getLsbD 15 ^^ (phiEquiv38 out w).getLsbD 33) := by
-  rw [phiEquiv38_bit15, phiEquiv38_bit33]
-  rw [AffineBit.eval, show c6f0.obsMask = 0x0#128 from rfl, bvDot_zero_obs, Bool.false_xor,
-    show c6f0.const = false from rfl, Bool.xor_false]
-  rw [bvDot_filter_eq (xs := [15, 33]) (by decide)]
-  simp [List.foldl_cons, List.foldl_nil]
+  have h : c6f0 = (guessBit 15).xor (guessBit 33) := AffineBit.eq_of_fields
+  rw [h, phiEquiv38_bit15, phiEquiv38_bit33]
+  simp only [AffineBit.eval_xor, eval_guessBit]; rfl
 
 theorem c6f2_eq (out : Out2) (w : BitVec 40) :
     c6f2.eval out w =
       ((phiEquiv38 out w).getLsbD 29 ^^ (phiEquiv38 out w).getLsbD 13 ^^
        (phiEquiv38 out w).getLsbD 26 ^^ (phiEquiv38 out w).getLsbD 33 ^^ (obs4 out).getLsbD 1) := by
-  rw [phiEquiv38_bit29, phiEquiv38_bit13, phiEquiv38_bit26, phiEquiv38_bit33, obs4_bit1]
-  unfold triCoord3
-  simp only [AffineBit.eval]
-  rw [show c6f2.obsMask = 0x0#128 from rfl, bvDot_zero_obs,
-    show c5a.obsMask = 0x0#128 from rfl, bvDot_zero_obs,
-    bvDot_filter_eq (mask := c5c.obsMask) (xs := [110]) (by decide),
-    bvDot_filter_eq (mask := c6f2.guessMask) (xs := [24, 26, 29, 33]) (by decide),
-    bvDot_filter_eq (mask := c5a.guessMask) (xs := [0, 13, 15]) (by decide),
-    bvDot_filter_eq (mask := c5c.guessMask) (xs := [0, 13, 15, 26]) (by decide)]
-  simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor, Bool.xor_false,
-    show c6f2.const = false from rfl, show c5a.const = false from rfl,
-    show c5c.const = false from rfl]
-  generalize (packOut2 out).getLsbD 110 = o110
-  generalize w.getLsbD 0 = b0; generalize w.getLsbD 13 = b13; generalize w.getLsbD 15 = b15
-  generalize w.getLsbD 24 = b24; generalize w.getLsbD 26 = b26; generalize w.getLsbD 29 = b29
-  generalize w.getLsbD 33 = b33
-  have hl :
-      ((b24 ^^ b29) ^^ (b0 ^^ b13 ^^ b15) ^^ (o110 ^^ (b0 ^^ b13 ^^ b15 ^^ b26)) ^^ b33 ^^ o110) =
-        ((b0 ^^ b0) ^^ (b13 ^^ b13) ^^ (b15 ^^ b15) ^^ (o110 ^^ o110) ^^
-          (b24 ^^ b26 ^^ b29 ^^ b33)) := by ac_rfl
-  rw [hl]
-  simp only [Bool.xor_self, Bool.false_xor]
+  have h : c6f2 = ((((triCoord3Bit.xor c5a).xor c5c).xor (guessBit 33)).xor (obsBit 110)) :=
+    AffineBit.eq_of_fields
+  rw [h, phiEquiv38_bit29, phiEquiv38_bit13, phiEquiv38_bit26, phiEquiv38_bit33, obs4_bit1]
+  simp only [AffineBit.eval_xor, eval_triCoord3Bit, eval_guessBit, eval_obsBit]; rfl
 
 theorem c7f1_eq (out : Out2) (w : BitVec 40) :
     c7f1.eval out w =
       ((phiEquiv38 out w).getLsbD 29 ^^ (phiEquiv38 out w).getLsbD 13 ^^
        (phiEquiv38 out w).getLsbD 26 ^^ (phiEquiv38 out w).getLsbD 37 ^^ (obs4 out).getLsbD 1) := by
-  rw [phiEquiv38_bit29, phiEquiv38_bit13, phiEquiv38_bit26, phiEquiv38_bit37, obs4_bit1]
-  unfold triCoord3
-  simp only [AffineBit.eval]
-  rw [show c7f1.obsMask = 0x0#128 from rfl, bvDot_zero_obs,
-    show c5a.obsMask = 0x0#128 from rfl, bvDot_zero_obs,
-    bvDot_filter_eq (mask := c5c.obsMask) (xs := [110]) (by decide),
-    bvDot_filter_eq (mask := c7f1.guessMask) (xs := [24, 26, 29, 37]) (by decide),
-    bvDot_filter_eq (mask := c5a.guessMask) (xs := [0, 13, 15]) (by decide),
-    bvDot_filter_eq (mask := c5c.guessMask) (xs := [0, 13, 15, 26]) (by decide)]
-  simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor, Bool.xor_false,
-    show c7f1.const = false from rfl, show c5a.const = false from rfl,
-    show c5c.const = false from rfl]
-  generalize (packOut2 out).getLsbD 110 = o110
-  generalize w.getLsbD 0 = b0; generalize w.getLsbD 13 = b13; generalize w.getLsbD 15 = b15
-  generalize w.getLsbD 24 = b24; generalize w.getLsbD 26 = b26; generalize w.getLsbD 29 = b29
-  generalize w.getLsbD 37 = b37
-  have hl :
-      ((b24 ^^ b29) ^^ (b0 ^^ b13 ^^ b15) ^^ (o110 ^^ (b0 ^^ b13 ^^ b15 ^^ b26)) ^^ b37 ^^ o110) =
-        ((b0 ^^ b0) ^^ (b13 ^^ b13) ^^ (b15 ^^ b15) ^^ (o110 ^^ o110) ^^
-          (b24 ^^ b26 ^^ b29 ^^ b37)) := by ac_rfl
-  rw [hl]
-  simp only [Bool.xor_self, Bool.false_xor]
+  have h : c7f1 = ((((triCoord3Bit.xor c5a).xor c5c).xor (guessBit 37)).xor (obsBit 110)) :=
+    AffineBit.eq_of_fields
+  rw [h, phiEquiv38_bit29, phiEquiv38_bit13, phiEquiv38_bit26, phiEquiv38_bit37, obs4_bit1]
+  simp only [AffineBit.eval_xor, eval_triCoord3Bit, eval_guessBit, eval_obsBit]; rfl
 
 theorem c7f2_eq (out : Out2) (w : BitVec 40) :
     c7f2.eval out w =
       ((phiEquiv38 out w).getLsbD 29 ^^ (phiEquiv38 out w).getLsbD 13 ^^
        (phiEquiv38 out w).getLsbD 26 ^^ (obs4 out).getLsbD 2 ^^ (obs4 out).getLsbD 1) := by
-  rw [phiEquiv38_bit29, phiEquiv38_bit13, phiEquiv38_bit26, obs4_bit2, obs4_bit1]
-  unfold triCoord3
-  simp only [AffineBit.eval]
-  rw [show c5a.obsMask = 0x0#128 from rfl, bvDot_zero_obs,
-    bvDot_filter_eq (mask := c7f2.obsMask) (xs := [14]) (by decide),
-    bvDot_filter_eq (mask := c5c.obsMask) (xs := [110]) (by decide),
-    bvDot_filter_eq (mask := c7f2.guessMask) (xs := [24, 26, 29]) (by decide),
-    bvDot_filter_eq (mask := c5a.guessMask) (xs := [0, 13, 15]) (by decide),
-    bvDot_filter_eq (mask := c5c.guessMask) (xs := [0, 13, 15, 26]) (by decide)]
-  simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor, Bool.xor_false,
-    show c7f2.const = false from rfl, show c5a.const = false from rfl,
-    show c5c.const = false from rfl]
-  generalize (packOut2 out).getLsbD 14 = o14; generalize (packOut2 out).getLsbD 110 = o110
-  generalize w.getLsbD 0 = b0; generalize w.getLsbD 13 = b13; generalize w.getLsbD 15 = b15
-  generalize w.getLsbD 24 = b24; generalize w.getLsbD 26 = b26; generalize w.getLsbD 29 = b29
-  have hl :
-      ((b24 ^^ b29) ^^ (b0 ^^ b13 ^^ b15) ^^ (o110 ^^ (b0 ^^ b13 ^^ b15 ^^ b26)) ^^ o14 ^^ o110) =
-        ((b0 ^^ b0) ^^ (b13 ^^ b13) ^^ (b15 ^^ b15) ^^ (o110 ^^ o110) ^^
-          (o14 ^^ (b24 ^^ b26 ^^ b29))) := by ac_rfl
-  rw [hl]
-  simp only [Bool.xor_self, Bool.false_xor]
+  have h : c7f2 = ((((triCoord3Bit.xor c5a).xor c5c).xor (obsBit 14)).xor (obsBit 110)) :=
+    AffineBit.eq_of_fields
+  rw [h, phiEquiv38_bit29, phiEquiv38_bit13, phiEquiv38_bit26, obs4_bit2, obs4_bit1]
+  simp only [AffineBit.eval_xor, eval_triCoord3Bit, eval_obsBit]; rfl
 
 theorem c10f1_eq (out : Out2) (w : BitVec 40) :
     c10f1.eval out w =
       ((phiEquiv38 out w).getLsbD 29 ^^ (phiEquiv38 out w).getLsbD 8 ^^
        (phiEquiv38 out w).getLsbD 23 ^^ (phiEquiv38 out w).getLsbD 33 ^^ (obs4 out).getLsbD 0) := by
-  rw [phiEquiv38_bit29, phiEquiv38_bit8, phiEquiv38_bit23, phiEquiv38_bit33, obs4_bit0]
-  unfold triCoord3
-  simp only [AffineBit.eval]
-  rw [show c10f1.obsMask = c3b.obsMask from rfl,
-    bvDot_filter_eq (mask := c3c.obsMask) (xs := [93]) (by decide),
-    bvDot_filter_eq (mask := c10f1.guessMask) (xs := [8, 19, 20, 23, 24, 29, 33]) (by decide),
-    bvDot_filter_eq (mask := c3b.guessMask) (xs := [8, 18, 19, 20]) (by decide),
-    bvDot_filter_eq (mask := c3c.guessMask) (xs := [18, 23]) (by decide)]
-  simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor, Bool.xor_false,
-    show c10f1.const = false from rfl, show c3b.const = false from rfl,
-    show c3c.const = false from rfl]
-  generalize bvDot c3b.obsMask (packOut2 out) = o94
-  generalize (packOut2 out).getLsbD 93 = o93
-  generalize w.getLsbD 8 = b8; generalize w.getLsbD 18 = b18; generalize w.getLsbD 19 = b19
-  generalize w.getLsbD 20 = b20; generalize w.getLsbD 23 = b23; generalize w.getLsbD 24 = b24
-  generalize w.getLsbD 29 = b29; generalize w.getLsbD 33 = b33
-  have hl :
-      ((b24 ^^ b29) ^^ (o94 ^^ (b8 ^^ b18 ^^ b19 ^^ b20)) ^^ (o93 ^^ (b18 ^^ b23)) ^^ b33 ^^ o93) =
-        ((b18 ^^ b18) ^^ (o93 ^^ o93) ^^ (o94 ^^ (b8 ^^ b19 ^^ b20 ^^ b23 ^^ b24 ^^ b29 ^^ b33))) := by
-    ac_rfl
-  rw [hl, Bool.xor_self, Bool.xor_self]
-  ac_rfl
+  have h : c10f1 = ((((triCoord3Bit.xor c3b).xor c3c).xor (guessBit 33)).xor (obsBit 93)) :=
+    AffineBit.eq_of_fields
+  rw [h, phiEquiv38_bit29, phiEquiv38_bit8, phiEquiv38_bit23, phiEquiv38_bit33, obs4_bit0]
+  simp only [AffineBit.eval_xor, eval_triCoord3Bit, eval_guessBit, eval_obsBit]; rfl
 
 theorem c10f2_eq (out : Out2) (w : BitVec 40) :
     c10f2.eval out w =
       ((phiEquiv38 out w).getLsbD 29 ^^ (phiEquiv38 out w).getLsbD 33 ^^ (obs4 out).getLsbD 0) := by
-  rw [phiEquiv38_bit29, phiEquiv38_bit33, obs4_bit0]
-  unfold triCoord3
-  simp only [AffineBit.eval]
-  rw [bvDot_filter_eq (mask := c10f2.obsMask) (xs := [93]) (by decide),
-    bvDot_filter_eq (mask := c10f2.guessMask) (xs := [24, 29, 33]) (by decide)]
-  simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor, Bool.xor_false,
-    show c10f2.const = false from rfl]
-  ac_rfl
+  have h : c10f2 = ((triCoord3Bit.xor (guessBit 33)).xor (obsBit 93)) := AffineBit.eq_of_fields
+  rw [h, phiEquiv38_bit29, phiEquiv38_bit33, obs4_bit0]
+  simp only [AffineBit.eval_xor, eval_triCoord3Bit, eval_guessBit, eval_obsBit]; rfl
 
 theorem c11f0_eq (out : Out2) (w : BitVec 40) :
     c11f0.eval out w =
       ((phiEquiv38 out w).getLsbD 29 ^^ (phiEquiv38 out w).getLsbD 8 ^^
        (phiEquiv38 out w).getLsbD 23 ^^ (phiEquiv38 out w).getLsbD 37 ^^ (obs4 out).getLsbD 0) := by
-  rw [phiEquiv38_bit29, phiEquiv38_bit8, phiEquiv38_bit23, phiEquiv38_bit37, obs4_bit0]
-  unfold triCoord3
-  simp only [AffineBit.eval]
-  rw [show c11f0.obsMask = c3b.obsMask from rfl,
-    bvDot_filter_eq (mask := c3c.obsMask) (xs := [93]) (by decide),
-    bvDot_filter_eq (mask := c11f0.guessMask) (xs := [8, 19, 20, 23, 24, 29, 37]) (by decide),
-    bvDot_filter_eq (mask := c3b.guessMask) (xs := [8, 18, 19, 20]) (by decide),
-    bvDot_filter_eq (mask := c3c.guessMask) (xs := [18, 23]) (by decide)]
-  simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor, Bool.xor_false,
-    show c11f0.const = false from rfl, show c3b.const = false from rfl,
-    show c3c.const = false from rfl]
-  generalize bvDot c3b.obsMask (packOut2 out) = o94
-  generalize (packOut2 out).getLsbD 93 = o93
-  generalize w.getLsbD 8 = b8; generalize w.getLsbD 18 = b18; generalize w.getLsbD 19 = b19
-  generalize w.getLsbD 20 = b20; generalize w.getLsbD 23 = b23; generalize w.getLsbD 24 = b24
-  generalize w.getLsbD 29 = b29; generalize w.getLsbD 37 = b37
-  have hl :
-      ((b24 ^^ b29) ^^ (o94 ^^ (b8 ^^ b18 ^^ b19 ^^ b20)) ^^ (o93 ^^ (b18 ^^ b23)) ^^ b37 ^^ o93) =
-        ((b18 ^^ b18) ^^ (o93 ^^ o93) ^^ (o94 ^^ (b8 ^^ b19 ^^ b20 ^^ b23 ^^ b24 ^^ b29 ^^ b37))) := by
-    ac_rfl
-  rw [hl, Bool.xor_self, Bool.xor_self]
-  ac_rfl
+  have h : c11f0 = ((((triCoord3Bit.xor c3b).xor c3c).xor (guessBit 37)).xor (obsBit 93)) :=
+    AffineBit.eq_of_fields
+  rw [h, phiEquiv38_bit29, phiEquiv38_bit8, phiEquiv38_bit23, phiEquiv38_bit37, obs4_bit0]
+  simp only [AffineBit.eval_xor, eval_triCoord3Bit, eval_guessBit, eval_obsBit]; rfl
 
 theorem c11f1_eq (out : Out2) (w : BitVec 40) :
     c11f1.eval out w = ((phiEquiv38 out w).getLsbD 37 ^^ (obs4 out).getLsbD 2) := by
-  rw [phiEquiv38_bit37, obs4_bit2]
-  simp only [AffineBit.eval]
-  rw [bvDot_filter_eq (mask := c11f1.obsMask) (xs := [14]) (by decide),
-    bvDot_filter_eq (mask := c11f1.guessMask) (xs := [37]) (by decide)]
-  simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor, Bool.xor_false,
-    show c11f1.const = false from rfl]
-  ac_rfl
+  have h : c11f1 = (guessBit 37).xor (obsBit 14) := AffineBit.eq_of_fields
+  rw [h, phiEquiv38_bit37, obs4_bit2]
+  simp only [AffineBit.eval_xor, eval_guessBit, eval_obsBit]; rfl
 
 theorem c11f2_eq (out : Out2) (w : BitVec 40) :
     c11f2.eval out w =
       ((phiEquiv38 out w).getLsbD 29 ^^ (phiEquiv38 out w).getLsbD 37 ^^ (obs4 out).getLsbD 0) := by
-  rw [phiEquiv38_bit29, phiEquiv38_bit37, obs4_bit0]
-  unfold triCoord3
-  simp only [AffineBit.eval]
-  rw [bvDot_filter_eq (mask := c11f2.obsMask) (xs := [93]) (by decide),
-    bvDot_filter_eq (mask := c11f2.guessMask) (xs := [24, 29, 37]) (by decide)]
-  simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor, Bool.xor_false,
-    show c11f2.const = false from rfl]
-  ac_rfl
+  have h : c11f2 = ((triCoord3Bit.xor (guessBit 37)).xor (obsBit 93)) := AffineBit.eq_of_fields
+  rw [h, phiEquiv38_bit29, phiEquiv38_bit37, obs4_bit0]
+  simp only [AffineBit.eval_xor, eval_triCoord3Bit, eval_guessBit, eval_obsBit]; rfl
 
 theorem c12f1_eq (out : Out2) (w : BitVec 40) :
     c12f1.eval out w = ((phiEquiv38 out w).getLsbD 33 ^^ (phiEquiv38 out w).getLsbD 37) := by
-  rw [phiEquiv38_bit33, phiEquiv38_bit37]
-  rw [AffineBit.eval, show c12f1.obsMask = 0x0#128 from rfl, bvDot_zero_obs, Bool.false_xor,
-    show c12f1.const = false from rfl, Bool.xor_false]
-  rw [bvDot_filter_eq (mask := c12f1.guessMask) (xs := [33, 37]) (by decide)]
-  simp [List.foldl_cons, List.foldl_nil]
+  have h : c12f1 = (guessBit 33).xor (guessBit 37) := AffineBit.eq_of_fields
+  rw [h, phiEquiv38_bit33, phiEquiv38_bit37]
+  simp only [AffineBit.eval_xor, eval_guessBit]; rfl
 
 theorem c12f2_eq (out : Out2) (w : BitVec 40) :
     c12f2.eval out w = ((phiEquiv38 out w).getLsbD 33 ^^ (obs4 out).getLsbD 2) := by
-  rw [phiEquiv38_bit33, obs4_bit2]
-  simp only [AffineBit.eval]
-  rw [bvDot_filter_eq (mask := c12f2.obsMask) (xs := [14]) (by decide),
-    bvDot_filter_eq (mask := c12f2.guessMask) (xs := [33]) (by decide)]
-  simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor, Bool.xor_false,
-    show c12f2.const = false from rfl]
-  ac_rfl
+  have h : c12f2 = (guessBit 33).xor (obsBit 14) := AffineBit.eq_of_fields
+  rw [h, phiEquiv38_bit33, obs4_bit2]
+  simp only [AffineBit.eval_xor, eval_guessBit, eval_obsBit]; rfl
 
 theorem c13f1_eq (out : Out2) (w : BitVec 40) :
     c13f1.eval out w = ((phiEquiv38 out w).getLsbD 38 ^^ (obs4 out).getLsbD 3) := by
-  rw [phiEquiv38_bit38, obs4_bit3]
-  simp only [AffineBit.eval]
-  rw [bvDot_filter_eq (mask := c13f1.obsMask) (xs := [31]) (by decide),
-    bvDot_filter_eq (mask := c13f1.guessMask) (xs := [38]) (by decide)]
-  simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor, Bool.xor_false,
-    show c13f1.const = false from rfl]
-  ac_rfl
+  have h : c13f1 = (guessBit 38).xor (obsBit 31) := AffineBit.eq_of_fields
+  rw [h, phiEquiv38_bit38, obs4_bit3]
+  simp only [AffineBit.eval_xor, eval_guessBit, eval_obsBit]; rfl
 
 theorem c13f2_eq (out : Out2) (w : BitVec 40) :
     c13f2.eval out w = ((phiEquiv38 out w).getLsbD 15 ^^ (phiEquiv38 out w).getLsbD 38) := by
-  rw [phiEquiv38_bit15, phiEquiv38_bit38]
-  rw [AffineBit.eval, show c13f2.obsMask = 0x0#128 from rfl, bvDot_zero_obs, Bool.false_xor,
-    show c13f2.const = false from rfl, Bool.xor_false]
-  rw [bvDot_filter_eq (mask := c13f2.guessMask) (xs := [15, 38]) (by decide)]
-  simp [List.foldl_cons, List.foldl_nil]
+  have h : c13f2 = (guessBit 15).xor (guessBit 38) := AffineBit.eq_of_fields
+  rw [h, phiEquiv38_bit15, phiEquiv38_bit38]
+  simp only [AffineBit.eval_xor, eval_guessBit]; rfl
 
 /-! ### Routing `BitVec 40 ≃ BitVec 6 × BitVec 12 × BitVec 22` and 148,465,778,688 unranker -/
 
