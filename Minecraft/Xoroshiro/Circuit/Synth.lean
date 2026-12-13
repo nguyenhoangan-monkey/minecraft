@@ -3,8 +3,6 @@ module
 public import Minecraft.Reconstructor
 public import Minecraft.Xoroshiro.Circuit.IR
 
-namespace CircuitIR
-
 -- ============================================================================
 -- 64-bit word-level bit helpers
 -- ============================================================================
@@ -380,7 +378,6 @@ public def regRow : Nat → Nat → BitVec 384
     obs     := List.range' 448 64 ++ List.range' 704 64
     targets := List.range 128 }
 
-@[expose] public def rotl (x : BitVec 64) (k : Nat) : BitVec 64 := (x <<< k) ||| (x >>> (64 - k))
 public def carry (x y : BitVec 64) : BitVec 64 := (x &&& y) ||| ((x ^^^ y) &&& ~~~(x + y))
 
 public abbrev regL (lo hi : BitVec 64) : BitVec 64 := let t := lo ^^^ hi; rotl lo 49 ^^^ t ^^^ (t <<< 21)
@@ -613,4 +610,11 @@ public theorem carryChain_ok (lo hi : BitVec 64) (rc rx ry : Nat) (rotX : Bool)
     BitReconstructor Xoroshiro circ.guesses.length :=
   xoroshiroModel.mkReconstructor circ h
 
-end CircuitIR
+
+public def guessesFromMask (mask : BitVec 768) : List Nat :=
+  (List.range 768).filter fun r =>
+    let reg := r / 64
+    reg != 7 && reg != 11 && mask.getLsbD ((11 - reg) * 64 + r % 64)
+
+public def synthCircuitFromMask (mask : BitVec 768) : Except String Circuit :=
+  synthesizeCircuit xoroshiroSystem (guessesFromMask mask)

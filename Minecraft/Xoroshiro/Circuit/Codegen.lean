@@ -2,8 +2,6 @@ module
 
 public import Minecraft.Xoroshiro.Circuit.IR
 
-namespace CircuitIR
-
 -- ============================================================================
 -- 1. Verified 64-Lane Bitsliced `UInt64` CPU Evaluator
 -- ============================================================================
@@ -65,7 +63,7 @@ public def laneMasks64 : Array UInt64 := #[
     let shift := UInt64.ofNat lane
     for i in [:words.size] do
       let bit := (((getAt words i 0) >>> shift) &&& 1) == 1
-      acc := setBit0 acc i bit
+      acc := setBitZero acc i bit
     return acc
 
 /-- Evaluates all `2^k` guesses in 64-candidate `UInt64` chunks and collects
@@ -130,5 +128,3 @@ public def laneMasks64 : Array UInt64 := #[
     s!"    const {wordType}* __restrict__ guess_bits,\n" ++
     s!"    {wordType}* __restrict__ target_bits) \{"
   String.intercalate "\n" ([header] ++ obsLines ++ guessLines ++ stepLines ++ outLines ++ ["}"])
-
-end CircuitIR

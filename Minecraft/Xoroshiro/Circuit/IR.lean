@@ -2,13 +2,11 @@ module
 
 public import Minecraft.Reconstructor
 
-namespace CircuitIR
-
 -- ============================================================================
 -- Bit-packing and array helpers
 -- ============================================================================
 
-@[expose] public def setBit0 {n : Nat} (x : BitVec n) (i : Nat) (b : Bool) : BitVec n :=
+@[expose] public def setBitZero {n : Nat} (x : BitVec n) (i : Nat) (b : Bool) : BitVec n :=
   if b then x ||| (1#n <<< i) else x
 
 @[expose] public def getAt {α : Type} (a : Array α) (i : Nat) (d : α) : α :=
@@ -67,8 +65,8 @@ theorem getLsbD_or_one_shiftLeft {n : Nat} (m : BitVec n) (r j : Nat) (hr : r < 
   rw [BitVec.getLsbD_or, getLsbD_one_shiftLeft r j hr]
 
 theorem getLsbD_setBit0 {n : Nat} (x : BitVec n) (i j : Nat) (b : Bool) (hi : i < n) :
-    (setBit0 x i b).getLsbD j = if i = j then (x.getLsbD j || b) else x.getLsbD j := by
-  unfold setBit0
+    (setBitZero x i b).getLsbD j = if i = j then (x.getLsbD j || b) else x.getLsbD j := by
+  unfold setBitZero
   cases b
   · simp
   · simp only [ite_true, getLsbD_or_one_shiftLeft x i j hi]
@@ -238,7 +236,7 @@ deriving Repr, DecidableEq
 @[expose] public def packRowsGo {n : Nat} (st : Array Bool) :
     List Nat → Nat → BitVec n → BitVec n
   | [], _, acc => acc
-  | r :: rs, i, acc => packRowsGo st rs (i + 1) (setBit0 acc i (getAt st r false))
+  | r :: rs, i, acc => packRowsGo st rs (i + 1) (setBitZero acc i (getAt st r false))
 
 @[expose] public def packRows (st : Array Bool) (rs : List Nat) : BitVec rs.length :=
   packRowsGo st rs 0 (0#rs.length)
@@ -246,7 +244,7 @@ deriving Repr, DecidableEq
 @[expose] public def packTraceGo {n : Nat} (trace : Nat → Bool) :
     List Nat → Nat → BitVec n → BitVec n
   | [], _, acc => acc
-  | r :: rs, i, acc => packTraceGo trace rs (i + 1) (setBit0 acc i (trace r))
+  | r :: rs, i, acc => packTraceGo trace rs (i + 1) (setBitZero acc i (trace r))
 
 @[expose] public def packTrace (trace : Nat → Bool) (rs : List Nat) : BitVec rs.length :=
   packTraceGo trace rs 0 (0#rs.length)
@@ -312,7 +310,7 @@ theorem getLsbD_packTraceGo {n : Nat} (trace : Nat → Bool)
       rw [getLsbD_packTraceGo_lt trace rs (i + 1) i _ hbound' (by omega)]
       rw [getLsbD_setBit0 _ i i _ hi, ite_eq_left rfl, hzero i (Nat.le_refl i), Bool.false_or]
     | succ j' =>
-      have hzero' : ∀ k, i + 1 ≤ k → (setBit0 acc i (trace r)).getLsbD k = false := by
+      have hzero' : ∀ k, i + 1 ≤ k → (setBitZero acc i (trace r)).getLsbD k = false := by
         intro k hk
         rw [getLsbD_setBit0 _ i k _ hi, ite_eq_right (by omega)]
         exact hzero k (by omega)
@@ -656,6 +654,3 @@ public structure SystemModel (sys : LinearCarrySystem) {In Out : Type} (f : In �
     rw [model.obs_ok x]
     rw [c.check_sound sys h (model.basisOf x) (model.carries_ok x)]
     exact model.target_ok x
-
-
-end CircuitIR

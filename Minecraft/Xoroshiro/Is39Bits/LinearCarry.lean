@@ -1,26 +1,13 @@
 module
 
-import Mathlib.FieldTheory.Finite.GaloisField
-import Mathlib.LinearAlgebra.Matrix.Rank
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 
-import Minecraft.Reconstructor
-public import Minecraft.Xoroshiro.Circuit.IR
-public import Minecraft.Xoroshiro.Circuit.Synth
-public import Minecraft.Xoroshiro.Is39Bits.Definition
+public import Minecraft.Xoroshiro.Is39Bits.Model
+public import Minecraft.Xoroshiro.Is39Bits.Statements
 
 -- # 2. if a 39-bit linear-carry solution exists at all
 -- # then a 39-bit BitVec 768 mask exists too
--- here, we seperate the proof to two parts: showing why we
--- need to move beyond just "oh we need to find a 39 bit
--- linear global solution" and go to do selective pruning.
---
--- This also shows why is it insufficient for us to work
--- on the current mask and instead
-
-open CircuitIR
-
--- In CircuitIR, every bit in the two-round trace is represented as a list of bits
+-- In every bit in the two-round trace is represented as a list of bits
 -- telling you which basis bits are XORed together to produce that wire.
 -- For xoroshiroSystem, there are 768 trace rows over 384 basis columns:
 -- the 128 seed bits plus four 64-bit carry registers.
@@ -33,81 +20,24 @@ open CircuitIR
 -- twelve 64-bit planes. Doing so unlock one of the most powerful feature
 -- of Lean, which is abstract algebra. Instead of searching, we use the work
 -- of much more intelligent people to prove *global* properties.
-public abbrev F2 := ZMod 2
-public abbrev Mask := BitVec 768
-
-
--- Ok so ZMod 2 is a computable representation of GF(2)
-theorem f2_is_galoisField2 : Nonempty (F2 ≃+* GaloisField 2 1) := by
-  have : Fact (Nat.Prime 2) := ⟨by decide⟩
-  exact ⟨(GaloisField.equivZmodP 2).symm.toRingEquiv⟩
-
--- mechanical definitions that help us translate the carry system and
--- circuits into GF(2)/F2. don't worry about it too much.
---
--- GF(2) is basically boolean algebra. We have two elements = 0 and 1,
--- where addition is XOR and multiplication is AND. We have two interesting
--- conclusions that would collapse this to a linear subspace:
---
--- Every wire in the 2-round trace is a single vector in GF(2)^384
--- (128 initial seed bits + 4×64 carry bits from the 4 total additions).
--- Because the state transition linking Round 1 to Round 2 is purely GF(2)-linear
--- (only XOR, shifts, and rotations), Round 2 needs no extra transition variables,
--- and all 12 exposed 64-bit planes (768 trace rows) live inside the same GF(2)^384 space.
-@[expose] public def bvToVec {n : Nat} (v : BitVec n) : Fin n → F2 :=
-  fun i => if v.getLsbD i.val then 1 else 0
-
--- And this is the internal representation as 384-bit GF(2) vector
--- aka the abstract representation of seed bits + carry bits
-@[expose] public def rowVec (sys : LinearCarrySystem) (r : Nat) : Fin sys.nCols → F2 :=
-  bvToVec (sys.row r)
 
 -- This is where our proposed solution, 12 exposed 64-bit planes go
 -- aka this is the abstract representation of the state of xoroshiro
-public def namedRows (sys : LinearCarrySystem) : Finset (Fin sys.nCols → F2) :=
+public def namedRows (sys : LinearCarrySystem) : Finset (Fin sys.nCols → (ZMod 2)) :=
   (Finset.range sys.nRows).image (rowVec sys)
-
-public def obsRows (sys : LinearCarrySystem) : Finset (Fin sys.nCols → F2) :=
-  sys.obs.toFinset.image (rowVec sys)
-
-public def targetRows (sys : LinearCarrySystem) : Finset (Fin sys.nCols → F2) :=
-  sys.targets.toFinset.image (rowVec sys)
-
--- In short, this means that we can sufficiently represent these operations using
--- a (768 trace rows × 384-bit GF(2) vector) matrix.
-theorem exists_768row_384GF_matrix (sys : LinearCarrySystem) :
-  ∃ M : Matrix (Fin sys.nRows) (Fin sys.nCols) F2,
-    (∀ r c, M r c = rowVec sys r c) ∧
-    M.rank ≤ min sys.nRows (Module.finrank F2 (Fin sys.nCols → F2)) := by
-  refine ⟨Matrix.of fun r c => rowVec sys r c, fun _ _ => rfl, ?_⟩
-  rw [Module.finrank_fin_fun]
-  exact le_min (Matrix.rank_le_height _) (Matrix.rank_le_width _)
-
 
 -- how do we model non-linear carries then? we can decompose them to finite set of
 -- input wire vectors required to compute that carry, aka, this is the basis of how
 -- pseudogravity's decomposition works.
 public def carryPreRows (sys : LinearCarrySystem) :
-    CarryRel → Finset (Fin sys.nCols → F2)
+    CarryRel → Finset (Fin sys.nCols → (ZMod 2))
   | .carry2 _ x y     => {rowVec sys x, rowVec sys y}
   | .carry3 _ x y cin => {rowVec sys x, rowVec sys y, rowVec sys cin}
-
-public def carryDstRow (sys : LinearCarrySystem) :
-    CarryRel → (Fin sys.nCols → F2)
-  | .carry2 dst _ _   => rowVec sys dst
-  | .carry3 dst _ _ _ => rowVec sys dst
 
 -- There are no out-of-bounds wire indices in our representation
 public def carryInBounds (nRows : Nat) : CarryRel → Prop
   | .carry2 dst x y     => dst < nRows ∧ x < nRows ∧ y < nRows
   | .carry3 dst x y cin => dst < nRows ∧ x < nRows ∧ y < nRows ∧ cin < nRows
-
--- span unifies rows (known equations/wires) and columns (unknown state variables)
--- into the exact same data type: sets of bitvectors closed under bitwise XOR
-public def carryDstSpan (sys : LinearCarrySystem) (rel : CarryRel) :
-    Submodule F2 (Fin sys.nCols → F2) :=
-  Submodule.span F2 ({carryDstRow sys rel} : Set (Fin sys.nCols → F2))
-
 
 /--
 All of our schizophrenic ranting above (should be) true:
@@ -124,68 +54,14 @@ public def SystemWellFormed (sys : LinearCarrySystem) : Prop :=
   (∀ r ∈ sys.targets, r < sys.nRows) ∧
   (∀ rel ∈ sys.carries, carryInBounds sys.nRows rel)
 
+
 -- ## 2.1 bruh, but why do we care?
--- This section now model the behavior of the carry system. The question
--- that fireSubspace solves is "what wires become known if we fire seq?", where
--- seq here is the ordered list of carry gates firing in succession.
 
-/--
-Proving the propagation via induction. Explaining what would a valid rule
-does make us understand infinitely more than the actual proposition:
-
-> there's carry operations to process (cons):
-    - does the gates exist?
-    - if the input bits is missing, then this is not valid, cancel
-    - else, "expand the subspace", learn a nonlinear carry bit, then continue cons-ing
-> no carry operations left (nil) :Nothing else is added to your known subspace,
-and thus, every gate you fired along the way was legal
--/
-public def carryPreIndices : CarryRel → List Nat
-  | .carry2 _ x y     => [x, y]
-  | .carry3 _ x y cin => [x, y, cin]
-
-/-- One legal carry-gate firing expanding the known subspace `W` by `rel`'s carry bit. -/
-public inductive CarryStep (sys : LinearCarrySystem) :
-    Submodule F2 (Fin sys.nCols → F2) → Submodule F2 (Fin sys.nCols → F2) → Prop
-  | fire {W : Submodule F2 (Fin sys.nCols → F2)} (rel : CarryRel)
-      (hmem : rel ∈ sys.carries)
-      (hpre : ∀ r ∈ carryPreIndices rel, rowVec sys r ∈ W) :
-      CarryStep sys W (W ⊔ carryDstSpan sys rel)
-
-/-- Multi-step carry firing reachability between subspaces. -/
-public abbrev Reachable (sys : LinearCarrySystem) :=
-  Relation.ReflTransGen (CarryStep sys)
-
-/--
-Does this specific guess set G suffice to fire carries and linearly
-recover all 128 seed bits?
--/
-@[expose] public def SolvesLCS (sys : LinearCarrySystem)
-    (G : Finset (Fin sys.nCols → F2)) : Prop :=
-  ∃ W,
-    Reachable sys (Submodule.span F2 ((obsRows sys ∪ G) : Set (Fin sys.nCols → F2))) W ∧
-    Submodule.span F2 (targetRows sys : Set (Fin sys.nCols → F2)) ≤ W
-
-/--
-Restricts my guesses from arbitrary math equations (∀ r ∈ gs) to
-actual named rows in the 768-row circuit trace in the carry system
--/
-@[expose] public def SolvesNamedIndices (sys : LinearCarrySystem) (gs : List Nat) : Prop :=
-  (∀ r ∈ gs, r < sys.nRows) ∧
-  SolvesLCS sys (gs.toFinset.image (rowVec sys))
-
-/--
-Does a k-bit mask (an element of GF(2)^k) exist on the 768-row trace that
-cracks the PRNG with at most 2^k guesses?" See why below
--/
-@[expose] public def SolvesNamedMask (sys : LinearCarrySystem) (k : Nat) : Prop :=
-  ∃ gs : List Nat, gs.length ≤ k ∧ SolvesNamedIndices sys gs
-
-
+--
 theorem finrank_sup_codim_le {n : Nat}
-    {P Q : Submodule F2 (Fin n → F2)} (hPQ : P ≤ Q) (D : Submodule F2 (Fin n → F2)) :
-    Module.finrank F2 ↥(Q ⊔ D) + Module.finrank F2 P ≤
-      Module.finrank F2 ↥(P ⊔ D) + Module.finrank F2 Q := by
+    {P Q : Submodule (ZMod 2) (Fin n → (ZMod 2))} (hPQ : P ≤ Q) (D : Submodule (ZMod 2) (Fin n → (ZMod 2))) :
+    Module.finrank (ZMod 2) ↥(Q ⊔ D) + Module.finrank (ZMod 2) P ≤
+      Module.finrank (ZMod 2) ↥(P ⊔ D) + Module.finrank (ZMod 2) Q := by
   linarith [Submodule.finrank_sup_add_finrank_inf_eq P D,
             Submodule.finrank_sup_add_finrank_inf_eq Q D,
             Submodule.finrank_mono (inf_le_inf_right D hPQ)]
@@ -200,8 +76,8 @@ so that's why our proof is just an existential proof.
 > GF(2)
 -/
 public def rowSpan (sys : LinearCarrySystem) (rs : List Nat) :
-    Submodule F2 (Fin sys.nCols → F2) :=
-  Submodule.span F2 ((rs.toFinset.image (rowVec sys) : Finset _))
+    Submodule (ZMod 2) (Fin sys.nCols → (ZMod 2)) :=
+  Submodule.span (ZMod 2) ((rs.toFinset.image (rowVec sys) : Finset _))
 
 -- simplification strategies of the cons-list
 @[simp] theorem rowSpan_nil (sys : LinearCarrySystem) :
@@ -209,7 +85,7 @@ public def rowSpan (sys : LinearCarrySystem) (rs : List Nat) :
   simp [rowSpan]
 
 @[simp] theorem rowSpan_cons (sys : LinearCarrySystem) (r : Nat) (rs : List Nat) :
-    rowSpan sys (r :: rs) = Submodule.span F2 {rowVec sys r} ⊔ rowSpan sys rs := by
+    rowSpan sys (r :: rs) = Submodule.span (ZMod 2) {rowVec sys r} ⊔ rowSpan sys rs := by
   simp only [rowSpan, List.toFinset_cons, Finset.image_insert, Finset.coe_insert,
     Set.insert_eq, Submodule.span_union]
 
@@ -230,8 +106,8 @@ determined by some smaller subspace of seed/carry bits, and unable to recover
 all 128 seed bits, you only need to verify membership in seed bits + carry bits
 row by row
 -/
-theorem rowSpan_le_iff {sys : LinearCarrySystem} {rs : List Nat}
-    {M : Submodule F2 (Fin sys.nCols → F2)} :
+public theorem rowSpan_le_iff {sys : LinearCarrySystem} {rs : List Nat}
+    {M : Submodule (ZMod 2) (Fin sys.nCols → (ZMod 2))} :
     rowSpan sys rs ≤ M ↔ ∀ r ∈ rs, rowVec sys r ∈ M := by
   simp [rowSpan, Submodule.span_le, Set.subset_def]
 
@@ -251,14 +127,14 @@ Well, why is it relevant here? because it essentially says:
 -/
 theorem add_indices_greedy (sys : LinearCarrySystem)
     (rs : List Nat) (hrs : ∀ r ∈ rs, r < sys.nRows)
-    (U W : Submodule F2 (Fin sys.nCols → F2))
+    (U W : Submodule (ZMod 2) (Fin sys.nCols → (ZMod 2)))
     (hUW : U ≤ W)
     (hmemW : rowSpan sys rs ≤ W) :
     ∃ add : List Nat,
       (∀ r ∈ add, r < sys.nRows) ∧
       rowSpan sys rs ≤ U ⊔ rowSpan sys add ∧
       U ⊔ rowSpan sys add ≤ W ∧
-      Module.finrank F2 ↥(U ⊔ rowSpan sys add) = Module.finrank F2 U + add.length := by
+      Module.finrank (ZMod 2) ↥(U ⊔ rowSpan sys add) = Module.finrank (ZMod 2) U + add.length := by
   induction rs generalizing U with
   | nil => exact ⟨[], by rw [rowSpan_nil, sup_bot_eq]; simp [hUW]⟩
   | cons r _ ih =>
@@ -267,11 +143,12 @@ theorem add_indices_greedy (sys : LinearCarrySystem)
     by_cases hrU : rowVec sys r ∈ U
     · obtain ⟨add, hadd_lt, hrest_in, hle, hrank⟩ := ih hrs.2 U hUW hmemW.2
       exact ⟨add, hadd_lt, by simp [Submodule.mem_sup_left hrU, hrest_in], hle, hrank⟩
-    · let U1 := U ⊔ Submodule.span F2 {rowVec sys r}
+    · let U1 := U ⊔ Submodule.span (ZMod 2) {rowVec sys r}
       obtain ⟨add, _, hrest_in, _, hrank⟩ :=
         ih hrs.2 U1 (sup_le hUW hmemW.1) hmemW.2
       have hspan : U ⊔ rowSpan sys (r :: add) = U1 ⊔ rowSpan sys add := by
-        simp only [rowSpan_cons, U1, sup_assoc]
+        simp only [rowSpan_cons, U1]
+        ac_rfl
       refine ⟨r :: add, ?bounds, ?cover, ?sub, ?rank⟩
       case bounds =>
         grind
@@ -293,15 +170,15 @@ with individual named rows (wires) without increasing the total number of guesse
 so I don't just going to pretend. it's AI generated of course
 -/
 theorem greedy_exchange_reachable (sys : LinearCarrySystem) (hwf : SystemWellFormed sys)
-    {W W' : Submodule F2 (Fin sys.nCols → F2)}
+    {W W' : Submodule (ZMod 2) (Fin sys.nCols → (ZMod 2))}
     (hreach : Reachable sys W W')
-    (htarg : Submodule.span F2 (targetRows sys : Set _) ≤ W') :
-    ∀ U : Submodule F2 (Fin sys.nCols → F2), U ≤ W →
+    (htarg : Submodule.span (ZMod 2) (targetRows sys : Set _) ≤ W') :
+    ∀ U : Submodule (ZMod 2) (Fin sys.nCols → (ZMod 2)), U ≤ W →
     ∃ gs : List Nat,
       (∀ r ∈ gs, r < sys.nRows) ∧
       (∃ W1, Reachable sys (U ⊔ rowSpan sys gs) W1 ∧
-        Submodule.span F2 (targetRows sys : Set _) ≤ W1) ∧
-      gs.length + Module.finrank F2 U ≤ Module.finrank F2 W := by
+        Submodule.span (ZMod 2) (targetRows sys : Set _) ≤ W1) ∧
+      gs.length + Module.finrank (ZMod 2) U ≤ Module.finrank (ZMod 2) W := by
   induction hreach using Relation.ReflTransGen.head_induction_on with
   | refl =>
     intro U hUW
@@ -343,17 +220,17 @@ rules out every k-bit linear guessing strategy (k<40)
 -/
 public theorem named_mask_optimal_of_linear_guess
     (sys : LinearCarrySystem) (hwf : SystemWellFormed sys)
-    (G : Finset (Fin sys.nCols → F2))
+    (G : Finset (Fin sys.nCols → (ZMod 2)))
     (hsol : SolvesLCS sys G) :
     SolvesNamedMask sys G.card := by
   obtain ⟨W, hreach, htarg⟩ := hsol
   simp only [Submodule.span_union] at hreach
-  set O := Submodule.span F2 (↑(obsRows sys) : Set (Fin sys.nCols → F2))
+  set O := Submodule.span (ZMod 2) (↑(obsRows sys) : Set (Fin sys.nCols → (ZMod 2)))
   obtain ⟨gs, hgs_lt, ⟨W1, hreach', htarg'⟩, hrank'⟩ :=
     greedy_exchange_reachable sys hwf hreach htarg O le_sup_left
   have hlen : gs.length ≤ G.card := by
-    have h1 := Submodule.finrank_sup_add_finrank_inf_eq O (Submodule.span F2 G)
-    have h2 := finrank_span_finset_le_card (R := F2) G
+    have h1 := Submodule.finrank_sup_add_finrank_inf_eq O (Submodule.span (ZMod 2) G)
+    have h2 := finrank_span_finset_le_card (R := (ZMod 2)) G
     dsimp only [Set.finrank] at h2
     omega
   refine ⟨gs, hlen, hgs_lt, W1, ?_, htarg'⟩
@@ -362,24 +239,22 @@ public theorem named_mask_optimal_of_linear_guess
 
 -- ============================================================
 -- AI PART STARTS HERE
--- 1. BitVec ↔ F2 bridge & knownSubspace
+-- 1. BitVec ↔ (ZMod 2) bridge & knownSubspace
 -- ============================================================
 
-theorem bvToVec_zero {n : Nat} : bvToVec (0#n) = 0 := by
+@[simp] public theorem bvToVec_zero {n : Nat} : bvToVec (0#n) = 0 := by
   funext i; simp [bvToVec]
 
-theorem bvToVec_xor {n : Nat} (u v : BitVec n) :
+@[simp] public theorem bvToVec_xor {n : Nat} (u v : BitVec n) :
     bvToVec (u ^^^ v) = bvToVec u + bvToVec v := by
-  funext i
-  simp only [bvToVec, BitVec.getLsbD_xor, Pi.add_apply]
-  cases u.getLsbD i.val <;> cases v.getLsbD i.val <;> decide
+  funext i; simp [bvToVec]; grind
 
-theorem bvToVec_injective {n : Nat} : Function.Injective (@bvToVec n) := fun u v h =>
+public theorem bvToVec_injective {n : Nat} : Function.Injective (@bvToVec n) := fun u v h =>
   BitVec.eq_of_getLsbD_eq fun i hi => by
     have := congrFun h ⟨i, hi⟩
     revert this
     simp only [bvToVec]
-    cases u.getLsbD i <;> cases v.getLsbD i <;> decide
+    grind
 
 theorem bvToVec_foldl_xor (sys : LinearCarrySystem)
     (srcs : List Nat) (acc : BitVec sys.nCols) :
@@ -396,8 +271,8 @@ theorem getLsbD_or_one_shiftLeft_local {n : Nat} (m : BitVec n) (r j : Nat) (hr 
   simp [BitVec.getLsbD_or, BitVec.getLsbD_twoPow, hr]
 
 def knownSubspace (sys : LinearCarrySystem) (k : BitVec sys.nRows) :
-    Submodule F2 (Fin sys.nCols → F2) :=
-  Submodule.span F2 (rowVec sys '' {r | k.getLsbD r = true})
+    Submodule (ZMod 2) (Fin sys.nCols → (ZMod 2)) :=
+  Submodule.span (ZMod 2) (rowVec sys '' {r | k.getLsbD r = true})
 
 theorem known_mem_subspace (sys : LinearCarrySystem) {k : BitVec sys.nRows} {r : Nat}
     (hr : k.getLsbD r = true) : rowVec sys r ∈ knownSubspace sys k :=
@@ -410,7 +285,7 @@ theorem knownSubspace_zero (sys : LinearCarrySystem) :
 theorem knownSubspace_or_one_shiftLeft (sys : LinearCarrySystem)
     (k : BitVec sys.nRows) {r : Nat} (hr : r < sys.nRows) :
     knownSubspace sys (k ||| (1#sys.nRows <<< r)) =
-      knownSubspace sys k ⊔ Submodule.span F2 ({rowVec sys r} : Set _) := by
+      knownSubspace sys k ⊔ Submodule.span (ZMod 2) ({rowVec sys r} : Set _) := by
   have hset : {j | (k ||| (1#sys.nRows <<< r)).getLsbD j = true} =
       insert r {j | k.getLsbD j = true} := by
     ext j; simp; grind
@@ -427,7 +302,7 @@ theorem knownSubspace_or_of_mem (sys : LinearCarrySystem)
 
 theorem rowSpan_obs_sup_eq (sys : LinearCarrySystem) (gs : List Nat) :
     rowSpan sys sys.obs ⊔ rowSpan sys gs =
-      Submodule.span F2
+      Submodule.span (ZMod 2)
         ((obsRows sys : Set _) ∪ (gs.toFinset.image (rowVec sys) : Set _)) := by
   simp only [rowSpan, obsRows, Submodule.span_union]
 
@@ -485,7 +360,7 @@ theorem checkSteps_append (sys : LinearCarrySystem)
 -- ============================================================
 
 theorem exists_xor_srcs_of_mem_known (sys : LinearCarrySystem)
-    (k : BitVec sys.nRows) {v : Fin sys.nCols → F2}
+    (k : BitVec sys.nRows) {v : Fin sys.nCols → (ZMod 2)}
     (hv : v ∈ knownSubspace sys k) :
     ∃ srcs : List Nat,
       (∀ r ∈ srcs, k.getLsbD r = true) ∧ (srcs.map (rowVec sys)).sum = v := by
@@ -497,8 +372,7 @@ theorem exists_xor_srcs_of_mem_known (sys : LinearCarrySystem)
   | add _ _ _ _ ihx ihy =>
     obtain ⟨s1, hs1, h1⟩ := ihx
     obtain ⟨s2, hs2, h2⟩ := ihy
-    exact ⟨s1 ++ s2, fun r hr => (List.mem_append.mp hr).elim (hs1 r) (hs2 r),
-      by simp [h1, h2]⟩
+    exact ⟨s1 ++ s2, by grind, by simp [h1, h2]⟩
   | smul a _ _ ihx =>
     have ha : a = 0 ∨ a = 1 := by
       fin_cases a
@@ -533,25 +407,19 @@ theorem synth_rows_steps (sys : LinearCarrySystem)
   induction rs generalizing k with
   | nil => exact ⟨[], k, rfl, rfl, fun _ h => h, by simp⟩
   | cons r rest ih =>
-    have hr_lt : r < sys.nRows := hrs r (by simp)
-    have hr_mem : rowVec sys r ∈ knownSubspace sys k := hmem r (by simp)
-    obtain ⟨srcs, hstep⟩ := synth_row_step sys k hr_lt hr_mem
+    rw [List.forall_mem_cons] at hrs hmem
+    obtain ⟨srcs, hstep⟩ := synth_row_step sys k hrs.1 hmem.1
     let k1 := k ||| (1#sys.nRows <<< r)
     have hsub1 : knownSubspace sys k1 = knownSubspace sys k :=
-      knownSubspace_or_of_mem sys hr_lt hr_mem
-    have hmono1 : ∀ j, k.getLsbD j = true → k1.getLsbD j = true := fun j hj => by
-      simp [k1, BitVec.getLsbD_or, hj]
-    have hr1 : k1.getLsbD r = true := by
-      simp [k1, getLsbD_or_one_shiftLeft_local k r r hr_lt]
+      knownSubspace_or_of_mem sys hrs.1 hmem.1
     obtain ⟨steps', k', hcheck', hsub', hmono', hrest'⟩ :=
-      ih k1 (fun x hx => hrs x (by simp [hx]))
-        (fun x hx => hsub1.symm ▸ hmem x (by simp [hx]))
-    refine ⟨.xor r srcs :: steps', k', by simpa [checkSteps, hstep, k1] using hcheck',
-      hsub'.trans hsub1, fun j hj => hmono' j (hmono1 j hj), ?_⟩
-    intro x hx
-    rcases List.mem_cons.mp hx with rfl | hx
-    · exact hmono' x hr1
-    · exact hrest' x hx
+      ih k1 hrs.2 (hsub1.symm ▸ hmem.2)
+    refine ⟨.xor r srcs :: steps', k',
+      by simpa [checkSteps, hstep, k1] using hcheck',
+      hsub'.trans hsub1,
+      fun j hj => hmono' j (by simp [k1, BitVec.getLsbD_or, hj]),
+      List.forall_mem_cons.mpr
+        ⟨hmono' r (by simp [k1, hrs.1]), hrest'⟩⟩
 
 theorem exists_carry_step (sys : LinearCarrySystem)
     (k : BitVec sys.nRows) (rel : CarryRel)
@@ -564,20 +432,14 @@ theorem exists_carry_step (sys : LinearCarrySystem)
   have hc := hasCarry_eq_true.mpr hmem
   cases rel with
   | carry2 dst x y =>
-    simp only [carryPreIndices, List.mem_cons, List.not_mem_nil, or_false,
-      forall_eq_or_imp, forall_eq] at hpre
-    exact ⟨.carry2 dst x y, k ||| (1#sys.nRows <<< dst),
-      by simp [checkStep, hb.1, hc, hpre],
+    exact ⟨.carry2 dst x y, _, by simp_all [carryPreIndices, checkStep, carryInBounds],
       knownSubspace_or_one_shiftLeft sys k hb.1⟩
   | carry3 dst x y cin =>
-    simp only [carryPreIndices, List.mem_cons, List.not_mem_nil, or_false,
-      forall_eq_or_imp, forall_eq] at hpre
-    exact ⟨.carry3 dst x y cin, k ||| (1#sys.nRows <<< dst),
-      by simp [checkStep, hb.1, hc, hpre],
+    exact ⟨.carry3 dst x y cin, _, by simp_all [carryPreIndices, checkStep, carryInBounds],
       knownSubspace_or_one_shiftLeft sys k hb.1⟩
 
 theorem synth_reachable_steps (sys : LinearCarrySystem) (hwf : SystemWellFormed sys)
-    {k : BitVec sys.nRows} {W : Submodule F2 (Fin sys.nCols → F2)}
+    {k : BitVec sys.nRows} {W : Submodule (ZMod 2) (Fin sys.nCols → (ZMod 2))}
     (hreach : Reachable sys (knownSubspace sys k) W) :
     ∃ steps k',
       checkSteps sys k steps = some k' ∧
@@ -612,7 +474,7 @@ public theorem lcs_to_checked_circuit
   obtain ⟨k1, hk1, hsub1⟩ := markKnown_of_inBounds sys sys.obs (0#sys.nRows) hwf.1
   obtain ⟨k2, hk2, hsub2⟩ := markKnown_of_inBounds sys gs k1 hgs_lt
   have hk2_sub : knownSubspace sys k2 =
-      Submodule.span F2
+      Submodule.span (ZMod 2)
         ((obsRows sys : Set _) ∪ (gs.toFinset.image (rowVec sys) : Set _)) := by
     rw [hsub2, hsub1, knownSubspace_zero, bot_sup_eq, rowSpan_obs_sup_eq]
   obtain ⟨steps1, k3, hcheck1, hsub3⟩ := synth_reachable_steps sys hwf (hk2_sub.symm ▸ hreach)
@@ -637,46 +499,32 @@ theorem checkStep_sound (sys : LinearCarrySystem)
     CarryStep sys (knownSubspace sys k) (knownSubspace sys k') := by
   cases s with
   | xor dst srcs =>
-    simp only [checkStep] at hstep
-    split at hstep
-    · rename_i hcond
-      cases hstep
-      simp only [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, beq_iff_eq] at hcond
-      obtain ⟨⟨hdst, hsrcs⟩, hvec⟩ := hcond
-      have hdst_mem : rowVec sys dst ∈ knownSubspace sys k := by
-        have hsum : rowVec sys dst = (srcs.map (rowVec sys)).sum := by
-          rw [rowVec, ← hvec, bvToVec_foldl_xor, bvToVec_zero, zero_add]
-        rw [hsum]
-        exact list_sum_mem fun v hv => by
-          obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hv
-          exact known_mem_subspace sys (hsrcs r hr)
-      exact Or.inl (knownSubspace_or_of_mem sys hdst hdst_mem)
-    · cases hstep
+    simp only [checkStep, Option.ite_none_right_eq_some, Option.some.injEq,
+      Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, beq_iff_eq] at hstep
+    obtain ⟨⟨⟨hdst, hsrcs⟩, hvec⟩, rfl⟩ := hstep
+    left
+    refine knownSubspace_or_of_mem sys hdst ?_
+    rw [rowVec, ← hvec, bvToVec_foldl_xor, bvToVec_zero, zero_add]
+    refine list_sum_mem fun _ hv => ?_
+    obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hv
+    exact known_mem_subspace sys (hsrcs r hr)
   | carry2 dst x y =>
-    simp only [checkStep] at hstep
-    split at hstep
-    · rename_i hcond
-      cases hstep
-      simp only [Bool.and_eq_true, decide_eq_true_eq] at hcond
-      obtain ⟨⟨⟨hdst, hx⟩, hy⟩, hmem⟩ := hcond
-      right
-      rw [knownSubspace_or_one_shiftLeft sys k hdst]
-      exact .fire (.carry2 dst x y) (hasCarry_eq_true.mp hmem)
-        (by simp [carryPreIndices, known_mem_subspace sys hx, known_mem_subspace sys hy])
-    · cases hstep
+    simp only [checkStep, Option.ite_none_right_eq_some, Option.some.injEq,
+      Bool.and_eq_true, decide_eq_true_eq] at hstep
+    obtain ⟨⟨⟨⟨hdst, hx⟩, hy⟩, hmem⟩, rfl⟩ := hstep
+    right
+    rw [knownSubspace_or_one_shiftLeft sys k hdst]
+    exact .fire (.carry2 dst x y) (hasCarry_eq_true.mp hmem)
+      (by simp [carryPreIndices, known_mem_subspace sys hx, known_mem_subspace sys hy])
   | carry3 dst x y cin =>
-    simp only [checkStep] at hstep
-    split at hstep
-    · rename_i hcond
-      cases hstep
-      simp only [Bool.and_eq_true, decide_eq_true_eq] at hcond
-      obtain ⟨⟨⟨⟨hdst, hx⟩, hy⟩, hcin⟩, hmem⟩ := hcond
-      right
-      rw [knownSubspace_or_one_shiftLeft sys k hdst]
-      exact .fire (.carry3 dst x y cin) (hasCarry_eq_true.mp hmem)
-        (by simp [carryPreIndices, known_mem_subspace sys hx,
-          known_mem_subspace sys hy, known_mem_subspace sys hcin])
-    · cases hstep
+    simp only [checkStep, Option.ite_none_right_eq_some, Option.some.injEq,
+      Bool.and_eq_true, decide_eq_true_eq] at hstep
+    obtain ⟨⟨⟨⟨⟨hdst, hx⟩, hy⟩, hcin⟩, hmem⟩, rfl⟩ := hstep
+    right
+    rw [knownSubspace_or_one_shiftLeft sys k hdst]
+    exact .fire (.carry3 dst x y cin) (hasCarry_eq_true.mp hmem)
+      (by simp [carryPreIndices, known_mem_subspace sys hx,
+        known_mem_subspace sys hy, known_mem_subspace sys hcin])
 
 theorem checkSteps_sound (sys : LinearCarrySystem)
     (steps : List Step) (k k' : BitVec sys.nRows)
@@ -697,6 +545,17 @@ theorem checkSteps_sound (sys : LinearCarrySystem)
       · exact hEq ▸ ih kMid hcheck
       · exact .head hCarry (ih kMid hcheck)
 
+
+theorem Circuit.check_eq_true_iff (sys : LinearCarrySystem) (circ : Circuit) :
+    circ.check sys = true ↔
+      ∃ k1 k2 k3,
+        markKnown sys.nRows sys.obs (0#sys.nRows) = some k1 ∧
+        markKnown sys.nRows circ.guesses k1 = some k2 ∧
+        checkSteps sys k2 circ.steps = some k3 ∧
+        ∀ t ∈ sys.targets, k3.getLsbD t = true := by
+  simp only [Circuit.check]
+  repeat (split <;> simp [*])
+
 /--
 > checked_circuit → LinearCarrySystem proves soundness,
 > that a checked circuit would fit to the abstract model we have
@@ -705,26 +564,13 @@ public theorem checked_circuit_to_lcs
     (sys : LinearCarrySystem) (circ : Circuit)
     (hcheck : circ.check sys = true) :
     SolvesNamedIndices sys circ.guesses := by
-  unfold Circuit.check at hcheck
-  cases h1 : markKnown sys.nRows sys.obs (0#sys.nRows) with
-  | none => simp [h1] at hcheck
-  | some k1 =>
-  cases h2 : markKnown sys.nRows circ.guesses k1 with
-  | none => simp [h1, h2] at hcheck
-  | some k2 =>
-  cases h3 : checkSteps sys k2 circ.steps with
-  | none => simp [h1, h2, h3] at hcheck
-  | some k3 =>
-  simp only [h1, h2, h3, List.all_eq_true] at hcheck
+  obtain ⟨k1, k2, k3, h1, h2, h3, htargets⟩ := (Circuit.check_eq_true_iff sys circ).mp hcheck
   obtain ⟨_, hsub1⟩ := markKnown_eq_some sys sys.obs (0#sys.nRows) k1 h1
   obtain ⟨hgs_lt, hsub2⟩ := markKnown_eq_some sys circ.guesses k1 k2 h2
-  have hk2_sub : knownSubspace sys k2 =
-      Submodule.span F2
-        ((obsRows sys : Set _) ∪ (circ.guesses.toFinset.image (rowVec sys) : Set _)) := by
-    rw [hsub2, hsub1, knownSubspace_zero, bot_sup_eq, rowSpan_obs_sup_eq]
-  exact ⟨hgs_lt, knownSubspace sys k3,
-    hk2_sub ▸ checkSteps_sound sys circ.steps k2 k3 h3,
-    rowSpan_le_iff.mpr fun t ht => known_mem_subspace sys (hcheck t ht)⟩
+  have hreach := checkSteps_sound sys circ.steps k2 k3 h3
+  rw [hsub2, hsub1, knownSubspace_zero, bot_sup_eq, rowSpan_obs_sup_eq] at hreach
+  exact ⟨hgs_lt, knownSubspace sys k3, hreach,
+    rowSpan_le_iff.mpr fun t ht => known_mem_subspace sys (htargets t ht)⟩
 
 
 /--
@@ -742,36 +588,23 @@ public theorem checked_circuit_iff_lcs
   · rintro ⟨circ, rfl, hcheck⟩
     exact checked_circuit_to_lcs sys circ hcheck
 
-/--
-Characterization of what we mean by "cost". Very useful for later proofs that
-invokes CSlib's cost constraints for RNG.
 
-A decoder of search size  N belongs to CircuitIRFast if there is a verified circuit
-circ with k guessed bits.
--/
-@[expose] public def CircuitIRFast : DecoderXoro :=
-  fun N decode =>
-    ∃ (circ : Circuit) (h : circ.check xoroshiroSystem = true)
-      (hN : 2 ^ circ.guesses.length = N),
-      decode = fun out g =>
-        (mkXoroshiroSolution circ h).reconstruct out (BitVec.ofFin (g.cast hN.symm))
-
--- helper linking CircuitIR.Xoroshiro with next64Double. Yes ik, it's
+-- helper linking Xoroshiro with next64Double. Yes ik, it's
 -- caused by redundant code
 theorem next64Double_eq_xoroshiro (s : In2) :
-    next64Double s = CircuitIR.Xoroshiro s := by
+    next64Double s = Xoroshiro s := by
   rw [next64Double_iff_From2NextLongs]
   rcases s with ⟨lo, hi⟩
-  simp only [From2NextLongs, Xoroshiro, regS, regL, regH, _root_.rotl, CircuitIR.rotl]
+  simp only [From2NextLongs, Xoroshiro, regS, regL, regH, _root_.rotl, rotl]
   rw [BitVec.xor_comm hi lo]
 
 /--
-If there exists a valid CircuitIRFast, then the number of guesses it will
+If there exists a valid ast, then the number of guesses it will
 take is at most 2 ^ guess bits.
 -/
 public theorem circuit_check_gives_haveToGuess
     (circ : Circuit) (h : circ.check xoroshiroSystem = true) :
-    HaveToGuessXTimes next64Double CircuitIRFast (2 ^ circ.guesses.length) := by
+    HaveToGuessXTimes next64Double ast (2 ^ circ.guesses.length) := by
   let sol := mkXoroshiroSolution circ h
   refine ⟨{
     reconstruct := fun y g => sol.reconstruct y (BitVec.ofFin g)
@@ -781,18 +614,6 @@ public theorem circuit_check_gives_haveToGuess
       exact sol.complete x
     complexity  := ⟨circ, h, rfl, rfl⟩
   }, trivial⟩
-
-
-
--- Extracts active bit indices, skipping 64-bit registers `7` and `11`
--- and indexing `mask`
-public def maskGuessIndices (mask : BitVec 768) : List Nat :=
-  (List.range 768).filter fun r =>
-    let reg := r / 64
-    reg != 7 && reg != 11 && mask.getLsbD ((11 - reg) * 64 + r % 64)
-
-
-
 section MaskSufficiency
 
 local instance : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
@@ -843,28 +664,28 @@ theorem xoroshiroSystem_carries_mask :
   rintro rel (h | h | h | h) <;>
     refine carryChain_mask _ _ _ _ ?_ ?_ ?_ rel h <;> decide
 
-theorem finrank_span_singleton_le {V : Type*} [AddCommGroup V] [Module F2 V]
-    [FiniteDimensional F2 V] (v : V) :
-    Module.finrank F2 (Submodule.span F2 ({v} : Set V)) ≤ 1 := by
+theorem finrank_span_singleton_le {V : Type*} [AddCommGroup V] [Module (ZMod 2) V]
+    [FiniteDimensional (ZMod 2) V] (v : V) :
+    Module.finrank (ZMod 2) (Submodule.span (ZMod 2) ({v} : Set V)) ≤ 1 := by
   by_cases hv : v = 0
   · rw [hv, Submodule.span_zero_singleton, finrank_bot]; exact Nat.zero_le 1
   · exact (finrank_span_singleton hv).le
 
-theorem finrank_span_finset_le {V : Type*} [AddCommGroup V] [Module F2 V]
-    [FiniteDimensional F2 V] (s : Finset V) :
-    Module.finrank F2 (Submodule.span F2 (s : Set V)) ≤ s.card := by
+theorem finrank_span_finset_le {V : Type*} [AddCommGroup V] [Module (ZMod 2) V]
+    [FiniteDimensional (ZMod 2) V] (s : Finset V) :
+    Module.finrank (ZMod 2) (Submodule.span (ZMod 2) (s : Set V)) ≤ s.card := by
   classical
   induction s using Finset.induction with
   | empty => simp
   | insert a s ha ih =>
     rw [Finset.coe_insert, Set.insert_eq, Submodule.span_union, Finset.card_insert_of_notMem ha]
     have h := Submodule.finrank_sup_add_finrank_inf_eq
-      (Submodule.span F2 ({a} : Set V)) (Submodule.span F2 (s : Set V))
+      (Submodule.span (ZMod 2) ({a} : Set V)) (Submodule.span (ZMod 2) (s : Set V))
     have h1 := finrank_span_singleton_le a
     omega
 
 theorem Reachable.sup_right {sys : LinearCarrySystem}
-    {A B V : Submodule F2 (Fin sys.nCols → F2)} (h : Reachable sys A B) :
+    {A B V : Submodule (ZMod 2) (Fin sys.nCols → (ZMod 2))} (h : Reachable sys A B) :
     Reachable sys (A ⊔ V) (B ⊔ V) := by
   induction h with
   | refl => exact .refl
@@ -875,35 +696,35 @@ theorem Reachable.sup_right {sys : LinearCarrySystem}
       exact ih.tail (.fire rel hmem fun r hr => Submodule.mem_sup_left (hpre r hr))
 
 def initSubspaceFinset (sys : LinearCarrySystem) (N : Finset Nat) :
-    Submodule F2 (Fin sys.nCols → F2) :=
-  Submodule.span F2 ((obsRows sys : Set _) ∪ (N.image (rowVec sys) : Set _))
+    Submodule (ZMod 2) (Fin sys.nCols → (ZMod 2)) :=
+  Submodule.span (ZMod 2) ((obsRows sys : Set _) ∪ (N.image (rowVec sys) : Set _))
 
 theorem initSubspaceFinset_insert (sys : LinearCarrySystem) (r : Nat) (N : Finset Nat) :
     initSubspaceFinset sys (insert r N) =
-      initSubspaceFinset sys N ⊔ Submodule.span F2 ({rowVec sys r} : Set _) := by
+      initSubspaceFinset sys N ⊔ Submodule.span (ZMod 2) ({rowVec sys r} : Set _) := by
   simp only [initSubspaceFinset, Finset.image_insert, Finset.coe_insert, Set.insert_eq,
-    Submodule.span_union, sup_assoc]
-  exact congrArg _ (sup_comm _ _)
+    Submodule.span_union]
+  ac_rfl
 
 theorem absorb_wire {sys : LinearCarrySystem}
-    {W0 W U : Submodule F2 (Fin sys.nCols → F2)} {N : Finset Nat} {r : Nat}
+    {W0 W U : Submodule (ZMod 2) (Fin sys.nCols → (ZMod 2))} {N : Finset Nat} {r : Nat}
     (hr_ok : isMaskRow r)
     (hr_W : rowVec sys r ∈ W)
     (hN : ∀ x ∈ N, isMaskRow x)
     (hreach : Reachable sys (initSubspaceFinset sys N) U)
     (hUW : U ≤ W)
-    (hdim : Module.finrank F2 W + N.card + Module.finrank F2 (rowSpan sys sys.obs) ≤
-              Module.finrank F2 U + Module.finrank F2 W0) :
-    ∃ (N' : Finset Nat) (U' : Submodule F2 (Fin sys.nCols → F2)),
+    (hdim : Module.finrank (ZMod 2) W + N.card + Module.finrank (ZMod 2) (rowSpan sys sys.obs) ≤
+              Module.finrank (ZMod 2) U + Module.finrank (ZMod 2) W0) :
+    ∃ (N' : Finset Nat) (U' : Submodule (ZMod 2) (Fin sys.nCols → (ZMod 2))),
       (∀ x ∈ N', isMaskRow x) ∧
       Reachable sys (initSubspaceFinset sys N') U' ∧
       U ≤ U' ∧ U' ≤ W ∧ rowVec sys r ∈ U' ∧
-      Module.finrank F2 W + N'.card + Module.finrank F2 (rowSpan sys sys.obs) ≤
-        Module.finrank F2 U' + Module.finrank F2 W0 := by
+      Module.finrank (ZMod 2) W + N'.card + Module.finrank (ZMod 2) (rowSpan sys sys.obs) ≤
+        Module.finrank (ZMod 2) U' + Module.finrank (ZMod 2) W0 := by
   classical
   by_cases hmem : rowVec sys r ∈ U
   · exact ⟨N, U, hN, hreach, le_rfl, hUW, hmem, hdim⟩
-  · refine ⟨insert r N, U ⊔ Submodule.span F2 ({rowVec sys r} : Set _), ?_, ?_,
+  · refine ⟨insert r N, U ⊔ Submodule.span (ZMod 2) ({rowVec sys r} : Set _), ?_, ?_,
       le_sup_left, sup_le hUW (Submodule.span_le.mpr (Set.singleton_subset_iff.mpr hr_W)),
       Submodule.mem_sup_right (Submodule.subset_span rfl), ?_⟩
     · intro x hx
@@ -912,7 +733,7 @@ theorem absorb_wire {sys : LinearCarrySystem}
       · exact hN x hx
     · rw [initSubspaceFinset_insert]
       exact hreach.sup_right
-    · have hlt : U < U ⊔ Submodule.span F2 ({rowVec sys r} : Set _) :=
+    · have hlt : U < U ⊔ Submodule.span (ZMod 2) ({rowVec sys r} : Set _) :=
         lt_of_le_of_ne le_sup_left fun heq =>
           hmem (heq ▸ Submodule.mem_sup_right (Submodule.subset_span rfl))
       have hinc := Submodule.finrank_lt_finrank_of_lt hlt
@@ -920,20 +741,20 @@ theorem absorb_wire {sys : LinearCarrySystem}
       omega
 
 theorem absorb_wires {sys : LinearCarrySystem}
-    {W0 W U : Submodule F2 (Fin sys.nCols → F2)} {N : Finset Nat} (rs : List Nat)
+    {W0 W U : Submodule (ZMod 2) (Fin sys.nCols → (ZMod 2))} {N : Finset Nat} (rs : List Nat)
     (hrs_ok : ∀ r ∈ rs, isMaskRow r)
     (hrs_W : ∀ r ∈ rs, rowVec sys r ∈ W)
     (hN : ∀ x ∈ N, isMaskRow x)
     (hreach : Reachable sys (initSubspaceFinset sys N) U)
     (hUW : U ≤ W)
-    (hdim : Module.finrank F2 W + N.card + Module.finrank F2 (rowSpan sys sys.obs) ≤
-              Module.finrank F2 U + Module.finrank F2 W0) :
-    ∃ (N' : Finset Nat) (U' : Submodule F2 (Fin sys.nCols → F2)),
+    (hdim : Module.finrank (ZMod 2) W + N.card + Module.finrank (ZMod 2) (rowSpan sys sys.obs) ≤
+              Module.finrank (ZMod 2) U + Module.finrank (ZMod 2) W0) :
+    ∃ (N' : Finset Nat) (U' : Submodule (ZMod 2) (Fin sys.nCols → (ZMod 2))),
       (∀ x ∈ N', isMaskRow x) ∧
       Reachable sys (initSubspaceFinset sys N') U' ∧
       U ≤ U' ∧ U' ≤ W ∧ (∀ r ∈ rs, rowVec sys r ∈ U') ∧
-      Module.finrank F2 W + N'.card + Module.finrank F2 (rowSpan sys sys.obs) ≤
-        Module.finrank F2 U' + Module.finrank F2 W0 := by
+      Module.finrank (ZMod 2) W + N'.card + Module.finrank (ZMod 2) (rowSpan sys sys.obs) ≤
+        Module.finrank (ZMod 2) U' + Module.finrank (ZMod 2) W0 := by
   induction rs generalizing N U with
   | nil => exact ⟨N, U, hN, hreach, le_rfl, hUW, by simp, hdim⟩
   | cons r rest ih =>
@@ -950,15 +771,15 @@ theorem absorb_wires {sys : LinearCarrySystem}
 
 theorem reduce_reachable {sys : LinearCarrySystem}
     (hcarries : ∀ rel ∈ sys.carries, ∀ r ∈ carryPreIndices rel, isMaskRow r)
-    {W0 W : Submodule F2 (Fin sys.nCols → F2)}
+    {W0 W : Submodule (ZMod 2) (Fin sys.nCols → (ZMod 2))}
     (hobs : rowSpan sys sys.obs ≤ W0)
     (hreach : Reachable sys W0 W) :
-    ∃ (N : Finset Nat) (U : Submodule F2 (Fin sys.nCols → F2)),
+    ∃ (N : Finset Nat) (U : Submodule (ZMod 2) (Fin sys.nCols → (ZMod 2))),
       (∀ x ∈ N, isMaskRow x) ∧
       Reachable sys (initSubspaceFinset sys N) U ∧
       U ≤ W ∧
-      Module.finrank F2 W + N.card + Module.finrank F2 (rowSpan sys sys.obs) ≤
-        Module.finrank F2 U + Module.finrank F2 W0 := by
+      Module.finrank (ZMod 2) W + N.card + Module.finrank (ZMod 2) (rowSpan sys sys.obs) ≤
+        Module.finrank (ZMod 2) U + Module.finrank (ZMod 2) W0 := by
   induction hreach with
   | refl =>
     refine ⟨∅, rowSpan sys sys.obs, by simp, ?_, hobs, by simp [Nat.add_comm]⟩
@@ -975,18 +796,18 @@ theorem reduce_reachable {sys : LinearCarrySystem}
         sup_le_sup hU1W le_rfl, ?_⟩
       unfold carryDstSpan
       by_cases hvW : carryDstRow sys rel ∈ W
-      · have hWeq : W ⊔ Submodule.span F2 ({carryDstRow sys rel} : Set (Fin sys.nCols → F2)) = W :=
+      · have hWeq : W ⊔ Submodule.span (ZMod 2) ({carryDstRow sys rel} : Set (Fin sys.nCols → (ZMod 2))) = W :=
           sup_eq_left.mpr (Submodule.span_le.mpr (Set.singleton_subset_iff.mpr hvW))
         have hUle := Submodule.finrank_mono
-          (le_sup_left : U1 ≤ U1 ⊔ Submodule.span F2 ({carryDstRow sys rel} : Set (Fin sys.nCols → F2)))
+          (le_sup_left : U1 ≤ U1 ⊔ Submodule.span (ZMod 2) ({carryDstRow sys rel} : Set (Fin sys.nCols → (ZMod 2))))
         rw [hWeq]; omega
       · have hvU : carryDstRow sys rel ∉ U1 := fun h => hvW (hU1W h)
-        have hlt : U1 < U1 ⊔ Submodule.span F2 ({carryDstRow sys rel} : Set (Fin sys.nCols → F2)) :=
+        have hlt : U1 < U1 ⊔ Submodule.span (ZMod 2) ({carryDstRow sys rel} : Set (Fin sys.nCols → (ZMod 2))) :=
           lt_of_le_of_ne le_sup_left fun heq =>
             hvU (heq ▸ Submodule.mem_sup_right (Submodule.subset_span rfl))
         have hUinc := Submodule.finrank_lt_finrank_of_lt hlt
         have hWsup := Submodule.finrank_sup_add_finrank_inf_eq
-          W (Submodule.span F2 ({carryDstRow sys rel} : Set (Fin sys.nCols → F2)))
+          W (Submodule.span (ZMod 2) ({carryDstRow sys rel} : Set (Fin sys.nCols → (ZMod 2))))
         have hD1 := finrank_span_singleton_le (carryDstRow sys rel)
         omega
 
@@ -1010,7 +831,7 @@ theorem getLsbD_listToMask_fold (rs : List Nat) (acc : Mask) (j : Nat)
   | cons r rest ih =>
     simp only [List.foldl_cons, ih _ (fun x hx => hrs x (by simp [hx]))]
     rw [getLsbD_or_one_shiftLeft_local acc (maskBitPos r) j (maskBitPos_lt (hrs r (by simp)))]
-    by_cases h1 : acc.getLsbD j = true <;> by_cases h2 : maskBitPos r = j <;> simp [h1, h2]
+    grind
 
 theorem mem_maskGuessIndices_listToMask {N : Finset Nat}
     (hN : ∀ r ∈ N, isMaskRow r) (r : Nat) :
@@ -1031,15 +852,15 @@ theorem mem_maskGuessIndices_listToMask {N : Finset Nat}
     exact ⟨hr, ⟨h7, h11⟩, ⟨r, hrN, rfl⟩⟩
 
 theorem solvesLCS_to_mask (k : Nat)
-    (G : Finset (Fin xoroshiroSystem.nCols → F2))
+    (G : Finset (Fin xoroshiroSystem.nCols → (ZMod 2)))
     (hcard : G.card ≤ k)
     (hsol : SolvesLCS xoroshiroSystem G) :
     ∃ m : Mask,
       SolvesNamedIndices xoroshiroSystem (maskGuessIndices m) ∧
       (maskGuessIndices m).length ≤ k := by
   obtain ⟨W, hreach, htarg⟩ := hsol
-  set W0 := Submodule.span F2 (↑(obsRows xoroshiroSystem ∪ G) : Set (Fin xoroshiroSystem.nCols → F2))
-  have hW0_eq : W0 = rowSpan xoroshiroSystem xoroshiroSystem.obs ⊔ Submodule.span F2 (G : Set _) := by
+  set W0 := Submodule.span (ZMod 2) (↑(obsRows xoroshiroSystem ∪ G) : Set (Fin xoroshiroSystem.nCols → (ZMod 2)))
+  have hW0_eq : W0 = rowSpan xoroshiroSystem xoroshiroSystem.obs ⊔ Submodule.span (ZMod 2) (G : Set _) := by
     simp [W0, rowSpan, obsRows, Submodule.span_union]
   have hobs_le : rowSpan xoroshiroSystem xoroshiroSystem.obs ≤ W0 := hW0_eq ▸ le_sup_left
   rw [← Finset.coe_union] at hreach
@@ -1048,11 +869,11 @@ theorem solvesLCS_to_mask (k : Nat)
   obtain ⟨N, U, hN, hreachU, _, hUW, htargU, hdim⟩ :=
     absorb_wires xoroshiroSystem.targets xoroshiroSystem_targets_mask
       (rowSpan_le_iff.mp htarg) hN1 hreach1 hU1W hdim1
-  have hW0_dim : Module.finrank F2 W0 ≤
-      Module.finrank F2 (rowSpan xoroshiroSystem xoroshiroSystem.obs) + G.card := by
+  have hW0_dim : Module.finrank (ZMod 2) W0 ≤
+      Module.finrank (ZMod 2) (rowSpan xoroshiroSystem xoroshiroSystem.obs) + G.card := by
     rw [hW0_eq]
     have hsup := Submodule.finrank_sup_add_finrank_inf_eq
-      (rowSpan xoroshiroSystem xoroshiroSystem.obs) (Submodule.span F2 (G : Set _))
+      (rowSpan xoroshiroSystem xoroshiroSystem.obs) (Submodule.span (ZMod 2) (G : Set _))
     have hG := finrank_span_finset_le G
     omega
   have hUW_dim := Submodule.finrank_mono hUW
@@ -1073,38 +894,10 @@ theorem solvesLCS_to_mask (k : Nat)
 end MaskSufficiency
 
 
-/--
-All of them are equivilent:
-1. There exists any set `G` of at most `k` linear combinations of seed
-   and carry bits that solves the carry system.
-2. There exists a concrete `BitVec 768` mask selecting at most
-   `k` active wires (excluding registers `7` and `11`) that solves the system.
-3. There exists a verified `Circuit` with at most `k` guesses
-   that passes `circ.check xoroshiroSystem`.
-
-> If any 39-bit solution exists at all, it can already be expressed
-as a 768-bit register mask—restricting to masks loses no expressive power
-compared to arbitrary GF(2) equations or general circuits,
-and every valid mask compiles directly into a verified circuit.
-
-In short, later, I'll show that a 39-bit solution cannot be
-found by linear manipulation alone under this mask representation,
-and therefore requires selective pruning
--/
-theorem Conjecture1c_MaskSufficiency :
-  ∀ (k : Nat),
-    ((∃ G : Finset (Fin xoroshiroSystem.nCols → F2),
-      G.card ≤ k ∧ SolvesLCS xoroshiroSystem G) ↔
-    (∃ m : Mask,
-      SolvesNamedIndices xoroshiroSystem (maskGuessIndices m) ∧
-      (maskGuessIndices m).length ≤ k)) ∧
-    ((∃ m : Mask,
-      SolvesNamedIndices xoroshiroSystem (maskGuessIndices m) ∧
-      (maskGuessIndices m).length ≤ k) ↔
-    (∃ circ : Circuit,
-      circ.check xoroshiroSystem = true ∧ circ.guesses.length ≤ k)) := by
+public theorem solvesLCS_iff_mask_iff_circuit :
+    Conjecture1c_MaskSufficiency := by
   intro k
-  have h12 : (∃ G : Finset (Fin xoroshiroSystem.nCols → F2),
+  have h12 : (∃ G : Finset (Fin xoroshiroSystem.nCols → (ZMod 2)),
       G.card ≤ k ∧ SolvesLCS xoroshiroSystem G) →
       (∃ m : Mask, SolvesNamedIndices xoroshiroSystem (maskGuessIndices m) ∧
         (maskGuessIndices m).length ≤ k) := by
@@ -1118,7 +911,7 @@ theorem Conjecture1c_MaskSufficiency :
       lcs_to_checked_circuit xoroshiroSystem xoroshiroSystem_wf (maskGuessIndices m) hsol
     exact ⟨circ, hcheck, hgs ▸ hlen⟩
   have h31 : (∃ circ : Circuit, circ.check xoroshiroSystem = true ∧ circ.guesses.length ≤ k) →
-      (∃ G : Finset (Fin xoroshiroSystem.nCols → F2),
+      (∃ G : Finset (Fin xoroshiroSystem.nCols → (ZMod 2)),
         G.card ≤ k ∧ SolvesLCS xoroshiroSystem G) := by
     rintro ⟨circ, hcheck, hlen⟩
     obtain ⟨_, W, hreach, htarg⟩ := checked_circuit_to_lcs xoroshiroSystem circ hcheck
@@ -1129,7 +922,6 @@ theorem Conjecture1c_MaskSufficiency :
       _ ≤ circ.guesses.length := List.toFinset_card_le _
       _ ≤ k := hlen
   exact ⟨⟨h12, fun h => h31 (h23 h)⟩, ⟨h23, fun h => h12 (h31 h)⟩⟩
-
 
 theorem markKnown_append {n : Nat} (a b : List Nat) {k k1 k2 : BitVec n}
     (h1 : markKnown n a k = some k1) (h2 : markKnown n b k1 = some k2) :
@@ -1174,9 +966,7 @@ theorem markKnown_replicate_self {n : Nat} (d r : Nat) {k : BitVec n}
     apply BitVec.eq_of_getLsbD_eq
     intro j _
     rw [getLsbD_or_one_shiftLeft_local k r j hr]
-    by_cases h : r = j
-    · subst h; simp [hk]
-    · simp [h]
+    grind
   induction d with
   | zero => rfl
   | succ d ih => simp only [List.replicate_succ, markKnown, hr, ↓reduceIte, hor, ih]
@@ -1200,20 +990,11 @@ theorem padCircuit_check (circ : Circuit) (d : Nat)
       (markKnown_replicate_self d 448 (by decide) h448_k2)
   simpa [h1, h2, h2'] using hcheck
 
-/--
-Finally, the actual meat.
-> assuming `AllowsRawUnrank UFast`, any set `G` of `≤ k` linear combinations
-> of seed and carry bits that uniquely determines the state in our math model
-> compiles into an executable `CircuitIRFast` decoder that cracks Xoroshiro
-> in at most `2^k` guesses
--/
-theorem Conjecture1a_NoPrune_LCSRealizability :
-    ∀ (k : Nat) (G : Finset (Fin xoroshiroSystem.nCols → F2)),
-      G.card ≤ k →
-      SolvesLCS xoroshiroSystem G →
-      HaveToGuessXTimes next64Double CircuitIRFast (2 ^ k) := by
+
+public theorem haveToGuessXTimes_of_solvesLCS :
+    Conjecture1a_NoPrune_LCSRealizability := by
   intro k G hcard hsol
-  have h13 := (Conjecture1c_MaskSufficiency k).1.trans (Conjecture1c_MaskSufficiency k).2
+  have h13 := (solvesLCS_iff_mask_iff_circuit k).1.trans (solvesLCS_iff_mask_iff_circuit k).2
   obtain ⟨circ, hcheck, hlen⟩ := h13.mp ⟨G, hcard, hsol⟩
   let circ' : Circuit :=
     { guesses := circ.guesses ++ List.replicate (k - circ.guesses.length) 448

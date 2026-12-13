@@ -1,13 +1,12 @@
 module
 
 import Std.Tactic.BVDecide
-public import Minecraft.Reference
-public import Minecraft.Reconstructor
-public import Minecraft.Xoroshiro.Pseudogravity
-public import Minecraft.Xoroshiro.Circuit.Synth
-public import Minecraft.Xoroshiro.Circuit.Codegen
-public import Minecraft.Xoroshiro.Circuit.Elab
+import Minecraft.Reference
+import Minecraft.Reconstructor
+import Minecraft.Xoroshiro.Pseudogravity
+import Minecraft.Xoroshiro.Circuit.Synth
 
+meta import Minecraft.Xoroshiro.Circuit.Synth
 
 def carry64 (x y : u64) : u64 :=
   (x &&& y) ||| ((x ^^^ y) &&& ~~~(x + y))
@@ -127,7 +126,7 @@ def packGuesses (t : Trace) : BitVec 40 :=
 def bruteForcer40Decomp (a49 : BitVec 49) (b15 : BitVec 15) (c64 : u64) : BitVec 40 :=
   packGuesses (decomposition a49 b15 c64)
 
-public def bruteForcer40 (s : u64 × u64) : BitVec 40 :=
+def bruteForcer40 (s : u64 × u64) : BitVec 40 :=
   bruteForcer40Decomp (s.1.extractLsb' 15 49) (s.1.extractLsb' 0 15) s.2
 
 
@@ -159,7 +158,7 @@ theorem pseudogravity_reconstruct_decomp
 *getting all of 128 bits output + 40 bits guess*
 *as deduced by my proofs.*
 -/
-public theorem pseudogravity_reconstruct_eq :
+theorem pseudogravity_reconstruct_eq :
     ∀ s : u64 × u64,
       let (ω, Ω) := From2NextLongs s
       reconstruct ω Ω (bruteForcer40 s) = s := by
@@ -175,6 +174,9 @@ end pseudogravity
 
 
 
+
+-- # Proof of my inverse pure function
+section pure_func
 def explicitMask : BitVec 768 :=
   0x0008000000080000#64 ++  -- S1_lo
   0x0000801200000002#64 ++  -- S1_hi
@@ -189,137 +191,67 @@ def explicitMask : BitVec 768 :=
   0x0002000080004000#64 ++  -- S2_cb
   0xffffffffffffffff#64    -- S2_out
 
--- # Proof of my inverse generated in lean
-section elaborate
-
-set_option maxHeartbeats 0 in
-set_option maxRecDepth 100000 in
-def rand64 := xoroshiro_from_mask explicitMask
-
-theorem from2NextLongs_funext : CircuitIR.Xoroshiro = From2NextLongs := by
-  funext ⟨s1, s2⟩
-  simp only [CircuitIR.Xoroshiro, From2NextLongs,
-    CircuitIR.regS, CircuitIR.regL, CircuitIR.rotl, rotl]
-  simp only [Prod.mk.injEq]
-  bv_check "DrifAssault.lrat"
-
-attribute [local irreducible] rand64
-
-def sol : BitReconstructor From2NextLongs 40 :=
-  from2NextLongs_funext ▸ rand64
-
-attribute [local irreducible] sol
-
-def bruteForcer (s : u64 × u64) : BitVec 40 :=
-  sol.witness s
-
-def reconstruct2 (ω Ω : u64) (g : BitVec 40) : u64 × u64 :=
-  sol.reconstruct (ω, Ω) g
-
-theorem newMask_reconstruct_eq :
-    ∀ s : u64 × u64,
-      let (ω, Ω) := From2NextLongs s
-      reconstruct2 ω Ω (bruteForcer s) = s := by
-  intro s
-  cases h : From2NextLongs s with
-  | mk ω Ω =>
-    have hc := sol.complete s
-    rw [h] at hc
-    exact hc
-
--- proof that they are the same
-theorem reconstruct_agree_on_valid (s : u64 × u64) :
-    let (ω, Ω) := From2NextLongs s
-    reconstruct2 ω Ω (bruteForcer s) = reconstruct ω Ω (bruteForcer40 s) := by
-  have h1 := newMask_reconstruct_eq s
-  have h2 := pseudogravity_reconstruct_eq s
-  cases h : From2NextLongs s with
-  | mk ω Ω =>
-    rw [h] at h1 h2
-    exact h1.trans h2.symm
-
-#cuda_from_mask explicitMask
-end elaborate
-
-
--- # Proof of my inverse pure function
-section pure_func
-open CircuitIR
-
-@[inline] public def synthCircuitFromMask (mask : BitVec 768) : Except String Circuit := do
-  let gs := (List.range 768).filter fun r =>
-    let reg := r / 64
-    reg != 7 && reg != 11 && mask.getLsbD ((11 - reg) * 64 + r % 64)
-  synthesizeCircuit xoroshiroSystem gs
-
--- 1. Extract the synthesized `Circuit` via `native_decide` without kernel reduction
 def rawCircOpt : Option Circuit :=
   (synthCircuitFromMask explicitMask).toOption
 
 set_option exponentiation.threshold 1024 in
-theorem rawCircOpt_isSome : rawCircOpt.isSome = true := by
+theorem rawCircOpt_valid :
+    (rawCircOpt.any fun c => c.check xoroshiroSystem && c.guesses.length == 40) = true := by
   native_decide
+
+theorem exists_explicitCirc :
+    ∃ c, rawCircOpt = some c ∧ c.check xoroshiroSystem = true ∧ c.guesses.length = 40 := by
+  have h := rawCircOpt_valid
+  cases hopt : rawCircOpt with
+  | none => simp [hopt] at h
+  | some c =>
+    simp only [hopt, Option.any_some, Bool.and_eq_true, beq_iff_eq] at h
+    exact ⟨c, rfl, h.1, h.2⟩
+
+theorem rawCircOpt_isSome : rawCircOpt.isSome = true := by
+  obtain ⟨c, hopt, _⟩ := exists_explicitCirc
+  simp [hopt]
 
 def explicitCirc : Circuit :=
   rawCircOpt.get rawCircOpt_isSome
 
--- 2. Discharge `Circuit.check` and normalize the `guesses.length` index via `native_decide`
-set_option exponentiation.threshold 1024 in
+theorem explicitCirc_eq :
+    ∃ c, explicitCirc = c ∧ c.check xoroshiroSystem = true ∧ c.guesses.length = 40 := by
+  obtain ⟨c, hopt, hcheck, hlen⟩ := exists_explicitCirc
+  have hsome : some explicitCirc = some c :=
+    (Option.some_get rawCircOpt_isSome).trans hopt
+  exact ⟨c, Option.some.inj hsome, hcheck, hlen⟩
+
 theorem explicitCirc_check : explicitCirc.check xoroshiroSystem = true := by
-  native_decide
+  obtain ⟨_, rfl, hcheck, _⟩ := explicitCirc_eq
+  exact hcheck
 
-set_option exponentiation.threshold 1024 in
 theorem explicitCirc_guesses_len : explicitCirc.guesses.length = 40 := by
-  native_decide
+  obtain ⟨_, rfl, _, hlen⟩ := explicitCirc_eq
+  exact hlen
 
--- Prevent downstream tactics/unification from unfolding `explicitCirc` into `synthCircuitFromMask`
 attribute [local irreducible] explicitCirc
 
--- 3. Assemble `rand64_pure` with the literal `40` index in its type
-def rand64_pure : BitReconstructor CircuitIR.Xoroshiro 40 :=
+def rand64_pure : BitReconstructor Xoroshiro 40 :=
   explicitCirc_guesses_len ▸ mkXoroshiroSolution explicitCirc explicitCirc_check
 
-theorem from2NextLongs_funext_2 : CircuitIR.Xoroshiro = From2NextLongs := by
+theorem from2NextLongs_funext_2 : Xoroshiro = From2NextLongs := by
   funext ⟨s1, s2⟩
-  simp only [CircuitIR.Xoroshiro, From2NextLongs,
-    CircuitIR.regS, CircuitIR.regL, CircuitIR.rotl, _root_.rotl]
-  simp only [Prod.mk.injEq]
-  bv_check "DrifAssaultPure.lrat"
+  simp only [Xoroshiro, From2NextLongs,
+    regS, regL, regH, rotl, _root_.rotl]
+  rw [BitVec.xor_comm s1 s2]
 
 attribute [local irreducible] rand64_pure
 
-def sol2 : BitReconstructor From2NextLongs 40 :=
+def sol : BitReconstructor From2NextLongs 40 :=
   from2NextLongs_funext_2 ▸ rand64_pure
 
-attribute [local irreducible] sol2
+attribute [local irreducible] sol
 
 def bruteForcer2 (s : u64 × u64) : BitVec 40 :=
-  sol2.witness s
+  sol.witness s
 
 def reconstruct3 (ω Ω : u64) (g : BitVec 40) : u64 × u64 :=
-  sol2.reconstruct (ω, Ω) g
+  sol.reconstruct (ω, Ω) g
 
-theorem newMask_reconstruct_eq_2 :
-    ∀ s : u64 × u64,
-      let (ω, Ω) := From2NextLongs s
-      reconstruct3 ω Ω (bruteForcer2 s) = s := by
-  intro s
-  cases h : From2NextLongs s with
-  | mk ω Ω =>
-    have hc := sol2.complete s
-    rw [h] at hc
-    exact hc
-
--- proof that they are the same
-theorem reconstruct_agree_on_valid_2 (s : u64 × u64) :
-    let (ω, Ω) := From2NextLongs s
-    reconstruct3 ω Ω (bruteForcer2 s) = reconstruct ω Ω (bruteForcer40 s) := by
-  have h1 := newMask_reconstruct_eq_2 s
-  have h2 := pseudogravity_reconstruct_eq s
-  cases h : From2NextLongs s with
-  | mk ω Ω =>
-    rw [h] at h1 h2
-    exact h1.trans h2.symm
-
-#cuda_from_mask explicitMask
 end pure_func
