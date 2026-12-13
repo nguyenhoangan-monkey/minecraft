@@ -24,7 +24,6 @@ theorem getElem_bvOfFn {n : Nat} (f : Fin n → Bool) (i : Nat) (hi : i < n) :
   rw [← BitVec.getLsbD_eq_getElem hi]
   exact getLsbD_bvOfFn f i hi
 
-/-- Permute the bits of an `n`-bit vector along an equivalence `σ : Fin n ≃ Fin n`. -/
 def bvPermEquiv {n : Nat} (σ : Fin n ≃ Fin n) : BitVec n ≃ BitVec n where
   toFun v := bvOfFn fun i => v.getLsbD (σ i).1
   invFun v := bvOfFn fun j => v.getLsbD (σ.symm j).1
@@ -46,7 +45,6 @@ theorem getLsbD_bvPermEquiv {n : Nat} (σ : Fin n ≃ Fin n) (v : BitVec n) (i :
     (bvPermEquiv σ v).getLsbD i = v.getLsbD (σ ⟨i, hi⟩).1 :=
   getLsbD_bvOfFn _ i hi
 
-/-- Split an `(a + b)`-bit vector into its low `a` bits and high `b` bits. -/
 def bvSplitEquiv (a b : Nat) : BitVec (a + b) ≃ BitVec a × BitVec b where
   toFun z := (bvOfFn fun i => z.getLsbD i.1, bvOfFn fun i => z.getLsbD (a + i.1))
   invFun p := bvOfFn fun i => if i.1 < a then p.1.getLsbD i.1 else p.2.getLsbD (i.1 - a)
@@ -181,8 +179,6 @@ theorem bvDot_guess_12 (w : BitVec 40) :
   rw [bvDot_filter_eq (xs := [12]) (by decide)]
   simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor]
 
-/-- The six affine coordinates enforced by `tetraConstraints`: three independent pairs
-whose `(true, true)` outcomes are excluded. -/
 def triCoord0 (w : BitVec 40) : Bool := w.getLsbD 23 ^^ w.getLsbD 24
 def triCoord1 (w : BitVec 40) : Bool := w.getLsbD 19
 def triCoord2 (w : BitVec 40) : Bool := w.getLsbD 24 ^^ w.getLsbD 25
@@ -202,8 +198,6 @@ theorem satisfiesPolytope_tetraConstraints_iff (out : Out2) (w : BitVec 40) :
     bvDot_guess_12_39, bvDot_guess_12, Bool.false_xor, Bool.xor_false,
     triCoord0, triCoord1, triCoord2, triCoord3, triCoord4, triCoord5]
 
-/-- Forward triangular affine shear sending the six `triCoord` forms to guess bits
-`23, 19, 25, 29, 39, 12` respectively, leaving bit `24` and all other 34 bits fixed. -/
 def phiFwd (o49 : Bool) (w : BitVec 40) : BitVec 40 :=
   bvOfFn fun i =>
     if i.1 = 12 then o49 ^^ w.getLsbD 12
@@ -226,38 +220,16 @@ theorem phiInv_phiFwd (o49 : Bool) (w : BitVec 40) :
     phiInv o49 (phiFwd o49 w) = w := by
   apply BitVec.eq_of_getLsbD_eq
   intro i hi
-  unfold phiInv
-  rw [getLsbD_bvOfFn _ i hi]
-  by_cases h12 : i = 12
-  · subst h12; simp [phiFwd, BitVec.getLsbD_eq_getElem]
-  · by_cases h23 : i = 23
-    · subst h23; simp [phiFwd, BitVec.getLsbD_eq_getElem]
-    · by_cases h25 : i = 25
-      · subst h25; simp [phiFwd, BitVec.getLsbD_eq_getElem]
-      · by_cases h29 : i = 29
-        · subst h29; simp [phiFwd, BitVec.getLsbD_eq_getElem]
-        · by_cases h39 : i = 39
-          · subst h39; simp [phiFwd, BitVec.getLsbD_eq_getElem]
-          · simp [phiFwd, BitVec.getLsbD_eq_getElem, hi, h12, h23, h25, h29, h39]
+  simp only [phiInv, getLsbD_bvOfFn _ i hi]
+  split_ifs <;> simp [phiFwd, *]
 
 theorem phiFwd_phiInv (o49 : Bool) (y : BitVec 40) :
     phiFwd o49 (phiInv o49 y) = y := by
   apply BitVec.eq_of_getLsbD_eq
   intro i hi
-  unfold phiFwd
-  rw [getLsbD_bvOfFn _ i hi]
-  by_cases h12 : i = 12
-  · subst h12; simp [phiInv, BitVec.getLsbD_eq_getElem]
-  · by_cases h23 : i = 23
-    · subst h23; simp [phiInv, BitVec.getLsbD_eq_getElem]
-    · by_cases h25 : i = 25
-      · subst h25; simp [phiInv, BitVec.getLsbD_eq_getElem]
-      · by_cases h29 : i = 29
-        · subst h29; simp [phiInv, BitVec.getLsbD_eq_getElem]
-        · by_cases h39 : i = 39
-          · subst h39; simp [phiInv, BitVec.getLsbD_eq_getElem]
-            cases o49 <;> cases y[12] <;> cases y[39] <;> rfl
-          · simp [phiInv, BitVec.getLsbD_eq_getElem, hi, h12, h23, h25, h29, h39]
+  simp only [phiFwd, getLsbD_bvOfFn _ i hi]
+  split_ifs <;> simp [phiInv, *]
+  cases o49 <;> cases y[12] <;> cases y[39] <;> rfl
 
 def phiEquiv (out : Out2) : BitVec 40 ≃ BitVec 40 where
   toFun := phiFwd (out.2.getLsbD 49)
@@ -265,8 +237,6 @@ def phiEquiv (out : Out2) : BitVec 40 ≃ BitVec 40 where
   left_inv := phiInv_phiFwd (out.2.getLsbD 49)
   right_inv := phiFwd_phiInv (out.2.getLsbD 49)
 
-/-- Involution on `Fin 40` routing the triangle coordinates `{23, 19, 25, 29, 39, 12}`
-into the low six bit positions `{0, 1, 2, 3, 4, 5}`. -/
 def swap6 (i : Fin 40) : Fin 40 :=
   if i.1 = 0 then ⟨23, by decide⟩
   else if i.1 = 23 then ⟨0, by decide⟩
@@ -335,15 +305,11 @@ theorem tetraVolume_eq (out : Out2) :
   have e :
       { w : BitVec 40 // SatisfiesPolytope tetraConstraints out w } ≃
         { u : BitVec 6 // Valid6 u = true } × BitVec 34 :=
-    { toFun := fun ⟨w, hw⟩ =>
-        (⟨(totalEquiv out w).1, (satisfiesPolytope_iff_valid6 out w).mp hw⟩,
-         (totalEquiv out w).2)
-      invFun := fun ⟨⟨u, hu⟩, r⟩ =>
-        ⟨(totalEquiv out).symm (u, r),
-          (satisfiesPolytope_iff_valid6 out _).mpr (by simpa using hu)⟩
-      left_inv := fun ⟨w, _⟩ => by ext; simp
-      right_inv := fun ⟨⟨u, hu⟩, r⟩ => by
-        ext <;> simp }
+    ((Equiv.subtypeEquiv (totalEquiv out) fun w => by
+      simp [satisfiesPolytope_iff_valid6]).trans
+      (Equiv.subtypeProdEquivProd
+        (p := fun u => Valid6 u = true) (q := fun _ : BitVec 34 => True))).trans
+      (Equiv.prodCongr (Equiv.refl _) (Equiv.subtypeUnivEquiv fun _ => trivial))
   rw [h1, Fintype.card_congr e, Fintype.card_prod]
   have hu : Fintype.card { u : BitVec 6 // Valid6 u = true } = 27 := by
     rw [Fintype.card_subtype]
@@ -453,8 +419,6 @@ public theorem exists_fastTetraUnranker :
       0 < N ∧ N < 2 ^ 40 ∧ Conjecture4b_FastTetraUnranker UFast N :=
   ⟨ConcreteUFast tetraMaxGates, tetraN, by decide, by decide, fastTetraUnranker⟩
 
-/-- Extend an unranker from `Fin N` to a larger domain `Fin M` by clamping out-of-range indices
-to index `0`. -/
 def padUnrank {N M : Nat} (hN : 0 < N) (f : Out2 → Fin N → BitVec 40)
     (out : Out2) (g : Fin M) : BitVec 40 :=
   if h : g.1 < N then f out ⟨g.1, h⟩ else f out ⟨0, hN⟩
@@ -488,18 +452,12 @@ def tetraUnrank2pow39Spec : AffineLUTSpec (2 ^ 39) 40 where
   eval := tetraUnrank2pow39
   gateCost := 6
 
-/-! ### Coupled-tetrahedron `2^38` decomposition (`tetraN38 = 3969 * 2^26 < 2^38`) -/
-
-/-- The 2-gate coupled law used by cluster `[80, 192]`: excluding `(1,1,1)` in both adders forces
-a projected triangle between `u1 ^^ v1 ^^ ((v0 ^^ v1) && (v1 ^^ v2))` and `!(u0 ^^ u1 ^^ u2)`. -/
 theorem coupledTriLaw (u0 u1 u2 v0 v1 v2 : Bool)
     (hu : InTetrahedron u0 u1 u2) (hv : InTetrahedron v0 v1 v2) :
     InTriangle ((u1 ^^ v1) ^^ ((v0 ^^ v1) && (v1 ^^ v2))) (!(u0 ^^ u1 ^^ u2)) := by
   cases u0 <;> cases u1 <;> cases u2 <;> cases v0 <;> cases v1 <;> cases v2 <;>
     simp_all [InTetrahedron, InTriangle]
 
-/-- The 2-gate coupled law used by clusters `[12, 93]` and `[29, 110]`: one surviving tuple out
-of eight `(u0 ^^ u1, u2 ^^ v0, u2 ^^ v1 ^^ v2)` is excluded. -/
 theorem pairedTetraLaw (u0 u1 u2 v0 v1 v2 : Bool)
     (hu : InTetrahedron u0 u1 u2) (hv : InTetrahedron v0 v1 v2) :
     ((u0 ^^ u1) && (u2 ^^ v0) && (u2 ^^ v1 ^^ v2)) = false := by
@@ -591,9 +549,6 @@ theorem tetraCirc_coupled38_valid : checkCoupledDecomp38 tetraCirc.guesses = tru
   rw [hopt] at h
   simpa using h
 
-/-- Coupled tetrahedral relaxation combining the three single-gate triangles in
-`tetraConstraints` with the three 2-gate coupled clusters `[80, 192]`, `[12, 93]`, and
-`[29, 110]`. -/
 def SatisfiesDecomp38 (out : Out2) (w : BitVec 40) : Prop :=
   SatisfiesPolytope tetraConstraints out w ∧
   InTriangle (c9e2.eval out w ^^ (c9e0.eval out w && c9e1.eval out w)) (!(c9e3.eval out w)) ∧
@@ -643,9 +598,6 @@ theorem decomp38_sound (s : In2) :
     simp only [gf2Dot_xor]
     exact pairedTetraLaw _ _ _ _ _ _ ht5a ht5b
 
-/-! ### Elementary 1-bit affine shear involutions -/
-
-/-- XOR `bvDot mask w ^^ c` into bit `p` while leaving all other bits unchanged. -/
 def shearBitFun (p : Fin 40) (mask : BitVec 40) (c : Bool) (w : BitVec 40) : BitVec 40 :=
   bvOfFn fun i =>
     if i.1 = p.1 then w.getLsbD p.1 ^^ bvDot mask w ^^ c else w.getLsbD i.1
@@ -680,7 +632,6 @@ theorem shearBitFun_invol (p : Fin 40) (mask : BitVec 40) (c : Bool)
   · rw [shearBitFun, getLsbD_bvOfFn _ i hi]
     simp [hp]
 
-/-- Self-inverse 1-bit affine shear when pivot `p` is absent from `mask`. -/
 def shearBit (p : Fin 40) (mask : BitVec 40) (c : Bool)
     (hzero : mask.getLsbD p.1 = false) : BitVec 40 ≃ BitVec 40 where
   toFun := shearBitFun p mask c
@@ -699,22 +650,17 @@ theorem getLsbD_shearBit_ne (p : Fin 40) (mask : BitVec 40) (c : Bool)
     (shearBit p mask c hzero w).getLsbD i = w.getLsbD i := by
   simp [shearBit, shearBitFun, hi, hne]
 
-/-! ### Component-wise triangular shear equivalence on 14 pivots -/
-
-/-- Cluster `[29, 110]` shear on pivots `{31, 26, 13}`. -/
 def phi5 (out : Out2) : BitVec 40 ≃ BitVec 40 :=
   (shearBit ⟨31, by decide⟩ (0x000820a081#40) (bvDot c5b.obsMask (packOut2 out)) (by decide)).trans
     ((shearBit ⟨26, by decide⟩ (0x000000a001#40) (bvDot c5c.obsMask (packOut2 out)) (by decide)).trans
       (shearBit ⟨13, by decide⟩ (0x0000008001#40) false (by decide)))
 
-/-- Cluster `[80, 192]` shear on pivots `{36, 28}` (branched on `c9e0.eval out 0`). -/
 def phi9 (out : Out2) : BitVec 40 ≃ BitVec 40 :=
   let m36 := if c9e0.eval out 0 then (0x0010000025#40 : BitVec 40) else (0x0000000027#40 : BitVec 40)
   have hz36 : m36.getLsbD 36 = false := by dsimp [m36]; split_ifs <;> decide
   (shearBit ⟨36, by decide⟩ m36 (bvDot c9e2.obsMask (packOut2 out)) hz36).trans
     (shearBit ⟨28, by decide⟩ (0x0000000004#40) (!(bvDot c9e3.obsMask (packOut2 out))) (by decide))
 
-/-- Coupled shear on `[12, 93]` and `[13, 14]` pivots `{8, 29, 25, 24, 23}`. -/
 def phi3 (out : Out2) : BitVec 40 ≃ BitVec 40 :=
   (shearBit ⟨8, by decide⟩ (0x00001c0000#40) (bvDot c3b.obsMask (packOut2 out)) (by decide)).trans
     ((shearBit ⟨29, by decide⟩ (0x0001000000#40) false (by decide)).trans
@@ -722,13 +668,10 @@ def phi3 (out : Out2) : BitVec 40 ≃ BitVec 40 :=
         ((shearBit ⟨24, by decide⟩ (0x0000800000#40) false (by decide)).trans
           (shearBit ⟨23, by decide⟩ (0x0000040000#40) (bvDot c3c.obsMask (packOut2 out)) (by decide)))))
 
-/-- Gate `241` shear on pivots `{39, 12}`. -/
 def phi241 (out : Out2) : BitVec 40 ≃ BitVec 40 :=
   (shearBit ⟨39, by decide⟩ (0x0000001000#40) false (by decide)).trans
     (shearBit ⟨12, by decide⟩ (0x0#40) (out.2.getLsbD 49) (by decide))
 
-/-- Full 14-pivot invertible affine shear on `BitVec 40` combining all six independent
-tetrahedral components. -/
 def phiEquiv38 (out : Out2) : BitVec 40 ≃ BitVec 40 :=
   (phi5 out).trans ((phi9 out).trans ((phi3 out).trans (phi241 out)))
 
@@ -989,8 +932,6 @@ theorem phiEquiv38_bit26 (out : Out2) (w : BitVec 40) :
   simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor]
   ac_rfl
 
-/-! ### Bit-routing `BitVec 40 ≃ BitVec 14 × BitVec 26` and mixed-radix unranker -/
-
 def perm14Order : List Nat :=
   [24, 19, 25, 29, 39, 12, 36, 28, 18, 8, 23, 13, 31, 26,
     0, 1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 14, 15, 16, 17, 20, 21, 22, 27, 30, 32, 33, 34, 35, 37, 38]
@@ -1010,8 +951,6 @@ theorem perm14_inv_right (j : Fin 40) : perm14 (perm14Inv j) = j := by
 def permuteEquiv38 : BitVec 40 ≃ BitVec 40 :=
   bvPermEquiv ⟨perm14, perm14Inv, perm14_inv_left, perm14_inv_right⟩
 
-/-- Complete coordinate equivalence routing all 14 tetrahedral constraint coordinates into
-`BitVec 14` and the 26 remaining unconstrained bits into `BitVec 26`. -/
 def totalEquiv38 (out : Out2) : BitVec 40 ≃ BitVec 14 × BitVec 26 :=
   (phiEquiv38 out).trans (permuteEquiv38.trans (bvSplitEquiv 14 26))
 
@@ -1064,14 +1003,10 @@ theorem satisfiesDecomp38_iff_valid14 (out : Out2) (w : BitVec 40) :
   simp only [Valid14, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13,
     InTriangle, Bool.and_eq_true, Bool.not_eq_true', and_assoc]
 
-/-- Tight worst-case candidate volume from intersecting the six independent components:
-`3^4 * 7^2 * 2^26 = 3969 * 2^26 = 266,355,081,216 < 2^38`. -/
 public def tetraN38 : Nat := 3969 * 2 ^ 26
 
-/-- Upper bound on the affine + LUT gate cost of `tetraUnrank38` and `tetraUnrank2pow38`. -/
 public def tetraMaxGates38 : Nat := 32
 
-/-- 7-entry LUT enumerating all 3-bit triples other than `(true, true, true)`. -/
 def tri7LUT (d : Nat) : Bool × Bool × Bool :=
   (d % 2 == 1, (d / 2) % 2 == 1, d / 4 == 1)
 
@@ -1087,8 +1022,6 @@ theorem tri7LUT_surj (b0 b1 b2 : Bool) (h : (b0 && b1 && b2) = false) :
   · exact ⟨3, by decide, rfl⟩
   · simp at h
 
-/-- Decode an integer `q < 3969` via mixed-radix digits `(3, 3, 3, 3, 7, 7)` into a valid 14-bit
-coordinate pattern. -/
 def unrankValid14 (q : Nat) : BitVec 14 :=
   let p0 := tri3LUT (q % 3)
   let p1 := tri3LUT ((q / 3) % 3)
@@ -1137,7 +1070,6 @@ theorem unrankValid14_surj (u : BitVec 14) (hu : Valid14 u = true) :
   rw [hm0, hm1, hm2, hm3, hm4, hm5, hta0, hta1, hta2, hta3, hta4, hta5, BitVec.getLsbD_eq_getElem hi]
   interval_cases i <;> rfl
 
-/-- Exact bijective unranker mapping `Fin tetraN38` onto all candidates satisfying `SatisfiesDecomp38`. -/
 def tetraUnrank38 (out : Out2) (g : Fin tetraN38) : BitVec 40 :=
   (totalEquiv38 out).symm (unrankValid14 (g.1 / 2 ^ 26), BitVec.ofNat 26 (g.1 % 2 ^ 26))
 
@@ -1158,7 +1090,6 @@ theorem tetraUnrank38_surj (out : Out2) (w : BitVec 40)
     rw [hof]
     simp
 
-/-- Verified unranker at the exact candidate volume `tetraN38 = 3969 * 2^26 < 2^38`. -/
 def tetraUnranker38 :
     VerifiedUnranker (tetraCirc_guesses_len ▸ mkXoroshiroSolution tetraCirc tetraCirc_check).witness
       tetraN38 where
@@ -1171,8 +1102,6 @@ def tetraUnrank38Spec : AffineLUTSpec tetraN38 40 where
   eval := tetraUnrank38
   gateCost := 24
 
-/-- Padded `2^38`-domain unranker extending `tetraUnrank38` by clamping indices at or above
-`tetraN38`. -/
 def tetraUnrank2pow38 (out : Out2) (g : Fin (2 ^ 38)) : BitVec 40 :=
   padUnrank (by decide) tetraUnrank38 out g
 
@@ -1181,8 +1110,6 @@ theorem tetraUnrank2pow38_surj (out : Out2) (w : BitVec 40)
     ∃ g : Fin (2 ^ 38), tetraUnrank2pow38 out g = w :=
   padUnrank_surj (by decide) (by decide) tetraUnrank38 tetraUnrank38_surj out w hw
 
-/-- Verified unranker over `Fin (2 ^ 38)` extending `tetraUnranker38` by clamping indices at or
-above `tetraN38`. -/
 def tetraUnranker2pow38 :
     VerifiedUnranker (tetraCirc_guesses_len ▸ mkXoroshiroSolution tetraCirc tetraCirc_check).witness
       (2 ^ 38) where
@@ -1194,8 +1121,6 @@ def tetraUnranker2pow38 :
 def tetraUnrank2pow38Spec : AffineLUTSpec (2 ^ 38) 40 where
   eval := tetraUnrank2pow38
   gateCost := 24
-
-/-! ### Full 18-bit tetrahedral decomposition (`148,465,778,688 = 35397 * 2^22 ≈ 2^37.1113`) -/
 
 theorem law011_u0v1_u0v0v2 (u0 u1 u2 v0 v1 v2 : Bool)
     (hu : InTetrahedron u0 u1 u2) (hv : InTetrahedron v0 v1 v2) :
@@ -1342,9 +1267,6 @@ theorem tetraCirc_coupled148_valid : checkCoupledDecomp148 tetraCirc.guesses = t
   rw [hopt] at h
   simpa using h
 
-/-- Full 18-bit tetrahedral relaxation combining `SatisfiesDecomp38` with the remaining seven
-2-gate coupled clusters (`[29,93]`, `[29,142]`, `[29,206]`, `[93,142]`, `[93,206]`,
-`[142,206]`, `[142,223]`) in Component 2. -/
 def SatisfiesDecomp148 (out : Out2) (w : BitVec 40) : Prop :=
   SatisfiesDecomp38 out w ∧
   ((!(c5a.eval out w) && c4f1.eval out w && c4f2.eval out w) = false) ∧
@@ -1402,8 +1324,6 @@ theorem decomp148_sound (s : In2) :
     simp only [gf2Dot_xor]
     exact law101_u1_v0v1v2_u0u2v0 _ _ _ _ _ _ ht142 ht223
 
-/-! ### Expressing the 15 new forms in `(phiEquiv38 out w, obs4 out)` coordinates -/
-
 theorem phiEquiv38_bit15 (out : Out2) (w : BitVec 40) :
     (phiEquiv38 out w).getLsbD 15 = w.getLsbD 15 :=
   phiEquiv38_preserves_untouched out w 15
@@ -1420,7 +1340,6 @@ theorem phiEquiv38_bit38 (out : Out2) (w : BitVec 40) :
     (phiEquiv38 out w).getLsbD 38 = w.getLsbD 38 :=
   phiEquiv38_preserves_untouched out w 38
 
-/-- The 4 observation bits `(o93, o110, o14, o31)` of `packOut2 out` governing Component 2. -/
 def obs4 (out : Out2) : BitVec 4 :=
   bvOfFn fun i =>
     if i.1 = 0 then (packOut2 out).getLsbD 93
@@ -1437,7 +1356,6 @@ def obs4 (out : Out2) : BitVec 4 :=
 @[simp] theorem obs4_bit3 (out : Out2) : (obs4 out).getLsbD 3 = (packOut2 out).getLsbD 31 := by
   simp [obs4]
 
-/-- Pointwise XOR of two affine forms on `(out, w)`. -/
 def AffineBit.xor (a b : AffineBit 40) : AffineBit 40 :=
   { obsMask := a.obsMask ^^^ b.obsMask
     guessMask := a.guessMask ^^^ b.guessMask
@@ -1485,15 +1403,12 @@ theorem bvDot_one_shiftLeft {n : Nat} (i : Nat) (hi : i < n) (x : BitVec n) :
   rw [List.filter_congr hmem, hrange n hi]
   simp
 
-/-- Affine form reading bit `i` of `packOut2 out`. -/
 def obsBit (i : Fin 128) : AffineBit 40 :=
   { obsMask := 1#128 <<< i.1, guessMask := 0#40, const := false }
 
-/-- Affine form reading bit `i` of `w`. -/
 def guessBit (i : Fin 40) : AffineBit 40 :=
   { obsMask := 0#128, guessMask := 1#40 <<< i.1, const := false }
 
-/-- Affine form for `triCoord3 w = w[24] ^^ w[29]`. -/
 def triCoord3Bit : AffineBit 40 :=
   (guessBit 24).xor (guessBit 29)
 
@@ -1622,8 +1537,6 @@ theorem c13f2_eq (out : Out2) (w : BitVec 40) :
   rw [h, phiEquiv38_bit15, phiEquiv38_bit38]
   simp only [AffineBit.eval_xor, eval_guessBit]; rfl
 
-/-! ### Routing `BitVec 40 ≃ BitVec 6 × BitVec 12 × BitVec 22` and 148,465,778,688 unranker -/
-
 def perm18Order : List Nat :=
   [24, 19, 39, 12, 36, 28,
    25, 29, 18, 8, 23, 13, 31, 26, 15, 33, 37, 38,
@@ -1647,8 +1560,6 @@ def permuteEquiv148 : BitVec 40 ≃ BitVec 40 :=
 def splitEquiv18 : BitVec 40 ≃ BitVec 6 × BitVec 12 × BitVec 22 :=
   (bvSplitEquiv 6 34).trans (Equiv.prodCongr (Equiv.refl _) (bvSplitEquiv 12 22))
 
-/-- Complete coordinate equivalence routing the 3 independent triangles into `BitVec 6`, the 12
-Component 2 coordinates into `BitVec 12`, and the 22 free bits into `BitVec 22`. -/
 def totalEquiv148 (out : Out2) : BitVec 40 ≃ BitVec 6 × BitVec 12 × BitVec 22 :=
   (phiEquiv38 out).trans (permuteEquiv148.trans splitEquiv18)
 
@@ -1668,7 +1579,6 @@ theorem totalEquiv148_snd (out : Out2) (w : BitVec 40) (j : Nat) (hj : j < 12) :
     getLsbD_bvPermEquiv _ _ (6 + j) (by omega)]
   rfl
 
-/-- Validity of a 12-bit Component 2 vector given the 4 observation bits `obs4 out`. -/
 def comp2Valid (o : BitVec 4) (u : BitVec 12) : Bool :=
   let v25 := u.getLsbD 0
   let v29 := u.getLsbD 1
@@ -1727,7 +1637,6 @@ theorem satisfiesDecomp148_iff (out : Out2) (w : BitVec 40) :
   · rintro ⟨h01, h45, h67, h23, h810, h1113, hc4, hc6, hc7, hc10, hc11, hc12, hc13⟩
     exact ⟨h01, h23, h45, h67, h810, h1113, hc4, hc6, hc7, hc10, hc11, hc12, hc13⟩
 
-/-- Filtered list of surviving 12-bit Component 2 patterns for a given 4-bit observation vector. -/
 def comp2List (o : BitVec 4) : List (BitVec 12) :=
   ((List.range 4096).map (BitVec.ofNat 12)).filter (comp2Valid o)
 
@@ -1752,14 +1661,10 @@ theorem unrankComp2_surj (o : BitVec 4) (u : BitVec 12) (hu : comp2Valid o u = t
   unfold unrankComp2
   simp [List.getD_eq_getElem?_getD, hk, hget]
 
-/-- Exact worst-case surviving volume across all 14 minimal tetrahedral clusters on `tetraMask`:
-`27 * 1311 * 2^22 = 148,465,778,688` (`≈ 2^37.111339`). -/
 public def tetraN148 : Nat := 148465778688
 
-/-- Upper bound on the affine + LUT gate cost of `tetraUnrank148`. -/
 public def tetraMaxGates148 : Nat := 64
 
-/-- Unranker over `Fin tetraN148` combining `unrankValid6`, `unrankComp2`, and the 22 free bits. -/
 def tetraUnrank148 (out : Out2) (g : Fin tetraN148) : BitVec 40 :=
   let q := g.1 / 2 ^ 22
   let r := g.1 % 2 ^ 22
@@ -1812,7 +1717,6 @@ theorem tetraUnrank148_surj (out : Out2) (w : BitVec 40)
     rw [h1, h2, h3]
     simp
 
-/-- Verified unranker at exact volume `tetraN148 = 148,465,778,688 ≈ 2^37.1113`. -/
 def tetraUnranker148 :
     VerifiedUnranker (tetraCirc_guesses_len ▸ mkXoroshiroSolution tetraCirc tetraCirc_check).witness
       tetraN148 where
