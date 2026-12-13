@@ -1,58 +1,141 @@
-To establish that `xoroshiro128++` state recovery breaks the $2^{40}$ barrier (reaching either $2^{40} - 1$ or $2^{39}$) and carries all the way into the CSLib pseudorandomness break, your existing pipeline already covers the 768-bit trace decomposition, static mask compilation, and LRAT certification at 40 bits. Moving from 40 bits to strictly below $2^{40}$ requires chaining six consecutive conjectures—from modeling the search space to certifying the final PRG distinguishing advantage.
+Because `Definition.lean` already closes the entire CSlib PRG reduction (`Bridge_2pow39`, `Bridge_Sub2pow40`, `Bridge_2pow40_sub1`) and `Conjecture1c_MaskSufficiency` eliminates linear basis augmentation, your original six-conjecture roadmap collapses into a much shorter critical path. Everything between your verified 40-bit circuit (`explicitSol`) and the Grand Conjecture now funnels through a single object: constructing a fast `VerifiedUnranker`.
 
-1. **Conjecture 1: Admissible Per-Guess Cost and Augmented ARX Relation Model:** Foundation for ruling out hidden brute force.
-**Claim:** There exists a concrete gate-bounded circuit class (your per-guess cost predicate) large enough to express carry-aware bit-level deduction and linear algebra over $\mathbb{F}_2$, yet small enough that no single guess evaluation can perform internal search—and the 768-bit decomposition of two `xoroshiro128++` outputs can be extended with auxiliary linear combinations (such as intermediate XOR sums and carry differences) without leaving that cost class.
+## Dependency Map to the Grand Conjecture
 
-**What is needed beyond what you have:** Your current 768-bit trace fixes twelve 64-bit registers (state, intermediate sums, carries, and outputs). To prove a sub-40 bound honestly, you must fix the exact gate-count ceiling for one decoder call and decide whether the relation graph includes extra $\mathbb{F}_2$-linear combinations that are cheap to compute in hardware/circuits.
+```text
+[DONE] Definition.lean                         [DONE] Model.lean + Conj 1a(NoPrune), 1c
+  Bridge_NotSecureOfGuessBound                   explicitCirc (40-bit), explicitSol
+  Bridge_2pow39 / Bridge_Sub2pow40               SolvesLCS ↔ Mask ↔ Circuit
+                 │                                              │
+                 └──────────────────────┬───────────────────────┘
+                                        ▼
+                       ┌────────────────────────────────┐
+                       │ STAGE 1: Conj 1a, 1b, 1d       │  (pure wiring, closes 3 sorrys)
+                       │  Hooks VerifiedUnranker →      │
+                       │  Civilian + CSlib Military     │
+                       └────────────────┬───────────────┘
+                                        │
+        ┌───────────────────────────────┴───────────────────────────────┐
+        ▼ (CRITICAL PATH)                                               ▼ (OPTIONAL / PARALLEL)
+┌──────────────────────────────────┐                           ┌──────────────────────────────┐
+│ STAGE 2: Concrete Cost Model     │                           │ STAGE 2B: The Static Wall    │
+│  Define ConcreteUFast (gates/LUT)│                           │  ¬ SolvesNamedMask sys 39    │
+│  Prove AllowsRawUnrank           │                           │  (via Conj 1c: no 39-bit     │
+└───────────────┬──────────────────┘                           │   linear/carry basis exists) │
+                ▼                                              └──────────────────────────────┘
+┌──────────────────────────────────┐
+│ STAGE 3: Tetrahedron Soundness   │
+│  Full/half adder ∈ K={000,001,   │
+│  010,100} & projected {00,01,10} │
+│  Prove witness_valid via GF(2)   │
+└───────────────┬──────────────────┘
+                ▼
+┌──────────────────────────────────┐
+│ STAGE 4: Worst-Case Volume &     │
+│          Fast Unranker           │
+│  ∀ out, |valid out| ≤ N (< 2^40) │
+│  Build unrank + prove surj &     │
+│  ConcreteUFast N k unrank        │
+└───────────────┬──────────────────┘
+                ▼
+┌──────────────────────────────────────────────────────────────────────┐
+│ STAGE 5: THE GRAND CONJECTURE (Zero-Assumption Theorems)             │
+│  • Milestone A (N < 2^40): Hypothesis_Sub2pow40 → Next64Twice_2^40-1 │
+│  • Milestone B (N = 2^39): Hypothesis_2pow39    → Next64Twice_2^39   │
+│  • Stretch     (N ≤ 2^36): Tighter CSlib advantage on next64Triple   │
+└──────────────────────────────────────────────────────────────────────┘
 
-**Literature:** Blackman & Vigna (2018) define the $\mathbb{F}_2$-linear engine plus modular-addition scrambler of `xoroshiro128++`. Hawkes & Rose (2002) formalized systematic guess-and-determine modeling over state/output equations, and Hadipour & Eichlseder (2021) formalized generalized algebraic and connection-relation hypergraphs for minimum guess-basis search in *Autoguess*.
+```
 
+## Milestone Tracker
 
-2. **Conjecture 2: Sub-40 Static Basis Existence (or the Static-Mask Barrier):** Decides whether static bit-guessing suffices.
-**Claim (Branch A — Direct $2^{39}$ route):** Over either the 768-bit register basis or an augmented linear basis from Conjecture 1, there exists a *static* (output-independent) determination order requiring at most 39 guessed bits that deterministically recovers all 128 seed bits.
+| Stage | Lean Target / Conjecture | Role in Pipeline | Status |
+| --- | --- | --- | --- |
+| **0 (Bridge)** | `Bridge_2pow39`, `Bridge_Sub2pow40`, `Bridge_2pow40_sub1` | Converts any civilian guess bound into CSlib `¬ G.Secure` on 3 or 4 outputs (original Conjecture 6) | **Done** |
+| **0 (Model)** | `explicitSol`, `Conjecture1a_NoPrune`, `Conjecture1c` | Verifies 40-bit baseline and proves $\mathbb{F}_2$-linear augmentation adds no power over 768-bit masks | **Done** |
+| **1 (Hooks)** | `Conjecture1a`, `Conjecture1b`, `Conjecture1d` | Connects `ast` $\subseteq$ `PrunedCircuitIRFast`, calibrates at $2^{40}$, and exposes the `VerifiedUnranker` hook | **3 `sorry`s** |
+| **2 (Anti-Cheat)** | `ConcreteUFast` + `AllowsRawUnrank ConcreteUFast` | Instantiates `UFast` with a concrete bounded-gate / affine + LUT class so no search can be smuggled | **Open** |
+| **2B (Wall)** | `¬ SolvesNamedMask xoroshiroSystem 39` | Proves pruning is *necessary* (not needed to prove the Grand Conjecture, only to justify why masks stop at 40) | **Parallel** |
+| **3 (Geometry)** | `TetrahedronValid` + `witness_valid` | Proves every real seed trace satisfies selected full-adder tetrahedron / triangle constraints in `span(obs ∪ G)` | **Open** |
+| **4 (Unranker)** | `VerifiedUnranker sol.witness N` + `ConcreteUFast N k unrank` | Proves worst-case surviving volume $\le N$ across all `out : Out2` and builds a fast surjection `Fin N → BitVec k` | **Open** |
+| **5 (Grand)** | `Hypothesis_2pow39` $\wedge$ `Next64Twice_2pow39` (and `Sub2pow40` / `2pow40_sub1`) | Concrete, assumption-free civilian + military PRG breaks for `xoroshiro128++` | **Final Goal**
 
-**Claim (Branch B — Static Wall):** If exhaustive automated search shows that the minimum static bit-mask basis has size exactly 40 (matching the PseudoGravity and your explicit-mask constructions), then any sub-$2^{40}$ attack *must* break out of static uniform bit-guessing via Conjectures 3 or 4.
+ |
 
-**What is needed beyond what you have:** Automated global optimization (MILP, SAT, or CP) over the full bit-level determination graph rather than manual heuristics—matching the goal of the Minecraft@Home *Xoroshiro128++ Guessing Order Optimization Project*.
+## Detailed Breakdown of Each Remaining Stage
 
-**Literature:** Bouillaguet, Derbez & Fouque (2011) pioneered automated DAG branch-and-bound search for minimal guess bases; Hadipour & Eichlseder (2021) extended this to unified SAT/MILP/CP and Gröbner-basis solvers with weighted variables.
+### Stage 1: Finish the Conjecture 1 Hooks (and One Small Generalization)
 
+All three `sorry`s in your current Conjecture 1 file drop directly from `Bridge_NotSecureOfGuessBound`, `Bridge_2pow39`, `explicitCirc`, and an inclusion lemma `ast ⊆ PrunedCircuitIRFast UFast`. One small tweak now will save refactoring later: generalize `Conjecture1d_PrunedSub40Hook` into a master hook parameterized by arbitrary `(N k : Nat)` and any verified `k`-bit circuit `circ` (not just `explicitSol` at `k = 40` and `N = 2^39`). That single theorem immediately handles three cases:
 
-3. **Conjecture 3: Non-Uniform Carry-Consistency Pruning (The 2^40 - 1 Compression Conjecture):** Required if the static bit-mask minimum is 40.
-**Claim:** Even when 40 bit positions are guessed statically, the four coupled modular additions in two rounds of `xoroshiro128++` create local carry-bit contradictions against the observed outputs $(\omega, \Omega)$. Specifically, for *every* output pair $(\omega, \Omega)$, at least one guess vector out of $2^{40}$ (for $2^{40} - 1$)—or at least $2^{39}$ guess vectors (for $2^{39}$)—is provably inconsistent with $(\omega, \Omega)$ under a constant-depth local carry check, and the surviving valid guess set can be indexed by a fast surjection from $\{0, \dots, N-1\}$.
-
-**What is needed beyond what you have:** Your current mask compiler maps raw 40-bit integers directly into guessed wires, treating all $2^{40}$ assignments as possible. Breaking $2^{40}$ by even a single candidate ($2^{40} - 1$) requires proving a *universal* pruning invariant (not merely average-case pruning): every output pair must eliminate at least one candidate, with an efficient rank/unrank mapping inside your fast circuit class.
-
-**Literature:** Lipmaa & Moriai (2001) established exact constant/log-time algebraic characterizations of modular-addition differential and carry constraints. Subsequent ARX cryptanalysis showed that consecutive modular additions violate carry-independence assumptions and force deterministic carry-chain constraints across neighboring bit positions.
-
-
-4. **Conjecture 4: Adaptive / Output-Dependent Branching Determination Tree:** Alternative or complement to Conjecture 3 for reaching 2^39.
-**Claim:** Allowing the reconstructor to branch dynamically—choosing *which* bit to guess next based on the observed outputs $(\omega, \Omega)$ and previously deduced carry bits—reduces the worst-case leaf count of the guess tree strictly below $2^{40}$ (or at most $2^{39}$) while keeping every root-to-leaf evaluation inside the fast circuit class.
-
-**What is needed beyond what you have:** Extending your static mask IR into a bounded-depth conditional decision tree (multiplexed bit-selection depending on earlier deduced wires). Intuitively, when two adder inputs match ($x_i = y_i$), the outgoing carry is forced regardless of the incoming carry, collapsing one branch of the search tree early. Proving a strict sub-$2^{40}$ or $2^{39}$ worst-case bound requires bounding the *maximum* leaf count across all $2^{128}$ output pairs.
-
-**Literature:** Heule, Kullmann & Marek (2012, 2017) introduced *Cube-and-Conquer*, splitting hard Boolean systems via look-ahead branching trees into balanced subproblems ("cubes"). Combined XOR-linear and nonlinear Boolean propagation (XNF) frameworks further tighten branch-and-determine pruning on ARX/stream primitives.
-
-
-5. **Conjecture 5: Universal Completeness and Cost-Class Certifiability:** Closes the civilian hypothesis.
-**Claim:** For the candidate reconstructor obtained from Conjecture 2A, 3, or 4, the universal statement *"for every 128-bit state, there exists a witness index in $\{0, \dots, N-1\}$ that recovers the state"* reduces to an unsatisfiable bit-vector/CNF instance admitting a machine-checkable LRAT refutation certificate, and the lowered decoder circuit satisfies the fixed gate-size bound.
-
-**What is needed beyond what you have:** You already have the exact verification pattern in place via bit-blasting and LRAT proof checking (your `Pseudogravity` and `DrifAssault` LRAT workflows). The new challenge is ensuring that the index-compression map (Conjecture 3) or conditional branching multiplexers (Conjecture 4) keep the CNF encoding small enough for a SAT solver to emit a checkable LRAT certificate.
-
-**Literature:** Cruz-Filipe, Heule, Hunt, Kaufmann & Schneider-Kamp (2017) introduced the LRAT proof format for linear-time certified verification of SAT solver refutations inside interactive theorem provers.
-
-
-6. **Conjecture 6: Quantitative Single-Shot PRG-Insecurity Reduction and Output Expansion:** Closes the military / CSLib hypotheses.
-**Claim:** Any cost-bounded $N$-candidate state reconstructor for two consecutive outputs converts via a single-shot randomized distinguisher into an admissible PRG attacker whose distinguishing advantage on an expanding generator $G$ is at least $\frac{1}{N} - \frac{\vert{}\text{State}\vert{}}{\vert{}\text{Out}\vert{}}$:
-
-* **3-output separation (for $N = 2^{39}$):** Expanding to 3 outputs ($\vert{}\text{Out}\vert{} = 2^{192}$) gives an ideal-world false-positive floor of $2^{-64}$, which is small enough to prove insecurity at every threshold strictly below $2^{-39} - 2^{-64}$.
-* **4-output separation (for $N = 2^{40} - 1$ or any $N$ strictly below $2^{40}$):** Because a single-candidate improvement over $2^{40}$ increases $\frac{1}{N}$ by only $\approx 2^{-80}$ (which is swamped by $2^{-64}$), expanding to 4 outputs ($\vert{}\text{Out}\vert{} = 2^{256}$) shrinks the noise floor to $2^{-128}$, strictly separating $2^{40} - 1$ from the $2^{-40}$ security threshold.
-
-**What is needed beyond what you have:** Discharging the real-world lower bound (at least one uniform guess hits the certified witness, giving probability at least $1/N$) and the ideal-world upper bound (outputs outside the range of $G$ never trigger acceptance, capping false positives at $\vert{}\text{State}\vert{}/\vert{}\text{Out}\vert{}$), then instantiating the cardinality arithmetic for 3-output and 4-output generators.
-
-**Literature:** Yao (1982) established computational indistinguishability and formal PRG distinguishing tests, and the classical PRG-to-one-wayness reduction framework (Goldwasser & Micali 1984; Håstad, Impagliazzo, Levin & Luby 1999) formalizes how inverting a generator's prefix breaks pseudorandomness once output length exceeds seed length.
+* **Incremental milestone ($N = 2^{40} - 1$ or any $N < 2^{40}$):** Feeds straight into `Bridge_Sub2pow40` to prove `Next64Twice_2pow40_sub1 next64QuadrupleGen` as soon as you eliminate even a single candidate per output pair.
+* **Primary target ($N = 2^{39}$):** Feeds straight into `Bridge_2pow39` to prove `Next64Twice_2pow39 next64TripleGen`.
+* **Mask flexibility ($k \ge 40$):** If a 41-bit mask exposes cleaner independent tetrahedra whose pruned volume drops below $2^{39}$ (say $2^{37}$), `PrunedCircuitIRFast` already existentially quantifies over `k` and `circ`, so it plugs in with zero extra machinery.
 
 
 
+### Stage 2: Conjecture 2 — Concrete Anti-Cheat Class (`ConcreteUFast`)
+
+Right now `UFast : UnrankerClass` is an abstract parameter. If the Grand Conjecture leaves `UFast` universally quantified with `AllowsRawUnrank UFast`, you can never exhibit an actual `UFast (2^39) 40 U.unrank` without instantiating `UFast` (since a malicious `UFast` could accept *only* the raw identity map). Define a concrete `ConcreteUFast`—for example, straight-line Boolean circuits (or `GF(2)`-affine maps plus bounded constant LUTs) with a fixed explicit gate-count ceiling $C$ (say $C \le 10^4$)—and prove:
+
+* `AllowsRawUnrank ConcreteUFast`: the identity `BitVec.ofFin` uses 0 gates.
+* `ConcreteUFast` is strong enough to run your tetrahedron unranker (fixed $k \times k$ $\mathbb{F}_2$-matrix multiplication, output-dependent XOR shift, and a small constant LUT) while obviously incapable of brute-forcing even a small search space.
 
 
+
+### Stage 2B (Parallel Branch): The 39-Bit Static Wall
+
+If you also want to formally justify *why* selective pruning is required, this sits completely off the critical path:
+
+* **Target:** `¬ SolvesNamedMask xoroshiroSystem 39` (certified externally by a SAT/MILP/CP unsat proof over the 768-bit carry hypergraph, imported via LRAT or DRAT).
+* **Payoff:** Combined with your already-proved `Conjecture1c_MaskSufficiency`, this yields `∀ G, G.card ≤ 39 → ¬ SolvesLCS xoroshiroSystem G`—proving no arbitrary $\mathbb{F}_2$-linear basis of size $\le 39$ can solve the carry system without nonlinear pruning.
+
+
+
+### Stage 3: Conjecture 3 — Boolean Tetrahedron Soundness (`witness_valid`)
+
+This replaces the heavy SAT/LRAT completeness step from the original Conjecture 5 with pure linear algebra plus a tiny truth table. For any full adder (`carry3 dst a b cin`) or half adder (`carry2 dst a b`, taking `cin = 0`), define its shifted triple $u = (a \oplus \mathrm{dst},\; b \oplus \mathrm{dst},\; c_{\mathrm{in}} \oplus \mathrm{dst})$.
+
+* **Local algebraic lemma (8 cases by `decide`):** Every valid adder assignment satisfies $u \in K = \{000, 001, 010, 100\}$, and every 2-coordinate projection satisfies $(u_i, u_j) \in \{00, 01, 10\}$.
+* **Linear-algebra certificate (by `native_decide`):** Exhibit explicit linear combinations of `obsRows` and the $k$ guessed rows of `circ` whose XORs in $\mathbb{F}_2^{384}$ equal the chosen $u$-coordinates.
+* **Soundness theorem:** Because `sol.witness s` records the true wire values of the seed `s` trace, `witness_valid : ∀ s, valid (Xoroshiro s) (sol.witness s)` follows purely by linearity and the 8-case lemma.
+
+
+
+### Stage 4: Conjecture 4 — Worst-Case Volume Bound & Fast Unranker (`unrank_surj`)
+
+Once `valid : Out2 → BitVec k → Prop` is defined by a small set of tetrahedra or projected triangles:
+
+* **Uniform / independent case (easiest to formalize):** Find either **1 full tetrahedron** (3 linearly independent rows $\implies$ factor $1/2$, exact size $2^{39}$), **1 projected triangle** (2 linearly independent rows $\implies$ factor $3/4$, giving $3 \cdot 2^{38} < 2^{40}$ and immediately winning `Hypothesis_Sub2pow40` + `Next64Twice_2pow40_sub1`), or **3 linearly independent projected triangles** (6 linearly independent rows $\implies$ factor $27/64 < 1/2$, winning `Hypothesis_2pow39` + `Next64Twice_2pow39`). Because the constraint rows are linearly independent, the valid count is *identical* for every `out : Out2`.
+* **Coupled / interconnected cluster case (needed only if independent constraints fall short of $2^{39}$, or to push toward $2^{36}$):** Compute the exact slice cardinality for every possible syndrome vector $b(\mathrm{out})$ of the small cluster (say $d \le 12$ bits) via `decide`/`native_decide`, prove the *maximum* slice size is $\le M$, and tabulate a tiny syndrome-indexed LUT for `unrank`.
+* **Package the struct:** Combine Stages 3 and 4 into `def tetraUnranker : VerifiedUnranker sol.witness N` and prove `ConcreteUFast N k tetraUnranker.unrank`.
+
+
+
+### Stage 5: The Grand Conjecture (Final Assembly)
+
+Applying Stage 1's hook to `ConcreteUFast` (Stage 2) and `tetraUnranker` (Stage 4) discharges every assumption and produces the final theorem pair:
+
+* **First Grand Milestone (1 projected triangle alone suffices, $N = 3 \cdot 2^{38} < 2^{40}$):**
+```lean
+theorem grand_sub2pow40 :
+    Hypothesis_Sub2pow40 next64Double (PrunedCircuitIRFast ConcreteUFast) ∧
+    Next64Twice_2pow40_sub1 next64QuadrupleGen (PrunedCircuitIRFast ConcreteUFast)
+
+```
+
+
+* **Main Grand Conjecture (1 full tetrahedron or 3 triangles, $N = 2^{39}$):**
+```lean
+theorem grand_2pow39 :
+    Hypothesis_2pow39 next64Double (PrunedCircuitIRFast ConcreteUFast) ∧
+    Next64Twice_2pow39 next64TripleGen (PrunedCircuitIRFast ConcreteUFast)
+
+```
+
+
+* **Bonus ($N \approx 2^{36}$ via interconnected tetrahedra):** Plugging any smaller certified $N$ straight into `Bridge_NotSecureOfGuessBound` on `next64TripleGen` raises the proven CSlib distinguishing advantage from $2^{-39} - 2^{-64}$ all the way toward $2^{-36} - 2^{-64}$ without changing a single line of `Definition.lean`.
+
+
+
+Would you like to design the exact Lean definition for `ConcreteUFast` next, or first write out the Lean proof template for closing the three `sorry`s in `Conjecture1a`/`1b`/`1d`?
