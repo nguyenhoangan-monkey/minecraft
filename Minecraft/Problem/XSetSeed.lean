@@ -46,27 +46,27 @@ theorem conjectureX3d_amortizedBlockSpeedup_proof (d : Nat) :
     ConjectureX3d_AmortizedBlockSpeedup d := by
   sorry
 
-theorem grandConjecture_XSetSeed_Tight_proof
+theorem john_seed_theorem_XSetSeed_Tight_proof
     (FastST : SpaceTimeDecoderClass) (maxGates maxTableEntries N : Nat) :
-    GrandConjecture_XSetSeed_Tight FastST maxGates maxTableEntries N := by
+    JohnSeedTheorem_XSetSeed_Tight FastST maxGates maxTableEntries N := by
   sorry
 
-theorem grandConjecture_XSetSeed_Sub2pow64_proof
+theorem john_seed_theorem_XSetSeed_Sub2pow64_proof
     (FastST : SpaceTimeDecoderClass) (maxGates maxTableEntries : Nat) :
-    GrandConjecture_XSetSeed_Sub2pow64 FastST maxGates maxTableEntries := by
+    JohnSeedTheorem_XSetSeed_Sub2pow64 FastST maxGates maxTableEntries := by
   sorry
 
-theorem grandConjecture_XSetSeed_2pow63_proof
+theorem john_seed_theorem_XSetSeed_2pow63_proof
     (FastST : SpaceTimeDecoderClass) (maxGates maxTableEntries : Nat) :
-    GrandConjecture_XSetSeed_2pow63 FastST maxGates maxTableEntries := by
+    JohnSeedTheorem_XSetSeed_2pow63 FastST maxGates maxTableEntries := by
   sorry
 
-theorem grandConjecture_XSetSeed_2pow56_proof
+theorem john_seed_theorem_XSetSeed_2pow56_proof
     (FastST : SpaceTimeDecoderClass) (maxGates maxTableEntries : Nat) :
-    GrandConjecture_XSetSeed_2pow56 FastST maxGates maxTableEntries := by
+    JohnSeedTheorem_XSetSeed_2pow56 FastST maxGates maxTableEntries := by
   sorry
 
-theorem grandConjecture_XSetSeed_2pow48_proof
+theorem john_seed_theorem_XSetSeed_2pow48_proof
     (FastST : SpaceTimeDecoderClass) (maxGates maxTableEntries : Nat) :
-    GrandConjecture_XSetSeed_2pow48 FastST maxGates maxTableEntries := by
+    JohnSeedTheorem_XSetSeed_2pow48 FastST maxGates maxTableEntries := by
   sorry

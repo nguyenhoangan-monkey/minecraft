@@ -153,3 +153,37 @@ target = matrix @ xSetSeed(s) mod 2
 On average, we expect one solution for a random instance, but some instances yield none or multiple. Your program must handle all cases.
 
 The current best known strategy is brute-forcing over all possible 64-bit seeds. We have implemented the fastest known version of this approach as a CUDA kernel in xsetseedreverse.cu, which serves as the baseline solution for this competition. On an RTX 5090, this code achieves roughly 580 billion seeds per second, implying a runtime of around one year for a full search. It uses a trick which searches the seed space in a non-consecutive order so that the hi value of one seed becomes the lo value of the next, reducing the number of splitMix64() calls required.
+
+
+
+
+lake env lean --run DepGraph.lean
+
+
+python -c '
+import json, networkx as nx
+from pyvis.network import Network
+
+g = nx.nx_pydot.read_dot("deps.dot")
+net = Network(height="100vh", directed=True)
+net.from_nx(g)
+net.set_options(json.dumps({
+    "physics": {
+        "solver": "barnesHut",
+        "barnesHut": {
+            "gravitationalConstant": -4000,
+            "centralGravity": 0.15,
+            "springLength": 140,
+            "springConstant": 0.015,
+            "damping": 0.92,
+            "avoidOverlap": 0.5
+        },
+        "maxVelocity": 15,
+        "minVelocity": 0.75,
+        "stabilization": {"enabled": True, "iterations": 600}
+    },
+    "interaction": {"navigationButtons": True, "keyboard": True}
+}))
+net.show("deps.html", notebook=False)
+'
+open deps.html

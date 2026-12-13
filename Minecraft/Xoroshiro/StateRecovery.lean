@@ -53,40 +53,40 @@ theorem conjecture4b_proof :
       0 < N ∧ N < 2 ^ 40 ∧ Conjecture4b_FastTetraUnranker UFast N :=
   exists_fastTetraUnranker
 
-theorem grand_conjecture_sub2pow40_proof :
+theorem john_seed_theorem_sub2pow40_proof :
     ∃ UFast : UnrankerClass,
       Conjecture2b_ConcreteCostClass UFast tetraMaxGates ∧
-      GrandConjecture_Sub2pow40 UFast :=
-  exists_grandConjecture_sub2pow40
+      JohnSeedTheorem_Sub2pow40 UFast :=
+  exists_john_seed_theorem_sub2pow40
 
-theorem grand_conjecture_2pow39_proof :
+theorem john_seed_theorem_2pow39_proof :
     ∃ UFast : UnrankerClass,
       Conjecture2b_ConcreteCostClass UFast tetraMaxGates ∧
-      GrandConjecture_2pow39 UFast :=
-  exists_grandConjecture_2pow39
+      JohnSeedTheorem_2pow39 UFast :=
+  exists_john_seed_theorem_2pow39
 
-theorem grand_conjecture_2pow38_proof :
+theorem john_seed_theorem_2pow38_proof :
     ∃ UFast : UnrankerClass,
       Conjecture2b_ConcreteCostClass UFast tetraMaxGates38 ∧
-      GrandConjecture_2pow38 UFast :=
-  exists_grandConjecture_2pow38
+      JohnSeedTheorem_2pow38 UFast :=
+  exists_john_seed_theorem_2pow38
 
-theorem grand_conjecture_tight_proof :
+theorem john_seed_theorem_tight_proof :
     ∃ (UFast : UnrankerClass) (N : Nat),
       Conjecture2b_ConcreteCostClass UFast tetraMaxGates ∧
-      GrandConjecture_Tight UFast N :=
-  exists_grandConjecture_tight
+      JohnSeedTheorem_Tight UFast N :=
+  exists_john_seed_theorem_tight
 
-theorem grand_conjecture_tight38_proof :
+theorem john_seed_theorem_tight38_proof :
     ∃ (UFast : UnrankerClass) (N : Nat),
       Conjecture2b_ConcreteCostClass UFast tetraMaxGates38 ∧
-      GrandConjecture_Tight UFast N :=
-  exists_grandConjecture_tight38
+      JohnSeedTheorem_Tight UFast N :=
+  exists_john_seed_theorem_tight38
 
-theorem grand_conjecture_2powAlmost37_proof :
+theorem john_seed_theorem_2powAlmost37_proof :
     ∃ UFast : UnrankerClass,
       Conjecture2b_ConcreteCostClass UFast tetraMaxGates148 ∧
-      GrandConjecture_2powAlmost37 UFast :=
-  exists_GrandConjecture_2powAlmost37
+      JohnSeedTheorem_2powAlmost37 UFast :=
+  exists_JohnSeedTheorem_2powAlmost37
 
 end

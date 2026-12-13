@@ -93,7 +93,7 @@ def Conjecture1e_GeneralPrunedHook (UFast : UnrankerClass) : Prop :=
 /--
 No 39-bit mask solves `xoroshiroSystem`. Combined with `Conjecture1c_MaskSufficiency`,
 this proves that *no* set of ≤ 39 arbitrary GF(2)-linear equations can solve the
-carry system without nonlinear pruning. (Not on the critical path to the Grand Conjecture.)
+carry system without nonlinear pruning. (Not on the critical path to the John Seed Theorems.)
 -/
 def Conjecture2a_StaticWall : Prop :=
   ¬ SolvesNamedMask xoroshiroSystem 39 ∧
@@ -137,11 +137,11 @@ def Conjecture4b_FastTetraUnranker (UFast : UnrankerClass) (N : Nat) : Prop :=
     (∀ out w, U.valid out w ↔ SatisfiesPolytope cs out w) ∧
     UFast N k U.unrank
 
-def GrandConjecture_Sub2pow40 (UFast : UnrankerClass) : Prop :=
+def JohnSeedTheorem_Sub2pow40 (UFast : UnrankerClass) : Prop :=
   Hypothesis_Sub2pow40 next64Double (PrunedCircuitIRFast UFast) ∧
   Next64Twice_2pow40_sub1 next64QuadrupleGen (PrunedCircuitIRFast UFast)
 
-def GrandConjecture_2pow39 (UFast : UnrankerClass) : Prop :=
+def JohnSeedTheorem_2pow39 (UFast : UnrankerClass) : Prop :=
   Hypothesis_2pow39 next64Double (PrunedCircuitIRFast UFast) ∧
   Next64Twice_2pow39 next64TripleGen (PrunedCircuitIRFast UFast)
 
@@ -157,11 +157,11 @@ def Next64Twice_2pow38
     ¬ From3NextLongs.Secure
         (SingleShotAdmissible Fast From3NextLongs proj3to2) ε
 
-def GrandConjecture_2pow38 (UFast : UnrankerClass) : Prop :=
+def JohnSeedTheorem_2pow38 (UFast : UnrankerClass) : Prop :=
   Hypothesis_2pow38 next64Double (PrunedCircuitIRFast UFast) ∧
   Next64Twice_2pow38 next64TripleGen (PrunedCircuitIRFast UFast)
 
-def GrandConjecture_2powAlmost37 (UFast : UnrankerClass) : Prop :=
+def JohnSeedTheorem_2powAlmost37 (UFast : UnrankerClass) : Prop :=
   (∃ N : Nat, 0 < N ∧ (N : ℝ) ≤ (2 : ℝ) ^ (37.11134 : ℝ) ∧
     HaveToGuessXTimes next64Double (PrunedCircuitIRFast UFast) N) ∧
   (∀ ε : ℝ≥0, (ε : ℝ) < ((2 : ℝ) ^ (37.11134 : ℝ))⁻¹ - ((2 ^ 64 : Nat) : ℝ)⁻¹ →
@@ -175,7 +175,7 @@ def GrandConjecture_2powAlmost37 (UFast : UnrankerClass) : Prop :=
 General form for any certified worst-case volume `N` achieved by intersecting
 coupled tetrahedra (such as crayon muncher's ~2^35.5 geometry).
 -/
-def GrandConjecture_Tight (UFast : UnrankerClass) (N : Nat) : Prop :=
+def JohnSeedTheorem_Tight (UFast : UnrankerClass) (N : Nat) : Prop :=
   0 < N ∧ N < 2 ^ 40 ∧
   HaveToGuessXTimes next64Double (PrunedCircuitIRFast UFast) N ∧
   (∀ ε : ℝ≥0, (ε : ℝ) < (N : ℝ)⁻¹ - ((2 ^ 64 : Nat) : ℝ)⁻¹ →

@@ -23,7 +23,7 @@ structured ladder of conjectures for recovering all 64-bit seeds `s` satisfying
 - **X3a–X3d (Cryptanalytic Attack Avenues):** 1-round sub-`2^64` testbed, Grassmann
   `(64 + r)`-dimensional subspace decoupling / integral invariants, exact carry-polytope
   relaxation, and amortized GPU block evaluation.
-- **Grand Conjectures:** Universal sub-`2^64` recovery (and concrete `2^63` / `2^56` / `2^48`
+- **John Seed Theorems:** Universal sub-`2^64` recovery (and concrete `2^63` / `2^56` / `2^48`
   milestones) together with their CSlib PRG-insecurity consequences.
 -/
 
@@ -165,14 +165,14 @@ def ConjectureX3d_AmortizedBlockSpeedup (d : Nat) : Prop :=
     ∃ spec : BlockEvalSpec M (2 ^ d),
       spec.mul64Ops < 2 ^ d
 
-/-! ### 4. Grand Conjectures -/
+/-! ### 4. John Seed Theorems -/
 
 /--
 General form for any certified worst-case bound `N < 2^64` across all canonical
 invertible matrices `A ∈ GL₆₄(GF(2))` (and hence all full-rank `M : Mat64x128`),
 paired with the CSlib PRG-insecurity corollary.
 -/
-def GrandConjecture_XSetSeed_Tight
+def JohnSeedTheorem_XSetSeed_Tight
     (FastST : SpaceTimeDecoderClass) (maxGates maxTableEntries N : Nat) : Prop :=
   0 < N ∧ N < 2 ^ 64 ∧
   (∀ M : Mat64x128, matRank M = 64 →
@@ -182,20 +182,20 @@ def GrandConjecture_XSetSeed_Tight
       ¬ xSetSeedGen.Secure
           (SingleShotAdmissibleXSetSeed (FastST maxGates maxTableEntries) M) ε)
 
-def GrandConjecture_XSetSeed_Sub2pow64
+def JohnSeedTheorem_XSetSeed_Sub2pow64
     (FastST : SpaceTimeDecoderClass) (maxGates maxTableEntries : Nat) : Prop :=
-  ∃ N : Nat, GrandConjecture_XSetSeed_Tight FastST maxGates maxTableEntries N
+  ∃ N : Nat, JohnSeedTheorem_XSetSeed_Tight FastST maxGates maxTableEntries N
 
-def GrandConjecture_XSetSeed_2pow63
+def JohnSeedTheorem_XSetSeed_2pow63
     (FastST : SpaceTimeDecoderClass) (maxGates maxTableEntries : Nat) : Prop :=
-  GrandConjecture_XSetSeed_Tight FastST maxGates maxTableEntries (2 ^ 63)
+  JohnSeedTheorem_XSetSeed_Tight FastST maxGates maxTableEntries (2 ^ 63)
 
-def GrandConjecture_XSetSeed_2pow56
+def JohnSeedTheorem_XSetSeed_2pow56
     (FastST : SpaceTimeDecoderClass) (maxGates maxTableEntries : Nat) : Prop :=
-  GrandConjecture_XSetSeed_Tight FastST maxGates maxTableEntries (2 ^ 56)
+  JohnSeedTheorem_XSetSeed_Tight FastST maxGates maxTableEntries (2 ^ 56)
 
-def GrandConjecture_XSetSeed_2pow48
+def JohnSeedTheorem_XSetSeed_2pow48
     (FastST : SpaceTimeDecoderClass) (maxGates maxTableEntries : Nat) : Prop :=
-  GrandConjecture_XSetSeed_Tight FastST maxGates maxTableEntries (2 ^ 48)
+  JohnSeedTheorem_XSetSeed_Tight FastST maxGates maxTableEntries (2 ^ 48)
 
 end
