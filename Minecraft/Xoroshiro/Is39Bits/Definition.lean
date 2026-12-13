@@ -38,7 +38,7 @@ public def next64Double (s : In2) : Out2 :=
     let out2 ← next64
     return (out1, out2)
   ).run' s
-theorem «next64Double_iff_From2NextLongs» :
+public theorem «next64Double_iff_From2NextLongs» :
   next64Double = From2NextLongs := by rfl
 
 -- triple is double + next64
