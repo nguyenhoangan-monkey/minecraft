@@ -75,12 +75,6 @@ def Conjecture1d_PrunedSub40Hook (UFast : UnrankerClass) : Prop :=
           (SingleShotAdmissible (PrunedCircuitIRFast UFast) next64TripleGen proj3to2) ε)
 
 --- down here is AI generated
-/--
-Generalization of `Conjecture1d_PrunedSub40Hook`:
-works for *any* verified `k`-bit circuit `circ` (not only `explicitCirc` at `k = 40`)
-and *any* pruned search size `N` (`0 < N`), hooking directly into both
-3-output (`next64TripleGen`) and 4-output (`next64QuadrupleGen`) CSlib breaks.
--/
 def Conjecture1e_GeneralPrunedHook (UFast : UnrankerClass) : Prop :=
   ∀ (N k : Nat) [NeZero N]
     (circ : Circuit) (h : circ.check xoroshiroSystem = true)
@@ -105,21 +99,12 @@ def Conjecture2a_StaticWall : Prop :=
   ∀ (G : Finset (Fin xoroshiroSystem.nCols → (ZMod 2))),
     G.card ≤ 39 → ¬ SolvesLCS xoroshiroSystem G
 
-/--
-Fixes a concrete `UFast` (bounded gate-count / affine-LUT class) that admits raw
-counter unranking (preventing vacuous definitions) and admits every `AffineLUTSpec`
-within an explicit gate budget `maxGates`.
--/
 def Conjecture2b_ConcreteCostClass
     (ConcreteUFast : UnrankerClass) (maxGates : Nat) : Prop :=
   AllowsRawUnrank ConcreteUFast ∧
   ∀ (N k : Nat) (spec : AffineLUTSpec N k),
     spec.gateCost ≤ maxGates → ConcreteUFast N k spec.eval
 
-/--
-Every full adder (and half adder with `cin = false`) satisfies `InTetrahedron`
-on its shifted triple `(a ⊕ cout, b ⊕ cout, cin ⊕ cout)`.
--/
 def Conjecture3a_LocalAdderLaw : Prop :=
   ∀ (a b cin : Bool),
     let cout := (a && b) || (a && cin) || (b && cin)
@@ -136,20 +121,11 @@ def Conjecture3b_RelaxationSoundness
   ∀ s : In2,
     SatisfiesPolytope cs (Xoroshiro s) ((hk ▸ mkXoroshiroSolution circ h).witness s)
 
-/--
-For *every* output pair `out : Out2` (worst-case over all syndrome parities,
-not merely average-case), at most `N` candidate guess vectors satisfy `cs`.
--/
 def Conjecture4a_WorstCaseVolume
     {k : Nat} (cs : List (TetrahedronConstraint k)) (N : Nat) : Prop :=
   ∀ out : Out2,
     (Finset.univ.filter fun w : BitVec k => SatisfiesPolytope cs out w).card ≤ N
 
-/--
-There exists a verified `k`-bit circuit, a sound polytope `cs` with worst-case
-volume ≤ `N`, and a `VerifiedUnranker` in `UFast` surjecting `Fin N` onto
-all `SatisfiesPolytope cs out` candidates.
--/
 def Conjecture4b_FastTetraUnranker (UFast : UnrankerClass) (N : Nat) : Prop :=
   ∃ (k : Nat) (circ : Circuit) (h : circ.check xoroshiroSystem = true)
     (hk : circ.guesses.length = k)
@@ -160,18 +136,10 @@ def Conjecture4b_FastTetraUnranker (UFast : UnrankerClass) (N : Nat) : Prop :=
     (∀ out w, U.valid out w ↔ SatisfiesPolytope cs out w) ∧
     UFast N k U.unrank
 
-/--
-Breaks the `2^40` civilian barrier and breaks `next64QuadrupleGen` PRG security
-strictly past `1 / 2^40` in CSlib.
--/
 def GrandConjecture_Sub2pow40 (UFast : UnrankerClass) : Prop :=
   Hypothesis_Sub2pow40 next64Double (PrunedCircuitIRFast UFast) ∧
   Next64Twice_2pow40_sub1 next64QuadrupleGen (PrunedCircuitIRFast UFast)
 
-/--
-Breaks the `2^39` civilian barrier and breaks `next64TripleGen` PRG security
-at every threshold strictly below `1 / 2^39 - 1 / 2^64` in CSlib.
--/
 def GrandConjecture_2pow39 (UFast : UnrankerClass) : Prop :=
   Hypothesis_2pow39 next64Double (PrunedCircuitIRFast UFast) ∧
   Next64Twice_2pow39 next64TripleGen (PrunedCircuitIRFast UFast)

@@ -66,7 +66,6 @@ def carryPreIndices : CarryRel → List Nat
   | .carry2 _ x y     => [x, y]
   | .carry3 _ x y cin => [x, y, cin]
 
-/-- One legal carry-gate firing expanding the known subspace `W` by `rel`'s carry bit. -/
 inductive CarryStep (sys : LinearCarrySystem) :
     Submodule (ZMod 2) (Fin sys.nCols → (ZMod 2)) → Submodule (ZMod 2) (Fin sys.nCols → (ZMod 2)) → Prop
   | fire {W : Submodule (ZMod 2) (Fin sys.nCols → (ZMod 2))} (rel : CarryRel)
@@ -74,7 +73,6 @@ inductive CarryStep (sys : LinearCarrySystem) :
       (hpre : ∀ r ∈ carryPreIndices rel, rowVec sys r ∈ W) :
       CarryStep sys W (W ⊔ carryDstSpan sys rel)
 
-/-- Multi-step carry firing reachability between subspaces. -/
 abbrev Reachable (sys : LinearCarrySystem) :=
   Relation.ReflTransGen (CarryStep sys)
 
@@ -125,11 +123,6 @@ def ast : DecoderXoro :=
       decode = fun out g =>
         (mkXoroshiroSolution circ h).reconstruct out (BitVec.ofFin (g.cast hN.symm))
 
-/-- Verified front-end unranker for a `k`-bit back-end witness map:
-    - `valid`: pruned candidate domain (e.g. affine Boolean tetrahedron constraints)
-    - `unrank`: maps a compact index `Fin N` into `BitVec k`
-    - `witness_valid`: every true trace witness satisfies `valid`
-    - `unrank_surj`: `unrank out` surjects onto all `valid out` candidates -/
 structure VerifiedUnranker {k : Nat} (witness : In2 → BitVec k) (N : Nat) where
   valid         : Out2 → BitVec k → Prop
   unrank        : Out2 → Fin N → BitVec k
@@ -156,8 +149,6 @@ def AllowsRawUnrank (UFast : UnrankerClass) : Prop :=
   ∀ (k : Nat), UFast (2 ^ k) k (fun _ g => BitVec.ofFin g)
 
 
-/-- Pruned decoder class: composes an admissible front-end unranker
-    `unrank : Out2 → Fin N → BitVec k` with a verified ` back-end. -/
 def PrunedCircuitIRFast (UFast : UnrankerClass) : DecoderXoro :=
   fun N decode =>
     ∃ (k : Nat) (circ : Circuit) (h : circ.check xoroshiroSystem = true)
@@ -225,12 +216,6 @@ theorem explicitCirc_guesses_len : explicitCirc.guesses.length = 40 := by
 def explicitSol : BitReconstructor Xoroshiro 40 :=
   explicitCirc_guesses_len ▸ mkXoroshiroSolution explicitCirc explicitCirc_check
 
-/--
-An explicit, checkable affine-plus-LUT unranker representation:
-splits `g : Fin N` into a small index fed into a constant table `lut` (of size ≤ `M`),
-concatenates the remaining free bits, adds an output-dependent affine shift from `Out2`,
-and applies an invertible `k × k` GF(2)-linear map.
--/
 structure AffineLUTSpec (N k : Nat) where
   eval     : Out2 → Fin N → BitVec k
   gateCost : Nat
@@ -268,7 +253,6 @@ Projected triangle `{00, 01, 10}` (forbidding `11`):
 def InTriangle (u0 u1 : Bool) : Prop :=
   (u0 && u1) = false
 
-/-- Local constraint derived from a full/half adder in the 2-round trace. -/
 inductive TetrahedronConstraint (k : Nat) where
   | full (u0 u1 u2 : AffineBit k)
   | proj (u0 u1 : AffineBit k)

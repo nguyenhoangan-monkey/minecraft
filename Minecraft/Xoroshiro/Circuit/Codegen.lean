@@ -20,7 +20,6 @@ def BitWordHom.u64ToBitVec : BitWordHom UInt64 (BitVec 64) where
   map_bor  := fun _ _ => by simp [BitWord.bor]
   map_bxor := fun _ _ => by simp [BitWord.bxor]
 
-/-- `UInt64` evaluation agrees bit-for-bit with `BitVec 64` evaluation. -/
 public theorem Circuit.evalState_u64_toBitVec
     (sys : LinearCarrySystem) (c : Circuit)
     (obsBit : Nat → UInt64) (guessBit : Nat → UInt64) :
@@ -29,7 +28,6 @@ public theorem Circuit.evalState_u64_toBitVec
     stU.size = stB.size ∧ ∀ r, (getAt stU r 0).toBitVec = getAt stB r (0#64) :=
   Circuit.evalState_hom BitWordHom.u64ToBitVec sys c obsBit guessBit
 
-/-- Every lane `j < 64` of `UInt64` bitsliced evaluation matches `Bool` evaluation. -/
 public theorem Circuit.evalState_u64_getLsbD
     (sys : LinearCarrySystem) (c : Circuit)
     (obsBit guessBit : Nat → UInt64) (j : Nat) :
@@ -56,7 +54,6 @@ public def laneMasks64 : Array UInt64 := #[
   0xffffffff00000000  -- bit 5
 ]
 
-/-- Extracts candidate `lane` (`0..63`) from bitsliced target words. -/
 @[expose] public def extractLane64 (words : Array UInt64) (lane : Nat) : BitVec words.size :=
   Id.run do
     let mut acc : BitVec words.size := 0#words.size
@@ -66,8 +63,6 @@ public def laneMasks64 : Array UInt64 := #[
       acc := setBitZero acc i bit
     return acc
 
-/-- Evaluates all `2^k` guesses in 64-candidate `UInt64` chunks and collects
-    candidates accepted by `accept`. -/
 @[expose] public def Circuit.solveAllUInt64 {α : Type}
     (sys : LinearCarrySystem) (c : Circuit)
     (obs : BitVec sys.obs.length)
@@ -90,7 +85,6 @@ public def laneMasks64 : Array UInt64 := #[
       let outWords := c.evalUInt64 sys obs gWords
       for lane in [:lanes] do
         let cand := extractLane64 outWords lane
-        -- `outWords.size == sys.targets.length`
         let cand' : BitVec sys.targets.length := BitVec.setWidth sys.targets.length cand
         if let some hit := accept cand' then
           results := hit :: results
@@ -100,8 +94,6 @@ public def laneMasks64 : Array UInt64 := #[
 -- 3. Bitsliced SSA CUDA Kernel Emitter
 -- ============================================================================
 
-/-- Emits a self-contained bitsliced CUDA `__device__` function (`uint32_t` or `uint64_t`)
-    directly from a verified `Circuit`. Each input/output entry is one bitplane word. -/
 @[expose] public def Circuit.emitCudaBitsliced
     (sys : LinearCarrySystem) (c : Circuit)
     (fnName : String)

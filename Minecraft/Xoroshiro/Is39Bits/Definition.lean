@@ -43,7 +43,7 @@ public theorem «next64Double_iff_From2NextLongs» :
 
 -- triple is double + next64
 -- (a, (b, c)))
-def next64Triple (s : In2) : Out3 :=
+public def next64Triple (s : In2) : Out3 :=
   (do
     let out1 ← next64
     let out2 ← next64
@@ -58,7 +58,7 @@ theorem next64Triple_fst : ∀ s,
 
 -- quadruple is double + next64 + next64
 -- (a, (b, (c, d)))
-def next64Quadruple (s : In2) : Out4 :=
+public def next64Quadruple (s : In2) : Out4 :=
   (do
     let out1 ← next64
     let out2 ← next64
@@ -84,11 +84,11 @@ theorem next64Quadruple_fst3 : ∀ s,
 public abbrev proj3to2 (o : Out3) : Out2 := (o.1, o.2.1)
 public abbrev proj4to2 (o : Out4) : Out2 := (o.1, o.2.1)
 
-theorem next64Triple_proj (s : In2) :
-    proj3to2 (next64Triple s) = next64Double s := rfl
+public theorem next64Triple_proj (s : In2) :
+    proj3to2 (next64Triple s) = next64Double s := by rfl
 
-theorem next64Quadruple_proj (s : In2) :
-    proj4to2 (next64Quadruple s) = next64Double s := rfl
+public theorem next64Quadruple_proj (s : In2) :
+    proj4to2 (next64Quadruple s) = next64Double s := by rfl
 
 
 -- # 0a. Hypothesis
@@ -173,7 +173,7 @@ public def Next64Twice_2pow40_sub1
       ((2 ^ 40 : ℝ≥0)⁻¹)
 
 
-def ProjectsTo {Out : Type*} (G : Generator In2 Out) (proj2 : Out → Out2) (f : In2 → Out2) : Prop :=
+@[expose] public def ProjectsTo {Out : Type*} (G : Generator In2 Out) (proj2 : Out → Out2) (f : In2 → Out2) : Prop :=
   ∀ s, proj2 (G s) = f s
 
 def RecoversIn {N : Nat} (decode : Out2 → Fin N → In2) (f : In2 → Out2) : Prop :=
@@ -183,7 +183,7 @@ def RejectsOutOfRange
     {Seed Output : Type*} (G : Generator Seed Output) (adv : Adversary Output) : Prop :=
   ∀ out, out ∉ Set.range G → adv out true = 0
 
-noncomputable def advantageGap (Out : Type*) [Fintype Out] (N : Nat) : ℝ :=
+@[expose] public noncomputable def advantageGap (Out : Type*) [Fintype Out] (N : Nat) : ℝ :=
   (N : ℝ)⁻¹ - (Fintype.card In2 : ℝ) / (Fintype.card Out : ℝ)
 
 
@@ -313,7 +313,7 @@ combining both, it mean that Having an guess bound N recovery algorithm
 automatically means we found an advantage of
 1/"bound" - "all the valid inputs"/"all outputs, including flawed"
 -/
-theorem Bridge_NotSecureOfGuessBound
+public theorem Bridge_NotSecureOfGuessBound
     {Out : Type*} [Fintype Out] [Nonempty Out] [DecidableEq Out]
     (From2NextLongs : In2 → Out2)
     (Fast : DecoderXoro)
@@ -360,17 +360,17 @@ theorem card_u64 : Fintype.card u64 = 2 ^ 64 := by
       fun _ => rfl, fun _ => rfl⟩,
       Fintype.card_fin]
 
-theorem card_In2 : Fintype.card In2 = 2 ^ 128 := by
+public theorem card_In2 : Fintype.card In2 = 2 ^ 128 := by
   simp only [In2, Fintype.card_prod, card_u64]; norm_num
 
-theorem card_Out3 : Fintype.card Out3 = 2 ^ 192 := by
+public theorem card_Out3 : Fintype.card Out3 = 2 ^ 192 := by
   simp only [Out3, Fintype.card_prod, card_u64]; norm_num
 
-theorem card_Out4 : Fintype.card Out4 = 2 ^ 256 := by
+public theorem card_Out4 : Fintype.card Out4 = 2 ^ 256 := by
   simp only [Out4, Fintype.card_prod, card_u64]; norm_num
 
-public def next64TripleGen : Generator In2 Out3 := ⟨next64Triple⟩
-public def next64QuadrupleGen : Generator In2 Out4 := ⟨next64Quadruple⟩
+@[expose] public def next64TripleGen : Generator In2 Out3 := ⟨next64Triple⟩
+@[expose] public def next64QuadrupleGen : Generator In2 Out4 := ⟨next64Quadruple⟩
 
 -- glue theorem that appllies our Bridge_NotSecureOfGuessBound
 -- bound: <=2^39

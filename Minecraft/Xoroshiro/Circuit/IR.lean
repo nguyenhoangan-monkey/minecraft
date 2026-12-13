@@ -22,6 +22,10 @@ public theorem size_setAt {α : Type} (a : Array α) (i : Nat) (v : α) :
   · simp
   · rfl
 
+public theorem setAt_of_not_lt {α : Type} {a : Array α} {i : Nat} (v : α)
+    (hi : ¬ i < a.size) : setAt a i v = a := by
+  simp [setAt, hi]
+
 public theorem getAt_setAt {α : Type} (a : Array α) (i j : Nat) (v d : α)
     (hi : i < a.size) :
     getAt (setAt a i v) j d = if i = j then v else getAt a j d := by
@@ -211,19 +215,27 @@ deriving Repr, DecidableEq
   | [], _, st => st
   | r :: rs, i, st => loadBitsGo getBit rs (i + 1) (setAt st r (getBit i))
 
-@[expose] public def evalStep {α : Type} [BitWord α] (st : Array α) : Step → Array α
-  | .xor dst srcs =>
-    let v := srcs.foldl (fun acc r => BitWord.bxor acc (getAt st r BitWord.zero)) BitWord.zero
-    setAt st dst v
-  | .carry2 dst x y =>
-    let vx := getAt st x BitWord.zero
-    let vy := getAt st y BitWord.zero
-    setAt st dst (BitWord.band vx vy)
-  | .carry3 dst x y cin =>
-    let vx := getAt st x BitWord.zero
-    let vy := getAt st y BitWord.zero
-    let vc := getAt st cin BitWord.zero
-    setAt st dst (BitWord.bor (BitWord.band vx vy) (BitWord.band vc (BitWord.bxor vx vy)))
+@[expose] public def Step.dst : Step → Nat
+  | .xor dst _ | .carry2 dst _ _ | .carry3 dst _ _ _ => dst
+
+@[expose] public def Step.inputs : Step → List Nat
+  | .xor _ srcs => srcs
+  | .carry2 _ x y => [x, y]
+  | .carry3 _ x y cin => [x, y, cin]
+
+@[expose] public def Step.value {α : Type} [BitWord α] (get : Nat → α) : Step → α
+  | .xor _ srcs => srcs.foldl (fun acc r => BitWord.bxor acc (get r)) BitWord.zero
+  | .carry2 _ x y => BitWord.band (get x) (get y)
+  | .carry3 _ x y cin =>
+    BitWord.bor (BitWord.band (get x) (get y)) (BitWord.band (get cin) (BitWord.bxor (get x) (get y)))
+
+@[expose] public def Step.justified (sys : LinearCarrySystem) : Step → Bool
+  | .xor dst srcs => srcs.foldl (fun acc r => acc ^^^ sys.row r) (0#sys.nCols) == sys.row dst
+  | .carry2 dst x y => hasCarry sys.carries (.carry2 dst x y)
+  | .carry3 dst x y cin => hasCarry sys.carries (.carry3 dst x y cin)
+
+@[expose] public def evalStep {α : Type} [BitWord α] (st : Array α) (s : Step) : Array α :=
+  setAt st s.dst (s.value (getAt st · BitWord.zero))
 
 @[expose] public def Circuit.evalState {α : Type} [BitWord α]
     (sys : LinearCarrySystem) (c : Circuit)
@@ -249,14 +261,12 @@ deriving Repr, DecidableEq
 @[expose] public def packTrace (trace : Nat → Bool) (rs : List Nat) : BitVec rs.length :=
   packTraceGo trace rs 0 (0#rs.length)
 
-/-- Single-candidate Boolean evaluation returning the packed target bits. -/
 @[expose] public def Circuit.evalBool (sys : LinearCarrySystem) (c : Circuit)
     (obs : BitVec sys.obs.length) (g : BitVec c.guesses.length) :
     BitVec sys.targets.length :=
   let st := c.evalState sys obs.getLsbD g.getLsbD
   packRows st sys.targets
 
-/-- Lane-parallel bitsliced evaluation (tests `lane` guesses simultaneously). -/
 @[expose] public def Circuit.evalLanes {lane : Nat} (sys : LinearCarrySystem) (c : Circuit)
     (obs : BitVec sys.obs.length) (guesses : Array (BitVec lane)) :
     Array (BitVec lane) :=
@@ -336,26 +346,12 @@ public theorem getLsbD_packTrace (trace : Nat → Bool) (rs : List Nat)
     if r < n then markKnown n rs (k ||| (1#n <<< r))
     else none
 
-@[expose] public def checkStep (sys : LinearCarrySystem) (k : BitVec sys.nRows) :
-    Step → Option (BitVec sys.nRows)
-  | .xor dst srcs =>
-    if dst < sys.nRows && srcs.all (fun r => k.getLsbD r) &&
-       (srcs.foldl (fun acc r => acc ^^^ sys.row r) (0#sys.nCols) == sys.row dst) then
-      some (k ||| (1#sys.nRows <<< dst))
-    else
-      none
-  | .carry2 dst x y =>
-    if dst < sys.nRows && k.getLsbD x && k.getLsbD y &&
-       hasCarry sys.carries (.carry2 dst x y) then
-      some (k ||| (1#sys.nRows <<< dst))
-    else
-      none
-  | .carry3 dst x y cin =>
-    if dst < sys.nRows && k.getLsbD x && k.getLsbD y && k.getLsbD cin &&
-       hasCarry sys.carries (.carry3 dst x y cin) then
-      some (k ||| (1#sys.nRows <<< dst))
-    else
-      none
+@[expose] public def checkStep (sys : LinearCarrySystem) (k : BitVec sys.nRows) (s : Step) :
+    Option (BitVec sys.nRows) :=
+  if s.dst < sys.nRows && s.inputs.all (k.getLsbD ·) && s.justified sys then
+    some (k ||| (1#sys.nRows <<< s.dst))
+  else
+    none
 
 @[expose] public def checkSteps (sys : LinearCarrySystem) (k : BitVec sys.nRows) :
     List Step → Option (BitVec sys.nRows)
@@ -431,20 +427,39 @@ theorem loadBitsGo_agrees {n : Nat} (trace : Nat → Bool) (getBit : Nat → Boo
         exact h
     · cases hmark
 
-theorem evalXor_foldl (sys : LinearCarrySystem) (basis : BitVec sys.nCols)
-    (st : Array Bool) (srcs : List Nat) (accB : Bool) (accV : BitVec sys.nCols)
-    (hacc : accB = gf2Dot accV basis)
-    (hsrcs : ∀ r ∈ srcs, getAt st r false = sys.evalRow basis r) :
-    srcs.foldl (fun acc r => Bool.xor acc (getAt st r false)) accB =
-      gf2Dot (srcs.foldl (fun acc r => acc ^^^ sys.row r) accV) basis := by
-  induction srcs generalizing accB accV with
-  | nil => exact hacc
-  | cons r rs ih =>
-    simp only [List.foldl_cons]
-    apply ih
-    · rw [hacc, hsrcs r (by simp), LinearCarrySystem.evalRow, gf2Dot_xor]
-    · intro r' hr'
-      exact hsrcs r' (by simp [hr'])
+theorem Step.value_congr {α : Type} [BitWord α] (s : Step) {get₁ get₂ : Nat → α}
+    (h : ∀ r ∈ s.inputs, get₁ r = get₂ r) : s.value get₁ = s.value get₂ := by
+  cases s with
+  | xor _ srcs =>
+    exact List.foldl_rel (r := Eq) rfl fun r hr _ _ hacc => by rw [hacc, h r hr]
+  | carry2 _ x y => simp_all [Step.inputs, Step.value]
+  | carry3 _ x y cin => simp_all [Step.inputs, Step.value]
+
+theorem evalRow_foldl_xor (sys : LinearCarrySystem) (basis : BitVec sys.nCols)
+    (srcs : List Nat) (acc : BitVec sys.nCols) :
+    srcs.foldl (fun b r => Bool.xor b (sys.evalRow basis r)) (gf2Dot acc basis) =
+      gf2Dot (srcs.foldl (fun v r => v ^^^ sys.row r) acc) basis :=
+  List.foldl_hom (gf2Dot · basis) fun v r => (gf2Dot_xor v (sys.row r) basis).symm
+
+theorem Step.value_trace (sys : LinearCarrySystem) (basis : BitVec sys.nCols)
+    (hcarries : ∀ rel ∈ sys.carries, rel.holds (sys.evalRow basis))
+    (s : Step) (hjust : s.justified sys = true) :
+    s.value (sys.evalRow basis) = sys.evalRow basis s.dst := by
+  cases s with
+  | xor dst srcs =>
+    simp only [Step.justified, beq_iff_eq] at hjust
+    simp only [Step.value, Step.dst, BitWord.zero, BitWord.bxor]
+    rw [← gf2Dot_zero basis, evalRow_foldl_xor, hjust, LinearCarrySystem.evalRow]
+  | carry2 dst x y =>
+    simp only [Step.justified] at hjust
+    have hrel := hcarries (.carry2 dst x y) (mem_of_hasCarry hjust)
+    simp only [CarryRel.holds, carry2Val] at hrel
+    simp only [Step.value, Step.dst, BitWord.band, hrel]
+  | carry3 dst x y cin =>
+    simp only [Step.justified] at hjust
+    have hrel := hcarries (.carry3 dst x y cin) (mem_of_hasCarry hjust)
+    simp only [CarryRel.holds, carry3Val] at hrel
+    simp only [Step.value, Step.dst, BitWord.band, BitWord.bor, BitWord.bxor, hrel]
 
 theorem evalStep_agrees (sys : LinearCarrySystem) (basis : BitVec sys.nCols)
     (hcarries : ∀ rel ∈ sys.carries, rel.holds (sys.evalRow basis))
@@ -452,46 +467,13 @@ theorem evalStep_agrees (sys : LinearCarrySystem) (basis : BitVec sys.nCols)
     (hagree : Agrees sys.nRows (sys.evalRow basis) st k)
     (hcheck : checkStep sys k s = some k') :
     Agrees sys.nRows (sys.evalRow basis) (evalStep st s) k' := by
-  cases s with
-  | xor dst srcs =>
-    simp only [checkStep] at hcheck
-    split at hcheck
-    · rename_i hcond
-      cases hcheck
-      simp only [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, beq_iff_eq] at hcond
-      obtain ⟨⟨hdst, hsrcs⟩, hvec⟩ := hcond
-      simp only [evalStep, BitWord.zero, BitWord.bxor]
-      apply agrees_setAt hagree hdst
-      have hfold := evalXor_foldl sys basis st srcs false (0#sys.nCols)
-        (gf2Dot_zero basis).symm (fun r hr => hagree.2 r (hsrcs r hr))
-      rw [hfold, hvec, LinearCarrySystem.evalRow]
-    · cases hcheck
-  | carry2 dst x y =>
-    simp only [checkStep] at hcheck
-    split at hcheck
-    · rename_i hcond
-      cases hcheck
-      simp only [Bool.and_eq_true, decide_eq_true_eq] at hcond
-      obtain ⟨⟨⟨hdst, hx⟩, hy⟩, hmem⟩ := hcond
-      simp only [evalStep, BitWord.zero, BitWord.band]
-      apply agrees_setAt hagree hdst
-      have hrel := hcarries (.carry2 dst x y) (mem_of_hasCarry hmem)
-      simp only [CarryRel.holds, carry2Val] at hrel
-      rw [hagree.2 x hx, hagree.2 y hy, hrel]
-    · cases hcheck
-  | carry3 dst x y cin =>
-    simp only [checkStep] at hcheck
-    split at hcheck
-    · rename_i hcond
-      cases hcheck
-      simp only [Bool.and_eq_true, decide_eq_true_eq] at hcond
-      obtain ⟨⟨⟨⟨hdst, hx⟩, hy⟩, hcin⟩, hmem⟩ := hcond
-      simp only [evalStep, BitWord.zero, BitWord.band, BitWord.bor, BitWord.bxor]
-      apply agrees_setAt hagree hdst
-      have hrel := hcarries (.carry3 dst x y cin) (mem_of_hasCarry hmem)
-      simp only [CarryRel.holds, carry3Val] at hrel
-      rw [hagree.2 x hx, hagree.2 y hy, hagree.2 cin hcin, hrel]
-    · cases hcheck
+  simp only [checkStep, Option.ite_none_right_eq_some, Option.some.injEq, Bool.and_eq_true,
+    decide_eq_true_eq, List.all_eq_true, and_assoc] at hcheck
+  obtain ⟨hdst, hinputs, hjust, rfl⟩ := hcheck
+  apply agrees_setAt hagree hdst
+  calc s.value (getAt st · false)
+      = s.value (sys.evalRow basis) := s.value_congr fun r hr => hagree.2 r (hinputs r hr)
+    _ = sys.evalRow basis s.dst := s.value_trace sys basis hcarries hjust
 
 theorem checkSteps_agrees (sys : LinearCarrySystem) (basis : BitVec sys.nCols)
     (hcarries : ∀ rel ∈ sys.carries, rel.holds (sys.evalRow basis))
@@ -514,8 +496,6 @@ theorem checkSteps_agrees (sys : LinearCarrySystem) (basis : BitVec sys.nCols)
       exact ih (evalStep st s) k1
         (evalStep_agrees sys basis hcarries st k k1 s hagree hstep) hcheck
 
-/-- Any circuit accepted by `Circuit.check` faithfully reconstructs `sys.targets`
-    from `sys.obs` and `c.guesses` for every basis vector satisfying `sys.carries`. -/
 public theorem Circuit.check_sound (sys : LinearCarrySystem) (c : Circuit)
     (hcheck : c.check sys = true)
     (basis : BitVec sys.nCols)
@@ -572,53 +552,58 @@ def BitWordHom.getLsbD {lane : Nat} (j : Nat) : BitWordHom (BitVec lane) Bool wh
   map_bor  := fun _ _ => by simp [BitWord.bor]
   map_bxor := fun _ _ => by simp [BitWord.bxor]
 
+theorem Step.value_hom {α β : Type} [BitWord α] [BitWord β] (φ : BitWordHom α β)
+    (s : Step) (get : Nat → α) :
+    φ.toFun (s.value get) = s.value (fun r => φ.toFun (get r)) := by
+  cases s with
+  | xor _ srcs =>
+    exact List.foldl_rel (r := fun a b => φ.toFun a = b) φ.map_zero
+      fun _ _ _ _ hacc => by rw [φ.map_bxor, hacc]
+  | carry2 _ x y => simp [Step.value, φ.map_band]
+  | carry3 _ x y cin => simp [Step.value, φ.map_bor, φ.map_band, φ.map_bxor]
+
+section StateRel
+variable {α β : Type} [BitWord α] [BitWord β] {φ : BitWordHom α β}
+
+theorem stateRel_setAt {stA : Array α} {stB : Array β} {vA : α} {vB : β}
+    (h : StateRel φ stA stB) (dst : Nat) (hv : φ.toFun vA = vB) :
+    StateRel φ (setAt stA dst vA) (setAt stB dst vB) := by
+  obtain ⟨hsize, hget⟩ := h
+  refine ⟨by simp [size_setAt, hsize], fun r => ?_⟩
+  by_cases hdst : dst < stA.size
+  · rw [getAt_setAt _ _ _ _ _ hdst, getAt_setAt _ _ _ _ _ (hsize ▸ hdst)]
+    split <;> simp [hv, hget]
+  · rw [setAt_of_not_lt _ hdst, setAt_of_not_lt _ (hsize ▸ hdst)]
+    exact hget r
+
+theorem loadBitsGo_stateRel (getBit : Nat → α) (rs : List Nat) (i : Nat)
+    {stA : Array α} {stB : Array β} (h : StateRel φ stA stB) :
+    StateRel φ (loadBitsGo getBit rs i stA)
+      (loadBitsGo (fun k => φ.toFun (getBit k)) rs i stB) := by
+  induction rs generalizing i stA stB with
+  | nil => exact h
+  | cons r rs ih => exact ih (i + 1) (stateRel_setAt h r rfl)
+
+theorem evalStep_stateRel {stA : Array α} {stB : Array β} (s : Step)
+    (h : StateRel φ stA stB) : StateRel φ (evalStep stA s) (evalStep stB s) :=
+  stateRel_setAt h s.dst ((s.value_hom φ _).trans (s.value_congr fun r _ => h.2 r))
+
+end StateRel
+
 public theorem Circuit.evalState_hom {α β : Type} [BitWord α] [BitWord β]
     (φ : BitWordHom α β) (sys : LinearCarrySystem) (c : Circuit)
     (obsBit : Nat → α) (guessBit : Nat → α) :
     let stA := c.evalState sys obsBit guessBit
     let stB := c.evalState sys (fun i => φ.toFun (obsBit i)) (fun i => φ.toFun (guessBit i))
     stA.size = stB.size ∧ ∀ r, φ.toFun (getAt stA r BitWord.zero) = getAt stB r BitWord.zero := by
-  have hfold : ∀ {γ δ L} (R : γ → δ → Prop) (f : γ → L → γ) (g : δ → L → δ)
-      (xs : List L) {a b}, R a b → (∀ a b x, R a b → R (f a x) (g b x)) →
-      R (xs.foldl f a) (xs.foldl g b) := by
-    intro _ _ _ R f g xs
-    induction xs with
-    | nil => exact fun h _ => h
-    | cons x xs ih => exact fun h step => ih (step _ _ x h) step
-  have hsetAt : ∀ {stA stB dst vA vB}, StateRel φ stA stB → φ.toFun vA = vB →
-      StateRel φ (setAt stA dst vA) (setAt stB dst vB) := by
-    rintro stA stB dst vA vB ⟨hsize, hagree⟩ hv
-    refine ⟨by simpa [size_setAt] using hsize, fun r => ?_⟩
-    by_cases hdst : dst < stA.size
-    · have hdstB : dst < stB.size := hsize ▸ hdst
-      rw [getAt_setAt _ _ _ _ _ hdst, getAt_setAt _ _ _ _ _ hdstB]
-      split <;> simp [hv, hagree]
-    · simp [setAt, hdst, show ¬ dst < stB.size from hsize ▸ hdst, hagree]
-  have hload : ∀ (getBitA : Nat → α) (rs : List Nat) (i : Nat) {stA stB},
-      StateRel φ stA stB →
-      StateRel φ (loadBitsGo getBitA rs i stA)
-        (loadBitsGo (fun k => φ.toFun (getBitA k)) rs i stB) := by
-    intro getBitA rs
-    induction rs with
-    | nil => exact fun _ {_ _} h => h
-    | cons r rs ih => exact fun i {_ _} h => ih (i + 1) (hsetAt h rfl)
-  have hevalStep : ∀ {stA stB} (s : Step),
-      StateRel φ stA stB → StateRel φ (evalStep stA s) (evalStep stB s) := by
-    intro stA stB s h
-    cases s with
-    | xor dst srcs =>
-      exact hsetAt h (hfold (fun a b => φ.toFun a = b) _ _ srcs φ.map_zero
-        fun _ _ r ha => by rw [φ.map_bxor, ha, h.2 r])
-    | carry2 dst x y =>
-      exact hsetAt h (by simp [φ.map_band, h.2])
-    | carry3 dst x y cin =>
-      exact hsetAt h (by simp [φ.map_bor, φ.map_band, φ.map_bxor, h.2])
-  change StateRel φ (c.evalState sys obsBit guessBit)
-    (c.evalState sys (fun i => φ.toFun (obsBit i)) (fun i => φ.toFun (guessBit i)))
+  show StateRel φ _ _
   unfold Circuit.evalState
-  refine hfold (StateRel φ) _ _ c.steps ?_ fun _ _ s => hevalStep s
-  refine hload _ _ 0 (hload _ _ 0 ⟨by simp, fun r => ?_⟩)
-  simp [getAt_replicate, φ.map_zero]
+  have h0 : StateRel φ (Array.replicate sys.nRows BitWord.zero)
+      (Array.replicate sys.nRows BitWord.zero) :=
+    ⟨by simp, fun _ => by simp [getAt_replicate, φ.map_zero]⟩
+  have h1 := loadBitsGo_stateRel obsBit sys.obs 0 h0
+  have h2 := loadBitsGo_stateRel guessBit c.guesses 0 h1
+  exact List.foldl_rel (r := StateRel φ) h2 fun s _ _ _ h => evalStep_stateRel s h
 
 public theorem Circuit.evalState_getLsbD {lane : Nat}
     (sys : LinearCarrySystem) (c : Circuit)
@@ -643,7 +628,6 @@ public structure SystemModel (sys : LinearCarrySystem) {In Out : Type} (f : In �
   obs_ok     : ∀ x, extractObs (f x) = packTrace (sys.evalRow (basisOf x)) sys.obs
   target_ok  : ∀ x, packTarget (packTrace (sys.evalRow (basisOf x)) sys.targets) = x
 
-/-- Turn any checked `Circuit` for `sys` into a verified `BitReconstructor f k`. -/
 @[expose] public def SystemModel.mkReconstructor
     {sys : LinearCarrySystem} {In Out : Type} {f : In → Out}
     (model : SystemModel sys f) (c : Circuit) (h : c.check sys = true) :

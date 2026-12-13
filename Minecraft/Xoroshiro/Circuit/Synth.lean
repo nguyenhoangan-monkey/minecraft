@@ -61,7 +61,6 @@ def bitsOfNat (x : Nat) : List Nat := Id.run do
 -- Low-weight representative in GF(2) coset `c0 + span(basis)`
 -- ============================================================================
 
-/-- Keeps up to 32 lightest `(weight, vec)` nullspace vectors sorted ascending by weight. -/
 def insertLight (light : Array (Nat × Nat)) (vec w : Nat) : Array (Nat × Nat) := Id.run do
   if h : light.size == 32 then
     if w >= (light[31]'(by simp_all)).1 then
@@ -135,7 +134,6 @@ def minWeightRep (c0 : Nat) (basis : Array Nat) (light : Array (Nat × Nat)) : N
   else
     greedyDescent c0 (popcountNat c0) basis light
 
-/-- Incrementally refines an already-minimized `(curRep, curW)` after appending `newNull`. -/
 def refineRep (curRep curW newNull : Nat) (basis : Array Nat)
     (light : Array (Nat × Nat)) : Nat × Nat := Id.run do
   if curW <= 1 then return (curRep, curW)
@@ -166,8 +164,6 @@ def refineRep (curRep curW newNull : Nat) (basis : Array Nat)
 -- Incremental GF(2) circuit synthesizer
 -- ============================================================================
 
-/-- Synthesizes a pruned `Circuit` for any `LinearCarrySystem` given `guesses`
-    (unknown bits to brute-force; `sys.obs` are automatically marked known). -/
 public def synthesizeCircuit (sys : LinearCarrySystem) (guesses : List Nat) :
     Except String Circuit := Id.run do
   let nRows := sys.nRows

@@ -591,7 +591,7 @@ public theorem checked_circuit_iff_lcs
 
 -- helper linking Xoroshiro with next64Double. Yes ik, it's
 -- caused by redundant code
-theorem next64Double_eq_xoroshiro (s : In2) :
+public theorem next64Double_eq_xoroshiro (s : In2) :
     next64Double s = Xoroshiro s := by
   rw [next64Double_iff_From2NextLongs]
   rcases s with ⟨lo, hi⟩
