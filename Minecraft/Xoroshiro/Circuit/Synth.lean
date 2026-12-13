@@ -590,7 +590,7 @@ theorem represents_reg (lo hi : BitVec 64) :
   | 8, _  => exact h8  | 9, _  => exact h9  | 10, _ => exact h10 | 11, _ => exact h11
   | _ + 12, h => omega
 
-theorem evalRow_reg (lo hi : BitVec 64) (r i : Nat) (hi64 : i < 64)
+public theorem evalRow_reg (lo hi : BitVec 64) (r i : Nat) (hi64 : i < 64)
     (hr : r < 12 := by decide) :
     xoroshiroSystem.evalRow (packBasis lo hi) (r * 64 + i) = (reg lo hi r).getLsbD i := by
   have hlt : r * 64 + i < 768 := by omega
@@ -654,7 +654,7 @@ theorem packTrace_regIndices (lo hi : BitVec 64) (a b : Nat)
       simp [regIndices, List.getElem_append_right, show 64 ≤ j by omega]]
     exact evalRow_reg lo hi b (j - 64) (by omega) hb
 
-theorem Xoroshiro_eq_reg (lo hi : BitVec 64) :
+public theorem Xoroshiro_eq_reg (lo hi : BitVec 64) :
     Xoroshiro (lo, hi) = (reg lo hi 7, reg lo hi 11) := rfl
 
 @[expose] public def xoroshiroModel : SystemModel xoroshiroSystem Xoroshiro where

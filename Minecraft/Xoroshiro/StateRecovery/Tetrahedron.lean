@@ -118,48 +118,21 @@ theorem bvDot_eq_gf2Dot_linCombRows {n : Nat} (mask v : BitVec n) (rs : List Nat
   exact bvDot_foldl_eq_gf2Dot mask v rs basis (0#xoroshiroSystem.nCols) (List.range n)
     (fun i hi => hv i (List.mem_range.mp hi))
 
+theorem getD_packOut2Rows (i : Nat) (hi : i < 128) :
+    packOut2Rows.getD i 0 = if i < 64 then 11 * 64 + i else 7 * 64 + (i - 64) := by
+  have hlen : i < packOut2Rows.length := by simp [packOut2Rows]; omega
+  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlen]
+  split <;> simp [packOut2Rows, List.getElem_append_left, List.getElem_append_right, *]
+
 theorem getLsbD_packOut2 (s : In2) (i : Nat) (hi : i < 128) :
     (packOut2 (Xoroshiro s)).getLsbD i =
       xoroshiroSystem.evalRow (xoroshiroModel.basisOf s) (packOut2Rows.getD i 0) := by
-  have hobs := xoroshiroModel.obs_ok s
-  have htrace : ∀ (j : Nat) (hj : j < 128),
-      ((Xoroshiro s).2 ++ (Xoroshiro s).1).getLsbD j =
-        xoroshiroSystem.evalRow (xoroshiroModel.basisOf s)
-          (xoroshiroSystem.obs[j]'(by simp [xoroshiroSystem, regIndices]; omega)) := by
-    intro j hj
-    have h1 := congrArg (fun x : BitVec xoroshiroSystem.obs.length => x.getLsbD j) hobs
-    have hj' : j < xoroshiroSystem.obs.length := by simp [xoroshiroSystem, regIndices]; omega
-    rw [getLsbD_packTrace _ _ j hj'] at h1
-    have hex : xoroshiroModel.extractObs (Xoroshiro s) =
-        BitVec.cast (by simp [xoroshiroSystem, regIndices]) ((Xoroshiro s).2 ++ (Xoroshiro s).1) := rfl
-    rw [hex, BitVec.getLsbD_cast] at h1
-    exact h1
+  obtain ⟨s1, s2⟩ := s
+  rw [Xoroshiro_eq_reg, getD_packOut2Rows i hi]
   simp only [packOut2, BitVec.getLsbD_append]
-  by_cases hlt : i < 64
-  · simp only [hlt, ↓reduceIte]
-    have h64 := htrace (64 + i) (by omega)
-    simp only [BitVec.getLsbD_append, show ¬ (64 + i < 64) by omega, ↓reduceIte,
-      show (64 + i) - 64 = i by omega] at h64
-    rw [h64]
-    have h1 : xoroshiroSystem.obs[64 + i]'(by simp [xoroshiroSystem, regIndices]; omega) = 704 + i := by
-      simp [xoroshiroSystem, regIndices, List.getElem_append_right, show 64 ≤ 64 + i by omega]
-    have hlen_p : i < packOut2Rows.length := by simp [packOut2Rows]; omega
-    have h2 : packOut2Rows.getD i 0 = 704 + i := by
-      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlen_p]
-      simp [packOut2Rows, List.getElem_append_left, hlt]
-    rw [h1, h2]
-  · simp only [hlt, ↓reduceIte]
-    have hi' : i - 64 < 64 := by omega
-    have hlo := htrace (i - 64) (by omega)
-    simp only [BitVec.getLsbD_append, hi', ↓reduceIte] at hlo
-    rw [hlo]
-    have h1 : xoroshiroSystem.obs[i - 64]'(by simp [xoroshiroSystem, regIndices]; omega) = 448 + (i - 64) := by
-      simp [xoroshiroSystem, regIndices, List.getElem_append_left, hi']
-    have hlen_p : i < packOut2Rows.length := by simp [packOut2Rows]; omega
-    have h2 : packOut2Rows.getD i 0 = 448 + (i - 64) := by
-      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlen_p]
-      simp [packOut2Rows, List.getElem_append_right, show 64 ≤ i by omega]
-    rw [h1, h2]
+  split_ifs with hlt
+  · exact (evalRow_reg s1 s2 11 i hlt).symm
+  · exact (evalRow_reg s1 s2 7 (i - 64) (by omega)).symm
 
 theorem getLsbD_witness_eq_evalRow {k : Nat} (circ : Circuit)
     (h : circ.check xoroshiroSystem = true) (hk : circ.guesses.length = k)
