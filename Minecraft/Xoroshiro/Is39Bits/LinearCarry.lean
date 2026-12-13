@@ -145,12 +145,16 @@ does make us understand infinitely more than the actual proposition:
 > no carry operations left (nil) :Nothing else is added to your known subspace,
 and thus, every gate you fired along the way was legal
 -/
+public def carryPreIndices : CarryRel → List Nat
+  | .carry2 _ x y     => [x, y]
+  | .carry3 _ x y cin => [x, y, cin]
+
 public inductive ValidFiring (sys : LinearCarrySystem) :
     Submodule F2 (Fin sys.nCols → F2) → List CarryRel → Prop
   | nil (W) : ValidFiring sys W []
   | cons {W rel rest}
       (hmem : rel ∈ sys.carries)
-      (hpre : Submodule.span F2 (carryPreRows sys rel : Set (Fin sys.nCols → F2)) ≤ W)
+      (hpre : ∀ r ∈ carryPreIndices rel, rowVec sys r ∈ W)
       (hrest : ValidFiring sys
         (W ⊔ Submodule.span F2 ({carryDstRow sys rel} : Set (Fin sys.nCols → F2))) rest) :
       ValidFiring sys W (rel :: rest)

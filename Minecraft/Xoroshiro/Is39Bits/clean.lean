@@ -99,6 +99,11 @@ public def carryInBounds (nRows : Nat) : CarryRel → Prop
   | .carry2 dst x y     => dst < nRows ∧ x < nRows ∧ y < nRows
   | .carry3 dst x y cin => dst < nRows ∧ x < nRows ∧ y < nRows ∧ cin < nRows
 
+-- CHANGED: repetition in the proofs make defining this valuable
+public def carryDstSpan (sys : LinearCarrySystem) (rel : CarryRel) :
+    Submodule F2 (Fin sys.nCols → F2) :=
+  Submodule.span F2 ({carryDstRow sys rel} : Set (Fin sys.nCols → F2))
+
 /--
 All of our schizophrenic ranting above (should be) true:
 > All observed wires are in bounds in our GF(2) representation
@@ -124,12 +129,21 @@ Essentially, this is a function that shows how would this firing takes place.
 Given an initial set of bits and instructions, it loops through the list (foldl)
 and adds each gate's output variable (dst) to the known set.
 -/
+
+-- CHANGED
 public def fireSubspace (sys : LinearCarrySystem)
     (W0 : Submodule F2 (Fin sys.nCols → F2))
     (seq : List CarryRel) : Submodule F2 (Fin sys.nCols → F2) :=
-  seq.foldl
-    (fun W rel => W ⊔ Submodule.span F2 ({carryDstRow sys rel} : Set (Fin sys.nCols → F2)))
-    W0
+  seq.foldl (fun W rel => W ⊔ carryDstSpan sys rel) W0
+
+@[simp] theorem fireSubspace_nil (sys : LinearCarrySystem)
+    (W0 : Submodule F2 (Fin sys.nCols → F2)) :
+    fireSubspace sys W0 [] = W0 := rfl
+
+@[simp] theorem fireSubspace_cons (sys : LinearCarrySystem)
+    (W0 : Submodule F2 (Fin sys.nCols → F2)) (rel : CarryRel) (rest : List CarryRel) :
+    fireSubspace sys W0 (rel :: rest) =
+      fireSubspace sys (W0 ⊔ carryDstSpan sys rel) rest := rfl
 
 /--
 Proving the propagation via induction. Explaining what would a valid rule
@@ -142,14 +156,18 @@ does make us understand infinitely more than the actual proposition:
 > no carry operations left (nil) :Nothing else is added to your known subspace,
 and thus, every gate you fired along the way was legal
 -/
+public def carryPreIndices : CarryRel → List Nat
+  | .carry2 _ x y     => [x, y]
+  | .carry3 _ x y cin => [x, y, cin]
+
+-- CHANGED
 public inductive ValidFiring (sys : LinearCarrySystem) :
     Submodule F2 (Fin sys.nCols → F2) → List CarryRel → Prop
   | nil (W) : ValidFiring sys W []
   | cons {W rel rest}
       (hmem : rel ∈ sys.carries)
-      (hpre : Submodule.span F2 (carryPreRows sys rel : Set (Fin sys.nCols → F2)) ≤ W)
-      (hrest : ValidFiring sys
-        (W ⊔ Submodule.span F2 ({carryDstRow sys rel} : Set (Fin sys.nCols → F2))) rest) :
+      (hpre : ∀ r ∈ carryPreIndices rel, rowVec sys r ∈ W)
+      (hrest : ValidFiring sys (W ⊔ carryDstSpan sys rel) rest) :
       ValidFiring sys W (rel :: rest)
 
 /--
@@ -159,7 +177,7 @@ recover all 128 seed bits?
 @[expose] public def SolvesLCS (sys : LinearCarrySystem)
     (G : Finset (Fin sys.nCols → F2)) : Prop :=
   ∃ seq,
-    let W0 := Submodule.span F2 ((obsRows sys ∪ G : Finset _) : Set (Fin sys.nCols → F2))
+    let W0 := Submodule.span F2 ((obsRows sys ∪ G) : Set (Fin sys.nCols → F2))
     ValidFiring sys W0 seq ∧
     Submodule.span F2 (targetRows sys : Set (Fin sys.nCols → F2)) ≤ fireSubspace sys W0 seq
 
@@ -183,158 +201,115 @@ cracks the PRNG with at most 2^k guesses?" See why below
 
 
 
-theorem finrank_sup_span_singleton_of_not_mem {n : Nat}
-    (P : Submodule F2 (Fin n → F2)) (d : Fin n → F2) (hd : d ∉ P) :
-    Module.finrank F2 (P ⊔ Submodule.span F2 ({d} : Set (Fin n → F2))) =
-      Module.finrank F2 P + 1 := by
-  have hinf : P ⊓ Submodule.span F2 ({d} : Set (Fin n → F2)) = ⊥ := by
-    rw [eq_bot_iff]
-    rintro x ⟨hxP, hxD⟩
-    obtain ⟨c, rfl⟩ := Submodule.mem_span_singleton.mp hxD
-    fin_cases c <;> simp_all
-  have h1 := Submodule.finrank_sup_add_finrank_inf_eq P (Submodule.span F2 ({d} : Set _))
-  rw [hinf, finrank_bot, add_zero, finrank_span_singleton (fun h0 => hd (h0 ▸ P.zero_mem))] at h1
-  exact h1
-
 theorem finrank_sup_codim_le {n : Nat}
     {P Q : Submodule F2 (Fin n → F2)} (hPQ : P ≤ Q) (D : Submodule F2 (Fin n → F2)) :
-    Module.finrank F2 (Q ⊔ D) + Module.finrank F2 P ≤
-      Module.finrank F2 (P ⊔ D) + Module.finrank F2 Q := by
-  have hP := Submodule.finrank_sup_add_finrank_inf_eq P D
-  have hQ := Submodule.finrank_sup_add_finrank_inf_eq Q D
-  have hinf := Submodule.finrank_mono (inf_le_inf_right D hPQ)
-  omega
+    Module.finrank F2 ↥(Q ⊔ D) + Module.finrank F2 P ≤
+      Module.finrank F2 ↥(P ⊔ D) + Module.finrank F2 Q := by
+  linarith [Submodule.finrank_sup_add_finrank_inf_eq P D,
+            Submodule.finrank_sup_add_finrank_inf_eq Q D,
+            Submodule.finrank_mono (inf_le_inf_right D hPQ)]
 
-private def carryPreIndices : CarryRel → List Nat
-  | .carry2 _ x y     => [x, y]
-  | .carry3 _ x y cin => [x, y, cin]
+public def rowSpan (sys : LinearCarrySystem) (rs : List Nat) :
+    Submodule F2 (Fin sys.nCols → F2) :=
+  Submodule.span F2 ((rs.toFinset.image (rowVec sys) : Finset _))
 
+-- simplification strategies of the cons-list
+@[simp] theorem rowSpan_nil (sys : LinearCarrySystem) :
+    rowSpan sys [] = ⊥ := by
+  simp [rowSpan]
 
-theorem carryPreRows_eq (sys : LinearCarrySystem) (rel : CarryRel) :
-    carryPreRows sys rel = (carryPreIndices rel).toFinset.image (rowVec sys) := by
-  cases rel <;> ext v <;> simp [carryPreRows, carryPreIndices]
+@[simp] theorem rowSpan_cons (sys : LinearCarrySystem) (r : Nat) (rs : List Nat) :
+    rowSpan sys (r :: rs) = Submodule.span F2 {rowVec sys r} ⊔ rowSpan sys rs := by
+  simp only [rowSpan, List.toFinset_cons, Finset.image_insert, Finset.coe_insert,
+    Set.insert_eq, Submodule.span_union]
 
-theorem carryPreIndices_lt {nRows : Nat} {rel : CarryRel}
-    (h : carryInBounds nRows rel) : ∀ r ∈ carryPreIndices rel, r < nRows := by
-  cases rel with
-  | carry2 _ _ _ =>
-    intro r hr; simp only [carryPreIndices, List.mem_cons, List.not_mem_nil, or_false] at hr
-    simp only [carryInBounds] at h
-    rcases hr with rfl | rfl <;> omega
-  | carry3 _ _ _ _ =>
-    intro r hr; simp only [carryPreIndices, List.mem_cons, List.not_mem_nil, or_false] at hr
-    simp only [carryInBounds] at h
-    rcases hr with rfl | rfl | rfl <;> omega
+@[simp] theorem rowSpan_append (sys : LinearCarrySystem) (rs₁ rs₂ : List Nat) :
+    rowSpan sys (rs₁ ++ rs₂) = rowSpan sys rs₁ ⊔ rowSpan sys rs₂ := by
+  simp only [rowSpan, List.toFinset_append, Finset.image_union, Finset.coe_union,
+    Submodule.span_union]
 
-theorem carryPreRows_le_iff (sys : LinearCarrySystem)
-    {W : Submodule F2 (Fin sys.nCols → F2)} {rel : CarryRel} :
-    Submodule.span F2 (carryPreRows sys rel : Set _) ≤ W ↔
-      ∀ r ∈ carryPreIndices rel, rowVec sys r ∈ W := by
-  rw [carryPreRows_eq, Submodule.span_le]
-  simp [Set.subset_def]
+theorem carryPreIndices_lt {n : Nat} {rel : CarryRel} (h : carryInBounds n rel) :
+    ∀ r ∈ carryPreIndices rel, r < n := by
+  cases rel <;> simp_all [carryPreIndices, carryInBounds]
+
+theorem rowSpan_le_iff {sys : LinearCarrySystem} {rs : List Nat}
+    {M : Submodule F2 (Fin sys.nCols → F2)} :
+    rowSpan sys rs ≤ M ↔ ∀ r ∈ rs, rowVec sys r ∈ M := by
+  simp [rowSpan, Submodule.span_le, Set.subset_def]
 
 theorem add_indices_greedy (sys : LinearCarrySystem)
     (rs : List Nat) (hrs : ∀ r ∈ rs, r < sys.nRows)
     (U W : Submodule F2 (Fin sys.nCols → F2))
     (hUW : U ≤ W)
-    (hmemW : ∀ r ∈ rs, rowVec sys r ∈ W) :
+    (hmemW : rowSpan sys rs ≤ W) :
     ∃ add : List Nat,
       (∀ r ∈ add, r < sys.nRows) ∧
-      (let A := Submodule.span F2 ((add.toFinset.image (rowVec sys) : Finset _) : Set _)
-       (∀ r ∈ rs, rowVec sys r ∈ U ⊔ A) ∧
-       U ⊔ A ≤ W ∧
-       Module.finrank F2 (U ⊔ A) = Module.finrank F2 U + add.length) := by
+      rowSpan sys rs ≤ U ⊔ rowSpan sys add ∧
+      U ⊔ rowSpan sys add ≤ W ∧
+      Module.finrank F2 ↥(U ⊔ rowSpan sys add) = Module.finrank F2 U + add.length := by
   induction rs generalizing U with
-  | nil => exact ⟨[], by simp, by simp [hUW]⟩
-  | cons r rest ih =>
-    have hr_lt : r < sys.nRows := hrs r (by simp)
-    have hr_W : rowVec sys r ∈ W := hmemW r (by simp)
-    have hrest_lt : ∀ x ∈ rest, x < sys.nRows := fun x hx => hrs x (by simp [hx])
-    have hrest_W : ∀ x ∈ rest, rowVec sys x ∈ W := fun x hx => hmemW x (by simp [hx])
+  | nil => exact ⟨[], by rw [rowSpan_nil, sup_bot_eq]; simp [hUW]⟩
+  | cons r _ ih =>
+    rw [List.forall_mem_cons] at hrs
+    rw [rowSpan_cons, sup_le_iff] at hmemW
     by_cases hrU : rowVec sys r ∈ U
-    · obtain ⟨add, hadd_lt, hrest_in, hle, hrank⟩ := ih hrest_lt U hUW hrest_W
-      refine ⟨add, hadd_lt, ?_, hle, hrank⟩
-      rintro x (rfl | hx)
-      · exact Submodule.mem_sup_left hrU
-      · exact hrest_in x hx
-    · let U1 := U ⊔ Submodule.span F2 ({rowVec sys r} : Set _)
-      have hU1W : U1 ≤ W := sup_le hUW (Submodule.span_singleton_le_iff_mem.mpr hr_W)
-      have hrank1 := finrank_sup_span_singleton_of_not_mem U (rowVec sys r) hrU
-      obtain ⟨add, hadd_lt, hrest_in, hle, hrank⟩ := ih hrest_lt U1 hU1W hrest_W
-      have hspan :
-          U ⊔ Submodule.span F2 (((r :: add).toFinset.image (rowVec sys) : Finset _) : Set _) =
-          U1 ⊔ Submodule.span F2 ((add.toFinset.image (rowVec sys) : Finset _) : Set _) := by
-        simp only [List.toFinset_cons, Finset.image_insert, Finset.coe_insert, Set.insert_eq,
-          Submodule.span_union, U1, sup_assoc]
-      refine ⟨r :: add, ?_, ?_, ?_, ?_⟩
-      · rintro x (rfl | hx)
-        · exact hr_lt
-        · exact hadd_lt x hx
-      · rintro x (rfl | hx)
-        · rw [hspan]
-          exact Submodule.mem_sup_left (Submodule.mem_sup_right (Submodule.subset_span rfl))
-        · rw [hspan]; exact hrest_in x hx
-      · rwa [hspan]
-      · rw [hspan, hrank, hrank1, List.length_cons]; omega
+    · obtain ⟨add, hadd_lt, hrest_in, hle, hrank⟩ := ih hrs.2 U hUW hmemW.2
+      exact ⟨add, hadd_lt, by simp [Submodule.mem_sup_left hrU, hrest_in], hle, hrank⟩
+    · let U1 := U ⊔ Submodule.span F2 {rowVec sys r}
+      obtain ⟨add, _, hrest_in, _, hrank⟩ :=
+        ih hrs.2 U1 (sup_le hUW hmemW.1) hmemW.2
+      have hspan : U ⊔ rowSpan sys (r :: add) = U1 ⊔ rowSpan sys add := by
+        simp only [rowSpan_cons, U1, sup_assoc]
+      refine ⟨r :: add, ?bounds, ?cover, ?sub, ?rank⟩
+      case bounds =>
+        grind
+      case cover =>
+        simp only [rowSpan_cons, U1] at hrest_in ⊢
+        order
+      case sub =>
+        rwa [hspan]
+      case rank =>
+        rw [hspan, hrank, Submodule.finrank_sup_span_singleton hrU, List.length_cons]
+        omega
 
 theorem greedy_exchange_seq (sys : LinearCarrySystem) (hwf : SystemWellFormed sys)
     {W : Submodule F2 (Fin sys.nCols → F2)} {seq : List CarryRel}
     (hval : ValidFiring sys W seq)
-    (htarg : Submodule.span F2 (targetRows sys : Set _) ≤ fireSubspace sys W seq) :
+    (htarg : Submodule.span F2 (targetRows sys) ≤ fireSubspace sys W seq) :
     ∀ U : Submodule F2 (Fin sys.nCols → F2), U ≤ W →
     ∃ gs : List Nat,
       (∀ r ∈ gs, r < sys.nRows) ∧
-      (let E := Submodule.span F2 ((gs.toFinset.image (rowVec sys) : Finset _) : Set _)
-       ValidFiring sys (U ⊔ E) seq ∧
-       Submodule.span F2 (targetRows sys : Set _) ≤ fireSubspace sys (U ⊔ E) seq ∧
-       gs.length + Module.finrank F2 U ≤ Module.finrank F2 W) := by
+      ValidFiring sys (U ⊔ rowSpan sys gs) seq ∧
+      Submodule.span F2 (targetRows sys) ≤ fireSubspace sys (U ⊔ rowSpan sys gs) seq ∧
+      gs.length + Module.finrank F2 U ≤ Module.finrank F2 W := by
   induction hval with
-  | nil W =>
+  | nil _ =>
     intro U hUW
-    have htargW : ∀ t ∈ sys.targets, rowVec sys t ∈ W := fun t ht =>
-      htarg (Submodule.subset_span (Finset.mem_coe.mpr
-        (Finset.mem_image.mpr ⟨t, List.mem_toFinset.mpr ht, rfl⟩)))
-    obtain ⟨gs, hgs_lt, hin, hle, hrank⟩ :=
-      add_indices_greedy sys sys.targets hwf.2.1 U W hUW htargW
-    refine ⟨gs, hgs_lt, .nil _, ?_, ?_⟩
-    · rw [fireSubspace, List.foldl_nil, Submodule.span_le]
-      rintro v hv
-      simp only [targetRows, Finset.coe_image, Set.mem_image, Finset.mem_coe,
-        List.mem_toFinset] at hv
-      obtain ⟨t, ht, rfl⟩ := hv
-      exact hin t ht
-    · have hmono := Submodule.finrank_mono hle
-      omega
-  | @cons W rel rest hmem hpre hrest ih =>
+    obtain ⟨gs, hgs_lt, hin, hle, _⟩ :=
+      add_indices_greedy sys sys.targets hwf.2.1 U _ hUW htarg
+    exact ⟨gs, hgs_lt, .nil _, hin, by linarith [Submodule.finrank_mono hle]⟩
+  | @cons _ rel _ hmem hpre _ ih =>
     intro U hUW
-    obtain ⟨add1, hadd1_lt, hadd1_in, hadd1_le, hadd1_rank⟩ :=
+    obtain ⟨add1, _, _, hadd1_le, _⟩ :=
       add_indices_greedy sys (carryPreIndices rel) (carryPreIndices_lt (hwf.2.2 rel hmem))
-        U W hUW ((carryPreRows_le_iff sys).mp hpre)
-    let A1 := Submodule.span F2 ((add1.toFinset.image (rowVec sys) : Finset _) : Set _)
-    let D := Submodule.span F2 ({carryDstRow sys rel} : Set _)
-    obtain ⟨add2, hadd2_lt, hval2, htarg2, hrank2⟩ :=
-      ih htarg ((U ⊔ A1) ⊔ D) (sup_le_sup_right hadd1_le D)
-    let A2 := Submodule.span F2 ((add2.toFinset.image (rowVec sys) : Finset _) : Set _)
-    have hE :
-        Submodule.span F2 (((add1 ++ add2).toFinset.image (rowVec sys) : Finset _) : Set _) =
-        A1 ⊔ A2 := by
-      simp only [List.toFinset_append, Finset.image_union, Finset.coe_union,
-        Submodule.span_union, A1, A2]
-    have hEq : (U ⊔ (A1 ⊔ A2)) ⊔ D = ((U ⊔ A1) ⊔ D) ⊔ A2 := by ac_rfl
-    refine ⟨add1 ++ add2, ?_, ?_, ?_, ?_⟩
-    · intro r hr
-      exact (List.mem_append.mp hr).elim (hadd1_lt r) (hadd2_lt r)
-    · rw [hE]
-      refine .cons hmem ?_ (hEq ▸ hval2)
-      exact ((carryPreRows_le_iff sys).mpr hadd1_in).trans (sup_le_sup_left le_sup_left U)
-    · simp only [hE, fireSubspace, List.foldl_cons]
-      change Submodule.span F2 (targetRows sys : Set _) ≤
-        fireSubspace sys ((U ⊔ (A1 ⊔ A2)) ⊔ D) rest
-      rw [hEq]
-      exact htarg2
-    · have hstep := finrank_sup_codim_le hadd1_le D
-      rw [List.length_append]
-      omega
+        U _ hUW (rowSpan_le_iff.mpr hpre)
+    obtain ⟨add2, _, _, _, _⟩ :=
+      ih htarg _ (sup_le_sup_right hadd1_le _)
+    have hEq : U ⊔ rowSpan sys (add1 ++ add2) ⊔ carryDstSpan sys rel =
+        U ⊔ rowSpan sys add1 ⊔ carryDstSpan sys rel ⊔ rowSpan sys add2 := by
+      rw [rowSpan_append]; ac_rfl
+    refine ⟨add1 ++ add2, ?bounds, ?valid, ?target, ?rank⟩
+    case bounds =>
+      grind
+    case valid =>
+      refine .cons hmem (rowSpan_le_iff.mp ?_) (by rwa [hEq])
+      rw [rowSpan_append]
+      order
+    case target =>
+      rwa [fireSubspace_cons, hEq]
+    case rank =>
+      simp only [List.length_append]
+      linarith [finrank_sup_codim_le hadd1_le (carryDstSpan sys rel)]
 
 public theorem named_mask_optimal_of_linear_guess
     (sys : LinearCarrySystem) (hwf : SystemWellFormed sys)
@@ -342,18 +317,14 @@ public theorem named_mask_optimal_of_linear_guess
     (hsol : SolvesLCS sys G) :
     SolvesNamedMask sys G.card := by
   obtain ⟨seq, hval, htarg⟩ := hsol
-  let O := Submodule.span F2 (obsRows sys : Set _)
-  let W0 := Submodule.span F2 ((obsRows sys ∪ G : Finset _) : Set _)
-  have hW0 : W0 = O ⊔ Submodule.span F2 (G : Set _) := by
-    simp only [W0, O, Finset.coe_union, Submodule.span_union]
-  obtain ⟨gs, hgs_lt, hval', htarg', hrank'⟩ :=
-    greedy_exchange_seq sys hwf hval htarg O (hW0 ▸ le_sup_left)
+  simp only [Submodule.span_union] at hval htarg
+  set O := Submodule.span F2 (↑(obsRows sys) : Set (Fin sys.nCols → F2))
+  obtain ⟨gs, hgs_lt, _, _, _⟩ :=
+    greedy_exchange_seq sys hwf hval htarg O le_sup_left
   have hlen : gs.length ≤ G.card := by
-    have h1 := Submodule.finrank_sup_add_finrank_inf_eq O (Submodule.span F2 (G : Set _))
-    have h2 : Module.finrank F2 (Submodule.span F2 (G : Set _)) ≤ G.card :=
-      finrank_span_finset_le_card G
-    rw [hW0] at hrank'
+    have _ := Submodule.finrank_sup_add_finrank_inf_eq O (Submodule.span F2 G)
+    have h2 := finrank_span_finset_le_card (R := F2) G
+    dsimp only [Set.finrank] at h2
     omega
-  refine ⟨gs, hlen, hgs_lt, seq, ?_, ?_⟩
-  · simpa only [O, Finset.coe_union, Submodule.span_union] using hval'
-  · simpa only [O, Finset.coe_union, Submodule.span_union] using htarg'
+  refine ⟨gs, hlen, hgs_lt, seq, ?_, ?_⟩ <;>
+    (rwa [Submodule.span_union])
