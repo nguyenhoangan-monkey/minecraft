@@ -9,8 +9,8 @@ public import Minecraft.Xoroshiro.Circuit.IR
 public import Minecraft.Xoroshiro.Circuit.Synth
 public import Minecraft.Xoroshiro.Is39Bits.Definition
 
--- # 2. why we can decompose xoroshiro to "768 bits" and
--- # why a global, non-pruning search will NOT yield 39 bits
+-- # 2. if a 39-bit linear-carry solution exists at all
+-- # then a 39-bit BitVec 768 mask exists too
 -- here, we seperate the proof to two parts: showing why we
 -- need to move beyond just "oh we need to find a 39 bit
 -- linear global solution" and go to do selective pruning.
@@ -56,11 +56,11 @@ theorem f2_is_galoisField2 : Nonempty (F2 ≃+* GaloisField 2 1) := by
 @[expose] public def bvToVec {n : Nat} (v : BitVec n) : Fin n → F2 :=
   fun i => if v.getLsbD i.val then 1 else 0
 
--- This is where our proposed solution, 12 exposed 64-bit planes go
+-- And this is the internal representation as 384-bit GF(2) vector
 @[expose] public def rowVec (sys : LinearCarrySystem) (r : Nat) : Fin sys.nCols → F2 :=
   bvToVec (sys.row r)
 
--- And this is the internal representation as 384-bit GF(2) vector
+-- This is where our proposed solution, 12 exposed 64-bit planes go
 public def namedRows (sys : LinearCarrySystem) : Finset (Fin sys.nCols → F2) :=
   (Finset.range sys.nRows).image (rowVec sys)
 
@@ -142,7 +142,7 @@ does make us understand infinitely more than the actual proposition:
 > there's carry operations to process (cons):
     - does the gates exist?
     - if the input bits is missing, then this is not valid, cancel
-    - else, "expand the subspace", learn a new XOR combination, then continue cons-ing
+    - else, "expand the subspace", learn a nonlinear carry bit, then continue cons-ing
 > no carry operations left (nil) :Nothing else is added to your known subspace,
 and thus, every gate you fired along the way was legal
 -/
@@ -157,9 +157,8 @@ public inductive ValidFiring (sys : LinearCarrySystem) :
       ValidFiring sys W (rel :: rest)
 
 /--
-Whether the reduction I made to 384 basis bits GF(2) vectors
-is enough to unlock the target seed? Is my carry modelling not
-schizophrenic of abstract algebra and actually grounded?
+Does this specific guess set G suffice to fire carries and linearly
+recover all 128 seed bits?
 -/
 @[expose] public def SolvesLCS (sys : LinearCarrySystem)
     (G : Finset (Fin sys.nCols → F2)) : Prop :=
@@ -194,43 +193,6 @@ public theorem xoroshiroSystem_wf : SystemWellFormed xoroshiroSystem :=
 
 
 /--
-Being clever with XOR equations never beats just picking plain wires
-from the 768-wire list. So don't even try to hand-pick a the list of
-wires in hoping that Z3 would lead to a better solution
--/
-public theorem named_mask_optimal_of_linear_guess
-    (sys : LinearCarrySystem) (hwf : SystemWellFormed sys)
-    (G : Finset (Fin sys.nCols → F2))
-    (hsol : SolvesLCS sys G) :
-    SolvesNamedMask sys G.card :=
-  sorry
-
--- The full XOR-span of all 768 named trace wires
--- everything reachable from them linearly
-public abbrev NamedSpan (sys : LinearCarrySystem) :
-    Submodule F2 (Fin sys.nCols → F2) :=
-  Submodule.span F2 (namedRows sys)
-
--- Subspace: Observed output wires are just a subset of the named wires,
--- so their span sits inside `NamedSpan`.
-theorem obsRows_subset_namedRows
-    (sys : LinearCarrySystem)
-    (hwf : SystemWellFormed sys) :
-    obsRows sys ⊆ namedRows sys :=
-  Finset.image_subset_image (by intro r; simpa using hwf.1 r)
-
--- Subspace: Intersecting with `NamedSpan` distributes over `⊔`,
--- so guess bits outside the 768-wire subspace can't combine with observed wires.
-public theorem obs_sup_guess_inf_named
-    (sys : LinearCarrySystem)
-    (hwf : SystemWellFormed sys)
-    (G : Finset (Fin sys.nCols → F2)) :
-    (Submodule.span F2 (obsRows sys) ⊔ Submodule.span F2 G) ⊓ NamedSpan sys =
-      Submodule.span F2 (obsRows sys) ⊔ (Submodule.span F2 G ⊓ NamedSpan sys) :=
-  sup_inf_assoc_of_le _
-    (Submodule.span_mono (by exact_mod_cast obsRows_subset_namedRows sys hwf))
-
-/--
 Even if you allow guesses drawn from extra auxiliary equations,
 aka, fitting more bits, you still cannot beat the bound of
 ∣G∣ named bit guesses (of 2^40 emperically checking)
@@ -242,6 +204,32 @@ public theorem decomposition_invariance
     (hsol : SolvesLCS sys G) :
     SolvesNamedMask sys G.card :=
   sorry
+
+-- The full XOR-span of all 768 named trace wires
+-- everything reachable from them linearly
+public abbrev NamedSpan (sys : LinearCarrySystem) :
+    Submodule F2 (Fin sys.nCols → F2) :=
+  Submodule.span F2 (namedRows sys)
+
+-- Subspace: Observed output wires are just a subset of the named wires,
+-- so their span sits inside NamedSpan.
+theorem obsRows_subset_namedRows
+    (sys : LinearCarrySystem)
+    (hwf : SystemWellFormed sys) :
+    obsRows sys ⊆ namedRows sys :=
+  Finset.image_subset_image (by intro r; simpa using hwf.1 r)
+
+-- Subspace: since span O ⊆ NamedSpan, if o+g∈NamedSpan then
+-- g itself must already lie in NamedSpan
+public theorem obs_sup_guess_inf_named
+    (sys : LinearCarrySystem)
+    (hwf : SystemWellFormed sys)
+    (G : Finset (Fin sys.nCols → F2)) :
+    (Submodule.span F2 (obsRows sys) ⊔ Submodule.span F2 G) ⊓ NamedSpan sys =
+      Submodule.span F2 (obsRows sys) ⊔ (Submodule.span F2 G ⊓ NamedSpan sys) :=
+  sup_inf_assoc_of_le _
+    (Submodule.span_mono (by exact_mod_cast obsRows_subset_namedRows sys hwf))
+
 
 
 /--
@@ -269,24 +257,6 @@ public theorem checked_circuit_to_lcs
   sorry
 
 
-/--
-The anticheat bound, you can't smuggle complex calcs here as O(1).
-
-You are not allowed to fuck around with calc, you are only allowed to
-convert guess index to k-bit guess vector for an external algo to evaluate
--/
-public abbrev UnrankerClass := ∀ (N k : Nat), (Out2 → Fin N → BitVec k) → Prop
-
-/--
-Whatever 'fast' means in your rulebook, reading a loop counter in binary
-has to count as free and O(1)
-
-> Note: Without a sanity check of what is sticked to UFast, someone could
-plug in a bogus rulebook where literally nothing is allowed
--/
-public def AllowsRawUnrank (UFast : UnrankerClass) : Prop :=
-  ∀ (k : Nat), UFast (2 ^ k) k (fun _ g => BitVec.ofFin g)
-
 
 /--
 Characterization of what we mean by "cost". Very useful for later proofs that
@@ -302,6 +272,14 @@ circ with k guessed bits.
       decode = fun out g =>
         (mkXoroshiroSolution circ h).reconstruct out (BitVec.ofFin (g.cast hN.symm))
 
+/--
+If there exists a valid CircuitIRFast, then the number of guesses it will
+take is at most 2 ^ guess bits.
+-/
+public theorem circuit_check_gives_haveToGuess
+    (circ : Circuit) (h : circ.check xoroshiroSystem = true) :
+    HaveToGuessXTimes next64Double CircuitIRFast (2 ^ circ.guesses.length) :=
+  sorry
 
 /--
 Finally, the actual meat.
@@ -315,13 +293,49 @@ This informally implies:
 > is computationally unviable because each candidate mask requires
 > an expensive black-box SMT check over a massive search space.
 -/
-public def Conjecture1a_NoPrune_LCSRealizability (UFast : UnrankerClass) : Prop :=
-  AllowsRawUnrank UFast →
+theorem Conjecture1a_NoPrune_LCSRealizability :
   ∀ (k : Nat) (G : Finset (Fin xoroshiroSystem.nCols → F2)),
     G.card ≤ k →
     SolvesLCS xoroshiroSystem G →
-    HaveToGuessXTimes next64Double CircuitIRFast (2 ^ k)
-
-public theorem conjecture1a_noprune_holds (UFast : UnrankerClass) :
-    Conjecture1a_NoPrune_LCSRealizability UFast :=
+    HaveToGuessXTimes next64Double CircuitIRFast (2 ^ k) :=
   sorry
+
+-- Extracts active bit indices, skipping 64-bit registers `7` and `11`
+-- and indexing `mask`
+public def maskGuessIndices (mask : Mask) : List (Fin 768) :=
+  (List.finRange 768).filter fun r =>
+    match r.val / 64 with
+    | 7 | 11 => false
+    | reg => mask.getLsbD ((11 - reg) * 64 + r.val % 64)
+
+
+/--
+All of them are equivilent:
+1. There exists any set `G` of at most `k` linear combinations of seed
+   and carry bits that solves the carry system.
+2. There exists a concrete `BitVec 768` mask selecting at most
+   `k` active wires (excluding registers `7` and `11`) that solves the system.
+3. There exists a verified `Circuit` with at most `k` guesses
+   that passes `circ.check xoroshiroSystem`.
+
+> If any 39-bit solution exists at all, it can already be expressed
+as a 768-bit register mask—restricting to masks loses no expressive power
+compared to arbitrary GF(2) equations or general circuits,
+and every valid mask compiles directly into a verified circuit.
+
+In short, later, I'll show that a 39-bit solution cannot be
+found by linear manipulation alone under this mask representation,
+and therefore requires selective pruning
+-/
+theorem Conjecture1c_MaskSufficiency :
+  ∀ (k : Nat),
+    ((∃ G : Finset (Fin xoroshiroSystem.nCols → F2),
+      G.card ≤ k ∧ SolvesLCS xoroshiroSystem G) ↔
+    (∃ m : Mask,
+      SolvesNamedIndices xoroshiroSystem (maskGuessIndices m) ∧
+      (maskGuessIndices m).length ≤ k)) ∧
+    ((∃ m : Mask,
+      SolvesNamedIndices xoroshiroSystem (maskGuessIndices m) ∧
+      (maskGuessIndices m).length ≤ k) ↔
+    (∃ circ : Circuit,
+      circ.check xoroshiroSystem = true ∧ circ.guesses.length ≤ k)) := sorry

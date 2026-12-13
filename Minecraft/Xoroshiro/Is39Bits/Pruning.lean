@@ -13,11 +13,6 @@ open scoped NNReal
 
 
 -- for convenience, this move
-public def maskGuessIndices (mask : Mask) : List Nat :=
-  (List.range 768).filter fun r =>
-    let reg := r / 64
-    reg != 7 && reg != 11 && mask.getLsbD ((11 - reg) * 64 + r % 64)
-
 def synthCircuitFromMask (mask : Mask) : Except String Circuit :=
   synthesizeCircuit xoroshiroSystem (maskGuessIndices mask)
 
@@ -57,7 +52,6 @@ public def explicitSol : BitReconstructor Xoroshiro 40 :=
 
 
 
-
 /-- Verified front-end unranker for a `k`-bit back-end witness map:
     - `valid`: pruned candidate domain (e.g. affine Boolean tetrahedron constraints)
     - `unrank`: maps a compact index `Fin N` into `BitVec k`
@@ -78,6 +72,25 @@ def rawUnranker {k : Nat} (witness : In2 → BitVec k) :
   unrank_surj   := sorry
 
 
+/--
+The anticheat bound, you can't smuggle complex calcs here as O(1).
+
+You are not allowed to fuck around with calc, you are only allowed to
+convert guess index to k-bit guess vector for an external algo to evaluate
+-/
+public abbrev UnrankerClass := ∀ (N k : Nat), (Out2 → Fin N → BitVec k) → Prop
+
+/--
+Whatever 'fast' means in your rulebook, reading a loop counter in binary
+has to count as free and O(1)
+
+> Note: Without a sanity check of what is sticked to UFast, someone could
+plug in a bogus rulebook where literally nothing is allowed
+-/
+public def AllowsRawUnrank (UFast : UnrankerClass) : Prop :=
+  ∀ (k : Nat), UFast (2 ^ k) k (fun _ g => BitVec.ofFin g)
+
+
 /-- Pruned decoder class: composes an admissible front-end unranker
     `unrank : Out2 → Fin N → BitVec k` with a verified `CircuitIR` back-end. -/
 def PrunedCircuitIRFast (UFast : UnrankerClass) : DecoderXoro :=
@@ -95,10 +108,6 @@ theorem circuitIRFast_subset_pruned
     CircuitIRFast N decode → PrunedCircuitIRFast UFast N decode :=
   sorry
 
-theorem circuit_check_gives_haveToGuess
-    (circ : Circuit) (h : circ.check xoroshiroSystem = true) :
-    HaveToGuessXTimes next64Double CircuitIRFast (2 ^ circ.guesses.length) :=
-  sorry
 
 theorem pruned_circuit_gives_haveToGuess
     (UFast : UnrankerClass)
@@ -135,19 +144,6 @@ def Conjecture1b_Calibration40 (UFast : UnrankerClass) : Prop :=
     ¬ next64TripleGen.Secure
         (SingleShotAdmissible (PrunedCircuitIRFast UFast) next64TripleGen proj3to2) ε)
 
-def Conjecture1c_MaskSufficiency : Prop :=
-  ∀ (k : Nat),
-    ((∃ G : Finset (Fin xoroshiroSystem.nCols → F2),
-      G.card ≤ k ∧ SolvesLCS xoroshiroSystem G) ↔
-    (∃ m : Mask,
-      SolvesNamedIndices xoroshiroSystem (maskGuessIndices m) ∧
-      (maskGuessIndices m).length ≤ k)) ∧
-    ((∃ m : Mask,
-      SolvesNamedIndices xoroshiroSystem (maskGuessIndices m) ∧
-      (maskGuessIndices m).length ≤ k) ↔
-    (∃ circ : Circuit,
-      circ.check xoroshiroSystem = true ∧ circ.guesses.length ≤ k))
-
 def Conjecture1d_PrunedSub40Hook (UFast : UnrankerClass) : Prop :=
   ∀ (U : VerifiedUnranker explicitSol.witness (2 ^ 39)),
     UFast (2 ^ 39) 40 U.unrank →
@@ -163,9 +159,6 @@ theorem conjecture1a_holds (UFast : UnrankerClass) :
 
 theorem conjecture1b_holds (UFast : UnrankerClass) :
     Conjecture1b_Calibration40 UFast :=
-  sorry
-
-theorem conjecture1c_holds : Conjecture1c_MaskSufficiency :=
   sorry
 
 theorem conjecture1d_holds (UFast : UnrankerClass) :
