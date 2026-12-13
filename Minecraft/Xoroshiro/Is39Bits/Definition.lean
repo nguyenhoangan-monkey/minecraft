@@ -82,7 +82,7 @@ theorem next64Quadruple_fst3 : ∀ s,
 
 -- projections, help to shorten proofs significantly
 public abbrev proj3to2 (o : Out3) : Out2 := (o.1, o.2.1)
-abbrev proj4to2 (o : Out4) : Out2 := (o.1, o.2.1)
+public abbrev proj4to2 (o : Out4) : Out2 := (o.1, o.2.1)
 
 theorem next64Triple_proj (s : In2) :
     proj3to2 (next64Triple s) = next64Double s := rfl
@@ -102,16 +102,16 @@ abbrev BoundedDecoderXoro
     (From2NextLongs : In2 → Out2) (Bound : DecoderXoro) (N : Nat) :=
   BoundedReconstructor From2NextLongs Bound N
 
-def Hypothesis_Sub2pow40
+public def Hypothesis_Sub2pow40
     (From2NextLongs : In2 → Out2) (Fast : DecoderXoro) : Prop :=
   ∃ (N : Nat), 0 < N ∧ N < 2 ^ 40 ∧
     HaveToGuessXTimes From2NextLongs Fast N
 
-def Hypothesis_2pow40_sub1
+public def Hypothesis_2pow40_sub1
     (From2NextLongs : In2 → Out2) (Fast : DecoderXoro) : Prop :=
   HaveToGuessXTimes From2NextLongs Fast (2 ^ 40 - 1)
 
-def Hypothesis_2pow39
+public def Hypothesis_2pow39
     (From2NextLongs : In2 → Out2) (Fast : DecoderXoro) : Prop :=
   HaveToGuessXTimes From2NextLongs Fast (2 ^ 39)
 
@@ -155,7 +155,7 @@ public def SingleShotAdmissible
 -- there exists a fast single-guess distinguisher that tells
 -- real 3-output sequences apart from random ones
 -- with an advantage greater than that threshold.
-def Next64Twice_2pow39
+public def Next64Twice_2pow39
     (From3NextLongs : Generator In2 Out3)
     (Fast : DecoderXoro) : Prop :=
   ∀ ε : ℝ≥0, (ε : ℝ) < ((2 ^ 39 : Nat) : ℝ)⁻¹ - ((2 ^ 64 : Nat) : ℝ)⁻¹ →
@@ -165,7 +165,7 @@ def Next64Twice_2pow39
 -- There exists a fast single-guess distinguisher that tells
 -- real 4-output sequences apart from random ones
 -- with an advantage strictly greater than 1 / 2^40
-def Next64Twice_2pow40_sub1
+public def Next64Twice_2pow40_sub1
     (From4NextLongs : Generator In2 Out4)
     (Fast : DecoderXoro) : Prop :=
   ¬ From4NextLongs.Secure
@@ -370,7 +370,7 @@ theorem card_Out4 : Fintype.card Out4 = 2 ^ 256 := by
   simp only [Out4, Fintype.card_prod, card_u64]; norm_num
 
 public def next64TripleGen : Generator In2 Out3 := ⟨next64Triple⟩
-def next64QuadrupleGen : Generator In2 Out4 := ⟨next64Quadruple⟩
+public def next64QuadrupleGen : Generator In2 Out4 := ⟨next64Quadruple⟩
 
 -- glue theorem that appllies our Bridge_NotSecureOfGuessBound
 -- bound: <=2^39

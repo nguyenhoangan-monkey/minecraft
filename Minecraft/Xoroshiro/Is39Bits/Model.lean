@@ -225,4 +225,79 @@ theorem explicitCirc_guesses_len : explicitCirc.guesses.length = 40 := by
 def explicitSol : BitReconstructor Xoroshiro 40 :=
   explicitCirc_guesses_len ▸ mkXoroshiroSolution explicitCirc explicitCirc_check
 
+/--
+An explicit, checkable affine-plus-LUT unranker representation:
+splits `g : Fin N` into a small index fed into a constant table `lut` (of size ≤ `M`),
+concatenates the remaining free bits, adds an output-dependent affine shift from `Out2`,
+and applies an invertible `k × k` GF(2)-linear map.
+-/
+structure AffineLUTSpec (N k : Nat) where
+  eval     : Out2 → Fin N → BitVec k
+  gateCost : Nat
+
+/--
+A single GF(2)-affine linear bit over `(out : Out2, w : BitVec k)`:
+`eval out w = ⟨obsMask, out⟩ ⊕ ⟨guessMask, w⟩ ⊕ const`.
+-/
+structure AffineBit (k : Nat) where
+  obsMask   : BitVec 128
+  guessMask : BitVec k
+  const     : Bool
+
+def packOut2 (out : Out2) : BitVec 128 := out.1 ++ out.2
+
+def bvDot {n : Nat} (a b : BitVec n) : Bool :=
+  (List.range n).foldl (fun acc i => acc ^^ (a.getLsbD i && b.getLsbD i)) false
+
+def AffineBit.eval {k : Nat} (f : AffineBit k) (out : Out2) (w : BitVec k) : Bool :=
+  bvDot f.obsMask (packOut2 out) ^^ bvDot f.guessMask w ^^ f.const
+
+
+/--
+Boolean tetrahedron `K = {000, 001, 010, 100}` (Hamming weight ≤ 1):
+exact reparameterization of `cout = MAJ(a, b, cin)` via
+`(a ⊕ cout, b ⊕ cout, cin ⊕ cout) ∈ K`.
+-/
+def InTetrahedron (u0 u1 u2 : Bool) : Prop :=
+  (u0 && u1) = false ∧ (u0 && u2) = false ∧ (u1 && u2) = false
+
+/--
+Projected triangle `{00, 01, 10}` (forbidding `11`):
+2-coordinate projection of `K` when one adder input is unknown.
+-/
+def InTriangle (u0 u1 : Bool) : Prop :=
+  (u0 && u1) = false
+
+/-- Local constraint derived from a full/half adder in the 2-round trace. -/
+inductive TetrahedronConstraint (k : Nat) where
+  | full (u0 u1 u2 : AffineBit k)
+  | proj (u0 u1 : AffineBit k)
+
+def TetrahedronConstraint.holds {k : Nat} (out : Out2) (w : BitVec k) :
+    TetrahedronConstraint k → Prop
+  | .full u0 u1 u2 => InTetrahedron (u0.eval out w) (u1.eval out w) (u2.eval out w)
+  | .proj u0 u1    => InTriangle (u0.eval out w) (u1.eval out w)
+
+
+def SatisfiesPolytope {k : Nat} (cs : List (TetrahedronConstraint k))
+    (out : Out2) (w : BitVec k) : Prop :=
+  ∀ c ∈ cs, c.holds out w
+
+instance (u0 u1 u2 : Bool) : Decidable (InTetrahedron u0 u1 u2) :=
+  inferInstanceAs (Decidable ((u0 && u1) = false ∧ (u0 && u2) = false ∧ (u1 && u2) = false))
+
+instance (u0 u1 : Bool) : Decidable (InTriangle u0 u1) :=
+  inferInstanceAs (Decidable ((u0 && u1) = false))
+
+instance {k : Nat} (out : Out2) (w : BitVec k) (c : TetrahedronConstraint k) :
+    Decidable (c.holds out w) :=
+  match c with
+  | .full u0 u1 u2 =>
+      inferInstanceAs (Decidable (InTetrahedron (u0.eval out w) (u1.eval out w) (u2.eval out w)))
+  | .proj u0 u1 =>
+      inferInstanceAs (Decidable (InTriangle (u0.eval out w) (u1.eval out w)))
+
+instance {k : Nat} (cs : List (TetrahedronConstraint k)) (out : Out2) (w : BitVec k) :
+    Decidable (SatisfiesPolytope cs out w) :=
+  inferInstanceAs (Decidable (∀ c ∈ cs, c.holds out w))
 end
