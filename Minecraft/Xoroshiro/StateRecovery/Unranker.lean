@@ -453,16 +453,28 @@ public theorem exists_fastTetraUnranker :
       0 < N ∧ N < 2 ^ 40 ∧ Conjecture4b_FastTetraUnranker UFast N :=
   ⟨ConcreteUFast tetraMaxGates, tetraN, by decide, by decide, fastTetraUnranker⟩
 
+/-- Extend an unranker from `Fin N` to a larger domain `Fin M` by clamping out-of-range indices
+to index `0`. -/
+def padUnrank {N M : Nat} (hN : 0 < N) (f : Out2 → Fin N → BitVec 40)
+    (out : Out2) (g : Fin M) : BitVec 40 :=
+  if h : g.1 < N then f out ⟨g.1, h⟩ else f out ⟨0, hN⟩
+
+theorem padUnrank_surj {N M : Nat} (hN : 0 < N) (hNM : N ≤ M)
+    (f : Out2 → Fin N → BitVec 40) {P : Out2 → BitVec 40 → Prop}
+    (hsurj : ∀ out w, P out w → ∃ g : Fin N, f out g = w)
+    (out : Out2) (w : BitVec 40) (hw : P out w) :
+    ∃ g : Fin M, padUnrank hN f out g = w := by
+  obtain ⟨g, hg⟩ := hsurj out w hw
+  refine ⟨⟨g.1, Nat.lt_of_lt_of_le g.2 hNM⟩, ?_⟩
+  simp [padUnrank, g.2, hg]
+
 def tetraUnrank2pow39 (out : Out2) (g : Fin (2 ^ 39)) : BitVec 40 :=
-  if h : g.1 < tetraN then tetraUnrank out ⟨g.1, h⟩ else tetraUnrank out ⟨0, by decide⟩
+  padUnrank (by decide) tetraUnrank out g
 
 theorem tetraUnrank2pow39_surj (out : Out2) (w : BitVec 40)
     (hw : SatisfiesPolytope tetraConstraints out w) :
-    ∃ g : Fin (2 ^ 39), tetraUnrank2pow39 out g = w := by
-  obtain ⟨g, hg⟩ := tetraUnrank_surj out w hw
-  have hg39 : g.1 < 2 ^ 39 := Nat.lt_trans g.2 (by decide : tetraN < 2 ^ 39)
-  refine ⟨⟨g.1, hg39⟩, ?_⟩
-  simp [tetraUnrank2pow39, g.2, hg]
+    ∃ g : Fin (2 ^ 39), tetraUnrank2pow39 out g = w :=
+  padUnrank_surj (by decide) (by decide) tetraUnrank tetraUnrank_surj out w hw
 
 def tetraUnranker2pow39 :
     VerifiedUnranker (tetraCirc_guesses_len ▸ mkXoroshiroSolution tetraCirc tetraCirc_check).witness
@@ -598,6 +610,12 @@ theorem carryShiftedRows_inTetrahedron_proj (s : In2) (rel : CarryRel)
   rcases hcs : carryShiftedRows rel with ⟨r0, r1, r2⟩
   simpa [hcs] using h
 
+theorem tetraWitness_eval (s : In2) (a : AffineBit 40) (hc : a.const = false := by rfl) :
+    a.eval (Xoroshiro s)
+      ((tetraCirc_guesses_len ▸ mkXoroshiroSolution tetraCirc tetraCirc_check).witness s) =
+    gf2Dot (affineToRowVec tetraCirc.guesses a) (xoroshiroModel.basisOf s) :=
+  affineBit_eval_witness_eq_gf2Dot tetraCirc tetraCirc_check tetraCirc_guesses_len s a hc
+
 theorem decomp38_sound (s : In2) :
     SatisfiesDecomp38 (Xoroshiro s)
       ((tetraCirc_guesses_len ▸ mkXoroshiroSolution tetraCirc tetraCirc_check).witness s) := by
@@ -611,29 +629,19 @@ theorem decomp38_sound (s : In2) :
   have ht3b := carryShiftedRows_inTetrahedron_proj s rel3b (mem_of_hasCarry_local h3b)
   have ht5a := carryShiftedRows_inTetrahedron_proj s rel5a (mem_of_hasCarry_local h5a)
   have ht5b := carryShiftedRows_inTetrahedron_proj s rel5b (mem_of_hasCarry_local h5b)
-  have hlaw9 := coupledTriLaw _ _ _ _ _ _ ht9a ht9b
-  have hlaw3 := pairedTetraLaw _ _ _ _ _ _ ht3a ht3b
-  have hlaw5 := pairedTetraLaw _ _ _ _ _ _ ht5a ht5b
   refine ⟨tetraRelaxationSoundness s, ?_, ?_, ?_⟩
-  · rw [affineBit_eval_witness_eq_gf2Dot tetraCirc tetraCirc_check tetraCirc_guesses_len s c9e0 rfl,
-      affineBit_eval_witness_eq_gf2Dot tetraCirc tetraCirc_check tetraCirc_guesses_len s c9e1 rfl,
-      affineBit_eval_witness_eq_gf2Dot tetraCirc tetraCirc_check tetraCirc_guesses_len s c9e2 rfl,
-      affineBit_eval_witness_eq_gf2Dot tetraCirc tetraCirc_check tetraCirc_guesses_len s c9e3 rfl,
-      he90, he91, he92, he93]
-    rw [gf2Dot_xor, gf2Dot_xor, gf2Dot_xor, gf2Dot_xor, gf2Dot_xor]
-    exact hlaw9
-  · rw [affineBit_eval_witness_eq_gf2Dot tetraCirc tetraCirc_check tetraCirc_guesses_len s c3a rfl,
-      affineBit_eval_witness_eq_gf2Dot tetraCirc tetraCirc_check tetraCirc_guesses_len s c3b rfl,
-      affineBit_eval_witness_eq_gf2Dot tetraCirc tetraCirc_check tetraCirc_guesses_len s c3c rfl,
+  · rw [tetraWitness_eval s c9e0, tetraWitness_eval s c9e1, tetraWitness_eval s c9e2,
+      tetraWitness_eval s c9e3, he90, he91, he92, he93]
+    simp only [gf2Dot_xor]
+    exact coupledTriLaw _ _ _ _ _ _ ht9a ht9b
+  · rw [tetraWitness_eval s c3a, tetraWitness_eval s c3b, tetraWitness_eval s c3c,
       he3a, he3b, he3c]
     simp only [gf2Dot_xor]
-    exact hlaw3
-  · rw [affineBit_eval_witness_eq_gf2Dot tetraCirc tetraCirc_check tetraCirc_guesses_len s c5a rfl,
-      affineBit_eval_witness_eq_gf2Dot tetraCirc tetraCirc_check tetraCirc_guesses_len s c5b rfl,
-      affineBit_eval_witness_eq_gf2Dot tetraCirc tetraCirc_check tetraCirc_guesses_len s c5c rfl,
+    exact pairedTetraLaw _ _ _ _ _ _ ht3a ht3b
+  · rw [tetraWitness_eval s c5a, tetraWitness_eval s c5b, tetraWitness_eval s c5c,
       he5a, he5b, he5c]
-    rw [gf2Dot_xor, gf2Dot_xor, gf2Dot_xor, gf2Dot_xor]
-    exact hlaw5
+    simp only [gf2Dot_xor]
+    exact pairedTetraLaw _ _ _ _ _ _ ht5a ht5b
 
 /-! ### Elementary 1-bit affine shear involutions -/
 
@@ -1166,15 +1174,12 @@ def tetraUnrank38Spec : AffineLUTSpec tetraN38 40 where
 /-- Padded `2^38`-domain unranker extending `tetraUnrank38` by clamping indices at or above
 `tetraN38`. -/
 def tetraUnrank2pow38 (out : Out2) (g : Fin (2 ^ 38)) : BitVec 40 :=
-  if h : g.1 < tetraN38 then tetraUnrank38 out ⟨g.1, h⟩ else tetraUnrank38 out ⟨0, by decide⟩
+  padUnrank (by decide) tetraUnrank38 out g
 
 theorem tetraUnrank2pow38_surj (out : Out2) (w : BitVec 40)
     (hw : SatisfiesDecomp38 out w) :
-    ∃ g : Fin (2 ^ 38), tetraUnrank2pow38 out g = w := by
-  obtain ⟨g, hg⟩ := tetraUnrank38_surj out w hw
-  have hg38 : g.1 < 2 ^ 38 := Nat.lt_trans g.2 (by decide : tetraN38 < 2 ^ 38)
-  refine ⟨⟨g.1, hg38⟩, ?_⟩
-  simp [tetraUnrank2pow38, g.2, hg]
+    ∃ g : Fin (2 ^ 38), tetraUnrank2pow38 out g = w :=
+  padUnrank_surj (by decide) (by decide) tetraUnrank38 tetraUnrank38_surj out w hw
 
 /-- Verified unranker over `Fin (2 ^ 38)` extending `tetraUnranker38` by clamping indices at or
 above `tetraN38`. -/
@@ -1368,47 +1373,33 @@ theorem decomp148_sound (s : In2) :
   have ht206 := carryShiftedRows_inTetrahedron_proj s rel206 (mem_of_hasCarry_local h206)
   have ht223 := carryShiftedRows_inTetrahedron_proj s rel223 (mem_of_hasCarry_local h223)
   refine ⟨decomp38_sound s, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · rw [affineBit_eval_witness_eq_gf2Dot tetraCirc tetraCirc_check tetraCirc_guesses_len s c5a rfl,
-      affineBit_eval_witness_eq_gf2Dot tetraCirc tetraCirc_check tetraCirc_guesses_len s c4f1 rfl,
-      affineBit_eval_witness_eq_gf2Dot tetraCirc tetraCirc_check tetraCirc_guesses_len s c4f2 rfl,
+  · rw [tetraWitness_eval s c5a, tetraWitness_eval s c4f1, tetraWitness_eval s c4f2,
       he5a, he4f1, he4f2]
-    rw [gf2Dot_xor, gf2Dot_xor, gf2Dot_xor, gf2Dot_xor]
+    simp only [gf2Dot_xor]
     exact law011_u0v1_u0v0v2 _ _ _ _ _ _ ht5a ht3b
-  · rw [affineBit_eval_witness_eq_gf2Dot tetraCirc tetraCirc_check tetraCirc_guesses_len s c6f0 rfl,
-      affineBit_eval_witness_eq_gf2Dot tetraCirc tetraCirc_check tetraCirc_guesses_len s c5a rfl,
-      affineBit_eval_witness_eq_gf2Dot tetraCirc tetraCirc_check tetraCirc_guesses_len s c6f2 rfl,
+  · rw [tetraWitness_eval s c6f0, tetraWitness_eval s c5a, tetraWitness_eval s c6f2,
       he6f0, he5a, he6f2]
-    rw [gf2Dot_xor, gf2Dot_xor]
+    simp only [gf2Dot_xor]
     exact law101_v1_u0u1_u0v0 _ _ _ _ _ _ ht5a ht142
-  · rw [affineBit_eval_witness_eq_gf2Dot tetraCirc tetraCirc_check tetraCirc_guesses_len s c5a rfl,
-      affineBit_eval_witness_eq_gf2Dot tetraCirc tetraCirc_check tetraCirc_guesses_len s c7f1 rfl,
-      affineBit_eval_witness_eq_gf2Dot tetraCirc tetraCirc_check tetraCirc_guesses_len s c7f2 rfl,
+  · rw [tetraWitness_eval s c5a, tetraWitness_eval s c7f1, tetraWitness_eval s c7f2,
       he5a, he7f1, he7f2]
-    rw [gf2Dot_xor, gf2Dot_xor, gf2Dot_xor, gf2Dot_xor]
+    simp only [gf2Dot_xor]
     exact law011_u0v1_u0v0v2 _ _ _ _ _ _ ht5a ht206
-  · rw [affineBit_eval_witness_eq_gf2Dot tetraCirc tetraCirc_check tetraCirc_guesses_len s c6f0 rfl,
-      affineBit_eval_witness_eq_gf2Dot tetraCirc tetraCirc_check tetraCirc_guesses_len s c10f1 rfl,
-      affineBit_eval_witness_eq_gf2Dot tetraCirc tetraCirc_check tetraCirc_guesses_len s c10f2 rfl,
+  · rw [tetraWitness_eval s c6f0, tetraWitness_eval s c10f1, tetraWitness_eval s c10f2,
       he6f0, he10f1, he10f2]
-    rw [gf2Dot_xor, gf2Dot_xor, gf2Dot_xor]
+    simp only [gf2Dot_xor]
     exact law111_v1_u1v0_u0u2v0 _ _ _ _ _ _ ht3b ht142
-  · rw [affineBit_eval_witness_eq_gf2Dot tetraCirc tetraCirc_check tetraCirc_guesses_len s c11f0 rfl,
-      affineBit_eval_witness_eq_gf2Dot tetraCirc tetraCirc_check tetraCirc_guesses_len s c11f1 rfl,
-      affineBit_eval_witness_eq_gf2Dot tetraCirc tetraCirc_check tetraCirc_guesses_len s c11f2 rfl,
+  · rw [tetraWitness_eval s c11f0, tetraWitness_eval s c11f1, tetraWitness_eval s c11f2,
       he11f0, he11f1, he11f2]
-    rw [gf2Dot_xor, gf2Dot_xor, gf2Dot_xor, gf2Dot_xor, gf2Dot_xor]
+    simp only [gf2Dot_xor]
     exact law101_u1v1_v0v1v2_u0u2v1 _ _ _ _ _ _ ht3b ht206
-  · rw [affineBit_eval_witness_eq_gf2Dot tetraCirc tetraCirc_check tetraCirc_guesses_len s c6f0 rfl,
-      affineBit_eval_witness_eq_gf2Dot tetraCirc tetraCirc_check tetraCirc_guesses_len s c12f1 rfl,
-      affineBit_eval_witness_eq_gf2Dot tetraCirc tetraCirc_check tetraCirc_guesses_len s c12f2 rfl,
+  · rw [tetraWitness_eval s c6f0, tetraWitness_eval s c12f1, tetraWitness_eval s c12f2,
       he6f0, he12f1, he12f2]
-    rw [gf2Dot_xor, gf2Dot_xor, gf2Dot_xor]
+    simp only [gf2Dot_xor]
     exact law111_u1_u0v1_u0v0v2 _ _ _ _ _ _ ht142 ht206
-  · rw [affineBit_eval_witness_eq_gf2Dot tetraCirc tetraCirc_check tetraCirc_guesses_len s c6f0 rfl,
-      affineBit_eval_witness_eq_gf2Dot tetraCirc tetraCirc_check tetraCirc_guesses_len s c13f1 rfl,
-      affineBit_eval_witness_eq_gf2Dot tetraCirc tetraCirc_check tetraCirc_guesses_len s c13f2 rfl,
+  · rw [tetraWitness_eval s c6f0, tetraWitness_eval s c13f1, tetraWitness_eval s c13f2,
       he6f0, he13f1, he13f2]
-    rw [gf2Dot_xor, gf2Dot_xor, gf2Dot_xor, gf2Dot_xor]
+    simp only [gf2Dot_xor]
     exact law101_u1_v0v1v2_u0u2v0 _ _ _ _ _ _ ht142 ht223
 
 /-! ### Expressing the 15 new forms in `(phiEquiv38 out w, obs4 out)` coordinates -/
@@ -1710,113 +1701,26 @@ theorem satisfiesDecomp148_iff (out : Out2) (w : BitVec 40) :
     SatisfiesDecomp148 out w ↔
       Valid6 (totalEquiv148 out w).1 = true ∧
       comp2Valid (obs4 out) (totalEquiv148 out w).2.1 = true := by
-  have ht0 : (totalEquiv148 out w).1.getLsbD 0 = triCoord0 w := by
-    rw [totalEquiv148_fst _ _ 0 (by decide)]; exact phiEquiv38_bit24 out w
-  have ht1 : (totalEquiv148 out w).1.getLsbD 1 = triCoord1 w := by
-    rw [totalEquiv148_fst _ _ 1 (by decide)]; exact phiEquiv38_bit19 out w
-  have ht2 : (totalEquiv148 out w).1.getLsbD 2 = triCoord4 w := by
-    rw [totalEquiv148_fst _ _ 2 (by decide)]; exact phiEquiv38_bit39 out w
-  have ht3 : (totalEquiv148 out w).1.getLsbD 3 = triCoord5 out w := by
-    rw [totalEquiv148_fst _ _ 3 (by decide)]; exact phiEquiv38_bit12 out w
-  have ht4 : (totalEquiv148 out w).1.getLsbD 4 =
-      (c9e2.eval out w ^^ (c9e0.eval out w && c9e1.eval out w)) := by
-    rw [totalEquiv148_fst _ _ 4 (by decide)]; exact phiEquiv38_bit36 out w
-  have ht5 : (totalEquiv148 out w).1.getLsbD 5 = !(c9e3.eval out w) := by
-    rw [totalEquiv148_fst _ _ 5 (by decide)]; exact phiEquiv38_bit28 out w
-  have hm0 : (totalEquiv148 out w).2.1.getLsbD 0 = triCoord2 w := by
-    rw [totalEquiv148_snd _ _ 0 (by decide)]; exact phiEquiv38_bit25 out w
-  have hm1 : (totalEquiv148 out w).2.1.getLsbD 1 = triCoord3 w := by
-    rw [totalEquiv148_snd _ _ 1 (by decide)]; exact phiEquiv38_bit29 out w
-  have hm2 : (totalEquiv148 out w).2.1.getLsbD 2 = c3a.eval out w := by
-    rw [totalEquiv148_snd _ _ 2 (by decide)]; exact phiEquiv38_bit18 out w
-  have hm3 : (totalEquiv148 out w).2.1.getLsbD 3 = c3b.eval out w := by
-    rw [totalEquiv148_snd _ _ 3 (by decide)]; exact phiEquiv38_bit8 out w
-  have hm4 : (totalEquiv148 out w).2.1.getLsbD 4 = c3c.eval out w := by
-    rw [totalEquiv148_snd _ _ 4 (by decide)]; exact phiEquiv38_bit23 out w
-  have hm5 : (totalEquiv148 out w).2.1.getLsbD 5 = c5a.eval out w := by
-    rw [totalEquiv148_snd _ _ 5 (by decide)]; exact phiEquiv38_bit13 out w
-  have hm6 : (totalEquiv148 out w).2.1.getLsbD 6 = c5b.eval out w := by
-    rw [totalEquiv148_snd _ _ 6 (by decide)]; exact phiEquiv38_bit31 out w
-  have hm7 : (totalEquiv148 out w).2.1.getLsbD 7 = c5c.eval out w := by
-    rw [totalEquiv148_snd _ _ 7 (by decide)]; exact phiEquiv38_bit26 out w
-  have hm8 : (totalEquiv148 out w).2.1.getLsbD 8 = (phiEquiv38 out w).getLsbD 15 := by
-    rw [totalEquiv148_snd _ _ 8 (by decide)]; rfl
-  have hm9 : (totalEquiv148 out w).2.1.getLsbD 9 = (phiEquiv38 out w).getLsbD 33 := by
-    rw [totalEquiv148_snd _ _ 9 (by decide)]; rfl
-  have hm10 : (totalEquiv148 out w).2.1.getLsbD 10 = (phiEquiv38 out w).getLsbD 37 := by
-    rw [totalEquiv148_snd _ _ 10 (by decide)]; rfl
-  have hm11 : (totalEquiv148 out w).2.1.getLsbD 11 = (phiEquiv38 out w).getLsbD 38 := by
-    rw [totalEquiv148_snd _ _ 11 (by decide)]; rfl
-  have hc41 : c4f1.eval out w =
-      ((totalEquiv148 out w).2.1.getLsbD 3 ^^ (totalEquiv148 out w).2.1.getLsbD 4 ^^
-       (totalEquiv148 out w).2.1.getLsbD 5 ^^ (totalEquiv148 out w).2.1.getLsbD 7 ^^
-       (obs4 out).getLsbD 0 ^^ (obs4 out).getLsbD 1) := by
-    rw [hm3, hm4, hm5, hm7, ← phiEquiv38_bit8, ← phiEquiv38_bit23, ← phiEquiv38_bit13, ← phiEquiv38_bit26]
-    exact c4f1_eq out w
-  have hc42 : c4f2.eval out w =
-      ((totalEquiv148 out w).2.1.getLsbD 5 ^^ (totalEquiv148 out w).2.1.getLsbD 7 ^^
-       (obs4 out).getLsbD 0 ^^ (obs4 out).getLsbD 1) := by
-    rw [hm5, hm7, ← phiEquiv38_bit13, ← phiEquiv38_bit26]; exact c4f2_eq out w
-  have hc60 : c6f0.eval out w =
-      ((totalEquiv148 out w).2.1.getLsbD 8 ^^ (totalEquiv148 out w).2.1.getLsbD 9) := by
-    rw [hm8, hm9]; exact c6f0_eq out w
-  have hc62 : c6f2.eval out w =
-      ((totalEquiv148 out w).2.1.getLsbD 1 ^^ (totalEquiv148 out w).2.1.getLsbD 5 ^^
-       (totalEquiv148 out w).2.1.getLsbD 7 ^^ (totalEquiv148 out w).2.1.getLsbD 9 ^^
-       (obs4 out).getLsbD 1) := by
-    rw [hm1, hm5, hm7, hm9, ← phiEquiv38_bit29, ← phiEquiv38_bit13, ← phiEquiv38_bit26]
-    exact c6f2_eq out w
-  have hc71 : c7f1.eval out w =
-      ((totalEquiv148 out w).2.1.getLsbD 1 ^^ (totalEquiv148 out w).2.1.getLsbD 5 ^^
-       (totalEquiv148 out w).2.1.getLsbD 7 ^^ (totalEquiv148 out w).2.1.getLsbD 10 ^^
-       (obs4 out).getLsbD 1) := by
-    rw [hm1, hm5, hm7, hm10, ← phiEquiv38_bit29, ← phiEquiv38_bit13, ← phiEquiv38_bit26]
-    exact c7f1_eq out w
-  have hc72 : c7f2.eval out w =
-      ((totalEquiv148 out w).2.1.getLsbD 1 ^^ (totalEquiv148 out w).2.1.getLsbD 5 ^^
-       (totalEquiv148 out w).2.1.getLsbD 7 ^^ (obs4 out).getLsbD 2 ^^ (obs4 out).getLsbD 1) := by
-    rw [hm1, hm5, hm7, ← phiEquiv38_bit29, ← phiEquiv38_bit13, ← phiEquiv38_bit26]
-    exact c7f2_eq out w
-  have hc101 : c10f1.eval out w =
-      ((totalEquiv148 out w).2.1.getLsbD 1 ^^ (totalEquiv148 out w).2.1.getLsbD 3 ^^
-       (totalEquiv148 out w).2.1.getLsbD 4 ^^ (totalEquiv148 out w).2.1.getLsbD 9 ^^
-       (obs4 out).getLsbD 0) := by
-    rw [hm1, hm3, hm4, hm9, ← phiEquiv38_bit29, ← phiEquiv38_bit8, ← phiEquiv38_bit23]
-    exact c10f1_eq out w
-  have hc102 : c10f2.eval out w =
-      ((totalEquiv148 out w).2.1.getLsbD 1 ^^ (totalEquiv148 out w).2.1.getLsbD 9 ^^
-       (obs4 out).getLsbD 0) := by
-    rw [hm1, hm9, ← phiEquiv38_bit29]; exact c10f2_eq out w
-  have hc110 : c11f0.eval out w =
-      ((totalEquiv148 out w).2.1.getLsbD 1 ^^ (totalEquiv148 out w).2.1.getLsbD 3 ^^
-       (totalEquiv148 out w).2.1.getLsbD 4 ^^ (totalEquiv148 out w).2.1.getLsbD 10 ^^
-       (obs4 out).getLsbD 0) := by
-    rw [hm1, hm3, hm4, hm10, ← phiEquiv38_bit29, ← phiEquiv38_bit8, ← phiEquiv38_bit23]
-    exact c11f0_eq out w
-  have hc111 : c11f1.eval out w =
-      ((totalEquiv148 out w).2.1.getLsbD 10 ^^ (obs4 out).getLsbD 2) := by
-    rw [hm10]; exact c11f1_eq out w
-  have hc112 : c11f2.eval out w =
-      ((totalEquiv148 out w).2.1.getLsbD 1 ^^ (totalEquiv148 out w).2.1.getLsbD 10 ^^
-       (obs4 out).getLsbD 0) := by
-    rw [hm1, hm10, ← phiEquiv38_bit29]; exact c11f2_eq out w
-  have hc121 : c12f1.eval out w =
-      ((totalEquiv148 out w).2.1.getLsbD 9 ^^ (totalEquiv148 out w).2.1.getLsbD 10) := by
-    rw [hm9, hm10]; exact c12f1_eq out w
-  have hc122 : c12f2.eval out w =
-      ((totalEquiv148 out w).2.1.getLsbD 9 ^^ (obs4 out).getLsbD 2) := by
-    rw [hm9]; exact c12f2_eq out w
-  have hc131 : c13f1.eval out w =
-      ((totalEquiv148 out w).2.1.getLsbD 11 ^^ (obs4 out).getLsbD 3) := by
-    rw [hm11]; exact c13f1_eq out w
-  have hc132 : c13f2.eval out w =
-      ((totalEquiv148 out w).2.1.getLsbD 8 ^^ (totalEquiv148 out w).2.1.getLsbD 11) := by
-    rw [hm8, hm11]; exact c13f2_eq out w
   rw [SatisfiesDecomp148, SatisfiesDecomp38, satisfiesPolytope_tetraConstraints_iff]
-  simp only [Valid6, comp2Valid, ht0, ht1, ht2, ht3, ht4, ht5,
-    hm0, hm1, hm2, hm3, hm4, hm5, hm6, hm7,
-    hc41, hc42, hc60, hc62, hc71, hc72, hc101, hc102, hc110, hc111, hc112, hc121, hc122, hc131, hc132,
-    InTriangle, Bool.and_eq_true, Bool.not_eq_true', and_assoc]
+  simp only [Valid6, comp2Valid, InTriangle, Bool.and_eq_true, Bool.not_eq_true', and_assoc]
+  rw [totalEquiv148_fst _ _ 0 (by decide), totalEquiv148_fst _ _ 1 (by decide),
+    totalEquiv148_fst _ _ 2 (by decide), totalEquiv148_fst _ _ 3 (by decide),
+    totalEquiv148_fst _ _ 4 (by decide), totalEquiv148_fst _ _ 5 (by decide),
+    totalEquiv148_snd _ _ 0 (by decide), totalEquiv148_snd _ _ 1 (by decide),
+    totalEquiv148_snd _ _ 2 (by decide), totalEquiv148_snd _ _ 3 (by decide),
+    totalEquiv148_snd _ _ 4 (by decide), totalEquiv148_snd _ _ 5 (by decide),
+    totalEquiv148_snd _ _ 6 (by decide), totalEquiv148_snd _ _ 7 (by decide),
+    totalEquiv148_snd _ _ 8 (by decide), totalEquiv148_snd _ _ 9 (by decide),
+    totalEquiv148_snd _ _ 10 (by decide), totalEquiv148_snd _ _ 11 (by decide)]
+  dsimp only [perm18, perm18Order, List.getD, List.getElem?_cons_zero, List.getElem?_cons_succ,
+    Option.getD_some]
+  rw [c4f1_eq, c4f2_eq, c6f0_eq, c6f2_eq, c7f1_eq, c7f2_eq, c10f1_eq, c10f2_eq,
+    c11f0_eq, c11f1_eq, c11f2_eq, c12f1_eq, c12f2_eq, c13f1_eq, c13f2_eq,
+    ← phiEquiv38_bit24 out w, ← phiEquiv38_bit19 out w, ← phiEquiv38_bit25 out w,
+    ← phiEquiv38_bit29 out w, ← phiEquiv38_bit39 out w, ← phiEquiv38_bit12 out w,
+    ← phiEquiv38_bit36 out w, ← phiEquiv38_bit28 out w, ← phiEquiv38_bit18 out w,
+    ← phiEquiv38_bit8 out w, ← phiEquiv38_bit23 out w, ← phiEquiv38_bit13 out w,
+    ← phiEquiv38_bit31 out w, ← phiEquiv38_bit26 out w]
   constructor
   · rintro ⟨h01, h23, h45, h67, h810, h1113, hc4, hc6, hc7, hc10, hc11, hc12, hc13⟩
     exact ⟨h01, h45, h67, h23, h810, h1113, hc4, hc6, hc7, hc10, hc11, hc12, hc13⟩
