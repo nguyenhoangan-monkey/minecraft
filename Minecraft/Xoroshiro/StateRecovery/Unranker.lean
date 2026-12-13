@@ -361,26 +361,37 @@ theorem unrankValid6_surj (u : BitVec 6) (hu : Valid6 u = true) :
   rw [hm0, hm1, hm2, hta0, hta1, hta2, BitVec.getLsbD_eq_getElem hi]
   interval_cases i <;> rfl
 
+theorem mul_add_lt_mul {q Q r R : Nat} (hq : q < Q) (hr : r < R) :
+    q * R + r < Q * R := by
+  calc q * R + r < q * R + R := Nat.add_lt_add_left hr _
+    _ = (q + 1) * R := (Nat.succ_mul q R).symm
+    _ ≤ Q * R := Nat.mul_le_mul_right R hq
+
+theorem mul_add_div_eq {q r R : Nat} (hr : r < R) : (q * R + r) / R = q := by
+  have hR : 0 < R := Nat.lt_of_le_of_lt (Nat.zero_le r) hr
+  rw [Nat.mul_comm q R, Nat.mul_add_div hR, Nat.div_eq_of_lt hr, Nat.add_zero]
+
+theorem mul_add_mod_eq {q r R : Nat} (hr : r < R) : (q * R + r) % R = r := by
+  rw [Nat.mul_comm q R, Nat.mul_add_mod, Nat.mod_eq_of_lt hr]
+
+theorem splitUnrank_surj {α : Type*} {Q b N : Nat} (hN : N = Q * 2 ^ b)
+    (e : BitVec 40 ≃ α × BitVec b) (decode : Nat → α) (w : BitVec 40)
+    (hq : ∃ q < Q, decode q = (e w).1) :
+    ∃ g : Fin N, e.symm (decode (g.1 / 2 ^ b), BitVec.ofNat b (g.1 % 2 ^ b)) = w := by
+  obtain ⟨q, hqlt, hqeq⟩ := hq
+  have hr : (e w).2.toNat < 2 ^ b := BitVec.isLt _
+  refine ⟨⟨q * 2 ^ b + (e w).2.toNat, hN ▸ mul_add_lt_mul hqlt hr⟩, ?_⟩
+  rw [mul_add_div_eq hr, mul_add_mod_eq hr, hqeq]
+  simp
+
 def tetraUnrank (out : Out2) (g : Fin tetraN) : BitVec 40 :=
   (totalEquiv out).symm (unrankValid6 (g.1 / 2 ^ 34), BitVec.ofNat 34 (g.1 % 2 ^ 34))
 
 theorem tetraUnrank_surj (out : Out2) (w : BitVec 40)
     (hw : SatisfiesPolytope tetraConstraints out w) :
-    ∃ g : Fin tetraN, tetraUnrank out g = w := by
-  have hu : Valid6 (totalEquiv out w).1 = true := (satisfiesPolytope_iff_valid6 out w).mp hw
-  obtain ⟨q, hq, hqu⟩ := unrankValid6_surj (totalEquiv out w).1 hu
-  let r := (totalEquiv out w).2.toNat
-  have hr : r < 2 ^ 34 := BitVec.isLt _
-  refine ⟨⟨q * 2 ^ 34 + r, ?_⟩, ?_⟩
-  · unfold tetraN; omega
-  · unfold tetraUnrank
-    have hdiv : (q * 2 ^ 34 + r) / 2 ^ 34 = q := by omega
-    have hmod : (q * 2 ^ 34 + r) % 2 ^ 34 = r := by omega
-    rw [hdiv, hmod, hqu]
-    have hof : BitVec.ofNat 34 r = (totalEquiv out w).2 := by
-      simp [r]
-    rw [hof]
-    simp
+    ∃ g : Fin tetraN, tetraUnrank out g = w :=
+  splitUnrank_surj rfl (totalEquiv out) unrankValid6 w
+    (unrankValid6_surj _ ((satisfiesPolytope_iff_valid6 out w).mp hw))
 
 def tetraUnranker :
     VerifiedUnranker (tetraCirc_guesses_len ▸ mkXoroshiroSolution tetraCirc tetraCirc_check).witness
@@ -1055,20 +1066,9 @@ def tetraUnrank38 (out : Out2) (g : Fin tetraN38) : BitVec 40 :=
 
 theorem tetraUnrank38_surj (out : Out2) (w : BitVec 40)
     (hw : SatisfiesDecomp38 out w) :
-    ∃ g : Fin tetraN38, tetraUnrank38 out g = w := by
-  have hu : Valid14 (totalEquiv38 out w).1 = true := (satisfiesDecomp38_iff_valid14 out w).mp hw
-  obtain ⟨q, hq, hqu⟩ := unrankValid14_surj (totalEquiv38 out w).1 hu
-  let r := (totalEquiv38 out w).2.toNat
-  have hr : r < 2 ^ 26 := BitVec.isLt _
-  refine ⟨⟨q * 2 ^ 26 + r, ?_⟩, ?_⟩
-  · unfold tetraN38; omega
-  · unfold tetraUnrank38
-    have hdiv : (q * 2 ^ 26 + r) / 2 ^ 26 = q := by omega
-    have hmod : (q * 2 ^ 26 + r) % 2 ^ 26 = r := by omega
-    rw [hdiv, hmod, hqu]
-    have hof : BitVec.ofNat 26 r = (totalEquiv38 out w).2 := by simp [r]
-    rw [hof]
-    simp
+    ∃ g : Fin tetraN38, tetraUnrank38 out g = w :=
+  splitUnrank_surj rfl (totalEquiv38 out) unrankValid14 w
+    (unrankValid14_surj _ ((satisfiesDecomp38_iff_valid14 out w).mp hw))
 
 def tetraUnranker38 :
     VerifiedUnranker (tetraCirc_guesses_len ▸ mkXoroshiroSolution tetraCirc tetraCirc_check).witness
@@ -1647,44 +1647,19 @@ theorem tetraUnrank148_surj (out : Out2) (w : BitVec 40)
   obtain ⟨hu6, hu12⟩ := (satisfiesDecomp148_iff out w).mp hw
   obtain ⟨q0, hq0, hqu0⟩ := unrankValid6_surj (totalEquiv148 out w).1 hu6
   obtain ⟨q1, hqu1⟩ := unrankComp2_surj (obs4 out) (totalEquiv148 out w).2.1 hu12
-  let r := (totalEquiv148 out w).2.2.toNat
-  have hr : r < 2 ^ 22 := BitVec.isLt _
+  have hr : (totalEquiv148 out w).2.2.toNat < 2 ^ 22 := BitVec.isLt _
   let q := q0 * 1311 + q1.1
-  have hq : q < 27 * 1311 := by
-    have := q1.2
-    dsimp [q]; omega
-  refine ⟨⟨q * 2 ^ 22 + r, ?_⟩, ?_⟩
-  · calc q * 2 ^ 22 + r < q * 2 ^ 22 + 2 ^ 22 := Nat.add_lt_add_left hr _
-      _ = (q + 1) * 2 ^ 22 := by rw [Nat.succ_mul]
-      _ ≤ (27 * 1311) * 2 ^ 22 := Nat.mul_le_mul_right _ hq
-      _ = tetraN148 := by decide
-  · unfold tetraUnrank148
-    have hdiv : (q * 2 ^ 22 + r) / 2 ^ 22 = q := by
-      rw [Nat.mul_comm q (2 ^ 22), Nat.mul_add_div (by decide : 0 < 2 ^ 22),
-        Nat.div_eq_of_lt hr, Nat.add_zero]
-    have hmod : (q * 2 ^ 22 + r) % 2 ^ 22 = r := by
-      rw [Nat.mul_comm q (2 ^ 22), Nat.mul_add_mod, Nat.mod_eq_of_lt hr]
-    have hq0_eq : q / 1311 = q0 := by
-      dsimp [q]
-      rw [Nat.mul_comm q0 1311, Nat.mul_add_div (by decide : 0 < 1311),
-        Nat.div_eq_of_lt q1.2, Nat.add_zero]
-    have hq1_val : q % 1311 = q1.1 := by
-      dsimp [q]
-      rw [Nat.mul_comm q0 1311, Nat.mul_add_mod, Nat.mod_eq_of_lt q1.2]
-    dsimp only
-    have h1 : unrankValid6 ((q * 2 ^ 22 + r) / 2 ^ 22 / 1311) = (totalEquiv148 out w).1 := by
-      rw [hdiv, hq0_eq, hqu0]
-    have h2 : unrankComp2 (obs4 out)
-        ⟨((q * 2 ^ 22 + r) / 2 ^ 22) % 1311, Nat.mod_lt _ (by decide)⟩ =
-        (totalEquiv148 out w).2.1 := by
-      have hfin :
-          (⟨((q * 2 ^ 22 + r) / 2 ^ 22) % 1311, Nat.mod_lt _ (by decide)⟩ : Fin 1311) = q1 := by
-        apply Fin.ext; dsimp only; rw [hdiv, hq1_val]
-      rw [hfin, hqu1]
-    have h3 : BitVec.ofNat 22 ((q * 2 ^ 22 + r) % 2 ^ 22) = (totalEquiv148 out w).2.2 := by
-      rw [hmod]; simp [r]
-    rw [h1, h2, h3]
-    simp
+  have hq : q < 27 * 1311 := mul_add_lt_mul hq0 q1.2
+  refine ⟨⟨q * 2 ^ 22 + (totalEquiv148 out w).2.2.toNat,
+    lt_of_lt_of_eq (mul_add_lt_mul hq hr) (by decide)⟩, ?_⟩
+  unfold tetraUnrank148
+  simp only [mul_add_div_eq hr, mul_add_mod_eq hr]
+  have hq1 : (⟨q % 1311, Nat.mod_lt q (by decide)⟩ : Fin 1311) = q1 :=
+    Fin.ext (mul_add_mod_eq q1.2)
+  rw [hq1, hqu1]
+  dsimp only [q]
+  rw [mul_add_div_eq q1.2, hqu0]
+  simp
 
 def tetraUnranker148 :
     VerifiedUnranker (tetraCirc_guesses_len ▸ mkXoroshiroSolution tetraCirc tetraCirc_check).witness
