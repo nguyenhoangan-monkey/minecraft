@@ -658,41 +658,27 @@ theorem bvDot_shearBitFun (p : Fin 40) (mask : BitVec 40) (c : Bool)
   rw [getLsbD_bvOfFn _ i hi.1]
   simp [hne]
 
+theorem shearBitFun_invol (p : Fin 40) (mask : BitVec 40) (c : Bool)
+    (hzero : mask.getLsbD p.1 = false) (w : BitVec 40) :
+    shearBitFun p mask c (shearBitFun p mask c w) = w := by
+  apply BitVec.eq_of_getLsbD_eq
+  intro i hi
+  rw [shearBitFun, getLsbD_bvOfFn _ i hi, bvDot_shearBitFun p mask c hzero w]
+  split_ifs with hp
+  · subst hp
+    rw [shearBitFun, getLsbD_bvOfFn _ p.1 p.2]
+    simp only [ite_true]
+    cases w.getLsbD p.1 <;> cases bvDot mask w <;> cases c <;> rfl
+  · rw [shearBitFun, getLsbD_bvOfFn _ i hi]
+    simp [hp]
+
 /-- Self-inverse 1-bit affine shear when pivot `p` is absent from `mask`. -/
 def shearBit (p : Fin 40) (mask : BitVec 40) (c : Bool)
     (hzero : mask.getLsbD p.1 = false) : BitVec 40 ≃ BitVec 40 where
   toFun := shearBitFun p mask c
   invFun := shearBitFun p mask c
-  left_inv w := by
-    apply BitVec.eq_of_getLsbD_eq
-    intro i hi
-    let y := shearBitFun p mask c w
-    have hy_dot : bvDot mask y = bvDot mask w := bvDot_shearBitFun p mask c hzero w
-    change (shearBitFun p mask c y).getLsbD i = w.getLsbD i
-    rw [shearBitFun, getLsbD_bvOfFn _ i hi, hy_dot]
-    split_ifs with hp
-    · rw [show y = shearBitFun p mask c w from rfl, shearBitFun, getLsbD_bvOfFn _ p.1 p.2]
-      simp only [ite_true]
-      have hpeq : i = p.1 := hp
-      rw [hpeq]
-      cases w.getLsbD ↑p <;> cases bvDot mask w <;> cases c <;> rfl
-    · rw [show y = shearBitFun p mask c w from rfl, shearBitFun, getLsbD_bvOfFn _ i hi]
-      simp [hp]
-  right_inv w := by
-    apply BitVec.eq_of_getLsbD_eq
-    intro i hi
-    let y := shearBitFun p mask c w
-    have hy_dot : bvDot mask y = bvDot mask w := bvDot_shearBitFun p mask c hzero w
-    change (shearBitFun p mask c y).getLsbD i = w.getLsbD i
-    rw [shearBitFun, getLsbD_bvOfFn _ i hi, hy_dot]
-    split_ifs with hp
-    · rw [show y = shearBitFun p mask c w from rfl, shearBitFun, getLsbD_bvOfFn _ p.1 p.2]
-      simp only [ite_true]
-      have hpeq : i = p.1 := hp
-      rw [hpeq]
-      cases w.getLsbD ↑p <;> cases bvDot mask w <;> cases c <;> rfl
-    · rw [show y = shearBitFun p mask c w from rfl, shearBitFun, getLsbD_bvOfFn _ i hi]
-      simp [hp]
+  left_inv := shearBitFun_invol p mask c hzero
+  right_inv := shearBitFun_invol p mask c hzero
 
 theorem getLsbD_shearBit_eq (p : Fin 40) (mask : BitVec 40) (c : Bool)
     (hzero : mask.getLsbD p.1 = false) (w : BitVec 40) :
@@ -701,7 +687,7 @@ theorem getLsbD_shearBit_eq (p : Fin 40) (mask : BitVec 40) (c : Bool)
 
 theorem getLsbD_shearBit_ne (p : Fin 40) (mask : BitVec 40) (c : Bool)
     (hzero : mask.getLsbD p.1 = false) (w : BitVec 40)
-    (i : Nat) (hi : i < 40) (hne : i ≠ p.1) :
+    (i : Nat) (hi : i < 40 := by decide) (hne : i ≠ p.1 := by decide) :
     (shearBit p mask c hzero w).getLsbD i = w.getLsbD i := by
   simp [shearBit, shearBitFun, hi, hne]
 
@@ -738,32 +724,48 @@ tetrahedral components. -/
 def phiEquiv38 (out : Out2) : BitVec 40 ≃ BitVec 40 :=
   (phi5 out).trans ((phi9 out).trans ((phi3 out).trans (phi241 out)))
 
-theorem phi5_preserves (out : Out2) (w : BitVec 40) (i : Nat) (hi : i < 40)
-    (h1 : i ≠ 31) (h2 : i ≠ 26) (h3 : i ≠ 13) :
+theorem phi5_preserves (out : Out2) (w : BitVec 40) (i : Nat)
+    (hi : i < 40 := by decide) (h : i ∉ ([31, 26, 13] : List Nat) := by decide) :
     (phi5 out w).getLsbD i = w.getLsbD i := by
+  simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at h
   simp only [phi5, Equiv.trans_apply]
-  rw [getLsbD_shearBit_ne _ _ _ _ _ i hi h3, getLsbD_shearBit_ne _ _ _ _ _ i hi h2,
-    getLsbD_shearBit_ne _ _ _ _ _ i hi h1]
+  rw [getLsbD_shearBit_ne _ _ _ _ _ i hi h.2.2,
+    getLsbD_shearBit_ne _ _ _ _ _ i hi h.2.1,
+    getLsbD_shearBit_ne _ _ _ _ _ i hi h.1]
 
-theorem phi9_preserves (out : Out2) (w : BitVec 40) (i : Nat) (hi : i < 40)
-    (h1 : i ≠ 36) (h2 : i ≠ 28) :
+theorem phi9_preserves (out : Out2) (w : BitVec 40) (i : Nat)
+    (hi : i < 40 := by decide) (h : i ∉ ([36, 28] : List Nat) := by decide) :
     (phi9 out w).getLsbD i = w.getLsbD i := by
+  simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at h
   simp only [phi9, Equiv.trans_apply]
-  rw [getLsbD_shearBit_ne _ _ _ _ _ i hi h2, getLsbD_shearBit_ne _ _ _ _ _ i hi h1]
+  rw [getLsbD_shearBit_ne _ _ _ _ _ i hi h.2, getLsbD_shearBit_ne _ _ _ _ _ i hi h.1]
 
-theorem phi3_preserves (out : Out2) (w : BitVec 40) (i : Nat) (hi : i < 40)
-    (h1 : i ≠ 8) (h2 : i ≠ 29) (h3 : i ≠ 25) (h4 : i ≠ 24) (h5 : i ≠ 23) :
+theorem phi3_preserves (out : Out2) (w : BitVec 40) (i : Nat)
+    (hi : i < 40 := by decide) (h : i ∉ ([8, 29, 25, 24, 23] : List Nat) := by decide) :
     (phi3 out w).getLsbD i = w.getLsbD i := by
+  simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at h
   simp only [phi3, Equiv.trans_apply]
-  rw [getLsbD_shearBit_ne _ _ _ _ _ i hi h5, getLsbD_shearBit_ne _ _ _ _ _ i hi h4,
-    getLsbD_shearBit_ne _ _ _ _ _ i hi h3, getLsbD_shearBit_ne _ _ _ _ _ i hi h2,
-    getLsbD_shearBit_ne _ _ _ _ _ i hi h1]
+  rw [getLsbD_shearBit_ne _ _ _ _ _ i hi h.2.2.2.2,
+    getLsbD_shearBit_ne _ _ _ _ _ i hi h.2.2.2.1,
+    getLsbD_shearBit_ne _ _ _ _ _ i hi h.2.2.1,
+    getLsbD_shearBit_ne _ _ _ _ _ i hi h.2.1,
+    getLsbD_shearBit_ne _ _ _ _ _ i hi h.1]
 
-theorem phi241_preserves (out : Out2) (w : BitVec 40) (i : Nat) (hi : i < 40)
-    (h1 : i ≠ 39) (h2 : i ≠ 12) :
+theorem phi241_preserves (out : Out2) (w : BitVec 40) (i : Nat)
+    (hi : i < 40 := by decide) (h : i ∉ ([39, 12] : List Nat) := by decide) :
     (phi241 out w).getLsbD i = w.getLsbD i := by
+  simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at h
   simp only [phi241, Equiv.trans_apply]
-  rw [getLsbD_shearBit_ne _ _ _ _ _ i hi h2, getLsbD_shearBit_ne _ _ _ _ _ i hi h1]
+  rw [getLsbD_shearBit_ne _ _ _ _ _ i hi h.2, getLsbD_shearBit_ne _ _ _ _ _ i hi h.1]
+
+theorem phiEquiv38_preserves_untouched (out : Out2) (w : BitVec 40) (i : Nat)
+    (hi : i < 40 := by decide)
+    (h : i ∉ ([39, 12, 8, 29, 25, 24, 23, 36, 28, 31, 26, 13] : List Nat) := by decide) :
+    (phiEquiv38 out w).getLsbD i = w.getLsbD i := by
+  simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at h
+  simp only [phiEquiv38, Equiv.trans_apply]
+  rw [phi241_preserves _ _ i hi (by simp [h]), phi3_preserves _ _ i hi (by simp [h]),
+    phi9_preserves _ _ i hi (by simp [h]), phi5_preserves _ _ i hi (by simp [h])]
 
 theorem c9e0_eval_eq (out : Out2) (w : BitVec 40) :
     c9e0.eval out w = c9e0.eval out 0 := by
@@ -772,101 +774,72 @@ theorem c9e0_eval_eq (out : Out2) (w : BitVec 40) :
 theorem phiEquiv38_bit24 (out : Out2) (w : BitVec 40) :
     (phiEquiv38 out w).getLsbD 24 = triCoord0 w := by
   simp only [phiEquiv38, Equiv.trans_apply]
-  rw [phi241_preserves _ _ 24 (by decide) (by decide) (by decide)]
+  rw [phi241_preserves _ _ 24]
   simp only [phi3, Equiv.trans_apply]
-  rw [getLsbD_shearBit_ne _ _ _ _ _ 24 (by decide) (by decide),
-    getLsbD_shearBit_eq ⟨24, by decide⟩]
-  rw [bvDot_filter_eq (n := 40) (xs := [23]) (by decide)]
+  rw [getLsbD_shearBit_ne _ _ _ _ _ 24, getLsbD_shearBit_eq ⟨24, by decide⟩,
+    bvDot_filter_eq (n := 40) (xs := [23]) (by decide)]
   simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor]
-  rw [getLsbD_shearBit_ne _ _ _ _ _ 24 (by decide) (by decide),
-    getLsbD_shearBit_ne _ _ _ _ _ 24 (by decide) (by decide),
-    getLsbD_shearBit_ne _ _ _ _ _ 24 (by decide) (by decide),
-    getLsbD_shearBit_ne _ _ _ _ _ 23 (by decide) (by decide),
-    getLsbD_shearBit_ne _ _ _ _ _ 23 (by decide) (by decide),
-    getLsbD_shearBit_ne _ _ _ _ _ 23 (by decide) (by decide),
-    phi9_preserves _ _ 24 (by decide) (by decide) (by decide),
-    phi9_preserves _ _ 23 (by decide) (by decide) (by decide),
-    phi5_preserves _ _ 24 (by decide) (by decide) (by decide) (by decide),
-    phi5_preserves _ _ 23 (by decide) (by decide) (by decide) (by decide)]
+  rw [getLsbD_shearBit_ne _ _ _ _ _ 24, getLsbD_shearBit_ne _ _ _ _ _ 24,
+    getLsbD_shearBit_ne _ _ _ _ _ 24, getLsbD_shearBit_ne _ _ _ _ _ 23,
+    getLsbD_shearBit_ne _ _ _ _ _ 23, getLsbD_shearBit_ne _ _ _ _ _ 23,
+    phi9_preserves _ _ 24, phi9_preserves _ _ 23,
+    phi5_preserves _ _ 24, phi5_preserves _ _ 23]
   unfold triCoord0
   cases w.getLsbD 23 <;> cases w.getLsbD 24 <;> rfl
 
 theorem phiEquiv38_bit19 (out : Out2) (w : BitVec 40) :
-    (phiEquiv38 out w).getLsbD 19 = triCoord1 w := by
-  simp only [phiEquiv38, Equiv.trans_apply]
-  rw [phi241_preserves _ _ 19 (by decide) (by decide) (by decide),
-    phi3_preserves _ _ 19 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide),
-    phi9_preserves _ _ 19 (by decide) (by decide) (by decide),
-    phi5_preserves _ _ 19 (by decide) (by decide) (by decide) (by decide)]
-  rfl
+    (phiEquiv38 out w).getLsbD 19 = triCoord1 w :=
+  phiEquiv38_preserves_untouched out w 19
 
 theorem phiEquiv38_bit25 (out : Out2) (w : BitVec 40) :
     (phiEquiv38 out w).getLsbD 25 = triCoord2 w := by
   simp only [phiEquiv38, Equiv.trans_apply]
-  rw [phi241_preserves _ _ 25 (by decide) (by decide) (by decide)]
+  rw [phi241_preserves _ _ 25]
   simp only [phi3, Equiv.trans_apply]
-  rw [getLsbD_shearBit_ne _ _ _ _ _ 25 (by decide) (by decide),
-    getLsbD_shearBit_ne _ _ _ _ _ 25 (by decide) (by decide),
-    getLsbD_shearBit_eq ⟨25, by decide⟩]
-  rw [bvDot_filter_eq (n := 40) (xs := [24]) (by decide)]
+  rw [getLsbD_shearBit_ne _ _ _ _ _ 25, getLsbD_shearBit_ne _ _ _ _ _ 25,
+    getLsbD_shearBit_eq ⟨25, by decide⟩, bvDot_filter_eq (n := 40) (xs := [24]) (by decide)]
   simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor]
-  rw [getLsbD_shearBit_ne _ _ _ _ _ 25 (by decide) (by decide),
-    getLsbD_shearBit_ne _ _ _ _ _ 25 (by decide) (by decide),
-    getLsbD_shearBit_ne _ _ _ _ _ 24 (by decide) (by decide),
-    getLsbD_shearBit_ne _ _ _ _ _ 24 (by decide) (by decide),
-    phi9_preserves _ _ 25 (by decide) (by decide) (by decide),
-    phi9_preserves _ _ 24 (by decide) (by decide) (by decide),
-    phi5_preserves _ _ 25 (by decide) (by decide) (by decide) (by decide),
-    phi5_preserves _ _ 24 (by decide) (by decide) (by decide) (by decide)]
+  rw [getLsbD_shearBit_ne _ _ _ _ _ 25, getLsbD_shearBit_ne _ _ _ _ _ 25,
+    getLsbD_shearBit_ne _ _ _ _ _ 24, getLsbD_shearBit_ne _ _ _ _ _ 24,
+    phi9_preserves _ _ 25, phi9_preserves _ _ 24,
+    phi5_preserves _ _ 25, phi5_preserves _ _ 24]
   unfold triCoord2
   cases w.getLsbD 24 <;> cases w.getLsbD 25 <;> rfl
 
 theorem phiEquiv38_bit29 (out : Out2) (w : BitVec 40) :
     (phiEquiv38 out w).getLsbD 29 = triCoord3 w := by
   simp only [phiEquiv38, Equiv.trans_apply]
-  rw [phi241_preserves _ _ 29 (by decide) (by decide) (by decide)]
+  rw [phi241_preserves _ _ 29]
   simp only [phi3, Equiv.trans_apply]
-  rw [getLsbD_shearBit_ne _ _ _ _ _ 29 (by decide) (by decide),
-    getLsbD_shearBit_ne _ _ _ _ _ 29 (by decide) (by decide),
-    getLsbD_shearBit_ne _ _ _ _ _ 29 (by decide) (by decide),
-    getLsbD_shearBit_eq ⟨29, by decide⟩]
-  rw [bvDot_filter_eq (n := 40) (xs := [24]) (by decide)]
+  rw [getLsbD_shearBit_ne _ _ _ _ _ 29, getLsbD_shearBit_ne _ _ _ _ _ 29,
+    getLsbD_shearBit_ne _ _ _ _ _ 29, getLsbD_shearBit_eq ⟨29, by decide⟩,
+    bvDot_filter_eq (n := 40) (xs := [24]) (by decide)]
   simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor]
-  rw [getLsbD_shearBit_ne _ _ _ _ _ 29 (by decide) (by decide),
-    getLsbD_shearBit_ne _ _ _ _ _ 24 (by decide) (by decide),
-    phi9_preserves _ _ 29 (by decide) (by decide) (by decide),
-    phi9_preserves _ _ 24 (by decide) (by decide) (by decide),
-    phi5_preserves _ _ 29 (by decide) (by decide) (by decide) (by decide),
-    phi5_preserves _ _ 24 (by decide) (by decide) (by decide) (by decide)]
+  rw [getLsbD_shearBit_ne _ _ _ _ _ 29, getLsbD_shearBit_ne _ _ _ _ _ 24,
+    phi9_preserves _ _ 29, phi9_preserves _ _ 24,
+    phi5_preserves _ _ 29, phi5_preserves _ _ 24]
   unfold triCoord3
   cases w.getLsbD 24 <;> cases w.getLsbD 29 <;> rfl
 
 theorem phiEquiv38_bit39 (out : Out2) (w : BitVec 40) :
     (phiEquiv38 out w).getLsbD 39 = triCoord4 w := by
   simp only [phiEquiv38, Equiv.trans_apply, phi241]
-  rw [getLsbD_shearBit_ne _ _ _ _ _ 39 (by decide) (by decide),
-    getLsbD_shearBit_eq ⟨39, by decide⟩]
-  rw [bvDot_filter_eq (xs := [12]) (by decide)]
+  rw [getLsbD_shearBit_ne _ _ _ _ _ 39, getLsbD_shearBit_eq ⟨39, by decide⟩,
+    bvDot_filter_eq (n := 40) (xs := [12]) (by decide)]
   simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor]
-  rw [phi3_preserves _ _ 39 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide),
-    phi3_preserves _ _ 12 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide),
-    phi9_preserves _ _ 39 (by decide) (by decide) (by decide),
-    phi9_preserves _ _ 12 (by decide) (by decide) (by decide),
-    phi5_preserves _ _ 39 (by decide) (by decide) (by decide) (by decide),
-    phi5_preserves _ _ 12 (by decide) (by decide) (by decide) (by decide)]
+  rw [phi3_preserves _ _ 39, phi3_preserves _ _ 12,
+    phi9_preserves _ _ 39, phi9_preserves _ _ 12,
+    phi5_preserves _ _ 39, phi5_preserves _ _ 12]
   unfold triCoord4
   cases w.getLsbD 12 <;> cases w.getLsbD 39 <;> rfl
 
 theorem phiEquiv38_bit12 (out : Out2) (w : BitVec 40) :
     (phiEquiv38 out w).getLsbD 12 = triCoord5 out w := by
   simp only [phiEquiv38, Equiv.trans_apply, phi241]
-  rw [getLsbD_shearBit_eq ⟨12, by decide⟩]
-  rw [bvDot_filter_eq (xs := []) (by decide)]
+  rw [getLsbD_shearBit_eq ⟨12, by decide⟩, bvDot_filter_eq (n := 40) (xs := []) (by decide)]
   simp only [List.foldl_nil, Bool.xor_false]
-  rw [getLsbD_shearBit_ne _ _ _ _ _ 12 (by decide) (by decide),
-    phi3_preserves _ _ 12 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide),
-    phi9_preserves _ _ 12 (by decide) (by decide) (by decide),
-    phi5_preserves _ _ 12 (by decide) (by decide) (by decide) (by decide)]
+  rw [getLsbD_shearBit_ne _ _ _ _ _ 12,
+    phi3_preserves _ _ 12, phi9_preserves _ _ 12, phi5_preserves _ _ 12]
   unfold triCoord5
   cases out.2.getLsbD 49 <;> cases w.getLsbD 12 <;> rfl
 
@@ -874,37 +847,29 @@ theorem phiEquiv38_bit36 (out : Out2) (w : BitVec 40) :
     (phiEquiv38 out w).getLsbD 36 =
       (c9e2.eval out w ^^ (c9e0.eval out w && c9e1.eval out w)) := by
   simp only [phiEquiv38, Equiv.trans_apply]
-  rw [phi241_preserves _ _ 36 (by decide) (by decide) (by decide),
-    phi3_preserves _ _ 36 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)]
+  rw [phi241_preserves _ _ 36, phi3_preserves _ _ 36]
   simp only [phi9, Equiv.trans_apply]
-  rw [getLsbD_shearBit_ne _ _ _ _ _ 36 (by decide) (by decide),
-    getLsbD_shearBit_eq ⟨36, by decide⟩, c9e0_eval_eq out w]
+  rw [getLsbD_shearBit_ne _ _ _ _ _ 36, getLsbD_shearBit_eq ⟨36, by decide⟩, c9e0_eval_eq out w]
   rw [AffineBit.eval, AffineBit.eval, AffineBit.eval]
   generalize bvDot c9e2.obsMask (packOut2 out) = obs2
-  rw [show c9e1.obsMask = 0x0#128 from rfl, bvDot_zero_obs, Bool.false_xor]
-  rw [show c9e1.const = false from rfl, show c9e2.const = false from rfl,
-    Bool.xor_false, Bool.xor_false]
-  rw [bvDot_filter_eq (mask := c9e1.guessMask) (xs := [1, 28]) (by decide)]
-  rw [bvDot_filter_eq (mask := c9e2.guessMask) (xs := [0, 1, 2, 5, 36]) (by decide)]
+  rw [show c9e1.obsMask = 0x0#128 from rfl, bvDot_zero_obs, Bool.false_xor,
+    show c9e1.const = false from rfl, show c9e2.const = false from rfl,
+    Bool.xor_false, Bool.xor_false,
+    bvDot_filter_eq (mask := c9e1.guessMask) (xs := [1, 28]) (by decide),
+    bvDot_filter_eq (mask := c9e2.guessMask) (xs := [0, 1, 2, 5, 36]) (by decide)]
   simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor]
   cases hc0 : bvDot c9e0.obsMask (packOut2 out) ^^ bvDot c9e0.guessMask 0 ^^ c9e0.const
   · simp only [Bool.false_and, Bool.xor_false]
-    rw [bvDot_filter_eq (xs := [0, 1, 2, 5]) (by decide)]
+    rw [bvDot_filter_eq (n := 40) (xs := [0, 1, 2, 5]) (by decide)]
     simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor]
-    rw [phi5_preserves _ _ 36 (by decide) (by decide) (by decide) (by decide),
-      phi5_preserves _ _ 0 (by decide) (by decide) (by decide) (by decide),
-      phi5_preserves _ _ 1 (by decide) (by decide) (by decide) (by decide),
-      phi5_preserves _ _ 2 (by decide) (by decide) (by decide) (by decide),
-      phi5_preserves _ _ 5 (by decide) (by decide) (by decide) (by decide)]
+    rw [phi5_preserves _ _ 36, phi5_preserves _ _ 0, phi5_preserves _ _ 1,
+      phi5_preserves _ _ 2, phi5_preserves _ _ 5]
     ac_rfl
   · simp only [Bool.true_and, ite_true]
-    rw [bvDot_filter_eq (xs := [0, 2, 5, 28]) (by decide)]
+    rw [bvDot_filter_eq (n := 40) (xs := [0, 2, 5, 28]) (by decide)]
     simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor]
-    rw [phi5_preserves _ _ 36 (by decide) (by decide) (by decide) (by decide),
-      phi5_preserves _ _ 0 (by decide) (by decide) (by decide) (by decide),
-      phi5_preserves _ _ 2 (by decide) (by decide) (by decide) (by decide),
-      phi5_preserves _ _ 5 (by decide) (by decide) (by decide) (by decide),
-      phi5_preserves _ _ 28 (by decide) (by decide) (by decide) (by decide)]
+    rw [phi5_preserves _ _ 36, phi5_preserves _ _ 0, phi5_preserves _ _ 2,
+      phi5_preserves _ _ 5, phi5_preserves _ _ 28]
     cases obs2 <;> cases w.getLsbD 0 <;> cases w.getLsbD 1 <;>
       cases w.getLsbD 2 <;> cases w.getLsbD 5 <;> cases w.getLsbD 28 <;>
       cases w.getLsbD 36 <;> rfl
@@ -912,144 +877,107 @@ theorem phiEquiv38_bit36 (out : Out2) (w : BitVec 40) :
 theorem phiEquiv38_bit28 (out : Out2) (w : BitVec 40) :
     (phiEquiv38 out w).getLsbD 28 = !(c9e3.eval out w) := by
   simp only [phiEquiv38, Equiv.trans_apply]
-  rw [phi241_preserves _ _ 28 (by decide) (by decide) (by decide),
-    phi3_preserves _ _ 28 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)]
+  rw [phi241_preserves _ _ 28, phi3_preserves _ _ 28]
   simp only [phi9, Equiv.trans_apply]
-  rw [getLsbD_shearBit_eq ⟨28, by decide⟩]
-  rw [bvDot_filter_eq (n := 40) (xs := [2]) (by decide)]
+  rw [getLsbD_shearBit_eq ⟨28, by decide⟩, bvDot_filter_eq (n := 40) (xs := [2]) (by decide)]
   simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor]
-  rw [getLsbD_shearBit_ne _ _ _ _ _ 28 (by decide) (by decide),
-    getLsbD_shearBit_ne _ _ _ _ _ 2 (by decide) (by decide),
-    phi5_preserves _ _ 28 (by decide) (by decide) (by decide) (by decide),
-    phi5_preserves _ _ 2 (by decide) (by decide) (by decide) (by decide)]
+  rw [getLsbD_shearBit_ne _ _ _ _ _ 28, getLsbD_shearBit_ne _ _ _ _ _ 2,
+    phi5_preserves _ _ 28, phi5_preserves _ _ 2]
   rw [AffineBit.eval, show c9e3.const = false from rfl, Bool.xor_false]
   generalize bvDot c9e3.obsMask (packOut2 out) = obs3
-  rw [bvDot_filter_eq (xs := [2, 28]) (by decide)]
+  rw [bvDot_filter_eq (n := 40) (xs := [2, 28]) (by decide)]
   simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor]
   cases obs3 <;> cases w.getLsbD 2 <;> cases w.getLsbD 28 <;> rfl
 
 theorem phiEquiv38_bit18 (out : Out2) (w : BitVec 40) :
     (phiEquiv38 out w).getLsbD 18 = c3a.eval out w := by
-  simp only [phiEquiv38, Equiv.trans_apply]
-  rw [phi241_preserves _ _ 18 (by decide) (by decide) (by decide),
-    phi3_preserves _ _ 18 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide),
-    phi9_preserves _ _ 18 (by decide) (by decide) (by decide),
-    phi5_preserves _ _ 18 (by decide) (by decide) (by decide) (by decide)]
-  rw [AffineBit.eval, show c3a.obsMask = 0x0#128 from rfl, bvDot_zero_obs, Bool.false_xor,
-    show c3a.const = false from rfl, Bool.xor_false]
-  rw [bvDot_filter_eq (xs := [18]) (by decide)]
+  rw [phiEquiv38_preserves_untouched out w 18,
+    AffineBit.eval, show c3a.obsMask = 0x0#128 from rfl, bvDot_zero_obs, Bool.false_xor,
+    show c3a.const = false from rfl, Bool.xor_false,
+    bvDot_filter_eq (n := 40) (xs := [18]) (by decide)]
   simp [List.foldl_cons, List.foldl_nil]
 
 theorem phiEquiv38_bit8 (out : Out2) (w : BitVec 40) :
     (phiEquiv38 out w).getLsbD 8 = c3b.eval out w := by
   simp only [phiEquiv38, Equiv.trans_apply]
-  rw [phi241_preserves _ _ 8 (by decide) (by decide) (by decide)]
+  rw [phi241_preserves _ _ 8]
   simp only [phi3, Equiv.trans_apply]
-  rw [getLsbD_shearBit_ne _ _ _ _ _ 8 (by decide) (by decide),
-    getLsbD_shearBit_ne _ _ _ _ _ 8 (by decide) (by decide),
-    getLsbD_shearBit_ne _ _ _ _ _ 8 (by decide) (by decide),
-    getLsbD_shearBit_ne _ _ _ _ _ 8 (by decide) (by decide),
-    getLsbD_shearBit_eq ⟨8, by decide⟩]
-  rw [bvDot_filter_eq (xs := [18, 19, 20]) (by decide)]
+  rw [getLsbD_shearBit_ne _ _ _ _ _ 8, getLsbD_shearBit_ne _ _ _ _ _ 8,
+    getLsbD_shearBit_ne _ _ _ _ _ 8, getLsbD_shearBit_ne _ _ _ _ _ 8,
+    getLsbD_shearBit_eq ⟨8, by decide⟩,
+    bvDot_filter_eq (n := 40) (xs := [18, 19, 20]) (by decide)]
   simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor]
-  rw [phi9_preserves _ _ 8 (by decide) (by decide) (by decide),
-    phi9_preserves _ _ 18 (by decide) (by decide) (by decide),
-    phi9_preserves _ _ 19 (by decide) (by decide) (by decide),
-    phi9_preserves _ _ 20 (by decide) (by decide) (by decide),
-    phi5_preserves _ _ 8 (by decide) (by decide) (by decide) (by decide),
-    phi5_preserves _ _ 18 (by decide) (by decide) (by decide) (by decide),
-    phi5_preserves _ _ 19 (by decide) (by decide) (by decide) (by decide),
-    phi5_preserves _ _ 20 (by decide) (by decide) (by decide) (by decide)]
+  rw [phi9_preserves _ _ 8, phi9_preserves _ _ 18, phi9_preserves _ _ 19, phi9_preserves _ _ 20,
+    phi5_preserves _ _ 8, phi5_preserves _ _ 18, phi5_preserves _ _ 19, phi5_preserves _ _ 20]
   rw [AffineBit.eval, show c3b.const = false from rfl, Bool.xor_false]
   generalize bvDot c3b.obsMask (packOut2 out) = obs3b
-  rw [bvDot_filter_eq (xs := [8, 18, 19, 20]) (by decide)]
+  rw [bvDot_filter_eq (n := 40) (xs := [8, 18, 19, 20]) (by decide)]
   simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor]
   ac_rfl
 
 theorem phiEquiv38_bit23 (out : Out2) (w : BitVec 40) :
     (phiEquiv38 out w).getLsbD 23 = c3c.eval out w := by
   simp only [phiEquiv38, Equiv.trans_apply]
-  rw [phi241_preserves _ _ 23 (by decide) (by decide) (by decide)]
+  rw [phi241_preserves _ _ 23]
   simp only [phi3, Equiv.trans_apply]
-  rw [getLsbD_shearBit_eq ⟨23, by decide⟩]
-  rw [bvDot_filter_eq (n := 40) (xs := [18]) (by decide)]
+  rw [getLsbD_shearBit_eq ⟨23, by decide⟩, bvDot_filter_eq (n := 40) (xs := [18]) (by decide)]
   simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor]
-  rw [getLsbD_shearBit_ne _ _ _ _ _ 23 (by decide) (by decide),
-    getLsbD_shearBit_ne _ _ _ _ _ 23 (by decide) (by decide),
-    getLsbD_shearBit_ne _ _ _ _ _ 23 (by decide) (by decide),
-    getLsbD_shearBit_ne _ _ _ _ _ 23 (by decide) (by decide),
-    getLsbD_shearBit_ne _ _ _ _ _ 18 (by decide) (by decide),
-    getLsbD_shearBit_ne _ _ _ _ _ 18 (by decide) (by decide),
-    getLsbD_shearBit_ne _ _ _ _ _ 18 (by decide) (by decide),
-    getLsbD_shearBit_ne _ _ _ _ _ 18 (by decide) (by decide),
-    phi9_preserves _ _ 23 (by decide) (by decide) (by decide),
-    phi9_preserves _ _ 18 (by decide) (by decide) (by decide),
-    phi5_preserves _ _ 23 (by decide) (by decide) (by decide) (by decide),
-    phi5_preserves _ _ 18 (by decide) (by decide) (by decide) (by decide)]
+  rw [getLsbD_shearBit_ne _ _ _ _ _ 23, getLsbD_shearBit_ne _ _ _ _ _ 23,
+    getLsbD_shearBit_ne _ _ _ _ _ 23, getLsbD_shearBit_ne _ _ _ _ _ 23,
+    getLsbD_shearBit_ne _ _ _ _ _ 18, getLsbD_shearBit_ne _ _ _ _ _ 18,
+    getLsbD_shearBit_ne _ _ _ _ _ 18, getLsbD_shearBit_ne _ _ _ _ _ 18,
+    phi9_preserves _ _ 23, phi9_preserves _ _ 18,
+    phi5_preserves _ _ 23, phi5_preserves _ _ 18]
   rw [AffineBit.eval, show c3c.const = false from rfl, Bool.xor_false]
   generalize bvDot c3c.obsMask (packOut2 out) = obs3c
-  rw [bvDot_filter_eq (xs := [18, 23]) (by decide)]
+  rw [bvDot_filter_eq (n := 40) (xs := [18, 23]) (by decide)]
   simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor]
   ac_rfl
 
 theorem phiEquiv38_bit13 (out : Out2) (w : BitVec 40) :
     (phiEquiv38 out w).getLsbD 13 = c5a.eval out w := by
   simp only [phiEquiv38, Equiv.trans_apply]
-  rw [phi241_preserves _ _ 13 (by decide) (by decide) (by decide),
-    phi3_preserves _ _ 13 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide),
-    phi9_preserves _ _ 13 (by decide) (by decide) (by decide)]
+  rw [phi241_preserves _ _ 13, phi3_preserves _ _ 13, phi9_preserves _ _ 13]
   simp only [phi5, Equiv.trans_apply]
-  rw [getLsbD_shearBit_eq ⟨13, by decide⟩]
-  rw [bvDot_filter_eq (n := 40) (xs := [0, 15]) (by decide)]
+  rw [getLsbD_shearBit_eq ⟨13, by decide⟩, bvDot_filter_eq (n := 40) (xs := [0, 15]) (by decide)]
   simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor]
-  rw [getLsbD_shearBit_ne _ _ _ _ _ 13 (by decide) (by decide),
-    getLsbD_shearBit_ne _ _ _ _ _ 13 (by decide) (by decide),
-    getLsbD_shearBit_ne _ _ _ _ _ 0 (by decide) (by decide),
-    getLsbD_shearBit_ne _ _ _ _ _ 0 (by decide) (by decide),
-    getLsbD_shearBit_ne _ _ _ _ _ 15 (by decide) (by decide),
-    getLsbD_shearBit_ne _ _ _ _ _ 15 (by decide) (by decide)]
+  rw [getLsbD_shearBit_ne _ _ _ _ _ 13, getLsbD_shearBit_ne _ _ _ _ _ 13,
+    getLsbD_shearBit_ne _ _ _ _ _ 0, getLsbD_shearBit_ne _ _ _ _ _ 0,
+    getLsbD_shearBit_ne _ _ _ _ _ 15, getLsbD_shearBit_ne _ _ _ _ _ 15]
   rw [AffineBit.eval, show c5a.obsMask = 0x0#128 from rfl, bvDot_zero_obs, Bool.false_xor,
-    show c5a.const = false from rfl, Bool.xor_false]
-  rw [bvDot_filter_eq (xs := [0, 13, 15]) (by decide)]
+    show c5a.const = false from rfl, Bool.xor_false,
+    bvDot_filter_eq (n := 40) (xs := [0, 13, 15]) (by decide)]
   simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor]
   ac_rfl
 
 theorem phiEquiv38_bit31 (out : Out2) (w : BitVec 40) :
     (phiEquiv38 out w).getLsbD 31 = c5b.eval out w := by
   simp only [phiEquiv38, Equiv.trans_apply]
-  rw [phi241_preserves _ _ 31 (by decide) (by decide) (by decide),
-    phi3_preserves _ _ 31 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide),
-    phi9_preserves _ _ 31 (by decide) (by decide) (by decide)]
+  rw [phi241_preserves _ _ 31, phi3_preserves _ _ 31, phi9_preserves _ _ 31]
   simp only [phi5, Equiv.trans_apply]
-  rw [getLsbD_shearBit_ne _ _ _ _ _ 31 (by decide) (by decide),
-    getLsbD_shearBit_ne _ _ _ _ _ 31 (by decide) (by decide),
-    getLsbD_shearBit_eq ⟨31, by decide⟩]
-  rw [bvDot_filter_eq (xs := [0, 7, 13, 15, 21, 27]) (by decide)]
+  rw [getLsbD_shearBit_ne _ _ _ _ _ 31, getLsbD_shearBit_ne _ _ _ _ _ 31,
+    getLsbD_shearBit_eq ⟨31, by decide⟩,
+    bvDot_filter_eq (n := 40) (xs := [0, 7, 13, 15, 21, 27]) (by decide)]
   simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor]
   rw [AffineBit.eval, show c5b.const = false from rfl, Bool.xor_false]
   generalize bvDot c5b.obsMask (packOut2 out) = obs5b
-  rw [bvDot_filter_eq (xs := [0, 7, 13, 15, 21, 27, 31]) (by decide)]
+  rw [bvDot_filter_eq (n := 40) (xs := [0, 7, 13, 15, 21, 27, 31]) (by decide)]
   simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor]
   ac_rfl
 
 theorem phiEquiv38_bit26 (out : Out2) (w : BitVec 40) :
     (phiEquiv38 out w).getLsbD 26 = c5c.eval out w := by
   simp only [phiEquiv38, Equiv.trans_apply]
-  rw [phi241_preserves _ _ 26 (by decide) (by decide) (by decide),
-    phi3_preserves _ _ 26 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide),
-    phi9_preserves _ _ 26 (by decide) (by decide) (by decide)]
+  rw [phi241_preserves _ _ 26, phi3_preserves _ _ 26, phi9_preserves _ _ 26]
   simp only [phi5, Equiv.trans_apply]
-  rw [getLsbD_shearBit_ne _ _ _ _ _ 26 (by decide) (by decide),
-    getLsbD_shearBit_eq ⟨26, by decide⟩]
-  rw [bvDot_filter_eq (n := 40) (xs := [0, 13, 15]) (by decide)]
+  rw [getLsbD_shearBit_ne _ _ _ _ _ 26, getLsbD_shearBit_eq ⟨26, by decide⟩,
+    bvDot_filter_eq (n := 40) (xs := [0, 13, 15]) (by decide)]
   simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor]
-  rw [getLsbD_shearBit_ne _ _ _ _ _ 26 (by decide) (by decide),
-    getLsbD_shearBit_ne _ _ _ _ _ 0 (by decide) (by decide),
-    getLsbD_shearBit_ne _ _ _ _ _ 13 (by decide) (by decide),
-    getLsbD_shearBit_ne _ _ _ _ _ 15 (by decide) (by decide)]
+  rw [getLsbD_shearBit_ne _ _ _ _ _ 26, getLsbD_shearBit_ne _ _ _ _ _ 0,
+    getLsbD_shearBit_ne _ _ _ _ _ 13, getLsbD_shearBit_ne _ _ _ _ _ 15]
   rw [AffineBit.eval, show c5c.const = false from rfl, Bool.xor_false]
   generalize bvDot c5c.obsMask (packOut2 out) = obs5c
-  rw [bvDot_filter_eq (xs := [0, 13, 15, 26]) (by decide)]
+  rw [bvDot_filter_eq (n := 40) (xs := [0, 13, 15, 26]) (by decide)]
   simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor]
   ac_rfl
 
@@ -1485,41 +1413,21 @@ theorem decomp148_sound (s : In2) :
 
 /-! ### Expressing the 15 new forms in `(phiEquiv38 out w, obs4 out)` coordinates -/
 
-theorem phiEquiv38_preserves_untouched (out : Out2) (w : BitVec 40) (i : Nat) (hi : i < 40)
-    (h241a : i ≠ 39) (h241b : i ≠ 12)
-    (h3a : i ≠ 8) (h3b : i ≠ 29) (h3c : i ≠ 25) (h3d : i ≠ 24) (h3e : i ≠ 23)
-    (h9a : i ≠ 36) (h9b : i ≠ 28)
-    (h5a : i ≠ 31) (h5b : i ≠ 26) (h5c : i ≠ 13) :
-    (phiEquiv38 out w).getLsbD i = w.getLsbD i := by
-  simp only [phiEquiv38, Equiv.trans_apply]
-  rw [phi241_preserves _ _ i hi h241a h241b,
-    phi3_preserves _ _ i hi h3a h3b h3c h3d h3e,
-    phi9_preserves _ _ i hi h9a h9b,
-    phi5_preserves _ _ i hi h5a h5b h5c]
-
 theorem phiEquiv38_bit15 (out : Out2) (w : BitVec 40) :
     (phiEquiv38 out w).getLsbD 15 = w.getLsbD 15 :=
-  phiEquiv38_preserves_untouched out w 15 (by decide)
-    (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
-    (by decide) (by decide) (by decide) (by decide) (by decide)
+  phiEquiv38_preserves_untouched out w 15
 
 theorem phiEquiv38_bit33 (out : Out2) (w : BitVec 40) :
     (phiEquiv38 out w).getLsbD 33 = w.getLsbD 33 :=
-  phiEquiv38_preserves_untouched out w 33 (by decide)
-    (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
-    (by decide) (by decide) (by decide) (by decide) (by decide)
+  phiEquiv38_preserves_untouched out w 33
 
 theorem phiEquiv38_bit37 (out : Out2) (w : BitVec 40) :
     (phiEquiv38 out w).getLsbD 37 = w.getLsbD 37 :=
-  phiEquiv38_preserves_untouched out w 37 (by decide)
-    (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
-    (by decide) (by decide) (by decide) (by decide) (by decide)
+  phiEquiv38_preserves_untouched out w 37
 
 theorem phiEquiv38_bit38 (out : Out2) (w : BitVec 40) :
     (phiEquiv38 out w).getLsbD 38 = w.getLsbD 38 :=
-  phiEquiv38_preserves_untouched out w 38 (by decide)
-    (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
-    (by decide) (by decide) (by decide) (by decide) (by decide)
+  phiEquiv38_preserves_untouched out w 38
 
 /-- The 4 observation bits `(o93, o110, o14, o31)` of `packOut2 out` governing Component 2. -/
 def obs4 (out : Out2) : BitVec 4 :=
