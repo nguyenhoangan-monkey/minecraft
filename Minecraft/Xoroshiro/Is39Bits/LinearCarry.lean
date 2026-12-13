@@ -393,7 +393,8 @@ theorem synth_row_step (sys : LinearCarrySystem)
     apply bvToVec_injective
     rw [bvToVec_foldl_xor, bvToVec_zero, zero_add]
     exact hsum
-  simp [checkStep, hdst, List.all_eq_true.mpr hsrcs, hfold]
+  simp [checkStep, Step.dst, Step.inputs, Step.justified,
+    hdst, List.all_eq_true.mpr hsrcs, hfold]
 
 theorem synth_rows_steps (sys : LinearCarrySystem)
     (rs : List Nat) (k : BitVec sys.nRows)
@@ -432,10 +433,12 @@ theorem exists_carry_step (sys : LinearCarrySystem)
   have hc := hasCarry_eq_true.mpr hmem
   cases rel with
   | carry2 dst x y =>
-    exact ⟨.carry2 dst x y, _, by simp_all [carryPreIndices, checkStep, carryInBounds],
+    exact ⟨.carry2 dst x y, _,
+      by simp_all [carryPreIndices, checkStep, Step.dst, Step.inputs, Step.justified, carryInBounds],
       knownSubspace_or_one_shiftLeft sys k hb.1⟩
   | carry3 dst x y cin =>
-    exact ⟨.carry3 dst x y cin, _, by simp_all [carryPreIndices, checkStep, carryInBounds],
+    exact ⟨.carry3 dst x y cin, _,
+      by simp_all [carryPreIndices, checkStep, Step.dst, Step.inputs, Step.justified, carryInBounds],
       knownSubspace_or_one_shiftLeft sys k hb.1⟩
 
 theorem synth_reachable_steps (sys : LinearCarrySystem) (hwf : SystemWellFormed sys)
@@ -497,34 +500,28 @@ theorem checkStep_sound (sys : LinearCarrySystem)
     (hstep : checkStep sys k s = some k') :
     knownSubspace sys k' = knownSubspace sys k ∨
     CarryStep sys (knownSubspace sys k) (knownSubspace sys k') := by
+  simp only [checkStep, Option.ite_none_right_eq_some, Option.some.injEq,
+    Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, and_assoc] at hstep
+  obtain ⟨hdst, hinputs, hjust, rfl⟩ := hstep
   cases s with
   | xor dst srcs =>
-    simp only [checkStep, Option.ite_none_right_eq_some, Option.some.injEq,
-      Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, beq_iff_eq] at hstep
-    obtain ⟨⟨⟨hdst, hsrcs⟩, hvec⟩, rfl⟩ := hstep
+    simp only [Step.dst, Step.inputs, Step.justified, beq_iff_eq] at hdst hinputs hjust ⊢
     left
     refine knownSubspace_or_of_mem sys hdst ?_
-    rw [rowVec, ← hvec, bvToVec_foldl_xor, bvToVec_zero, zero_add]
+    rw [rowVec, ← hjust, bvToVec_foldl_xor, bvToVec_zero, zero_add]
     refine list_sum_mem fun _ hv => ?_
     obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hv
-    exact known_mem_subspace sys (hsrcs r hr)
+    exact known_mem_subspace sys (hinputs r hr)
   | carry2 dst x y =>
-    simp only [checkStep, Option.ite_none_right_eq_some, Option.some.injEq,
-      Bool.and_eq_true, decide_eq_true_eq] at hstep
-    obtain ⟨⟨⟨⟨hdst, hx⟩, hy⟩, hmem⟩, rfl⟩ := hstep
     right
     rw [knownSubspace_or_one_shiftLeft sys k hdst]
-    exact .fire (.carry2 dst x y) (hasCarry_eq_true.mp hmem)
-      (by simp [carryPreIndices, known_mem_subspace sys hx, known_mem_subspace sys hy])
+    exact .fire (.carry2 dst x y) (hasCarry_eq_true.mp hjust)
+      fun r hr => known_mem_subspace sys (hinputs r hr)
   | carry3 dst x y cin =>
-    simp only [checkStep, Option.ite_none_right_eq_some, Option.some.injEq,
-      Bool.and_eq_true, decide_eq_true_eq] at hstep
-    obtain ⟨⟨⟨⟨⟨hdst, hx⟩, hy⟩, hcin⟩, hmem⟩, rfl⟩ := hstep
     right
     rw [knownSubspace_or_one_shiftLeft sys k hdst]
-    exact .fire (.carry3 dst x y cin) (hasCarry_eq_true.mp hmem)
-      (by simp [carryPreIndices, known_mem_subspace sys hx,
-        known_mem_subspace sys hy, known_mem_subspace sys hcin])
+    exact .fire (.carry3 dst x y cin) (hasCarry_eq_true.mp hjust)
+      fun r hr => known_mem_subspace sys (hinputs r hr)
 
 theorem checkSteps_sound (sys : LinearCarrySystem)
     (steps : List Step) (k k' : BitVec sys.nRows)
@@ -635,8 +632,8 @@ equivilent to the concrete circuits that we have.
 -/
 theorem xoroshiroSystem_wf : SystemWellFormed xoroshiroSystem := by
   refine ⟨fun r hr => ?_, fun r hr => ?_, ?_⟩
-  · simp only [xoroshiroSystem, List.mem_append, List.mem_range'] at hr ⊢; omega
-  · simp only [xoroshiroSystem, List.mem_range] at hr ⊢; omega
+  · simp only [xoroshiroSystem, regIndices, List.mem_append, List.mem_range'] at hr ⊢; omega
+  · simp only [xoroshiroSystem, regIndices, List.mem_append, List.mem_range'_1] at hr ⊢; omega
   · simp only [xoroshiroSystem, List.mem_append, or_assoc]
     rintro rel (h | h | h | h) <;>
       refine gate_carryChain_lt768 _ _ _ _ ?_ ?_ ?_ rel h <;> decide
@@ -644,7 +641,7 @@ theorem xoroshiroSystem_wf : SystemWellFormed xoroshiroSystem := by
 theorem xoroshiroSystem_targets_mask :
     ∀ r ∈ xoroshiroSystem.targets, isMaskRow r := by
   intro r hr
-  simp only [xoroshiroSystem, List.mem_range] at hr
+  simp only [xoroshiroSystem, regIndices, List.mem_append, List.mem_range'_1] at hr
   simp only [isMaskRow]; omega
 
 theorem carryChain_mask (rc rx ry : Nat) (rotX : Bool)
@@ -982,7 +979,7 @@ theorem padCircuit_check (circ : Circuit) (d : Nat)
   cases h2 : markKnown xoroshiroSystem.nRows circ.guesses k1 with
   | none => simp [h1, h2] at hcheck
   | some k2 =>
-  have h448_obs : 448 ∈ xoroshiroSystem.obs := by simp [xoroshiroSystem, List.mem_range']
+  have h448_obs : 448 ∈ xoroshiroSystem.obs := by simp [xoroshiroSystem, regIndices, List.mem_range']
   have h448_k2 : k2.getLsbD 448 = true :=
     markKnown_getLsbD_mono h2 (markKnown_getLsbD_mem h1 h448_obs)
   have h2' : markKnown xoroshiroSystem.nRows (circ.guesses ++ List.replicate d 448) k1 = some k2 :=

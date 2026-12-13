@@ -365,14 +365,16 @@ public def regRow : Nat → Nat → BitVec 384
     (List.range 63).map fun k =>
       .carry3 (rc * 64 + (k + 1)) (idxX (k + 1)) (ry * 64 + (k + 1)) (rc * 64 + k)
 
+@[expose] public def regIndices (r : Nat) : List Nat := List.range' (r * 64) 64
+
 @[expose] public def xoroshiroSystem : LinearCarrySystem :=
   { nRows   := 768
     nCols   := 384
     rows    := Array.ofFn fun (idx : Fin 768) => regRow (idx.val / 64) (idx.val % 64)
     carries := carryChain 4 0 1 ++ carryChain 6 5 0 true ++
                carryChain 8 2 3 ++ carryChain 10 9 2 true
-    obs     := List.range' 448 64 ++ List.range' 704 64
-    targets := List.range 128 }
+    obs     := regIndices 7 ++ regIndices 11
+    targets := regIndices 0 ++ regIndices 1 }
 
 public def carry (x y : BitVec 64) : BitVec 64 := (x &&& y) ||| ((x ^^^ y) &&& ~~~(x + y))
 
@@ -513,7 +515,7 @@ theorem represents_reg (lo hi : BitVec 64) :
   | 8, _  => exact h8  | 9, _  => exact h9  | 10, _ => exact h10 | 11, _ => exact h11
   | _ + 12, h => omega
 
-theorem evalRow_reg (lo hi : BitVec 64) (r i : Nat) (hi' : i < 64)
+theorem evalRow_reg (lo hi : BitVec 64) (r i : Nat) (hi64 : i < 64)
     (hr : r < 12 := by decide) :
     xoroshiroSystem.evalRow (packBasis lo hi) (r * 64 + i) = (reg lo hi r).getLsbD i := by
   have hlt : r * 64 + i < 768 := by omega
@@ -525,22 +527,22 @@ theorem evalRow_reg (lo hi : BitVec 64) (r i : Nat) (hi' : i < 64)
   simp only [xoroshiroSystem, Array.getElem_ofFn,
              show (r * 64 + i) / 64 = r by omega,
              show (r * 64 + i) % 64 = i by omega]
-  exact represents_reg lo hi r hr i hi'
+  exact represents_reg lo hi r hr i hi64
 
 public theorem carryChain_ok (lo hi : BitVec 64) (rc rx ry : Nat) (rotX : Bool)
-    (hrc : rc < 12) (hrx : rx < 12) (hry : ry < 12)
     (hcarry : reg lo hi rc =
       carry (cond rotX (rotl (reg lo hi rx) 17) (reg lo hi rx)) (reg lo hi ry))
-    {rel : CarryRel} (hrel : rel ∈ carryChain rc rx ry rotX) :
+    {rel : CarryRel} (hrel : rel ∈ carryChain rc rx ry rotX)
+    (hrc : rc < 12 := by decide) (hrx : rx < 12 := by decide) (hry : ry < 12 := by decide) :
     rel.holds (xoroshiroSystem.evalRow (packBasis lo hi)) := by
   let x := cond rotX (rotl (reg lo hi rx) 17) (reg lo hi rx)
   let y := reg lo hi ry
-  have hx (i : Nat) (hi' : i < 64) :
+  have hx (i : Nat) (hi64 : i < 64) :
       xoroshiroSystem.evalRow (packBasis lo hi) (rx * 64 + cond rotX ((i + 47) % 64) i) =
         x.getLsbD i := by
     cases rotX
-    · exact evalRow_reg lo hi rx i hi' hrx
-    · rw [show x = rotl (reg lo hi rx) 17 from rfl, getLsbD_rotl _ 17 i hi']
+    · exact evalRow_reg lo hi rx i hi64 hrx
+    · rw [show x = rotl (reg lo hi rx) 17 from rfl, getLsbD_rotl _ 17 i hi64]
       exact evalRow_reg lo hi rx _ (Nat.mod_lt _ (by decide)) hrx
   simp only [carryChain, List.mem_cons, List.mem_map, List.mem_range] at hrel
   rcases hrel with rfl | ⟨k, hk, rfl⟩
@@ -559,47 +561,53 @@ public theorem carryChain_ok (lo hi : BitVec 64) (rc rx ry : Nat) (rotX : Bool)
 -- Model & public entry points
 -- ============================================================================
 
+theorem packTrace_regIndices (lo hi : BitVec 64) (a b : Nat)
+    (ha : a < 12 := by decide) (hb : b < 12 := by decide) :
+    packTrace (xoroshiroSystem.evalRow (packBasis lo hi)) (regIndices a ++ regIndices b) =
+      (reg lo hi b ++ reg lo hi a).cast (by simp [regIndices]) := by
+  apply BitVec.eq_of_getLsbD_eq
+  intro j hj
+  have hj128 : j < 128 := by simpa [regIndices] using hj
+  rw [getLsbD_packTrace _ _ j hj, BitVec.getLsbD_cast, BitVec.getLsbD_append]
+  by_cases hlt : j < 64
+  · simp only [hlt, ite_true]
+    rw [show (regIndices a ++ regIndices b)[j] = a * 64 + j by
+      simp [regIndices, List.getElem_append_left, hlt]]
+    exact evalRow_reg lo hi a j hlt ha
+  · simp only [hlt, ite_false]
+    rw [show (regIndices a ++ regIndices b)[j] = b * 64 + (j - 64) by
+      simp [regIndices, List.getElem_append_right, show 64 ≤ j by omega]]
+    exact evalRow_reg lo hi b (j - 64) (by omega) hb
+
+theorem Xoroshiro_eq_reg (lo hi : BitVec 64) :
+    Xoroshiro (lo, hi) = (reg lo hi 7, reg lo hi 11) := rfl
+
 @[expose] public def xoroshiroModel : SystemModel xoroshiroSystem Xoroshiro where
   basisOf    := fun (lo, hi) => packBasis lo hi
-  extractObs := fun y => BitVec.cast (by simp [xoroshiroSystem]) (y.2 ++ y.1)
+  extractObs := fun y => BitVec.cast (by simp [xoroshiroSystem, regIndices]) (y.2 ++ y.1)
   packTarget := fun v => (BitVec.extractLsb' 0 64 v, BitVec.extractLsb' 64 64 v)
   carries_ok := by
     intro ⟨lo, hi⟩ rel hrel
-    simp only [xoroshiroSystem, List.mem_append] at hrel
-    rcases hrel with ((h | h) | h) | h
-    · exact carryChain_ok lo hi 4 0 1 false (by decide) (by decide) (by decide) rfl h
-    · exact carryChain_ok lo hi 6 5 0 true  (by decide) (by decide) (by decide) rfl h
-    · exact carryChain_ok lo hi 8 2 3 false (by decide) (by decide) (by decide) rfl h
-    · exact carryChain_ok lo hi 10 9 2 true (by decide) (by decide) (by decide) rfl h
+    simp only [xoroshiroSystem, List.mem_append, or_assoc] at hrel
+    rcases hrel with h | h | h | h
+    · exact carryChain_ok lo hi 4 0 1 false rfl h
+    · exact carryChain_ok lo hi 6 5 0 true rfl h
+    · exact carryChain_ok lo hi 8 2 3 false rfl h
+    · exact carryChain_ok lo hi 10 9 2 true rfl h
   obs_ok := by
     intro ⟨lo, hi⟩
     dsimp only
-    apply BitVec.eq_of_getLsbD_eq; intro j hj
-    have hjw : j < 128 := by simpa [xoroshiroSystem] using hj
-    rw [getLsbD_packTrace _ _ j hj, BitVec.getLsbD_cast, BitVec.getLsbD_append]
-    by_cases hlt : j < 64
-    · simp only [hlt, ite_true]
-      rw [show xoroshiroSystem.obs[j] = 7 * 64 + j by
-        simp [xoroshiroSystem, List.getElem_append_left, hlt]]
-      exact (evalRow_reg lo hi 7 j hlt).symm
-    · simp only [hlt, ite_false]
-      rw [show xoroshiroSystem.obs[j] = 11 * 64 + (j - 64) by
-        simp [xoroshiroSystem, List.getElem_append_right, show 64 ≤ j by omega]]
-      exact (evalRow_reg lo hi 11 (j - 64) (by omega)).symm
+    rw [Xoroshiro_eq_reg]
+    exact (packTrace_regIndices lo hi 7 11).symm
   target_ok := by
     intro ⟨lo, hi⟩
     dsimp only
-    apply Prod.ext <;> (apply BitVec.eq_of_getLsbD_eq; intro i hi')
-    · have hlen : i < xoroshiroSystem.targets.length := by simp [xoroshiroSystem]; omega
-      simp only [BitVec.getLsbD_extractLsb', hi', decide_true, Bool.true_and, Nat.zero_add,
-                 getLsbD_packTrace _ _ i hlen]
-      rw [show xoroshiroSystem.targets[i] = 0 * 64 + i by simp [xoroshiroSystem]]
-      exact evalRow_reg lo hi 0 i hi'
-    · have hlen : 64 + i < xoroshiroSystem.targets.length := by simp [xoroshiroSystem]; omega
-      simp only [BitVec.getLsbD_extractLsb', hi', decide_true, Bool.true_and,
-                 getLsbD_packTrace _ _ (64 + i) hlen]
-      rw [show xoroshiroSystem.targets[64 + i] = 1 * 64 + i by simp [xoroshiroSystem]]
-      exact evalRow_reg lo hi 1 i hi'
+    have htargets : packTrace (xoroshiroSystem.evalRow (packBasis lo hi)) xoroshiroSystem.targets =
+        (reg lo hi 1 ++ reg lo hi 0).cast (by simp [xoroshiroSystem, regIndices]) :=
+      packTrace_regIndices lo hi 0 1
+    rw [htargets, BitVec.extractLsb'_cast, BitVec.extractLsb'_cast,
+      BitVec.extractLsb'_append_eq_right, BitVec.extractLsb'_append_eq_left]
+    rfl
 
 @[expose] public def mkXoroshiroSolution (circ : Circuit)
     (h : circ.check xoroshiroSystem = true) :
