@@ -81,16 +81,20 @@ def exactMinWeight (c0 : Nat) (basis : Array Nat) (limit : Nat := basis.size) : 
   let mut best := c0
   let mut bestW := popcountNat c0
   if limit == 0 || bestW <= 1 then return (best, bestW)
+  let weights := basis.map popcountNat
   let mut cand := c0
+  let mut candW := bestW
   let mut prevGray : Nat := 0
   for g in [1 : 1 <<< limit] do
     let gray := g ^^^ (g >>> 1)
-    cand := cand ^^^ basis.getD (ctzUInt64 (UInt64.ofNat (gray ^^^ prevGray))) 0
+    let k := ctzUInt64 (UInt64.ofNat (gray ^^^ prevGray))
+    let v := basis.getD k 0
+    candW := candW + weights.getD k 0 - 2 * popcountNat (cand &&& v)
+    cand := cand ^^^ v
     prevGray := gray
-    let w := popcountNat cand
-    if w < bestW then
+    if candW < bestW then
       best := cand
-      bestW := w
+      bestW := candW
       if bestW <= 1 then break
   return (best, bestW)
 
@@ -152,12 +156,11 @@ def refineRep (curRep curW newNull : Nat) (basis : Array Nat)
     if w1 < bestW then
       best := shifted
       bestW := w1
-    for (_, lvec) in light do
+    for (lw, lvec) in light do
       if lvec != newNull then
-        let cand := shifted ^^^ lvec
-        let w := popcountNat cand
+        let w := w1 + lw - 2 * popcountNat (shifted &&& lvec)
         if w < bestW then
-          best := cand
+          best := shifted ^^^ lvec
           bestW := w
     if bestW < curW then
       return greedyDescent best bestW basis light
@@ -167,170 +170,239 @@ def refineRep (curRep curW newNull : Nat) (basis : Array Nat)
 -- Incremental GF(2) circuit synthesizer
 -- ============================================================================
 
-public def synthesizeCircuit (sys : LinearCarrySystem) (guesses : List Nat) :
-    Except String Circuit := Id.run do
-  let nRows := sys.nRows
-  let mut known := Array.replicate nRows false
-  let mut pivCols : Array Nat := #[]
-  let mut pivWork : Array Nat := #[]
-  let mut pivComb : Array Nat := #[]
-  let mut nullBasis : Array Nat := #[]
-  let mut light : Array (Nat × Nat) := #[]
+def reduceAgainstPivots (pivCols pivWork pivComb : Array Nat) (vec comb : Nat) : Nat × Nat := Id.run do
+  let mut vec := vec
+  let mut comb := comb
+  for p in [:pivCols.size] do
+    if vec.testBit (pivCols.getD p 0) then
+      vec := vec ^^^ pivWork.getD p 0
+      comb := comb ^^^ pivComb.getD p 0
+  return (vec, comb)
 
-  -- Build initial sequential-pivot echelon basis from `obs` and `guesses`
+structure DepRow where
+  row : Nat
+  rep : Nat
+  weight : Nat
+deriving Inhabited
+
+structure Echelon where
+  known : Array Bool
+  pivCols : Array Nat
+  pivWork : Array Nat
+  pivComb : Array Nat
+  nullBasis : Array Nat
+  light : Array (Nat × Nat)
+
+def Echelon.empty (nRows : Nat) : Echelon where
+  known := Array.replicate nRows false
+  pivCols := #[]
+  pivWork := #[]
+  pivComb := #[]
+  nullBasis := #[]
+  light := #[]
+
+def Echelon.noteKnown (ech : Echelon) (r : Nat) : Echelon :=
+  { ech with known := ech.known.setIfInBounds r true }
+
+def Echelon.addNull (ech : Echelon) (vec : Nat) : Echelon :=
+  { ech with
+    nullBasis := ech.nullBasis.push vec
+    light := insertLight ech.light vec (popcountNat vec) }
+
+def Echelon.absorbRow (ech : Echelon) (sys : LinearCarrySystem) (r : Nat) : Echelon := Id.run do
+  if !(r < sys.nRows && !ech.known.getD r false) then
+    return ech
+  let ech := ech.noteKnown r
+  let (v, c) := reduceAgainstPivots ech.pivCols ech.pivWork ech.pivComb (sys.row r).toNat (1 <<< r)
+  if v == 0 then
+    return ech.addNull c
+  else
+    return { ech with
+      pivCols := ech.pivCols.push (ctzNat v)
+      pivWork := ech.pivWork.push v
+      pivComb := ech.pivComb.push c }
+
+-- Build initial sequential-pivot echelon basis from `obs` and `guesses`
+def buildInitialEchelon (sys : LinearCarrySystem) (guesses : List Nat) : Echelon := Id.run do
+  let mut ech := Echelon.empty sys.nRows
   for r in sys.obs ++ guesses do
-    if r < nRows && !known.getD r false then
-      known := known.setIfInBounds r true
-      let mut v := (sys.row r).toNat
-      let mut c := 1 <<< r
-      for p in [:pivCols.size] do
-        if v.testBit (pivCols.getD p 0) then
-          v := v ^^^ pivWork.getD p 0
-          c := c ^^^ pivComb.getD p 0
-      if v == 0 then
-        nullBasis := nullBasis.push c
-        light := insertLight light c (popcountNat c)
-      else
-        pivCols := pivCols.push (ctzNat v)
-        pivWork := pivWork.push v
-        pivComb := pivComb.push c
+    ech := ech.absorbRow sys r
+  return ech
 
-  -- Reduce every unknown row once against the initial pivots
-  let mut remWork := Array.replicate nRows 0
-  let mut remComb := Array.replicate nRows 0
+structure Residual where
+  remWork : Array Nat
+  remComb : Array Nat
+  unknowns : Array Nat
+  depRows : Array DepRow
+
+-- Reduce every unknown row once against the initial pivots
+def reduceUnknowns (sys : LinearCarrySystem) (ech : Echelon) : Residual := Id.run do
+  let mut remWork := Array.replicate sys.nRows 0
+  let mut remComb := Array.replicate sys.nRows 0
   let mut unknowns : Array Nat := #[]
-  let mut depRows : Array (Nat × Nat × Nat) := #[]
-
-  for r in [:nRows] do
-    if !known.getD r false then
-      let mut v := (sys.row r).toNat
-      let mut c : Nat := 0
-      for p in [:pivCols.size] do
-        if v.testBit (pivCols.getD p 0) then
-          v := v ^^^ pivWork.getD p 0
-          c := c ^^^ pivComb.getD p 0
+  let mut depRows : Array DepRow := #[]
+  for r in [:sys.nRows] do
+    if !ech.known.getD r false then
+      let (v, c) := reduceAgainstPivots ech.pivCols ech.pivWork ech.pivComb (sys.row r).toNat 0
       if v == 0 then
-        let (rep, w) := minWeightRep c nullBasis light
-        depRows := depRows.push (r, rep, w)
+        let (rep, w) := minWeightRep c ech.nullBasis ech.light
+        depRows := depRows.push { row := r, rep, weight := w }
       else
         remWork := remWork.setIfInBounds r v
         remComb := remComb.setIfInBounds r c
         unknowns := unknowns.push r
+  return { remWork, remComb, unknowns, depRows }
 
-  let mut carries : Array CarryRel := sys.carries.toArray
-  let mut steps : Array Step := #[]
+def pickLightestDep (depRows : Array DepRow) : Nat × DepRow := Id.run do
+  let mut bestIdx : Nat := 0
+  let mut best := depRows.getD 0 default
+  for i in [1 : depRows.size] do
+    let e := depRows.getD i default
+    if e.weight < best.weight || (e.weight == best.weight && e.row < best.row) then
+      bestIdx := i
+      best := e
+  return (bestIdx, best)
 
-  for _ in [:nRows] do
-    if !depRows.isEmpty then
-      let mut bestIdx : Nat := 0
-      let mut bestEntry := depRows.getD 0 (0, 0, 0)
-      for i in [1 : depRows.size] do
-        let e := depRows.getD i (0, 0, 0)
-        if e.2.2 < bestEntry.2.2 || (e.2.2 == bestEntry.2.2 && e.1 < bestEntry.1) then
-          bestIdx := i
-          bestEntry := e
-      let (dst, rep, w) := bestEntry
-      let lastIdx := depRows.size - 1
-      if bestIdx != lastIdx then
-        depRows := depRows.setIfInBounds bestIdx (depRows.getD lastIdx (0, 0, 0))
-      depRows := depRows.pop
+def removeDep (depRows : Array DepRow) (idx : Nat) : Array DepRow :=
+  let lastIdx := depRows.size - 1
+  let depRows :=
+    if idx != lastIdx then depRows.setIfInBounds idx (depRows.getD lastIdx default) else depRows
+  depRows.pop
 
-      steps := steps.push (.xor dst (bitsOfNat rep))
-      known := known.setIfInBounds dst true
+def refineDepRows (depRows : Array DepRow) (newNull : Nat)
+    (nullBasis : Array Nat) (light : Array (Nat × Nat)) : Array DepRow := Id.run do
+  let mut depRows := depRows
+  for i in [:depRows.size] do
+    let dep := depRows.getD i default
+    let (rep, w) := refineRep dep.rep dep.weight newNull nullBasis light
+    if w < dep.weight then
+      depRows := depRows.setIfInBounds i { dep with rep, weight := w }
+  return depRows
 
-      -- Sparse nullspace generator `rep ^^^ (1 <<< dst)` (weight `w + 1`)
-      let newNull := rep ^^^ (1 <<< dst)
-      nullBasis := nullBasis.push newNull
-      light := insertLight light newNull (w + 1)
+def commitXorDep (ech : Echelon) (depRows : Array DepRow) (dep : DepRow) :
+    Echelon × Array DepRow × Step :=
+  let step : Step := .xor dep.row (bitsOfNat dep.rep)
+  let ech := ech.noteKnown dep.row
+  -- Sparse nullspace generator `rep ^^^ (1 <<< dst)` (weight `w + 1`)
+  let newNull := dep.rep ^^^ (1 <<< dep.row)
+  let nullBasis := ech.nullBasis.push newNull
+  let light := insertLight ech.light newNull (dep.weight + 1)
+  let ech := { ech with nullBasis, light }
+  (ech, refineDepRows depRows newNull nullBasis light, step)
 
-      for i in [:depRows.size] do
-        let (u, curRep, curW) := depRows.getD i (0, 0, 0)
-        let (rep', w') := refineRep curRep curW newNull nullBasis light
-        if w' < curW then
-          depRows := depRows.setIfInBounds i (u, rep', w')
-    else
-      let mut fired : Option (Step × Nat) := none
-      let mut nextCarries : Array CarryRel := #[]
-      for rel in carries do
-        match fired with
-        | some _ => nextCarries := nextCarries.push rel
-        | none =>
-          match rel with
-          | .carry2 d x y =>
-            if known.getD d false then
-              pure ()
-            else if known.getD x false && known.getD y false then
-              fired := some (.carry2 d x y, d)
-            else
-              nextCarries := nextCarries.push rel
-          | .carry3 d x y cin =>
-            if known.getD d false then
-              pure ()
-            else if known.getD x false && known.getD y false && known.getD cin false then
-              fired := some (.carry3 d x y cin, d)
-            else
-              nextCarries := nextCarries.push rel
-      carries := nextCarries
-      match fired with
-      | none => break
-      | some (step, dst) =>
-        steps := steps.push step
-        known := known.setIfInBounds dst true
-        let pivV := remWork.getD dst 0
-        let pivC := remComb.getD dst 0 ^^^ (1 <<< dst)
-        if pivV == 0 then
-          nullBasis := nullBasis.push pivC
-          light := insertLight light pivC (popcountNat pivC)
+inductive CarryFate where
+  | discard
+  | ready (step : Step) (dst : Nat)
+  | blocked
+
+def carryFate (known : Array Bool) : CarryRel → CarryFate
+  | .carry2 d x y =>
+    if known.getD d false then .discard
+    else if known.getD x false && known.getD y false then .ready (.carry2 d x y) d
+    else .blocked
+  | .carry3 d x y cin =>
+    if known.getD d false then .discard
+    else if known.getD x false && known.getD y false && known.getD cin false then
+      .ready (.carry3 d x y cin) d
+    else .blocked
+
+def fireFirstCarry (known : Array Bool) (carries : Array CarryRel) :
+    Option (Step × Nat) × Array CarryRel := Id.run do
+  let mut fired : Option (Step × Nat) := none
+  let mut kept : Array CarryRel := #[]
+  for rel in carries do
+    match fired with
+    | some _ => kept := kept.push rel
+    | none =>
+      match carryFate known rel with
+      | .discard => pure ()
+      | .ready step dst => fired := some (step, dst)
+      | .blocked => kept := kept.push rel
+  return (fired, kept)
+
+def eliminateColumn (ech : Echelon) (rem : Residual) (dst pivV pivC : Nat) :
+    Echelon × Residual := Id.run do
+  if pivV == 0 then
+    return (ech.addNull pivC, rem)
+  let col := ctzNat pivV
+  let mut depRows := rem.depRows
+  let mut remWork := rem.remWork
+  let mut remComb := rem.remComb
+  let mut unknowns : Array Nat := #[]
+  for u in rem.unknowns do
+    if u != dst then
+      let v := remWork.getD u 0
+      if v.testBit col then
+        let v' := v ^^^ pivV
+        let c' := remComb.getD u 0 ^^^ pivC
+        if v' == 0 then
+          let (rep, w) := minWeightRep c' ech.nullBasis ech.light
+          depRows := depRows.push { row := u, rep, weight := w }
         else
-          let col := ctzNat pivV
-          let mut nextUnknowns : Array Nat := #[]
-          for u in unknowns do
-            if u != dst then
-              let v := remWork.getD u 0
-              if v.testBit col then
-                let v' := v ^^^ pivV
-                let c' := remComb.getD u 0 ^^^ pivC
-                if v' == 0 then
-                  let (rep, w) := minWeightRep c' nullBasis light
-                  depRows := depRows.push (u, rep, w)
-                else
-                  remWork := remWork.setIfInBounds u v'
-                  remComb := remComb.setIfInBounds u c'
-                  nextUnknowns := nextUnknowns.push u
-              else
-                nextUnknowns := nextUnknowns.push u
-          unknowns := nextUnknowns
+          remWork := remWork.setIfInBounds u v'
+          remComb := remComb.setIfInBounds u c'
+          unknowns := unknowns.push u
+      else
+        unknowns := unknowns.push u
+  return (ech, { remWork, remComb, unknowns, depRows })
 
-  let missing := sys.targets.filter (fun r => !known.getD r false)
-  if !missing.isEmpty then
-    return .error s!"Incomplete derivation; missing {missing.length} target bits (first: {missing.take 8})"
+def commitCarry (ech : Echelon) (rem : Residual) (dst : Nat) : Echelon × Residual :=
+  let ech := ech.noteKnown dst
+  let pivV := rem.remWork.getD dst 0
+  let pivC := rem.remComb.getD dst 0 ^^^ (1 <<< dst)
+  eliminateColumn ech rem dst pivV pivC
 
-  -- Backward dead-code pruning from `sys.targets`
+def deriveStep (ech : Echelon) (rem : Residual) (carries : Array CarryRel) :
+    Option (Echelon × Residual × Array CarryRel × Step) := Id.run do
+  if !rem.depRows.isEmpty then
+    let (idx, dep) := pickLightestDep rem.depRows
+    let (ech, depRows, step) := commitXorDep ech (removeDep rem.depRows idx) dep
+    return some (ech, { rem with depRows }, carries, step)
+  let (fired, carries) := fireFirstCarry ech.known carries
+  match fired with
+  | none => return none
+  | some (step, dst) =>
+    let (ech, rem) := commitCarry ech rem dst
+    return some (ech, rem, carries, step)
+
+def deriveSteps (initEch : Echelon) (initRem : Residual) (initCarries : Array CarryRel)
+    (nRows : Nat) : Echelon × Array Step := Id.run do
+  let mut ech := initEch
+  let mut rem := initRem
+  let mut carries := initCarries
+  let mut steps : Array Step := #[]
+  for _ in [:nRows] do
+    match deriveStep ech rem carries with
+    | none => break
+    | some (ech', rem', carries', step) =>
+      ech := ech'
+      rem := rem'
+      carries := carries'
+      steps := steps.push step
+  return (ech, steps)
+
+-- Backward dead-code pruning from `sys.targets`
+def pruneDeadSteps (nRows : Nat) (targets : List Nat) (steps : Array Step) : List Step := Id.run do
   let mut live := Array.replicate nRows false
-  for r in sys.targets do
+  for r in targets do
     live := live.setIfInBounds r true
-
   let mut pruned : List Step := []
   for s in steps.reverse do
-    match s with
-    | .xor d xs =>
-      if live.getD d false then
-        pruned := s :: pruned
-        for src in xs do
-          live := live.setIfInBounds src true
-    | .carry2 d x y =>
-      if live.getD d false then
-        pruned := s :: pruned
-        live := live.setIfInBounds x true
-        live := live.setIfInBounds y true
-    | .carry3 d x y c =>
-      if live.getD d false then
-        pruned := s :: pruned
-        live := live.setIfInBounds x true
-        live := live.setIfInBounds y true
-        live := live.setIfInBounds c true
+    if live.getD s.dst false then
+      pruned := s :: pruned
+      for src in s.inputs do
+        live := live.setIfInBounds src true
+  return pruned
 
-  return .ok { guesses, steps := pruned }
+public def synthesizeCircuit (sys : LinearCarrySystem) (guesses : List Nat) :
+    Except String Circuit := Id.run do
+  let ech := buildInitialEchelon sys guesses
+  let rem := reduceUnknowns sys ech
+  let (ech, steps) := deriveSteps ech rem sys.carries.toArray sys.nRows
+  let missing := sys.targets.filter (fun r => !ech.known.getD r false)
+  if !missing.isEmpty then
+    return .error s!"Incomplete derivation; missing {missing.length} target bits (first: {missing.take 8})"
+  return .ok { guesses, steps := pruneDeadSteps sys.nRows sys.targets steps }
 
 -- ============================================================================
 -- Xoroshiro `Xoroshiro` system builder (w=64, a=49, b=21, c=28, d=17)

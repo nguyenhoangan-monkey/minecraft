@@ -57,3 +57,32 @@ public theorem exists_grandConjecture_tight :
       Conjecture2b_ConcreteCostClass UFast tetraMaxGates ∧
       GrandConjecture_Tight UFast N :=
   ⟨ConcreteUFast tetraMaxGates, tetraN, concreteCostClass tetraMaxGates, grandConjectureTight⟩
+
+public theorem grandConjecture2pow38 :
+    GrandConjecture_2pow38 (ConcreteUFast tetraMaxGates38) := by
+  have : NeZero (2 ^ 38) := ⟨by decide⟩
+  obtain ⟨hGuess, hAdv3, _⟩ :=
+    generalPrunedHook (ConcreteUFast tetraMaxGates38) (2 ^ 38) 40 tetraCirc tetraCirc_check
+      tetraCirc_guesses_len tetraUnranker2pow38 ⟨tetraUnrank2pow38Spec, by decide, rfl⟩
+  exact ⟨hGuess, hAdv3⟩
+
+public theorem exists_grandConjecture_2pow38 :
+    ∃ UFast : UnrankerClass,
+      Conjecture2b_ConcreteCostClass UFast tetraMaxGates38 ∧
+      GrandConjecture_2pow38 UFast :=
+  ⟨ConcreteUFast tetraMaxGates38, concreteCostClass tetraMaxGates38, grandConjecture2pow38⟩
+
+public theorem grandConjectureTight38 :
+    GrandConjecture_Tight (ConcreteUFast tetraMaxGates38) tetraN38 := by
+  have : NeZero tetraN38 := ⟨by decide⟩
+  obtain ⟨hGuess, hAdv3, _⟩ :=
+    generalPrunedHook (ConcreteUFast tetraMaxGates38) tetraN38 40 tetraCirc tetraCirc_check
+      tetraCirc_guesses_len tetraUnranker38 ⟨tetraUnrank38Spec, by decide, rfl⟩
+  exact ⟨by decide, by decide, hGuess, hAdv3⟩
+
+public theorem exists_grandConjecture_tight38 :
+    ∃ (UFast : UnrankerClass) (N : Nat),
+      Conjecture2b_ConcreteCostClass UFast tetraMaxGates38 ∧
+      GrandConjecture_Tight UFast N :=
+  ⟨ConcreteUFast tetraMaxGates38, tetraN38, concreteCostClass tetraMaxGates38,
+    grandConjectureTight38⟩

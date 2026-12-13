@@ -144,6 +144,22 @@ def GrandConjecture_2pow39 (UFast : UnrankerClass) : Prop :=
   Hypothesis_2pow39 next64Double (PrunedCircuitIRFast UFast) ∧
   Next64Twice_2pow39 next64TripleGen (PrunedCircuitIRFast UFast)
 
+def Hypothesis_2pow38
+    (From2NextLongs : In2 → Out2)
+    (Fast : DecoderXoro) : Prop :=
+  HaveToGuessXTimes From2NextLongs Fast (2 ^ 38)
+
+def Next64Twice_2pow38
+    (From3NextLongs : Cslib.Crypto.PRG.Generator In2 Out3)
+    (Fast : DecoderXoro) : Prop :=
+  ∀ ε : ℝ≥0, (ε : ℝ) < ((2 ^ 38 : Nat) : ℝ)⁻¹ - ((2 ^ 64 : Nat) : ℝ)⁻¹ →
+    ¬ From3NextLongs.Secure
+        (SingleShotAdmissible Fast From3NextLongs proj3to2) ε
+
+def GrandConjecture_2pow38 (UFast : UnrankerClass) : Prop :=
+  Hypothesis_2pow38 next64Double (PrunedCircuitIRFast UFast) ∧
+  Next64Twice_2pow38 next64TripleGen (PrunedCircuitIRFast UFast)
+
 /--
 General form for any certified worst-case volume `N` achieved by intersecting
 coupled tetrahedra (such as crayon muncher's ~2^35.5 geometry).

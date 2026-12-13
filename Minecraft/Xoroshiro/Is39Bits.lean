@@ -1,11 +1,11 @@
 module
 
-public import Minecraft.Xoroshiro.Is39Bits.Statements
-public import Minecraft.Xoroshiro.Is39Bits.LinearCarry
-public import Minecraft.Xoroshiro.Is39Bits.Pruning
-public import Minecraft.Xoroshiro.Is39Bits.AntiCheat
-public import Minecraft.Xoroshiro.Is39Bits.Tetrahedron
-public import Minecraft.Xoroshiro.Is39Bits.Unranker
+import Minecraft.Xoroshiro.Is39Bits.Statements
+import Minecraft.Xoroshiro.Is39Bits.LinearCarry
+import Minecraft.Xoroshiro.Is39Bits.Pruning
+import Minecraft.Xoroshiro.Is39Bits.AntiCheat
+import Minecraft.Xoroshiro.Is39Bits.Tetrahedron
+import Minecraft.Xoroshiro.Is39Bits.Unranker
 public import Minecraft.Xoroshiro.Is39Bits.Bounds
 
 
@@ -64,10 +64,22 @@ theorem grand_conjecture_2pow39_proof :
       GrandConjecture_2pow39 UFast :=
   exists_grandConjecture_2pow39
 
+theorem grand_conjecture_2pow38_proof :
+    ∃ UFast : UnrankerClass,
+      Conjecture2b_ConcreteCostClass UFast tetraMaxGates38 ∧
+      GrandConjecture_2pow38 UFast :=
+  exists_grandConjecture_2pow38
+
 theorem grand_conjecture_tight_proof :
     ∃ (UFast : UnrankerClass) (N : Nat),
       Conjecture2b_ConcreteCostClass UFast tetraMaxGates ∧
       GrandConjecture_Tight UFast N :=
   exists_grandConjecture_tight
+
+theorem grand_conjecture_tight38_proof :
+    ∃ (UFast : UnrankerClass) (N : Nat),
+      Conjecture2b_ConcreteCostClass UFast tetraMaxGates38 ∧
+      GrandConjecture_Tight UFast N :=
+  exists_grandConjecture_tight38
 
 end
