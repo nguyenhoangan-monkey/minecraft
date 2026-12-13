@@ -1,10 +1,6 @@
 module
 
-public import Minecraft.Xoroshiro.Is39Bits.Definition
-public import Minecraft.Xoroshiro.Is39Bits.Model
 public import Minecraft.Xoroshiro.Is39Bits.Statements
-
-@[expose] public section
 
 /-! ## Concrete Bounded-Gate Affine + LUT Unranker Class (`Conjecture2b`) -/
 
@@ -12,7 +8,7 @@ def rawCounterSpec (k : Nat) : AffineLUTSpec (2 ^ k) k where
   eval     := fun _ g => BitVec.ofFin g
   gateCost := 0
 
-def ConcreteUFast (maxGates : Nat) : UnrankerClass :=
+@[expose] public def ConcreteUFast (maxGates : Nat) : UnrankerClass :=
   fun N k f => ∃ spec : AffineLUTSpec N k, spec.gateCost ≤ maxGates ∧ f = spec.eval
 
 theorem allowsRawUnrank_concreteUFast (maxGates : Nat) :
@@ -38,5 +34,3 @@ public theorem concreteCostClass (maxGates : Nat) :
 public theorem exists_concreteCostClass (maxGates : Nat) :
     ∃ UFast : UnrankerClass, Conjecture2b_ConcreteCostClass UFast maxGates :=
   ⟨ConcreteUFast maxGates, concreteCostClass maxGates⟩
-
-end

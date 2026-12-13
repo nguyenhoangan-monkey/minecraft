@@ -1,11 +1,8 @@
 module
 
-public import Minecraft.Xoroshiro.Is39Bits.Definition
-public import Minecraft.Xoroshiro.Is39Bits.Model
 public import Minecraft.Xoroshiro.Is39Bits.Statements
-public import Minecraft.Xoroshiro.Is39Bits.AntiCheat
-public import Minecraft.Xoroshiro.Is39Bits.Tetrahedron
-public import Minecraft.Xoroshiro.Circuit.IR
+import Minecraft.Xoroshiro.Is39Bits.AntiCheat
+import all Minecraft.Xoroshiro.Is39Bits.Tetrahedron
 
 /-!
 # Conjecture 4: Worst-Case Volume and Verified Unranker
@@ -19,11 +16,6 @@ candidate volume is `tetraN = 27 * 2^34 = 463,856,467,968 < 2^39 < 2^40`, unifor
 `Conjecture4b_FastTetraUnranker`.
 -/
 
-@[expose] public section
-
-namespace Minecraft.Xoroshiro.Is39Bits
-
-/-- Pack a Boolean function `Fin n → Bool` into an `n`-bit vector with `f i` at LSB index `i`. -/
 def bvOfFn {n : Nat} (f : Fin n → Bool) : BitVec n :=
   BitVec.cast (List.length_range (n := n))
     (packTrace (fun i => if h : i < n then f ⟨i, h⟩ else false) (List.range n))
@@ -78,46 +70,46 @@ theorem bvDot_packOut2_obs49 (out : Out2) :
   simp
 
 theorem bvDot_guess_23_24 (w : BitVec 40) :
-    bvDot (0x0001800000#40) w = w.getLsbD 23 ^^ w.getLsbD 24 := by
+    bvDot (0x0001800000#40) w = (w.getLsbD 23 ^^ w.getLsbD 24) := by
   rw [bvDot_eq_foldl_filter]
   have hfilt : ((List.range 40).filter fun i => (0x0001800000#40 : BitVec 40).getLsbD i) =
       [23, 24] := by decide
-  rw [hfilt]; simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor]
+  rw [hfilt, List.foldl_cons, List.foldl_cons, List.foldl_nil, Bool.false_xor]
 
 theorem bvDot_guess_19 (w : BitVec 40) :
     bvDot (0x0000080000#40) w = w.getLsbD 19 := by
   rw [bvDot_eq_foldl_filter]
   have hfilt : ((List.range 40).filter fun i => (0x0000080000#40 : BitVec 40).getLsbD i) =
       [19] := by decide
-  rw [hfilt]; simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor]
+  rw [hfilt, List.foldl_cons, List.foldl_nil, Bool.false_xor]
 
 theorem bvDot_guess_24_25 (w : BitVec 40) :
-    bvDot (0x0003000000#40) w = w.getLsbD 24 ^^ w.getLsbD 25 := by
+    bvDot (0x0003000000#40) w = (w.getLsbD 24 ^^ w.getLsbD 25) := by
   rw [bvDot_eq_foldl_filter]
   have hfilt : ((List.range 40).filter fun i => (0x0003000000#40 : BitVec 40).getLsbD i) =
       [24, 25] := by decide
-  rw [hfilt]; simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor]
+  rw [hfilt, List.foldl_cons, List.foldl_cons, List.foldl_nil, Bool.false_xor]
 
 theorem bvDot_guess_24_29 (w : BitVec 40) :
-    bvDot (0x0021000000#40) w = w.getLsbD 24 ^^ w.getLsbD 29 := by
+    bvDot (0x0021000000#40) w = (w.getLsbD 24 ^^ w.getLsbD 29) := by
   rw [bvDot_eq_foldl_filter]
   have hfilt : ((List.range 40).filter fun i => (0x0021000000#40 : BitVec 40).getLsbD i) =
       [24, 29] := by decide
-  rw [hfilt]; simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor]
+  rw [hfilt, List.foldl_cons, List.foldl_cons, List.foldl_nil, Bool.false_xor]
 
 theorem bvDot_guess_12_39 (w : BitVec 40) :
-    bvDot (0x8000001000#40) w = w.getLsbD 12 ^^ w.getLsbD 39 := by
+    bvDot (0x8000001000#40) w = (w.getLsbD 12 ^^ w.getLsbD 39) := by
   rw [bvDot_eq_foldl_filter]
   have hfilt : ((List.range 40).filter fun i => (0x8000001000#40 : BitVec 40).getLsbD i) =
       [12, 39] := by decide
-  rw [hfilt]; simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor]
+  rw [hfilt, List.foldl_cons, List.foldl_cons, List.foldl_nil, Bool.false_xor]
 
 theorem bvDot_guess_12 (w : BitVec 40) :
     bvDot (0x0000001000#40) w = w.getLsbD 12 := by
   rw [bvDot_eq_foldl_filter]
   have hfilt : ((List.range 40).filter fun i => (0x0000001000#40 : BitVec 40).getLsbD i) =
       [12] := by decide
-  rw [hfilt]; simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor]
+  rw [hfilt, List.foldl_cons, List.foldl_nil, Bool.false_xor]
 
 /-- The six affine coordinates enforced by `tetraConstraints`: three independent pairs
 whose `(true, true)` outcomes are excluded. -/
@@ -128,7 +120,6 @@ def triCoord3 (w : BitVec 40) : Bool := w.getLsbD 24 ^^ w.getLsbD 29
 def triCoord4 (w : BitVec 40) : Bool := w.getLsbD 12 ^^ w.getLsbD 39
 def triCoord5 (out : Out2) (w : BitVec 40) : Bool := out.2.getLsbD 49 ^^ w.getLsbD 12
 
-/-- Concrete Boolean expansion of `SatisfiesPolytope tetraConstraints out w`. -/
 theorem satisfiesPolytope_tetraConstraints_iff (out : Out2) (w : BitVec 40) :
     SatisfiesPolytope tetraConstraints out w ↔
       InTriangle (triCoord0 w) (triCoord1 w) ∧
@@ -154,7 +145,6 @@ def phiFwd (o49 : Bool) (w : BitVec 40) : BitVec 40 :=
     else if i.1 = 39 then w.getLsbD 12 ^^ w.getLsbD 39
     else w.getLsbD i.1
 
-/-- Inverse triangular affine shear recovering `w` from the sheared coordinates. -/
 def phiInv (o49 : Bool) (y : BitVec 40) : BitVec 40 :=
   bvOfFn fun i =>
     if i.1 = 12 then o49 ^^ y.getLsbD 12
@@ -180,7 +170,7 @@ theorem phiInv_phiFwd (o49 : Bool) (w : BitVec 40) :
         · subst h29; simp [phiFwd, BitVec.getLsbD_eq_getElem]
         · by_cases h39 : i = 39
           · subst h39; simp [phiFwd, BitVec.getLsbD_eq_getElem]
-          · simp [phiFwd, BitVec.getLsbD_eq_getElem, h12, h23, h25, h29, h39]
+          · simp [phiFwd, BitVec.getLsbD_eq_getElem, hi, h12, h23, h25, h29, h39]
 
 theorem phiFwd_phiInv (o49 : Bool) (y : BitVec 40) :
     phiFwd o49 (phiInv o49 y) = y := by
@@ -199,9 +189,8 @@ theorem phiFwd_phiInv (o49 : Bool) (y : BitVec 40) :
         · by_cases h39 : i = 39
           · subst h39; simp [phiInv, BitVec.getLsbD_eq_getElem]
             cases o49 <;> cases y[12] <;> cases y[39] <;> rfl
-          · simp [phiInv, BitVec.getLsbD_eq_getElem, h12, h23, h25, h29, h39]
+          · simp [phiInv, BitVec.getLsbD_eq_getElem, hi, h12, h23, h25, h29, h39]
 
-/-- For each output `out`, `phiEquiv out` is an explicit bijection on `BitVec 40`. -/
 def phiEquiv (out : Out2) : BitVec 40 ≃ BitVec 40 where
   toFun := phiFwd (out.2.getLsbD 49)
   invFun := phiInv (out.2.getLsbD 49)
@@ -230,7 +219,6 @@ def swap6 (i : Fin 40) : Fin 40 :=
 theorem swap6_invol (i : Fin 40) : swap6 (swap6 i) = i := by
   fin_cases i <;> rfl
 
-/-- Permute bits of a 40-bit vector by the involution `swap6`. -/
 def permuteBitVec (v : BitVec 40) : BitVec 40 :=
   bvOfFn fun i => v.getLsbD (swap6 i).1
 
@@ -283,14 +271,11 @@ def splitEquiv : BitVec 40 ≃ BitVec 6 × BitVec 34 where
       rw [getLsbD_bvOfFn _ i hi, getLsbD_bvOfFn _ (6 + i) (by omega)]
       simp
 
-/-- Complete coordinate equivalence mapping the 3 triangle pairs into `BitVec 6` and the 34 free
-bits into `BitVec 34`. -/
 def totalEquiv (out : Out2) : BitVec 40 ≃ BitVec 6 × BitVec 34 :=
   (phiEquiv out).trans (permuteEquiv.trans splitEquiv)
 
 /-! ### Exact surviving-set volume (`Conjecture4a_WorstCaseVolume`) -/
 
-/-- Valid 6-bit patterns corresponding to three independent projected triangles. -/
 def Valid6 (u : BitVec 6) : Bool :=
   (!(u.getLsbD 0 && u.getLsbD 1)) &&
   (!(u.getLsbD 2 && u.getLsbD 3)) &&
@@ -323,9 +308,7 @@ theorem satisfiesPolytope_iff_valid6 (out : Out2) (w : BitVec 40) :
 theorem card_valid6 : (Finset.univ.filter fun u : BitVec 6 => Valid6 u = true).card = 27 := by
   decide
 
-/-- Exact worst-case surviving volume after intersecting the three projected triangles:
-`27 * 2^34 = 463,856,467,968 < 2^39`. -/
-def tetraN : Nat := 27 * 2 ^ 34
+@[expose] public def tetraN : Nat := 27 * 2 ^ 34
 
 theorem tetraVolume_eq (out : Out2) :
     (Finset.univ.filter fun w : BitVec 40 => SatisfiesPolytope tetraConstraints out w).card =
@@ -357,22 +340,19 @@ theorem tetraVolume_eq (out : Out2) :
   rw [hu, hr]
   rfl
 
-/-- Proof of Conjecture 4a: every output has at most `tetraN = 27 * 2^34` valid candidates. -/
 theorem tetraWorstCaseVolume : Conjecture4a_WorstCaseVolume tetraConstraints tetraN := by
   intro out
   exact le_of_eq (tetraVolume_eq out)
 
-theorem exists_worstCaseVolume :
+public theorem exists_worstCaseVolume :
     ∃ (k : Nat) (cs : List (TetrahedronConstraint k)) (N : Nat),
       0 < N ∧ N < 2 ^ 40 ∧ Conjecture4a_WorstCaseVolume cs N :=
   ⟨40, tetraConstraints, tetraN, by decide, by decide, tetraWorstCaseVolume⟩
 
 /-! ### Exact and `2^39`-padded verified unrankers (`Conjecture4b_FastTetraUnranker`) -/
 
-/-- Upper bound on the affine + LUT gate cost of `tetraUnrank`. -/
-def tetraMaxGates : Nat := 16
+@[expose] public def tetraMaxGates : Nat := 16
 
-/-- 3-entry LUT mapping `0, 1, 2` to the three valid 2-bit pairs `(0, 0), (1, 0), (0, 1)`. -/
 def tri3LUT (d : Nat) : Bool × Bool :=
   if d = 0 then (false, false)
   else if d = 1 then (true, false)
@@ -386,7 +366,6 @@ theorem tri3LUT_surj (b0 b1 : Bool) (h : (b0 && b1) = false) :
   · exact ⟨1, by decide, rfl⟩
   · simp at h
 
-/-- Decode an integer index `q < 27` via three base-3 digits into a valid 6-bit vector. -/
 def unrankValid6 (q : Nat) : BitVec 6 :=
   let d0 := tri3LUT (q % 3)
   let d1 := tri3LUT ((q / 3) % 3)
@@ -417,7 +396,6 @@ theorem unrankValid6_surj (u : BitVec 6) (hu : Valid6 u = true) :
   rw [hm0, hm1, hm2, hta0, hta1, hta2, BitVec.getLsbD_eq_getElem hi]
   interval_cases i <;> rfl
 
-/-- Exact bijective unranker mapping `g : Fin tetraN` to a surviving 40-bit guess vector. -/
 def tetraUnrank (out : Out2) (g : Fin tetraN) : BitVec 40 :=
   (totalEquiv out).symm (unrankValid6 (g.1 / 2 ^ 34), BitVec.ofNat 34 (g.1 % 2 ^ 34))
 
@@ -439,7 +417,6 @@ theorem tetraUnrank_surj (out : Out2) (w : BitVec 40)
     rw [hof]
     simp
 
-/-- Verified unranker at the exact worst-case volume `tetraN = 27 * 2^34`. -/
 def tetraUnranker :
     VerifiedUnranker (tetraCirc_guesses_len ▸ mkXoroshiroSolution tetraCirc tetraCirc_check).witness
       tetraN where
@@ -448,26 +425,21 @@ def tetraUnranker :
   witness_valid s := tetraRelaxationSoundness s
   unrank_surj := tetraUnrank_surj
 
-/-- Witness that `tetraUnrank` belongs to `ConcreteUFast tetraMaxGates`. -/
 def tetraUnrankSpec : AffineLUTSpec tetraN 40 where
   eval := tetraUnrank
   gateCost := 6
 
-/-- Proof of Conjecture 4b: verified unranking at volume `tetraN = 27 * 2^34 < 2^39` inside
-`ConcreteUFast tetraMaxGates`. -/
 theorem fastTetraUnranker :
     Conjecture4b_FastTetraUnranker (ConcreteUFast tetraMaxGates) tetraN :=
   ⟨40, tetraCirc, tetraCirc_check, tetraCirc_guesses_len, tetraConstraints, tetraUnranker,
     tetraRelaxationSoundness, tetraWorstCaseVolume, fun _ _ => Iff.rfl,
     ⟨tetraUnrankSpec, by decide, rfl⟩⟩
 
-theorem exists_fastTetraUnranker :
+public theorem exists_fastTetraUnranker :
     ∃ (UFast : UnrankerClass) (N : Nat),
       0 < N ∧ N < 2 ^ 40 ∧ Conjecture4b_FastTetraUnranker UFast N :=
   ⟨ConcreteUFast tetraMaxGates, tetraN, by decide, by decide, fastTetraUnranker⟩
 
-/-- Padded `2^39`-domain unranker delegating indices `g < tetraN` to `tetraUnrank` and clamping
-indices above `tetraN` to `0`. -/
 def tetraUnrank2pow39 (out : Out2) (g : Fin (2 ^ 39)) : BitVec 40 :=
   if h : g.1 < tetraN then tetraUnrank out ⟨g.1, h⟩ else tetraUnrank out ⟨0, by decide⟩
 
@@ -479,7 +451,6 @@ theorem tetraUnrank2pow39_surj (out : Out2) (w : BitVec 40)
   refine ⟨⟨g.1, hg39⟩, ?_⟩
   simp [tetraUnrank2pow39, g.2, hg]
 
-/-- Verified unranker padded to `2^39`, used for `GrandConjecture_2pow39`. -/
 def tetraUnranker2pow39 :
     VerifiedUnranker (tetraCirc_guesses_len ▸ mkXoroshiroSolution tetraCirc tetraCirc_check).witness
       (2 ^ 39) where
@@ -488,18 +459,6 @@ def tetraUnranker2pow39 :
   witness_valid s := tetraRelaxationSoundness s
   unrank_surj := tetraUnrank2pow39_surj
 
-/-- Witness that `tetraUnrank2pow39` belongs to `ConcreteUFast tetraMaxGates`. -/
 def tetraUnrank2pow39Spec : AffineLUTSpec (2 ^ 39) 40 where
   eval := tetraUnrank2pow39
   gateCost := 6
-
-/-- `Conjecture4b_FastTetraUnranker` instantiated at the `2^39` domain size. -/
-theorem fastTetraUnranker2pow39 :
-    Conjecture4b_FastTetraUnranker (ConcreteUFast tetraMaxGates) (2 ^ 39) :=
-  ⟨40, tetraCirc, tetraCirc_check, tetraCirc_guesses_len, tetraConstraints, tetraUnranker2pow39,
-    tetraRelaxationSoundness, fun out => le_trans (tetraWorstCaseVolume out) (by decide),
-    fun _ _ => Iff.rfl, ⟨tetraUnrank2pow39Spec, by decide, rfl⟩⟩
-
-end Minecraft.Xoroshiro.Is39Bits
-
-end

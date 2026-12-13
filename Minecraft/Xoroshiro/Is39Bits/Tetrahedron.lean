@@ -1,14 +1,10 @@
 module
 
-public import Minecraft.Xoroshiro.Is39Bits.Definition
-public import Minecraft.Xoroshiro.Is39Bits.Model
 public import Minecraft.Xoroshiro.Is39Bits.Statements
-public import Minecraft.Xoroshiro.Is39Bits.LinearCarry
+import Minecraft.Xoroshiro.Is39Bits.LinearCarry
 
 meta import Minecraft.Xoroshiro.Circuit.IR
 meta import Minecraft.Xoroshiro.Circuit.Synth
-
-@[expose] public section
 
 /-! ## 1. Local Full-Adder Tetrahedron Law (`Conjecture3a`) -/
 
@@ -395,7 +391,7 @@ theorem tetraCert_valid : checkPolytopeCert tetraCirc.guesses tetraCertList = tr
   obtain ⟨_, rfl, _, _, hcert⟩ := tetraCirc_eq
   exact hcert
 
-public theorem tetraRelaxationSoundness :
+theorem tetraRelaxationSoundness :
     Conjecture3b_RelaxationSoundness tetraCirc tetraCirc_check tetraCirc_guesses_len
       tetraConstraints :=
   satisfiesPolytope_of_cert tetraCirc tetraCirc_check tetraCirc_guesses_len
@@ -407,5 +403,3 @@ public theorem exists_relaxationSoundness :
       Conjecture3b_RelaxationSoundness circ h hk cs :=
   ⟨40, tetraCirc, tetraCirc_check, tetraCirc_guesses_len, tetraConstraints,
     tetraRelaxationSoundness⟩
-
-end

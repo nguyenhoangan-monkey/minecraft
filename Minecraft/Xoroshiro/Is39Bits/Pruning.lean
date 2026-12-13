@@ -1,13 +1,9 @@
 module
 
-public import Minecraft.Xoroshiro.Is39Bits.Definition
-public import Minecraft.Xoroshiro.Is39Bits.Model
 public import Minecraft.Xoroshiro.Is39Bits.Statements
-public import Minecraft.Xoroshiro.Is39Bits.LinearCarry
+import Minecraft.Xoroshiro.Is39Bits.LinearCarry
 
 open scoped NNReal
-
-@[expose] public section
 
 /-! ## 1. Unpruned `ast` embeds into `PrunedCircuitIRFast` (`Conjecture1a`) -/
 
@@ -116,5 +112,3 @@ public theorem generalPrunedHook (UFast : UnrankerClass) :
   intro N k _ circ h hk U hfast
   have hguess := haveToGuessXTimes_of_verifiedUnranker circ h hk U hfast
   exact ⟨hguess, not_secure_triple_of_haveToGuess hguess, not_secure_quadruple_of_haveToGuess hguess⟩
-
-end

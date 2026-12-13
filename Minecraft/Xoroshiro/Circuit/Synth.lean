@@ -103,13 +103,14 @@ def greedyDescent (init initW : Nat) (basis : Array Nat) (light : Array (Nat × 
   while improved do
     improved := false
     for vec in basis do
-      let cand := best ^^^ vec
-      let w := popcountNat cand
-      if w < bestW then
-        best := cand
-        bestW := w
-        improved := true
-        if bestW <= 1 then return (best, bestW)
+      let overlap := popcountNat (best &&& vec)
+      if overlap > 0 then
+        let wv := popcountNat vec
+        if 2 * overlap > wv then
+          best := best ^^^ vec
+          bestW := bestW + wv - 2 * overlap
+          improved := true
+          if bestW <= 1 then return (best, bestW)
   if light.size > 1 then
     improved := true
     while improved do

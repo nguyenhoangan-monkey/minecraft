@@ -5,9 +5,11 @@ public import Minecraft.Xoroshiro.Is39Bits.LinearCarry
 public import Minecraft.Xoroshiro.Is39Bits.Pruning
 public import Minecraft.Xoroshiro.Is39Bits.AntiCheat
 public import Minecraft.Xoroshiro.Is39Bits.Tetrahedron
+public import Minecraft.Xoroshiro.Is39Bits.Unranker
+public import Minecraft.Xoroshiro.Is39Bits.Bounds
 
 
-@[expose] public section
+public section
 
 theorem conjecture1a_noprune_proof : Conjecture1a_NoPrune_LCSRealizability :=
   haveToGuessXTimes_of_solvesLCS
@@ -39,5 +41,33 @@ theorem conjecture3b_proof :
       (hk : circ.guesses.length = k) (cs : List (TetrahedronConstraint k)),
       Conjecture3b_RelaxationSoundness circ h hk cs :=
   exists_relaxationSoundness
+
+theorem conjecture4a_proof :
+    ∃ (k : Nat) (cs : List (TetrahedronConstraint k)) (N : Nat),
+      0 < N ∧ N < 2 ^ 40 ∧ Conjecture4a_WorstCaseVolume cs N :=
+  exists_worstCaseVolume
+
+theorem conjecture4b_proof :
+    ∃ (UFast : UnrankerClass) (N : Nat),
+      0 < N ∧ N < 2 ^ 40 ∧ Conjecture4b_FastTetraUnranker UFast N :=
+  exists_fastTetraUnranker
+
+theorem grand_conjecture_sub2pow40_proof :
+    ∃ UFast : UnrankerClass,
+      Conjecture2b_ConcreteCostClass UFast tetraMaxGates ∧
+      GrandConjecture_Sub2pow40 UFast :=
+  exists_grandConjecture_sub2pow40
+
+theorem grand_conjecture_2pow39_proof :
+    ∃ UFast : UnrankerClass,
+      Conjecture2b_ConcreteCostClass UFast tetraMaxGates ∧
+      GrandConjecture_2pow39 UFast :=
+  exists_grandConjecture_2pow39
+
+theorem grand_conjecture_tight_proof :
+    ∃ (UFast : UnrankerClass) (N : Nat),
+      Conjecture2b_ConcreteCostClass UFast tetraMaxGates ∧
+      GrandConjecture_Tight UFast N :=
+  exists_grandConjecture_tight
 
 end
