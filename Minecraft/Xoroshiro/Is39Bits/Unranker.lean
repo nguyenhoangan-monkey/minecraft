@@ -4,18 +4,6 @@ public import Minecraft.Xoroshiro.Is39Bits.Statements
 import Minecraft.Xoroshiro.Is39Bits.AntiCheat
 import all Minecraft.Xoroshiro.Is39Bits.Tetrahedron
 
-/-!
-# Conjecture 4: Worst-Case Volume and Verified Unranker
-
-For every output pair `out : Out2`, the three linearly independent projected-triangle constraints
-in `tetraConstraints` forbid the bit pattern `(1, 1)` in three independent pairs of affine
-coordinates while leaving the remaining 34 bits unconstrained. Thus the exact surviving
-candidate volume is `tetraN = 27 * 2^34 = 463,856,467,968 < 2^39 < 2^40`, uniformly over all
-`out`. We construct both the exact unranker (`VerifiedUnranker _ tetraN`) and a padded
-`2^39`-domain unranker, proving `Conjecture4a_WorstCaseVolume` and
-`Conjecture4b_FastTetraUnranker`.
--/
-
 def bvOfFn {n : Nat} (f : Fin n → Bool) : BitVec n :=
   BitVec.cast (List.length_range (n := n))
     (packTrace (fun i => if h : i < n then f ⟨i, h⟩ else false) (List.range n))
@@ -132,8 +120,6 @@ theorem satisfiesPolytope_tetraConstraints_iff (out : Out2) (w : BitVec 40) :
     bvDot_guess_12_39, bvDot_guess_12, Bool.false_xor, Bool.xor_false,
     triCoord0, triCoord1, triCoord2, triCoord3, triCoord4, triCoord5]
 
-/-! ### Invertible affine shear on `BitVec 40` -/
-
 /-- Forward triangular affine shear sending the six `triCoord` forms to guess bits
 `23, 19, 25, 29, 39, 12` respectively, leaving bit `24` and all other 34 bits fixed. -/
 def phiFwd (o49 : Bool) (w : BitVec 40) : BitVec 40 :=
@@ -196,8 +182,6 @@ def phiEquiv (out : Out2) : BitVec 40 ≃ BitVec 40 where
   invFun := phiInv (out.2.getLsbD 49)
   left_inv := phiInv_phiFwd (out.2.getLsbD 49)
   right_inv := phiFwd_phiInv (out.2.getLsbD 49)
-
-/-! ### Bit-routing equivalence `BitVec 40 ≃ BitVec 6 × BitVec 34` -/
 
 /-- Involution on `Fin 40` routing the triangle coordinates `{23, 19, 25, 29, 39, 12}`
 into the low six bit positions `{0, 1, 2, 3, 4, 5}`. -/
@@ -274,8 +258,6 @@ def splitEquiv : BitVec 40 ≃ BitVec 6 × BitVec 34 where
 def totalEquiv (out : Out2) : BitVec 40 ≃ BitVec 6 × BitVec 34 :=
   (phiEquiv out).trans (permuteEquiv.trans splitEquiv)
 
-/-! ### Exact surviving-set volume (`Conjecture4a_WorstCaseVolume`) -/
-
 def Valid6 (u : BitVec 6) : Bool :=
   (!(u.getLsbD 0 && u.getLsbD 1)) &&
   (!(u.getLsbD 2 && u.getLsbD 3)) &&
@@ -348,8 +330,6 @@ public theorem exists_worstCaseVolume :
     ∃ (k : Nat) (cs : List (TetrahedronConstraint k)) (N : Nat),
       0 < N ∧ N < 2 ^ 40 ∧ Conjecture4a_WorstCaseVolume cs N :=
   ⟨40, tetraConstraints, tetraN, by decide, by decide, tetraWorstCaseVolume⟩
-
-/-! ### Exact and `2^39`-padded verified unrankers (`Conjecture4b_FastTetraUnranker`) -/
 
 @[expose] public def tetraMaxGates : Nat := 16
 

@@ -5,8 +5,6 @@ import Minecraft.Xoroshiro.Is39Bits.LinearCarry
 
 open scoped NNReal
 
-/-! ## 1. Unpruned `ast` embeds into `PrunedCircuitIRFast` (`Conjecture1a`) -/
-
 theorem ast_subset_prunedCircuitIRFast
     {UFast : UnrankerClass} (hraw : AllowsRawUnrank UFast)
     {N : Nat} {decode : Out2 → Fin N → In2} (h : ast N decode) :
@@ -29,8 +27,6 @@ public theorem haveToGuessXTimes_pruned_of_solvesLCS (UFast : UnrankerClass) :
   fun hraw k G hcard hsol =>
     haveToGuessXTimes_mono (fun _ => ast_subset_prunedCircuitIRFast hraw)
       (haveToGuessXTimes_of_solvesLCS k G hcard hsol)
-
-/-! ## 2. Security bridge helpers and 40-bit calibration (`Conjecture1b`) -/
 
 theorem advantageGap_Out3 (N : Nat) :
     advantageGap Out3 N = (N : ℝ)⁻¹ - ((2 ^ 64 : Nat) : ℝ)⁻¹ := by
@@ -77,8 +73,6 @@ public theorem calibration40 (UFast : UnrankerClass) :
     haveToGuessXTimes_mono (fun _ => ast_subset_prunedCircuitIRFast hraw) hast
   have : NeZero (2 ^ 40) := ⟨by norm_num⟩
   exact ⟨hmask, hast, hpruned, not_secure_triple_of_haveToGuess hpruned⟩
-
-/-! ## 3. Pruned unranker hooks (`Conjecture1d` and `Conjecture1e`) -/
 
 theorem haveToGuessXTimes_of_verifiedUnranker
     {UFast : UnrankerClass} {N k : Nat}

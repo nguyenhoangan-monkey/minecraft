@@ -6,8 +6,6 @@ import Minecraft.Xoroshiro.Is39Bits.LinearCarry
 meta import Minecraft.Xoroshiro.Circuit.IR
 meta import Minecraft.Xoroshiro.Circuit.Synth
 
-/-! ## 1. Local Full-Adder Tetrahedron Law (`Conjecture3a`) -/
-
 public theorem localAdderLaw : Conjecture3a_LocalAdderLaw := by
   intro a b cin
   cases a <;> cases b <;> cases cin <;> decide
@@ -35,8 +33,6 @@ theorem inTriangle_of_inTetrahedron_1_02 {u0 u1 u2 : Bool} (h : InTetrahedron u0
 theorem inTriangle_of_inTetrahedron_2_01 {u0 u1 u2 : Bool} (h : InTetrahedron u0 u1 u2) :
     InTriangle u2 (u0 ^^ u1) := by
   cases u0 <;> cases u1 <;> cases u2 <;> simp_all [InTetrahedron, InTriangle]
-
-/-! ## 2. 384-Bit Row Certificates for `AffineBit` Constraints -/
 
 /-- Row-index layout matching `packOut2 (o1, o2) = o1 ++ o2`: LSB bits `0..63` come from
     `S2_out` (`704..767`) and MSB bits `64..127` come from `S1_out` (`448..511`). -/
@@ -296,8 +292,6 @@ theorem satisfiesPolytope_of_cert {k : Nat} (circ : Circuit)
   simp only [checkPolytopeCert, List.all_eq_true, Bool.and_eq_true] at hcerts
   obtain ⟨hhas, hmatch⟩ := hcerts (c', rel) hpairMem
   exact holds_of_cert circ h hk c' rel hhas hmatch s
-
-/-! ## 3. Concrete 40-Bit 3-Triangle Relaxation (`Conjecture3b`) -/
 
 def tetraMask : Mask :=
   0x00080000000a8002#64 ++  -- S1_lo

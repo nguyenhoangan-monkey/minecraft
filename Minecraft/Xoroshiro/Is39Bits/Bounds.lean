@@ -8,8 +8,6 @@ import all Minecraft.Xoroshiro.Is39Bits.Definition
 import all Minecraft.Xoroshiro.Is39Bits.Unranker
 import all Minecraft.Xoroshiro.Is39Bits.Tetrahedron
 
-/-! ## Grand conjectures at `tetraN`, `2^39`, and sub-`2^40` -/
-
 open scoped NNReal
 
 theorem tetra_sub_2pow128_gt_inv_2pow40 :

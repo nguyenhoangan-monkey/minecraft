@@ -2,8 +2,6 @@ module
 
 public import Minecraft.Xoroshiro.Is39Bits.Statements
 
-/-! ## Concrete Bounded-Gate Affine + LUT Unranker Class (`Conjecture2b`) -/
-
 def rawCounterSpec (k : Nat) : AffineLUTSpec (2 ^ k) k where
   eval     := fun _ g => BitVec.ofFin g
   gateCost := 0
