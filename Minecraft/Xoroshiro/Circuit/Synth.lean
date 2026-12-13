@@ -365,7 +365,7 @@ public def regRow : Nat → Nat → BitVec 384
   | 4  => rowC0 | 5  => rowS1 | 6  => rowC1 | 7  => rowO1
   | 8  => rowC2 | 9  => rowS2 | 10 => rowC3 | _  => rowO2
 
-public def carryChain (rc rx ry : Nat) (rotX : Bool := false) : List CarryRel :=
+@[expose] public def carryChain (rc rx ry : Nat) (rotX : Bool := false) : List CarryRel :=
   let idxX (i : Nat) := rx * 64 + cond rotX ((i + 47) % 64) i
   .carry2 (rc * 64 + 0) (idxX 0) (ry * 64 + 0) ::
     (List.range 63).map fun k =>
