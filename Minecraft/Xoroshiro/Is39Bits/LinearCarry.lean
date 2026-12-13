@@ -1,6 +1,8 @@
 module
 
 import Mathlib.FieldTheory.Finite.GaloisField
+import Mathlib.LinearAlgebra.Matrix.Rank
+import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 
 import Minecraft.Reconstructor
 public import Minecraft.Xoroshiro.Circuit.IR
@@ -17,7 +19,6 @@ public import Minecraft.Xoroshiro.Is39Bits.Definition
 -- on the current mask and instead
 
 open CircuitIR
-open scoped NNReal
 
 -- In CircuitIR, every bit in the two-round trace is represented as a list of bits
 -- telling you which basis bits are XORed together to produce that wire.
@@ -52,9 +53,6 @@ theorem f2_is_galoisField2 : Nonempty (F2 ≃+* GaloisField 2 1) := by
 -- Because the state transition linking Round 1 to Round 2 is purely GF(2)-linear
 -- (only XOR, shifts, and rotations), Round 2 needs no extra transition variables,
 -- and all 12 exposed 64-bit planes (768 trace rows) live inside the same GF(2)^384 space.
---
--- In short, this means that we can sufficiently represent these operations using a
--- 768 × 384 matrix.
 @[expose] public def bvToVec {n : Nat} (v : BitVec n) : Fin n → F2 :=
   fun i => if v.getLsbD i.val then 1 else 0
 
@@ -71,6 +69,17 @@ public def obsRows (sys : LinearCarrySystem) : Finset (Fin sys.nCols → F2) :=
 
 public def targetRows (sys : LinearCarrySystem) : Finset (Fin sys.nCols → F2) :=
   sys.targets.toFinset.image (rowVec sys)
+
+-- In short, this means that we can sufficiently represent these operations using
+-- a (768 trace rows × 384-bit GF(2) vector) matrix.
+theorem exists_768row_384GF_matrix (sys : LinearCarrySystem) :
+  ∃ M : Matrix (Fin sys.nRows) (Fin sys.nCols) F2,
+    (∀ r c, M r c = rowVec sys r c) ∧
+    M.rank ≤ min sys.nRows (Module.finrank F2 (Fin sys.nCols → F2)) := by
+  refine ⟨Matrix.of fun r c => rowVec sys r c, fun _ _ => rfl, ?_⟩
+  rw [Module.finrank_fin_fun]
+  exact le_min (Matrix.rank_le_height _) (Matrix.rank_le_width _)
+
 
 -- how do we model non-linear carries then? we can decompose them to finite set of
 -- input wire vectors required to compute that carry, aka, this is the basis of how
@@ -124,6 +133,8 @@ public def fireSubspace (sys : LinearCarrySystem)
     (fun W rel => W ⊔ Submodule.span F2 ({carryDstRow sys rel} : Set (Fin sys.nCols → F2)))
     W0
 
+-- Hint, use Submodule.finrank_sup_add_finrank_inf_eq
+
 /--
 Proving the propagation via induction. Explaining what would a valid rule
 does make us understand infinitely more than the actual proposition:
@@ -172,7 +183,7 @@ cracks the PRNG with at most 2^k guesses?" See why below
 @[expose] public def SolvesNamedMask (sys : LinearCarrySystem) (k : Nat) : Prop :=
   ∃ gs : List Nat, gs.length ≤ k ∧ SolvesNamedIndices sys gs
 
-
+-- Hint: use finrank_span_finset_le_card and Module.card_eq_pow_finrank
 
 /--
 Ok, enough babbling. we need to verify that our abstract construction is
@@ -193,6 +204,31 @@ public theorem named_mask_optimal_of_linear_guess
     (hsol : SolvesLCS sys G) :
     SolvesNamedMask sys G.card :=
   sorry
+
+-- The full XOR-span of all 768 named trace wires
+-- everything reachable from them linearly
+public abbrev NamedSpan (sys : LinearCarrySystem) :
+    Submodule F2 (Fin sys.nCols → F2) :=
+  Submodule.span F2 (namedRows sys)
+
+-- Subspace: Observed output wires are just a subset of the named wires,
+-- so their span sits inside `NamedSpan`.
+theorem obsRows_subset_namedRows
+    (sys : LinearCarrySystem)
+    (hwf : SystemWellFormed sys) :
+    obsRows sys ⊆ namedRows sys :=
+  Finset.image_subset_image (by intro r; simpa using hwf.1 r)
+
+-- Subspace: Intersecting with `NamedSpan` distributes over `⊔`,
+-- so guess bits outside the 768-wire subspace can't combine with observed wires.
+public theorem obs_sup_guess_inf_named
+    (sys : LinearCarrySystem)
+    (hwf : SystemWellFormed sys)
+    (G : Finset (Fin sys.nCols → F2)) :
+    (Submodule.span F2 (obsRows sys) ⊔ Submodule.span F2 G) ⊓ NamedSpan sys =
+      Submodule.span F2 (obsRows sys) ⊔ (Submodule.span F2 G ⊓ NamedSpan sys) :=
+  sup_inf_assoc_of_le _
+    (Submodule.span_mono (by exact_mod_cast obsRows_subset_namedRows sys hwf))
 
 /--
 Even if you allow guesses drawn from extra auxiliary equations,
