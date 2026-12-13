@@ -212,14 +212,14 @@ public theorem xoroshiroSystem_wf : SystemWellFormed xoroshiroSystem := by
 -- 2. Named-Row Optimality & Decomposition Invariance
 -- ============================================================================
 
-private theorem fireSubspace_mono (sys : LinearCarrySystem)
+theorem fireSubspace_mono (sys : LinearCarrySystem)
     {W₁ W₂ : Submodule F2 (Fin sys.nCols → F2)} (h : W₁ ≤ W₂) (seq : List CarryRel) :
     fireSubspace sys W₁ seq ≤ fireSubspace sys W₂ seq := by
   induction seq generalizing W₁ W₂ with
   | nil => exact h
   | cons rel rest ih => exact ih (sup_le_sup_right h _)
 
-private theorem validFiring_mono (sys : LinearCarrySystem)
+theorem validFiring_mono (sys : LinearCarrySystem)
     {W₁ W₂ : Submodule F2 (Fin sys.nCols → F2)} {seq : List CarryRel}
     (h : W₁ ≤ W₂) (hv : ValidFiring sys W₁ seq) :
     ValidFiring sys W₂ seq := by
@@ -227,7 +227,7 @@ private theorem validFiring_mono (sys : LinearCarrySystem)
   | nil _ => exact .nil W₂
   | cons hmem hpre _ ih => exact .cons hmem (hpre.trans h) (ih (sup_le_sup_right h _))
 
-private theorem solvesLCS_of_span_le (sys : LinearCarrySystem)
+theorem solvesLCS_of_span_le (sys : LinearCarrySystem)
     {G₁ G₂ : Finset (Fin sys.nCols → F2)}
     (hle : Submodule.span F2 ((obsRows sys ∪ G₁ : Finset _) : Set _) ≤
            Submodule.span F2 ((obsRows sys ∪ G₂ : Finset _) : Set _))
@@ -236,7 +236,7 @@ private theorem solvesLCS_of_span_le (sys : LinearCarrySystem)
   obtain ⟨seq, hval, htarg⟩ := hsol
   exact ⟨seq, validFiring_mono sys hle hval, htarg.trans (fireSubspace_mono sys hle seq)⟩
 
-private theorem finrank_sup_span_singleton_of_not_mem {n : Nat}
+theorem finrank_sup_span_singleton_of_not_mem {n : Nat}
     (P : Submodule F2 (Fin n → F2)) (d : Fin n → F2) (hd : d ∉ P) :
     Module.finrank F2 (P ⊔ Submodule.span F2 ({d} : Set (Fin n → F2))) =
       Module.finrank F2 P + 1 := by
@@ -249,7 +249,7 @@ private theorem finrank_sup_span_singleton_of_not_mem {n : Nat}
   rw [hinf, finrank_bot, add_zero, finrank_span_singleton (fun h0 => hd (h0 ▸ P.zero_mem))] at h1
   exact h1
 
-private theorem finrank_sup_codim_le {n : Nat}
+theorem finrank_sup_codim_le {n : Nat}
     {P Q : Submodule F2 (Fin n → F2)} (hPQ : P ≤ Q) (D : Submodule F2 (Fin n → F2)) :
     Module.finrank F2 (Q ⊔ D) + Module.finrank F2 P ≤
       Module.finrank F2 (P ⊔ D) + Module.finrank F2 Q := by
@@ -258,31 +258,31 @@ private theorem finrank_sup_codim_le {n : Nat}
   have hinf := Submodule.finrank_mono (inf_le_inf_right D hPQ)
   omega
 
-private def carryPreIndices : CarryRel → List Nat
+def carryPreIndices : CarryRel → List Nat
   | .carry2 _ x y     => [x, y]
   | .carry3 _ x y cin => [x, y, cin]
 
-private def carryDstIdx : CarryRel → Nat
+def carryDstIdx : CarryRel → Nat
   | .carry2 dst _ _   => dst
   | .carry3 dst _ _ _ => dst
 
-private def carryToStep : CarryRel → Step
+def carryToStep : CarryRel → Step
   | .carry2 dst x y     => .carry2 dst x y
   | .carry3 dst x y cin => .carry3 dst x y cin
 
-private theorem carryDstRow_eq (sys : LinearCarrySystem) (rel : CarryRel) :
+theorem carryDstRow_eq (sys : LinearCarrySystem) (rel : CarryRel) :
     carryDstRow sys rel = rowVec sys (carryDstIdx rel) := by
   cases rel <;> rfl
 
-private theorem carryPreRows_eq (sys : LinearCarrySystem) (rel : CarryRel) :
+theorem carryPreRows_eq (sys : LinearCarrySystem) (rel : CarryRel) :
     carryPreRows sys rel = (carryPreIndices rel).toFinset.image (rowVec sys) := by
   cases rel <;> ext v <;> simp [carryPreRows, carryPreIndices]
 
-private theorem carryDstIdx_lt {nRows : Nat} {rel : CarryRel}
+theorem carryDstIdx_lt {nRows : Nat} {rel : CarryRel}
     (h : carryInBounds nRows rel) : carryDstIdx rel < nRows := by
   cases rel <;> exact h.1
 
-private theorem carryPreIndices_lt {nRows : Nat} {rel : CarryRel}
+theorem carryPreIndices_lt {nRows : Nat} {rel : CarryRel}
     (h : carryInBounds nRows rel) : ∀ r ∈ carryPreIndices rel, r < nRows := by
   cases rel with
   | carry2 _ _ _ =>
@@ -294,14 +294,14 @@ private theorem carryPreIndices_lt {nRows : Nat} {rel : CarryRel}
     simp only [carryInBounds] at h
     rcases hr with rfl | rfl | rfl <;> omega
 
-private theorem carryPreRows_le_iff (sys : LinearCarrySystem)
+theorem carryPreRows_le_iff (sys : LinearCarrySystem)
     {W : Submodule F2 (Fin sys.nCols → F2)} {rel : CarryRel} :
     Submodule.span F2 (carryPreRows sys rel : Set _) ≤ W ↔
       ∀ r ∈ carryPreIndices rel, rowVec sys r ∈ W := by
   rw [carryPreRows_eq, Submodule.span_le]
   simp [Set.subset_def]
 
-private theorem add_indices_greedy (sys : LinearCarrySystem)
+theorem add_indices_greedy (sys : LinearCarrySystem)
     (rs : List Nat) (hrs : ∀ r ∈ rs, r < sys.nRows)
     (U W : Submodule F2 (Fin sys.nCols → F2))
     (hUW : U ≤ W)
@@ -345,7 +345,7 @@ private theorem add_indices_greedy (sys : LinearCarrySystem)
       · rwa [hspan]
       · rw [hspan, hrank, hrank1, List.length_cons]; omega
 
-private theorem greedy_exchange_seq (sys : LinearCarrySystem) (hwf : SystemWellFormed sys)
+theorem greedy_exchange_seq (sys : LinearCarrySystem) (hwf : SystemWellFormed sys)
     {W : Submodule F2 (Fin sys.nCols → F2)} {seq : List CarryRel}
     (hval : ValidFiring sys W seq)
     (htarg : Submodule.span F2 (targetRows sys : Set _) ≤ fireSubspace sys W seq) :
@@ -468,16 +468,16 @@ public theorem obs_sup_guess_inf_named
 -- 3. Equivalence between SolvesNamedIndices and Circuit.check
 -- ============================================================================
 
-private theorem bvToVec_zero {n : Nat} : bvToVec (0#n) = 0 := by
+theorem bvToVec_zero {n : Nat} : bvToVec (0#n) = 0 := by
   funext i; simp [bvToVec]
 
-private theorem bvToVec_xor {n : Nat} (u v : BitVec n) :
+theorem bvToVec_xor {n : Nat} (u v : BitVec n) :
     bvToVec (u ^^^ v) = bvToVec u + bvToVec v := by
   funext i
   simp only [bvToVec, BitVec.getLsbD_xor, Pi.add_apply]
   cases u.getLsbD i.val <;> cases v.getLsbD i.val <;> decide
 
-private theorem bvToVec_injective {n : Nat} : Function.Injective (@bvToVec n) := by
+theorem bvToVec_injective {n : Nat} : Function.Injective (@bvToVec n) := by
   intro u v h
   apply BitVec.eq_of_getLsbD_eq
   intro i hi
@@ -485,7 +485,7 @@ private theorem bvToVec_injective {n : Nat} : Function.Injective (@bvToVec n) :=
   simp only [bvToVec] at hi'
   cases hu : u.getLsbD i <;> cases hv : v.getLsbD i <;> simp [hu, hv] at hi' <;> rfl
 
-private theorem bvToVec_foldl_xor (sys : LinearCarrySystem)
+theorem bvToVec_foldl_xor (sys : LinearCarrySystem)
     (srcs : List Nat) (acc : BitVec sys.nCols) :
     bvToVec (srcs.foldl (fun a r => a ^^^ sys.row r) acc) =
       bvToVec acc + (srcs.map (rowVec sys)).sum := by
@@ -494,19 +494,19 @@ private theorem bvToVec_foldl_xor (sys : LinearCarrySystem)
   | cons r rs ih =>
     simp only [List.foldl_cons, List.map_cons, List.sum_cons, ih, bvToVec_xor, rowVec, add_assoc]
 
-private theorem getLsbD_or_one_shiftLeft_local {n : Nat} (m : BitVec n) (r j : Nat) (hr : r < n) :
+theorem getLsbD_or_one_shiftLeft_local {n : Nat} (m : BitVec n) (r j : Nat) (hr : r < n) :
     (m ||| (1#n <<< r)).getLsbD j = (m.getLsbD j || decide (r = j)) := by
   change (m ||| BitVec.twoPow n r).getLsbD j = _
   simp [BitVec.getLsbD_or, BitVec.getLsbD_twoPow, hr]
 
-private def knownSet (n : Nat) (k : BitVec n) : Finset Nat :=
+def knownSet (n : Nat) (k : BitVec n) : Finset Nat :=
   (Finset.range n).filter fun r => k.getLsbD r
 
-private def knownSubspace (sys : LinearCarrySystem) (k : BitVec sys.nRows) :
+def knownSubspace (sys : LinearCarrySystem) (k : BitVec sys.nRows) :
     Submodule F2 (Fin sys.nCols → F2) :=
   Submodule.span F2 (((knownSet sys.nRows k).image (rowVec sys) : Finset _) : Set _)
 
-private theorem mem_knownSet_iff {n : Nat} {k : BitVec n} {r : Nat} :
+theorem mem_knownSet_iff {n : Nat} {k : BitVec n} {r : Nat} :
     r ∈ knownSet n k ↔ k.getLsbD r = true := by
   simp only [knownSet, Finset.mem_filter, Finset.mem_range, and_iff_right_iff_imp]
   intro hr
@@ -514,24 +514,24 @@ private theorem mem_knownSet_iff {n : Nat} {k : BitVec n} {r : Nat} :
   have hge := BitVec.getLsbD_ge k (Nat.le_of_not_lt hlt)
   simp [hge] at hr
 
-private theorem knownSet_zero (n : Nat) : knownSet n (0#n) = ∅ := by
+theorem knownSet_zero (n : Nat) : knownSet n (0#n) = ∅ := by
   ext r; simp [mem_knownSet_iff]
 
-private theorem knownSet_or_one_shiftLeft {n : Nat} (k : BitVec n) {r : Nat} (hr : r < n) :
+theorem knownSet_or_one_shiftLeft {n : Nat} (k : BitVec n) {r : Nat} (hr : r < n) :
     knownSet n (k ||| (1#n <<< r)) = insert r (knownSet n k) := by
   ext j
   simp only [mem_knownSet_iff, Finset.mem_insert,
     getLsbD_or_one_shiftLeft_local k r j hr, Bool.or_eq_true, decide_eq_true_eq]
   tauto
 
-private theorem knownSubspace_or_one_shiftLeft (sys : LinearCarrySystem)
+theorem knownSubspace_or_one_shiftLeft (sys : LinearCarrySystem)
     (k : BitVec sys.nRows) {r : Nat} (hr : r < sys.nRows) :
     knownSubspace sys (k ||| (1#sys.nRows <<< r)) =
       knownSubspace sys k ⊔ Submodule.span F2 ({rowVec sys r} : Set _) := by
   simp only [knownSubspace, knownSet_or_one_shiftLeft k hr, Finset.image_insert,
     Finset.coe_insert, Set.insert_eq, Submodule.span_union, sup_comm]
 
-private theorem markKnown_of_inBounds {n : Nat} (rs : List Nat) (k : BitVec n)
+theorem markKnown_of_inBounds {n : Nat} (rs : List Nat) (k : BitVec n)
     (hrs : ∀ r ∈ rs, r < n) :
     ∃ k', markKnown n rs k = some k' ∧ knownSet n k' = knownSet n k ∪ rs.toFinset := by
   induction rs generalizing k with
@@ -543,7 +543,7 @@ private theorem markKnown_of_inBounds {n : Nat} (rs : List Nat) (k : BitVec n)
     rw [hset, knownSet_or_one_shiftLeft k hr, List.toFinset_cons]
     ext x; simp [or_left_comm, or_comm]
 
-private theorem markKnown_eq_some {n : Nat} (rs : List Nat) (k k' : BitVec n)
+theorem markKnown_eq_some {n : Nat} (rs : List Nat) (k k' : BitVec n)
     (h : markKnown n rs k = some k') :
     (∀ r ∈ rs, r < n) ∧ knownSet n k' = knownSet n k ∪ rs.toFinset := by
   induction rs generalizing k with
@@ -560,7 +560,7 @@ private theorem markKnown_eq_some {n : Nat} (rs : List Nat) (k k' : BitVec n)
       ext x; simp [or_left_comm, or_comm]
     · cases h
 
-private theorem hasCarry_of_mem {cs : List CarryRel} {rel : CarryRel}
+theorem hasCarry_of_mem {cs : List CarryRel} {rel : CarryRel}
     (h : rel ∈ cs) : hasCarry cs rel = true := by
   induction cs with
   | nil => cases h
@@ -573,7 +573,7 @@ private theorem hasCarry_of_mem {cs : List CarryRel} {rel : CarryRel}
       · exact absurd rfl hne
       · exact ih h'
 
-private theorem mem_of_hasCarry_local {cs : List CarryRel} {rel : CarryRel}
+theorem mem_of_hasCarry_local {cs : List CarryRel} {rel : CarryRel}
     (h : hasCarry cs rel = true) : rel ∈ cs := by
   induction cs with
   | nil => simp [hasCarry] at h
@@ -583,7 +583,7 @@ private theorem mem_of_hasCarry_local {cs : List CarryRel} {rel : CarryRel}
     · subst_vars; simp
     · simp [ih h]
 
-private theorem checkSteps_append (sys : LinearCarrySystem)
+theorem checkSteps_append (sys : LinearCarrySystem)
     (s1 s2 : List Step) {k k1 k2 : BitVec sys.nRows}
     (h1 : checkSteps sys k s1 = some k1)
     (h2 : checkSteps sys k1 s2 = some k2) :
@@ -598,7 +598,7 @@ private theorem checkSteps_append (sys : LinearCarrySystem)
     | none => simp [hstep] at h1
     | some kMid => simp only [hstep] at h1 ⊢; exact ih h1
 
-private theorem exists_xor_srcs_of_mem_span (sys : LinearCarrySystem)
+theorem exists_xor_srcs_of_mem_span (sys : LinearCarrySystem)
     (S : Finset Nat) {v : Fin sys.nCols → F2}
     (hv : v ∈ Submodule.span F2 ((S.image (rowVec sys) : Finset _) : Set _)) :
     ∃ srcs : List Nat, (∀ r ∈ srcs, r ∈ S) ∧ (srcs.map (rowVec sys)).sum = v := by
@@ -617,7 +617,7 @@ private theorem exists_xor_srcs_of_mem_span (sys : LinearCarrySystem)
     · exact ⟨[], by simp, by simp⟩
     · simpa using ihx
 
-private theorem synth_row_step (sys : LinearCarrySystem)
+theorem synth_row_step (sys : LinearCarrySystem)
     (k : BitVec sys.nRows) {dst : Nat}
     (hdst : dst < sys.nRows) (hmem : rowVec sys dst ∈ knownSubspace sys k) :
     ∃ srcs : List Nat,
@@ -632,7 +632,7 @@ private theorem synth_row_step (sys : LinearCarrySystem)
     exact hsum
   simp [checkStep, hdst, hall, hfold]
 
-private theorem synth_rows_steps (sys : LinearCarrySystem)
+theorem synth_rows_steps (sys : LinearCarrySystem)
     (rs : List Nat) (k : BitVec sys.nRows)
     (hrs : ∀ r ∈ rs, r < sys.nRows)
     (hmem : ∀ r ∈ rs, rowVec sys r ∈ knownSubspace sys k) :
@@ -663,7 +663,7 @@ private theorem synth_rows_steps (sys : LinearCarrySystem)
     · exact mem_knownSet_iff.mp (hset' hr1)
     · exact hrest' x hx
 
-private theorem checkStep_carryToStep (sys : LinearCarrySystem)
+theorem checkStep_carryToStep (sys : LinearCarrySystem)
     (k : BitVec sys.nRows) (rel : CarryRel)
     (hdst : carryDstIdx rel < sys.nRows)
     (hpre : ∀ r ∈ carryPreIndices rel, k.getLsbD r = true)
@@ -679,7 +679,7 @@ private theorem checkStep_carryToStep (sys : LinearCarrySystem)
       hpre x (by simp [carryPreIndices]), hpre y (by simp [carryPreIndices]),
       hpre cin (by simp [carryPreIndices])]
 
-private theorem synth_firing_steps (sys : LinearCarrySystem) (hwf : SystemWellFormed sys)
+theorem synth_firing_steps (sys : LinearCarrySystem) (hwf : SystemWellFormed sys)
     {W : Submodule F2 (Fin sys.nCols → F2)} {seq : List CarryRel}
     (hval : ValidFiring sys W seq) :
     ∀ k : BitVec sys.nRows, knownSubspace sys k = W →
@@ -740,12 +740,12 @@ public theorem lcs_to_checked_circuit
     List.all_eq_true]
   exact hbitsT
 
-private theorem known_mem_subspace (sys : LinearCarrySystem)
+theorem known_mem_subspace (sys : LinearCarrySystem)
     {k : BitVec sys.nRows} {r : Nat} (hr : k.getLsbD r = true) :
     rowVec sys r ∈ knownSubspace sys k :=
   Submodule.subset_span (Finset.mem_coe.mpr (Finset.mem_image.mpr ⟨r, mem_knownSet_iff.mpr hr, rfl⟩))
 
-private theorem checkSteps_to_validFiring (sys : LinearCarrySystem)
+theorem checkSteps_to_validFiring (sys : LinearCarrySystem)
     (steps : List Step) (k k' : BitVec sys.nRows)
     (hcheck : checkSteps sys k steps = some k') :
     ∃ seq,
@@ -870,7 +870,7 @@ circ with k guessed bits.
 
 /-- Replace the body below with `rfl` or your `Definition.lean` bridge lemma
     connecting `next64Double` and `CircuitIR.Xoroshiro`. -/
-private theorem next64Double_eq_xoroshiro (s : In2) :
+theorem next64Double_eq_xoroshiro (s : In2) :
     next64Double s = Xoroshiro s :=
   sorry
 
@@ -932,25 +932,25 @@ public def maskGuessIndices (mask : BitVec 768) : List Nat :=
     let reg := r / 64
     reg != 7 && reg != 11 && mask.getLsbD ((11 - reg) * 64 + r % 64)
 
-private def flipReg (r : Nat) : Nat :=
+def flipReg (r : Nat) : Nat :=
   (11 - r / 64) * 64 + r % 64
 
-private theorem flipReg_lt {r : Nat} (hr : r < 768) : flipReg r < 768 := by
+theorem flipReg_lt {r : Nat} (hr : r < 768) : flipReg r < 768 := by
   unfold flipReg; omega
 
-private theorem flipReg_invol {r : Nat} (hr : r < 768) : flipReg (flipReg r) = r := by
+theorem flipReg_invol {r : Nat} (hr : r < 768) : flipReg (flipReg r) = r := by
   unfold flipReg; omega
 
-private def maskOfIndices (gs : List Nat) : Mask :=
+def maskOfIndices (gs : List Nat) : Mask :=
   (BitVec.ofBoolListLE (List.ofFn (n := 768) fun j => decide (flipReg j.val ∈ gs))).cast
     (by simp)
 
-private theorem getLsbD_maskOfIndices (gs : List Nat) {j : Nat} (hj : j < 768) :
+theorem getLsbD_maskOfIndices (gs : List Nat) {j : Nat} (hj : j < 768) :
     (maskOfIndices gs).getLsbD j = decide (flipReg j ∈ gs) := by
   simp [maskOfIndices, BitVec.getLsbD_cast, BitVec.getLsbD_ofBoolListLE,
     List.getD_eq_getElem?_getD, hj]
 
-private theorem mem_maskGuessIndices_maskOfIndices (gs : List Nat) (r : Nat) :
+theorem mem_maskGuessIndices_maskOfIndices (gs : List Nat) (r : Nat) :
     r ∈ maskGuessIndices (maskOfIndices gs) ↔
       r ∈ gs ∧ r < 768 ∧ r / 64 ≠ 7 ∧ r / 64 ≠ 11 := by
   simp only [maskGuessIndices, List.mem_filter, List.mem_range, Bool.and_eq_true, bne_iff_ne]
