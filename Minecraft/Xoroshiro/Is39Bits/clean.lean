@@ -58,10 +58,12 @@ theorem f2_is_galoisField2 : Nonempty (F2 ≃+* GaloisField 2 1) :=
   fun i => if v.getLsbD i.val then 1 else 0
 
 -- And this is the internal representation as 384-bit GF(2) vector
+-- aka the abstract representation of seed bits + carry bits
 @[expose] public def rowVec (sys : LinearCarrySystem) (r : Nat) : Fin sys.nCols → F2 :=
   bvToVec (sys.row r)
 
 -- This is where our proposed solution, 12 exposed 64-bit planes go
+-- aka this is the abstract representation of the state of xoroshiro
 public def namedRows (sys : LinearCarrySystem) : Finset (Fin sys.nCols → F2) :=
   (Finset.range sys.nRows).image (rowVec sys)
 
@@ -209,11 +211,11 @@ theorem finrank_sup_codim_le {n : Nat}
             Submodule.finrank_sup_add_finrank_inf_eq Q D,
             Submodule.finrank_mono (inf_le_inf_right D hPQ)]
 
+-- simplification strategies of the cons-list
 public def rowSpan (sys : LinearCarrySystem) (rs : List Nat) :
     Submodule F2 (Fin sys.nCols → F2) :=
   Submodule.span F2 ((rs.toFinset.image (rowVec sys) : Finset _))
 
--- simplification strategies of the cons-list
 @[simp] theorem rowSpan_nil (sys : LinearCarrySystem) :
     rowSpan sys [] = ⊥ := by
   simp [rowSpan]
@@ -237,6 +239,17 @@ theorem rowSpan_le_iff {sys : LinearCarrySystem} {rs : List Nat}
     rowSpan sys rs ≤ M ↔ ∀ r ∈ rs, rowVec sys r ∈ M := by
   simp [rowSpan, Submodule.span_le, Set.subset_def]
 
+
+/--
+Steinitz exchange lemma is used here:
+
+Over GF(2) of seed bits + carry bits, the internal state of xoroshiro
+forms a spanning set for the reachable linear equations.
+
+For any set of equations or guess rows S smaller than that spanning set,
+there is a set of vectors from the 768 trace rows outside S that can be
+added to S to make S spanning as well, within the dimension budget.
+-/
 theorem add_indices_greedy (sys : LinearCarrySystem)
     (rs : List Nat) (hrs : ∀ r ∈ rs, r < sys.nRows)
     (U W : Submodule F2 (Fin sys.nCols → F2))
@@ -272,6 +285,14 @@ theorem add_indices_greedy (sys : LinearCarrySystem)
         rw [hspan, hrank, Submodule.finrank_sup_span_singleton hrU, List.length_cons]
         omega
 
+/--
+I'm gonna be frank. I don't understand wtf is
+
+> "greedily replace an arbitrary linear subspace of guesses
+with individual named rows (wires) without increasing the total number of guesses"
+
+so I don't just going to pretend.
+-/
 theorem greedy_exchange_seq (sys : LinearCarrySystem) (hwf : SystemWellFormed sys)
     {W : Submodule F2 (Fin sys.nCols → F2)} {seq : List CarryRel}
     (hval : ValidFiring sys W seq)
@@ -283,17 +304,17 @@ theorem greedy_exchange_seq (sys : LinearCarrySystem) (hwf : SystemWellFormed sy
       Submodule.span F2 (targetRows sys) ≤ fireSubspace sys (U ⊔ rowSpan sys gs) seq ∧
       gs.length + Module.finrank F2 U ≤ Module.finrank F2 W := by
   induction hval with
-  | nil _ =>
+  | nil W =>
     intro U hUW
-    obtain ⟨gs, hgs_lt, hin, hle, _⟩ :=
-      add_indices_greedy sys sys.targets hwf.2.1 U _ hUW htarg
+    obtain ⟨gs, hgs_lt, hin, hle, hrank⟩ :=
+      add_indices_greedy sys sys.targets hwf.2.1 U W hUW htarg
     exact ⟨gs, hgs_lt, .nil _, hin, by linarith [Submodule.finrank_mono hle]⟩
-  | @cons _ rel _ hmem hpre _ ih =>
+  | @cons W rel _ hmem hpre _ ih =>
     intro U hUW
-    obtain ⟨add1, _, _, hadd1_le, _⟩ :=
+    obtain ⟨add1, hadd1_lt, hadd1_in, hadd1_le, hadd1_rank⟩ :=
       add_indices_greedy sys (carryPreIndices rel) (carryPreIndices_lt (hwf.2.2 rel hmem))
-        U _ hUW (rowSpan_le_iff.mpr hpre)
-    obtain ⟨add2, _, _, _, _⟩ :=
+        U W hUW (rowSpan_le_iff.mpr hpre)
+    obtain ⟨add2, hadd2_lt, hval2, htarg2, hrank2⟩ :=
       ih htarg _ (sup_le_sup_right hadd1_le _)
     have hEq : U ⊔ rowSpan sys (add1 ++ add2) ⊔ carryDstSpan sys rel =
         U ⊔ rowSpan sys add1 ⊔ carryDstSpan sys rel ⊔ rowSpan sys add2 := by
@@ -319,10 +340,10 @@ public theorem named_mask_optimal_of_linear_guess
   obtain ⟨seq, hval, htarg⟩ := hsol
   simp only [Submodule.span_union] at hval htarg
   set O := Submodule.span F2 (↑(obsRows sys) : Set (Fin sys.nCols → F2))
-  obtain ⟨gs, hgs_lt, _, _, _⟩ :=
+  obtain ⟨gs, hgs_lt, hval', htarg', hrank'⟩ :=
     greedy_exchange_seq sys hwf hval htarg O le_sup_left
   have hlen : gs.length ≤ G.card := by
-    have _ := Submodule.finrank_sup_add_finrank_inf_eq O (Submodule.span F2 G)
+    have h1 := Submodule.finrank_sup_add_finrank_inf_eq O (Submodule.span F2 G)
     have h2 := finrank_span_finset_le_card (R := F2) G
     dsimp only [Set.finrank] at h2
     omega
