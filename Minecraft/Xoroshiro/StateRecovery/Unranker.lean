@@ -7,109 +7,86 @@ import all Minecraft.Xoroshiro.StateRecovery.Tetrahedron
 local instance : Std.Associative xor := ⟨Bool.xor_assoc⟩
 local instance : Std.Commutative xor := ⟨Bool.xor_comm⟩
 
+abbrev tetraWitness :=
+  (tetraCirc_guesses_len ▸ mkXoroshiroSolution tetraCirc tetraCirc_check).witness
+
+/-! ## BitVec Helpers, Permutations & Splitting -/
+
 def bvOfFn {n : Nat} (f : Fin n → Bool) : BitVec n :=
-  BitVec.cast (List.length_range (n := n))
-    (packTrace (fun i => if h : i < n then f ⟨i, h⟩ else false) (List.range n))
+  (BitVec.ofBoolListLE (List.ofFn f)).cast List.length_ofFn
 
 @[simp]
-theorem getLsbD_bvOfFn {n : Nat} (f : Fin n → Bool) (i : Nat) (hi : i < n) :
-    (bvOfFn f).getLsbD i = f ⟨i, hi⟩ := by
-  unfold bvOfFn
-  rw [BitVec.getLsbD_cast, getLsbD_packTrace _ _ i (by simp [hi])]
-  simp [hi]
+theorem getLsbD_bvOfFn {n : Nat} (f : Fin n → Bool) (i : Nat) :
+    (bvOfFn f).getLsbD i = if h : i < n then f ⟨i, h⟩ else false := by
+  simp only [bvOfFn, BitVec.getLsbD_cast, BitVec.getLsbD_ofBoolListLE,
+    List.getD_eq_getElem?_getD, List.getElem?_ofFn]
+  split_ifs <;> rfl
 
 @[simp]
 theorem getElem_bvOfFn {n : Nat} (f : Fin n → Bool) (i : Nat) (hi : i < n) :
-    (bvOfFn f)[i]'hi = f ⟨i, hi⟩ := by
-  rw [← BitVec.getLsbD_eq_getElem hi]
-  exact getLsbD_bvOfFn f i hi
+    (bvOfFn f)[i] = f ⟨i, hi⟩ := by
+  rw [← BitVec.getLsbD_eq_getElem, getLsbD_bvOfFn]
+  simp [hi]
 
 def bvPermEquiv {n : Nat} (σ : Fin n ≃ Fin n) : BitVec n ≃ BitVec n where
   toFun v := bvOfFn fun i => v.getLsbD (σ i).1
   invFun v := bvOfFn fun j => v.getLsbD (σ.symm j).1
-  left_inv v := by
-    apply BitVec.eq_of_getLsbD_eq
-    intro j hj
-    rw [getLsbD_bvOfFn _ j hj, getLsbD_bvOfFn _ (σ.symm ⟨j, hj⟩).1 (σ.symm ⟨j, hj⟩).2]
-    congr 1
-    exact congrArg Fin.val (σ.apply_symm_apply ⟨j, hj⟩)
-  right_inv v := by
-    apply BitVec.eq_of_getLsbD_eq
-    intro i hi
-    rw [getLsbD_bvOfFn _ i hi, getLsbD_bvOfFn _ (σ ⟨i, hi⟩).1 (σ ⟨i, hi⟩).2]
-    congr 1
-    exact congrArg Fin.val (σ.symm_apply_apply ⟨i, hi⟩)
+  left_inv _ := BitVec.eq_of_getLsbD_eq fun _ hj => by simp [hj]
+  right_inv _ := BitVec.eq_of_getLsbD_eq fun _ hi => by simp [hi]
 
 @[simp]
 theorem getLsbD_bvPermEquiv {n : Nat} (σ : Fin n ≃ Fin n) (v : BitVec n) (i : Nat) (hi : i < n) :
-    (bvPermEquiv σ v).getLsbD i = v.getLsbD (σ ⟨i, hi⟩).1 :=
-  getLsbD_bvOfFn _ i hi
+    (bvPermEquiv σ v).getLsbD i = v.getLsbD (σ ⟨i, hi⟩).1 := by
+  simp [bvPermEquiv, hi]
 
-def listPerm {n : Nat} (xs : List Nat)
-    (hget : ∀ i : Fin n, xs.getD i.1 0 < n)
-    (hidx : ∀ j : Fin n, xs.idxOf j.1 < n)
-    (hl : ∀ i : Fin n, xs.idxOf (xs.getD i.1 0) = i.1)
-    (hr : ∀ j : Fin n, xs.getD (xs.idxOf j.1) 0 = j.1) : Fin n ≃ Fin n where
-  toFun i := ⟨xs.getD i.1 0, hget i⟩
-  invFun j := ⟨xs.idxOf j.1, hidx j⟩
-  left_inv i := Fin.ext (hl i)
-  right_inv j := Fin.ext (hr j)
+def completePerm (n : Nat) (front : List Nat) : List Nat :=
+  front ++ (List.range n).filter (· ∉ front)
+
+def permOfList {n : Nat} (xs : List Nat)
+    (h : ∀ i : Fin n,
+      xs.getD i.1 0 < n ∧ xs.idxOf i.1 < n ∧
+      xs.idxOf (xs.getD i.1 0) = i.1 ∧ xs.getD (xs.idxOf i.1) 0 = i.1 := by decide) :
+    Fin n ≃ Fin n where
+  toFun i := ⟨xs.getD i.1 0, (h i).1⟩
+  invFun j := ⟨xs.idxOf j.1, (h j).2.1⟩
+  left_inv i := Fin.ext (h i).2.2.1
+  right_inv j := Fin.ext (h j).2.2.2
 
 def bvSplitEquiv (a b : Nat) : BitVec (a + b) ≃ BitVec a × BitVec b where
-  toFun z := (bvOfFn fun i => z.getLsbD i.1, bvOfFn fun i => z.getLsbD (a + i.1))
-  invFun p := bvOfFn fun i => if i.1 < a then p.1.getLsbD i.1 else p.2.getLsbD (i.1 - a)
-  left_inv z := by
-    apply BitVec.eq_of_getLsbD_eq
-    intro i hi
-    rw [getLsbD_bvOfFn _ i hi]
-    dsimp only
+  toFun z := (z.extractLsb' 0 a, z.extractLsb' a b)
+  invFun p := (p.2 ++ p.1).cast (Nat.add_comm b a)
+  left_inv _ := BitVec.eq_of_getLsbD_eq fun i hi => by
+    simp only [BitVec.getLsbD_cast, BitVec.getLsbD_append, BitVec.getLsbD_extractLsb']
     split_ifs with ha
-    · rw [getLsbD_bvOfFn _ i ha]
-    · have hsub : i - a < b := by omega
-      rw [getLsbD_bvOfFn _ (i - a) hsub]
-      dsimp only
-      rw [show a + (i - a) = i from by omega]
-  right_inv p := by
-    rcases p with ⟨u, r⟩
-    apply Prod.ext
-    · apply BitVec.eq_of_getLsbD_eq
-      intro i hi
-      rw [getLsbD_bvOfFn _ i hi, getLsbD_bvOfFn _ i (by omega)]
-      simp [hi]
-    · apply BitVec.eq_of_getLsbD_eq
-      intro i hi
-      rw [getLsbD_bvOfFn _ i hi, getLsbD_bvOfFn _ (a + i) (by omega)]
-      simp
+    · simp [ha]
+    · simp [show i - a < b by omega, show a + (i - a) = i by omega]
+  right_inv _ := Prod.ext
+    (BitVec.eq_of_getLsbD_eq fun i hi => by simp [hi, BitVec.getLsbD_append])
+    (BitVec.eq_of_getLsbD_eq fun i hi => by
+      rw [BitVec.getLsbD_extractLsb', BitVec.getLsbD_cast, BitVec.getLsbD_append]
+      simp [hi, show ¬(a + i < a) by omega])
 
 @[simp]
 theorem getLsbD_bvSplitEquiv_fst (a b : Nat) (z : BitVec (a + b)) (i : Nat) (hi : i < a) :
-    (bvSplitEquiv a b z).1.getLsbD i = z.getLsbD i :=
-  getLsbD_bvOfFn _ i hi
+    (bvSplitEquiv a b z).1.getLsbD i = z.getLsbD i := by
+  simp [bvSplitEquiv, hi]
 
 @[simp]
 theorem getLsbD_bvSplitEquiv_snd (a b : Nat) (z : BitVec (a + b)) (i : Nat) (hi : i < b) :
-    (bvSplitEquiv a b z).2.getLsbD i = z.getLsbD (a + i) :=
-  getLsbD_bvOfFn _ i hi
+    (bvSplitEquiv a b z).2.getLsbD i = z.getLsbD (a + i) := by
+  simp [bvSplitEquiv, hi]
 
-theorem foldl_xor_filter (p f : Nat → Bool) (xs : List Nat) (init : Bool) :
-    xs.foldl (fun acc i => acc ^^ (p i && f i)) init =
-      (xs.filter p).foldl (fun acc i => acc ^^ f i) init := by
-  induction xs generalizing init with
-  | nil => simp
-  | cons x xs ih =>
-    simp only [List.foldl_cons, List.filter_cons]
-    cases hp : p x <;> simp [ih]
+/-! ## `bvDot` & `AffineBit` Algebra -/
 
-theorem foldl_xor_congr (xs : List Nat) (f g : Nat → Bool) (init : Bool)
-    (h : ∀ i ∈ xs, f i = g i) :
-    xs.foldl (fun acc i => acc ^^ f i) init =
-      xs.foldl (fun acc i => acc ^^ g i) init := by
-  induction xs generalizing init with
-  | nil => rfl
-  | cons x xs ih =>
-    simp only [List.foldl_cons]
-    rw [h x (by simp)]
-    exact ih (init ^^ g x) (fun i hi => h i (by simp [hi]))
+theorem foldl_xor_range_ite (n i : Nat) (b init : Bool) :
+    (List.range n).foldl (fun acc j => acc ^^ if i = j then b else false) init =
+      if i < n then init ^^ b else init := by
+  induction n with
+  | zero => simp
+  | succ k ih =>
+    rw [List.range_succ, List.foldl_append, ih]
+    simp only [List.foldl_cons, List.foldl_nil]
+    split_ifs <;> first | omega | simp
 
 theorem foldl_xor_xor (xs : List Nat) (f g : Nat → Bool) (i1 i2 : Bool) :
     xs.foldl (fun acc i => acc ^^ (f i ^^ g i)) (i1 ^^ i2) =
@@ -118,1228 +95,52 @@ theorem foldl_xor_xor (xs : List Nat) (f g : Nat → Bool) (i1 i2 : Bool) :
   | nil => rfl
   | cons x xs ih =>
     simp only [List.foldl_cons]
-    have hinit : ((i1 ^^ i2) ^^ (f x ^^ g x)) = ((i1 ^^ f x) ^^ (i2 ^^ g x)) := by ac_rfl
-    rw [hinit, ih]
+    rw [show ((i1 ^^ i2) ^^ (f x ^^ g x)) = ((i1 ^^ f x) ^^ (i2 ^^ g x)) by ac_rfl, ih]
 
-theorem bvDot_eq_foldl_filter {n : Nat} (mask v : BitVec n) :
-    bvDot mask v =
-      ((List.range n).filter (fun i => mask.getLsbD i)).foldl
-        (fun acc i => acc ^^ v.getLsbD i) false := by
-  unfold bvDot
-  simpa using foldl_xor_filter (fun i => mask.getLsbD i) (fun i => v.getLsbD i) (List.range n) false
+theorem bvDot_comm {n : Nat} (a b : BitVec n) : bvDot a b = bvDot b a := by
+  simp only [bvDot, Bool.and_comm]
 
-theorem bvDot_filter_eq {n : Nat} {mask v : BitVec n} {xs : List Nat}
-    (hfilt : ((List.range n).filter fun i => mask.getLsbD i) = xs) :
-    bvDot mask v = xs.foldl (fun acc i => acc ^^ v.getLsbD i) false := by
-  rw [bvDot_eq_foldl_filter, hfilt]
+@[simp]
+theorem bvDot_zero_left {n : Nat} (v : BitVec n) : bvDot 0#n v = false := by
+  simp [bvDot]
 
 theorem bvDot_xor_mask {n : Nat} (a b v : BitVec n) :
     bvDot (a ^^^ b) v = (bvDot a v ^^ bvDot b v) := by
-  unfold bvDot
-  have hcongr :
-      (List.range n).foldl (fun acc i => acc ^^ ((a ^^^ b).getLsbD i && v.getLsbD i)) false =
-        (List.range n).foldl
-          (fun acc i => acc ^^ ((a.getLsbD i && v.getLsbD i) ^^ (b.getLsbD i && v.getLsbD i)))
-          (false ^^ false) := by
-    apply foldl_xor_congr
-    intro i _
+  have h : ∀ i, ((a ^^^ b).getLsbD i && v.getLsbD i) =
+      ((a.getLsbD i && v.getLsbD i) ^^ (b.getLsbD i && v.getLsbD i)) := fun i => by
     simp only [BitVec.getLsbD_xor]
     cases a.getLsbD i <;> cases b.getLsbD i <;> cases v.getLsbD i <;> rfl
-  rw [hcongr, foldl_xor_xor]
-
-theorem bvDot_zero_obs (out : Out2) :
-    bvDot (0x0#128) (packOut2 out) = false := by
-  rw [bvDot_filter_eq (xs := []) (by decide)]
-  rfl
-
-theorem bvDot_packOut2_obs49 (out : Out2) :
-    bvDot (0x00000000000000000002000000000000#128) (packOut2 out) = out.2.getLsbD 49 := by
-  rw [bvDot_filter_eq (xs := [49]) (by decide)]
-  simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor, packOut2]
-  rw [BitVec.getLsbD_append]
-  simp
-
-def triCoord0 (w : BitVec 40) : Bool := w.getLsbD 23 ^^ w.getLsbD 24
-def triCoord1 (w : BitVec 40) : Bool := w.getLsbD 19
-def triCoord2 (w : BitVec 40) : Bool := w.getLsbD 24 ^^ w.getLsbD 25
-def triCoord3 (w : BitVec 40) : Bool := w.getLsbD 24 ^^ w.getLsbD 29
-def triCoord4 (w : BitVec 40) : Bool := w.getLsbD 12 ^^ w.getLsbD 39
-def triCoord5 (out : Out2) (w : BitVec 40) : Bool := out.2.getLsbD 49 ^^ w.getLsbD 12
-
-theorem satisfiesPolytope_tetraConstraints_iff (out : Out2) (w : BitVec 40) :
-    SatisfiesPolytope tetraConstraints out w ↔
-      InTriangle (triCoord0 w) (triCoord1 w) ∧
-      InTriangle (triCoord2 w) (triCoord3 w) ∧
-      InTriangle (triCoord4 w) (triCoord5 out w) := by
-  simp only [SatisfiesPolytope, tetraConstraints, tetraCertList, List.map_cons, List.map_nil,
-    List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq,
-    TetrahedronConstraint.holds, AffineBit.eval, bvDot_zero_obs, bvDot_packOut2_obs49,
-    Bool.false_xor, Bool.xor_false,
-    triCoord0, triCoord1, triCoord2, triCoord3, triCoord4, triCoord5]
-  rw [bvDot_filter_eq (mask := 0x0001800000#40) (xs := [23, 24]) (by decide),
-    bvDot_filter_eq (mask := 0x0000080000#40) (xs := [19]) (by decide),
-    bvDot_filter_eq (mask := 0x0003000000#40) (xs := [24, 25]) (by decide),
-    bvDot_filter_eq (mask := 0x0021000000#40) (xs := [24, 29]) (by decide),
-    bvDot_filter_eq (mask := 0x8000001000#40) (xs := [12, 39]) (by decide),
-    bvDot_filter_eq (mask := 0x0000001000#40) (xs := [12]) (by decide)]
-  simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor]
-
-def phiFwd (o49 : Bool) (w : BitVec 40) : BitVec 40 :=
-  bvOfFn fun i =>
-    if i.1 = 12 then o49 ^^ w.getLsbD 12
-    else if i.1 = 23 then w.getLsbD 23 ^^ w.getLsbD 24
-    else if i.1 = 25 then w.getLsbD 24 ^^ w.getLsbD 25
-    else if i.1 = 29 then w.getLsbD 24 ^^ w.getLsbD 29
-    else if i.1 = 39 then w.getLsbD 12 ^^ w.getLsbD 39
-    else w.getLsbD i.1
-
-def phiInv (o49 : Bool) (y : BitVec 40) : BitVec 40 :=
-  bvOfFn fun i =>
-    if i.1 = 12 then o49 ^^ y.getLsbD 12
-    else if i.1 = 23 then y.getLsbD 23 ^^ y.getLsbD 24
-    else if i.1 = 25 then y.getLsbD 24 ^^ y.getLsbD 25
-    else if i.1 = 29 then y.getLsbD 24 ^^ y.getLsbD 29
-    else if i.1 = 39 then o49 ^^ y.getLsbD 12 ^^ y.getLsbD 39
-    else y.getLsbD i.1
-
-theorem phiInv_phiFwd (o49 : Bool) (w : BitVec 40) :
-    phiInv o49 (phiFwd o49 w) = w := by
-  apply BitVec.eq_of_getLsbD_eq
-  intro i hi
-  simp only [phiInv, getLsbD_bvOfFn _ i hi]
-  split_ifs <;> simp [phiFwd, *]
-
-theorem phiFwd_phiInv (o49 : Bool) (y : BitVec 40) :
-    phiFwd o49 (phiInv o49 y) = y := by
-  apply BitVec.eq_of_getLsbD_eq
-  intro i hi
-  simp only [phiFwd, getLsbD_bvOfFn _ i hi]
-  split_ifs <;> simp [phiInv, *]
-  cases o49 <;> cases y[12] <;> cases y[39] <;> rfl
-
-def phiEquiv (out : Out2) : BitVec 40 ≃ BitVec 40 where
-  toFun := phiFwd (out.2.getLsbD 49)
-  invFun := phiInv (out.2.getLsbD 49)
-  left_inv := phiInv_phiFwd (out.2.getLsbD 49)
-  right_inv := phiFwd_phiInv (out.2.getLsbD 49)
-
-def swap6 (i : Fin 40) : Fin 40 :=
-  if i.1 = 0 then ⟨23, by decide⟩
-  else if i.1 = 23 then ⟨0, by decide⟩
-  else if i.1 = 1 then ⟨19, by decide⟩
-  else if i.1 = 19 then ⟨1, by decide⟩
-  else if i.1 = 2 then ⟨25, by decide⟩
-  else if i.1 = 25 then ⟨2, by decide⟩
-  else if i.1 = 3 then ⟨29, by decide⟩
-  else if i.1 = 29 then ⟨3, by decide⟩
-  else if i.1 = 4 then ⟨39, by decide⟩
-  else if i.1 = 39 then ⟨4, by decide⟩
-  else if i.1 = 5 then ⟨12, by decide⟩
-  else if i.1 = 12 then ⟨5, by decide⟩
-  else i
-
-theorem swap6_invol (i : Fin 40) : swap6 (swap6 i) = i := by
-  fin_cases i <;> rfl
-
-def permuteEquiv : BitVec 40 ≃ BitVec 40 :=
-  bvPermEquiv ⟨swap6, swap6, swap6_invol, swap6_invol⟩
-
-def totalEquiv (out : Out2) : BitVec 40 ≃ BitVec 6 × BitVec 34 :=
-  (phiEquiv out).trans (permuteEquiv.trans (bvSplitEquiv 6 34))
-
-def Valid6 (u : BitVec 6) : Bool :=
-  (!(u.getLsbD 0 && u.getLsbD 1)) &&
-  (!(u.getLsbD 2 && u.getLsbD 3)) &&
-  (!(u.getLsbD 4 && u.getLsbD 5))
-
-theorem totalEquiv_coord (out : Out2) (w : BitVec 40) (j : Nat) (hj : j < 6) :
-    (totalEquiv out w).1.getLsbD j = (phiEquiv out w).getLsbD (swap6 ⟨j, by omega⟩).1 := by
-  simp only [totalEquiv, Equiv.trans_apply, permuteEquiv]
-  rw [getLsbD_bvSplitEquiv_fst 6 34 _ j hj, getLsbD_bvPermEquiv _ _ j (by omega)]
-  rfl
-
-theorem satisfiesPolytope_iff_valid6 (out : Out2) (w : BitVec 40) :
-    SatisfiesPolytope tetraConstraints out w ↔ Valid6 (totalEquiv out w).1 = true := by
-  rw [satisfiesPolytope_tetraConstraints_iff]
-  have hb0 : (totalEquiv out w).1.getLsbD 0 = triCoord0 w := by
-    rw [totalEquiv_coord _ _ 0 (by decide)]; simp [swap6, phiEquiv, phiFwd, triCoord0]
-  have hb1 : (totalEquiv out w).1.getLsbD 1 = triCoord1 w := by
-    rw [totalEquiv_coord _ _ 1 (by decide)]; simp [swap6, phiEquiv, phiFwd, triCoord1]
-  have hb2 : (totalEquiv out w).1.getLsbD 2 = triCoord2 w := by
-    rw [totalEquiv_coord _ _ 2 (by decide)]; simp [swap6, phiEquiv, phiFwd, triCoord2]
-  have hb3 : (totalEquiv out w).1.getLsbD 3 = triCoord3 w := by
-    rw [totalEquiv_coord _ _ 3 (by decide)]; simp [swap6, phiEquiv, phiFwd, triCoord3]
-  have hb4 : (totalEquiv out w).1.getLsbD 4 = triCoord4 w := by
-    rw [totalEquiv_coord _ _ 4 (by decide)]; simp [swap6, phiEquiv, phiFwd, triCoord4]
-  have hb5 : (totalEquiv out w).1.getLsbD 5 = triCoord5 out w := by
-    rw [totalEquiv_coord _ _ 5 (by decide)]; simp [swap6, phiEquiv, phiFwd, triCoord5]
-  simp only [Valid6, hb0, hb1, hb2, hb3, hb4, hb5, InTriangle, Bool.and_eq_true, Bool.not_eq_true']
-  tauto
-
-theorem card_valid6 : (Finset.univ.filter fun u : BitVec 6 => Valid6 u = true).card = 27 := by
-  decide
-
-@[expose] public def tetraN : Nat := 27 * 2 ^ 34
-
-theorem tetraVolume_eq (out : Out2) :
-    (Finset.univ.filter fun w : BitVec 40 => SatisfiesPolytope tetraConstraints out w).card =
-      tetraN := by
-  have h1 :
-      (Finset.univ.filter fun w : BitVec 40 => SatisfiesPolytope tetraConstraints out w).card =
-        Fintype.card { w : BitVec 40 // SatisfiesPolytope tetraConstraints out w } := by
-    rw [Fintype.card_subtype]
-  have e :
-      { w : BitVec 40 // SatisfiesPolytope tetraConstraints out w } ≃
-        { u : BitVec 6 // Valid6 u = true } × BitVec 34 :=
-    ((Equiv.subtypeEquiv (totalEquiv out) fun w => by
-      simp [satisfiesPolytope_iff_valid6]).trans
-      (Equiv.subtypeProdEquivProd
-        (p := fun u => Valid6 u = true) (q := fun _ : BitVec 34 => True))).trans
-      (Equiv.prodCongr (Equiv.refl _) (Equiv.subtypeUnivEquiv fun _ => trivial))
-  rw [h1, Fintype.card_congr e, Fintype.card_prod]
-  have hu : Fintype.card { u : BitVec 6 // Valid6 u = true } = 27 := by
-    rw [Fintype.card_subtype]
-    exact card_valid6
-  have hr : Fintype.card (BitVec 34) = 2 ^ 34 := by
-    simpa using (Fintype.card_congr
-      ⟨BitVec.toFin, BitVec.ofFin, BitVec.ofFin_toFin, BitVec.toFin_ofFin⟩ :
-        Fintype.card (BitVec 34) = Fintype.card (Fin (2 ^ 34)))
-  rw [hu, hr]
-  rfl
-
-theorem tetraWorstCaseVolume : Conjecture4a_WorstCaseVolume tetraConstraints tetraN := by
-  intro out
-  exact le_of_eq (tetraVolume_eq out)
-
-public theorem exists_worstCaseVolume :
-    ∃ (k : Nat) (cs : List (TetrahedronConstraint k)) (N : Nat),
-      0 < N ∧ N < 2 ^ 40 ∧ Conjecture4a_WorstCaseVolume cs N :=
-  ⟨40, tetraConstraints, tetraN, by decide, by decide, tetraWorstCaseVolume⟩
-
-@[expose] public def tetraMaxGates : Nat := 16
-
-def tri3LUT (d : Nat) : Bool × Bool :=
-  if d = 0 then (false, false)
-  else if d = 1 then (true, false)
-  else (false, true)
-
-theorem tri3LUT_surj (b0 b1 : Bool) (h : (b0 && b1) = false) :
-    ∃ d : Nat, d < 3 ∧ tri3LUT d = (b0, b1) := by
-  cases b0 <;> cases b1
-  · exact ⟨0, by decide, rfl⟩
-  · exact ⟨2, by decide, rfl⟩
-  · exact ⟨1, by decide, rfl⟩
-  · simp at h
-
-def unrankValid6 (q : Nat) : BitVec 6 :=
-  let d0 := tri3LUT (q % 3)
-  let d1 := tri3LUT ((q / 3) % 3)
-  let d2 := tri3LUT (q / 9)
-  bvOfFn fun i =>
-    if i.1 = 0 then d0.1
-    else if i.1 = 1 then d0.2
-    else if i.1 = 2 then d1.1
-    else if i.1 = 3 then d1.2
-    else if i.1 = 4 then d2.1
-    else d2.2
-
-theorem unrankValid6_surj (u : BitVec 6) (hu : Valid6 u = true) :
-    ∃ q : Nat, q < 27 ∧ unrankValid6 q = u := by
-  simp only [Valid6, Bool.and_eq_true, Bool.not_eq_true'] at hu
-  rcases hu with ⟨⟨h01, h23⟩, h45⟩
-  obtain ⟨a0, ha0, hta0⟩ := tri3LUT_surj (u.getLsbD 0) (u.getLsbD 1) h01
-  obtain ⟨a1, ha1, hta1⟩ := tri3LUT_surj (u.getLsbD 2) (u.getLsbD 3) h23
-  obtain ⟨a2, ha2, hta2⟩ := tri3LUT_surj (u.getLsbD 4) (u.getLsbD 5) h45
-  refine ⟨a0 + 3 * a1 + 9 * a2, by omega, ?_⟩
-  apply BitVec.eq_of_getLsbD_eq
-  intro i hi
-  unfold unrankValid6
-  rw [getLsbD_bvOfFn _ i hi]
-  have hm0 : (a0 + 3 * a1 + 9 * a2) % 3 = a0 := by omega
-  have hm1 : ((a0 + 3 * a1 + 9 * a2) / 3) % 3 = a1 := by omega
-  have hm2 : (a0 + 3 * a1 + 9 * a2) / 9 = a2 := by omega
-  rw [hm0, hm1, hm2, hta0, hta1, hta2, BitVec.getLsbD_eq_getElem hi]
-  interval_cases i <;> rfl
-
-theorem mul_add_lt_mul {q Q r R : Nat} (hq : q < Q) (hr : r < R) :
-    q * R + r < Q * R := by
-  calc q * R + r < q * R + R := Nat.add_lt_add_left hr _
-    _ = (q + 1) * R := (Nat.succ_mul q R).symm
-    _ ≤ Q * R := Nat.mul_le_mul_right R hq
-
-theorem mul_add_div_eq {q r R : Nat} (hr : r < R) : (q * R + r) / R = q := by
-  have hR : 0 < R := Nat.lt_of_le_of_lt (Nat.zero_le r) hr
-  rw [Nat.mul_comm q R, Nat.mul_add_div hR, Nat.div_eq_of_lt hr, Nat.add_zero]
-
-theorem mul_add_mod_eq {q r R : Nat} (hr : r < R) : (q * R + r) % R = r := by
-  rw [Nat.mul_comm q R, Nat.mul_add_mod, Nat.mod_eq_of_lt hr]
-
-theorem splitUnrank_surj {α : Type*} {Q b N : Nat} (hN : N = Q * 2 ^ b)
-    (e : BitVec 40 ≃ α × BitVec b) (decode : Nat → α) (w : BitVec 40)
-    (hq : ∃ q < Q, decode q = (e w).1) :
-    ∃ g : Fin N, e.symm (decode (g.1 / 2 ^ b), BitVec.ofNat b (g.1 % 2 ^ b)) = w := by
-  obtain ⟨q, hqlt, hqeq⟩ := hq
-  have hr : (e w).2.toNat < 2 ^ b := BitVec.isLt _
-  refine ⟨⟨q * 2 ^ b + (e w).2.toNat, hN ▸ mul_add_lt_mul hqlt hr⟩, ?_⟩
-  rw [mul_add_div_eq hr, mul_add_mod_eq hr, hqeq]
-  simp
-
-def tetraUnrank (out : Out2) (g : Fin tetraN) : BitVec 40 :=
-  (totalEquiv out).symm (unrankValid6 (g.1 / 2 ^ 34), BitVec.ofNat 34 (g.1 % 2 ^ 34))
-
-theorem tetraUnrank_surj (out : Out2) (w : BitVec 40)
-    (hw : SatisfiesPolytope tetraConstraints out w) :
-    ∃ g : Fin tetraN, tetraUnrank out g = w :=
-  splitUnrank_surj rfl (totalEquiv out) unrankValid6 w
-    (unrankValid6_surj _ ((satisfiesPolytope_iff_valid6 out w).mp hw))
-
-def tetraUnranker :
-    VerifiedUnranker (tetraCirc_guesses_len ▸ mkXoroshiroSolution tetraCirc tetraCirc_check).witness
-      tetraN where
-  valid := SatisfiesPolytope tetraConstraints
-  unrank := tetraUnrank
-  witness_valid s := tetraRelaxationSoundness s
-  unrank_surj := tetraUnrank_surj
-
-def tetraUnrankSpec : AffineLUTSpec tetraN 40 where
-  eval := tetraUnrank
-  gateCost := 6
-
-theorem fastTetraUnranker :
-    Conjecture4b_FastTetraUnranker (ConcreteUFast tetraMaxGates) tetraN :=
-  ⟨40, tetraCirc, tetraCirc_check, tetraCirc_guesses_len, tetraConstraints, tetraUnranker,
-    tetraRelaxationSoundness, tetraWorstCaseVolume, fun _ _ => Iff.rfl,
-    ⟨tetraUnrankSpec, by decide, rfl⟩⟩
-
-public theorem exists_fastTetraUnranker :
-    ∃ (UFast : UnrankerClass) (N : Nat),
-      0 < N ∧ N < 2 ^ 40 ∧ Conjecture4b_FastTetraUnranker UFast N :=
-  ⟨ConcreteUFast tetraMaxGates, tetraN, by decide, by decide, fastTetraUnranker⟩
-
-def padUnrank {N M : Nat} (hN : 0 < N) (f : Out2 → Fin N → BitVec 40)
-    (out : Out2) (g : Fin M) : BitVec 40 :=
-  if h : g.1 < N then f out ⟨g.1, h⟩ else f out ⟨0, hN⟩
-
-theorem padUnrank_surj {N M : Nat} (hN : 0 < N) (hNM : N ≤ M)
-    (f : Out2 → Fin N → BitVec 40) {P : Out2 → BitVec 40 → Prop}
-    (hsurj : ∀ out w, P out w → ∃ g : Fin N, f out g = w)
-    (out : Out2) (w : BitVec 40) (hw : P out w) :
-    ∃ g : Fin M, padUnrank hN f out g = w := by
-  obtain ⟨g, hg⟩ := hsurj out w hw
-  refine ⟨⟨g.1, Nat.lt_of_lt_of_le g.2 hNM⟩, ?_⟩
-  simp [padUnrank, g.2, hg]
-
-def tetraUnrank2pow39 (out : Out2) (g : Fin (2 ^ 39)) : BitVec 40 :=
-  padUnrank (by decide) tetraUnrank out g
-
-theorem tetraUnrank2pow39_surj (out : Out2) (w : BitVec 40)
-    (hw : SatisfiesPolytope tetraConstraints out w) :
-    ∃ g : Fin (2 ^ 39), tetraUnrank2pow39 out g = w :=
-  padUnrank_surj (by decide) (by decide) tetraUnrank tetraUnrank_surj out w hw
-
-def tetraUnranker2pow39 :
-    VerifiedUnranker (tetraCirc_guesses_len ▸ mkXoroshiroSolution tetraCirc tetraCirc_check).witness
-      (2 ^ 39) where
-  valid := SatisfiesPolytope tetraConstraints
-  unrank := tetraUnrank2pow39
-  witness_valid s := tetraRelaxationSoundness s
-  unrank_surj := tetraUnrank2pow39_surj
-
-def tetraUnrank2pow39Spec : AffineLUTSpec (2 ^ 39) 40 where
-  eval := tetraUnrank2pow39
-  gateCost := 6
-
-theorem coupledTriLaw (u0 u1 u2 v0 v1 v2 : Bool)
-    (hu : InTetrahedron u0 u1 u2) (hv : InTetrahedron v0 v1 v2) :
-    InTriangle ((u1 ^^ v1) ^^ ((v0 ^^ v1) && (v1 ^^ v2))) (!(u0 ^^ u1 ^^ u2)) := by
-  cases u0 <;> cases u1 <;> cases u2 <;> cases v0 <;> cases v1 <;> cases v2 <;>
-    simp_all [InTetrahedron, InTriangle]
-
-theorem pairedTetraLaw (u0 u1 u2 v0 v1 v2 : Bool)
-    (hu : InTetrahedron u0 u1 u2) (hv : InTetrahedron v0 v1 v2) :
-    ((u0 ^^ u1) && (u2 ^^ v0) && (u2 ^^ v1 ^^ v2)) = false := by
-  cases u0 <;> cases u1 <;> cases u2 <;> cases v0 <;> cases v1 <;> cases v2 <;>
-    simp_all [InTetrahedron]
-
-def rel9a : CarryRel := .carry3 400 383 16 399
-def rel9b : CarryRel := .carry2 640 623 128
-def rel3a : CarryRel := .carry3 268 12 76 267
-def rel3b : CarryRel := .carry3 413 332 29 412
-def rel5a : CarryRel := .carry3 285 29 93 284
-def rel5b : CarryRel := .carry3 430 349 46 429
-
-def c9e0 : AffineBit 40 :=
-  { obsMask := 0x00000000000000000000000000000001#128
-    guessMask := 0x0000000000#40
-    const := false }
-
-def c9e1 : AffineBit 40 :=
-  { obsMask := 0x00000000000000000000000000000000#128
-    guessMask := 0x0010000002#40
-    const := false }
-
-def c9e2 : AffineBit 40 :=
-  { obsMask := 0x00000000000200000000000000000002#128
-    guessMask := 0x1000000027#40
-    const := false }
-
-def c9e3 : AffineBit 40 :=
-  { obsMask := 0x00000000000300000000000000000000#128
-    guessMask := 0x0010000004#40
-    const := false }
-
-def c3a : AffineBit 40 :=
-  { obsMask := 0x00000000000000000000000000000000#128
-    guessMask := 0x0000040000#40
-    const := false }
-
-def c3b : AffineBit 40 :=
-  { obsMask := 0x00000000400000000000000000000000#128
-    guessMask := 0x00001c0100#40
-    const := false }
-
-def c3c : AffineBit 40 :=
-  { obsMask := 0x00000000200000000000000000000000#128
-    guessMask := 0x0000840000#40
-    const := false }
-
-def c5a : AffineBit 40 :=
-  { obsMask := 0x00000000000000000000000000000000#128
-    guessMask := 0x000000a001#40
-    const := false }
-
-def c5b : AffineBit 40 :=
-  { obsMask := 0x00008000000000000000000000000000#128
-    guessMask := 0x008820a081#40
-    const := false }
-
-def c5c : AffineBit 40 :=
-  { obsMask := 0x00004000000000000000000000000000#128
-    guessMask := 0x000400a001#40
-    const := false }
-
-def checkCoupledDecomp38 (gs : List Nat) : Bool :=
-  hasCarry xoroshiroSystem.carries rel9a &&
-  hasCarry xoroshiroSystem.carries rel9b &&
-  hasCarry xoroshiroSystem.carries rel3a &&
-  hasCarry xoroshiroSystem.carries rel3b &&
-  hasCarry xoroshiroSystem.carries rel5a &&
-  hasCarry xoroshiroSystem.carries rel5b &&
-  (affineToRowVec gs c9e0 == ((carryShiftedRows rel9b).1 ^^^ (carryShiftedRows rel9b).2.1)) &&
-  (affineToRowVec gs c9e1 == ((carryShiftedRows rel9b).2.1 ^^^ (carryShiftedRows rel9b).2.2)) &&
-  (affineToRowVec gs c9e2 == ((carryShiftedRows rel9a).2.1 ^^^ (carryShiftedRows rel9b).2.1)) &&
-  (affineToRowVec gs c9e3 == ((carryShiftedRows rel9a).1 ^^^ (carryShiftedRows rel9a).2.1 ^^^ (carryShiftedRows rel9a).2.2)) &&
-  (affineToRowVec gs c3a == ((carryShiftedRows rel3a).1 ^^^ (carryShiftedRows rel3a).2.1)) &&
-  (affineToRowVec gs c3b == ((carryShiftedRows rel3a).2.2 ^^^ (carryShiftedRows rel3b).1)) &&
-  (affineToRowVec gs c3c == ((carryShiftedRows rel3a).2.2 ^^^ (carryShiftedRows rel3b).2.1 ^^^ (carryShiftedRows rel3b).2.2)) &&
-  (affineToRowVec gs c5a == ((carryShiftedRows rel5a).1 ^^^ (carryShiftedRows rel5a).2.1)) &&
-  (affineToRowVec gs c5b == ((carryShiftedRows rel5a).2.2 ^^^ (carryShiftedRows rel5b).1)) &&
-  (affineToRowVec gs c5c == ((carryShiftedRows rel5a).2.2 ^^^ (carryShiftedRows rel5b).2.1 ^^^ (carryShiftedRows rel5b).2.2))
-
-theorem tetraCircOpt_coupled38_valid :
-    (tetraCircOpt.any fun c => checkCoupledDecomp38 c.guesses) = true := by
-  native_decide
-
-theorem tetraCirc_coupled38_valid : checkCoupledDecomp38 tetraCirc.guesses = true := by
-  have hopt : tetraCircOpt = some tetraCirc := (Option.some_get tetraCircOpt_isSome).symm
-  have h := tetraCircOpt_coupled38_valid
-  rw [hopt] at h
-  simpa using h
-
-def SatisfiesDecomp38 (out : Out2) (w : BitVec 40) : Prop :=
-  SatisfiesPolytope tetraConstraints out w ∧
-  InTriangle (c9e2.eval out w ^^ (c9e0.eval out w && c9e1.eval out w)) (!(c9e3.eval out w)) ∧
-  ((c3a.eval out w && c3b.eval out w && c3c.eval out w) = false) ∧
-  ((c5a.eval out w && c5b.eval out w && c5c.eval out w) = false)
-
-theorem carryShiftedRows_inTetrahedron_proj (s : In2) (rel : CarryRel)
-    (hmem : rel ∈ xoroshiroSystem.carries) :
-    InTetrahedron
-      (gf2Dot (carryShiftedRows rel).1 (xoroshiroModel.basisOf s))
-      (gf2Dot (carryShiftedRows rel).2.1 (xoroshiroModel.basisOf s))
-      (gf2Dot (carryShiftedRows rel).2.2 (xoroshiroModel.basisOf s)) := by
-  have h := carryShiftedRows_inTetrahedron s rel hmem
-  rcases hcs : carryShiftedRows rel with ⟨r0, r1, r2⟩
-  simpa [hcs] using h
-
-theorem tetraWitness_eval (s : In2) (a : AffineBit 40) (hc : a.const = false := by rfl) :
-    a.eval (Xoroshiro s)
-      ((tetraCirc_guesses_len ▸ mkXoroshiroSolution tetraCirc tetraCirc_check).witness s) =
-    gf2Dot (affineToRowVec tetraCirc.guesses a) (xoroshiroModel.basisOf s) :=
-  affineBit_eval_witness_eq_gf2Dot tetraCirc tetraCirc_check tetraCirc_guesses_len s a hc
-
-theorem decomp38_sound (s : In2) :
-    SatisfiesDecomp38 (Xoroshiro s)
-      ((tetraCirc_guesses_len ▸ mkXoroshiroSolution tetraCirc tetraCirc_check).witness s) := by
-  have hchk := tetraCirc_coupled38_valid
-  simp only [checkCoupledDecomp38, Bool.and_eq_true, beq_iff_eq] at hchk
-  rcases hchk with ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨h9a, h9b⟩, h3a⟩, h3b⟩, h5a⟩, h5b⟩,
-    he90⟩, he91⟩, he92⟩, he93⟩, he3a⟩, he3b⟩, he3c⟩, he5a⟩, he5b⟩, he5c⟩
-  have ht9a := carryShiftedRows_inTetrahedron_proj s rel9a (mem_of_hasCarry_local h9a)
-  have ht9b := carryShiftedRows_inTetrahedron_proj s rel9b (mem_of_hasCarry_local h9b)
-  have ht3a := carryShiftedRows_inTetrahedron_proj s rel3a (mem_of_hasCarry_local h3a)
-  have ht3b := carryShiftedRows_inTetrahedron_proj s rel3b (mem_of_hasCarry_local h3b)
-  have ht5a := carryShiftedRows_inTetrahedron_proj s rel5a (mem_of_hasCarry_local h5a)
-  have ht5b := carryShiftedRows_inTetrahedron_proj s rel5b (mem_of_hasCarry_local h5b)
-  refine ⟨tetraRelaxationSoundness s, ?_, ?_, ?_⟩
-  · rw [tetraWitness_eval s c9e0, tetraWitness_eval s c9e1, tetraWitness_eval s c9e2,
-      tetraWitness_eval s c9e3, he90, he91, he92, he93]
-    simp only [gf2Dot_xor]
-    exact coupledTriLaw _ _ _ _ _ _ ht9a ht9b
-  · rw [tetraWitness_eval s c3a, tetraWitness_eval s c3b, tetraWitness_eval s c3c,
-      he3a, he3b, he3c]
-    simp only [gf2Dot_xor]
-    exact pairedTetraLaw _ _ _ _ _ _ ht3a ht3b
-  · rw [tetraWitness_eval s c5a, tetraWitness_eval s c5b, tetraWitness_eval s c5c,
-      he5a, he5b, he5c]
-    simp only [gf2Dot_xor]
-    exact pairedTetraLaw _ _ _ _ _ _ ht5a ht5b
-
-def shearBitFun (p : Fin 40) (mask : BitVec 40) (c : Bool) (w : BitVec 40) : BitVec 40 :=
-  bvOfFn fun i =>
-    if i.1 = p.1 then w.getLsbD p.1 ^^ bvDot mask w ^^ c else w.getLsbD i.1
-
-theorem bvDot_shearBitFun (p : Fin 40) (mask : BitVec 40) (c : Bool)
-    (hzero : mask.getLsbD p.1 = false) (w : BitVec 40) :
-    bvDot mask (shearBitFun p mask c w) = bvDot mask w := by
-  rw [bvDot_eq_foldl_filter, bvDot_eq_foldl_filter]
-  apply foldl_xor_congr
-  intro i hi
-  simp only [List.mem_filter, List.mem_range] at hi
-  have hne : i ≠ p.1 := by
-    intro hpeq
-    have hp : mask.getLsbD p.1 = true := hpeq ▸ (by simpa [BitVec.getLsbD_eq_getElem hi.1] using hi.2)
-    rw [hzero] at hp
-    cases hp
-  unfold shearBitFun
-  rw [getLsbD_bvOfFn _ i hi.1]
-  simp [hne]
-
-theorem shearBitFun_invol (p : Fin 40) (mask : BitVec 40) (c : Bool)
-    (hzero : mask.getLsbD p.1 = false) (w : BitVec 40) :
-    shearBitFun p mask c (shearBitFun p mask c w) = w := by
-  apply BitVec.eq_of_getLsbD_eq
-  intro i hi
-  rw [shearBitFun, getLsbD_bvOfFn _ i hi, bvDot_shearBitFun p mask c hzero w]
-  split_ifs with hp
-  · subst hp
-    rw [shearBitFun, getLsbD_bvOfFn _ p.1 p.2]
-    simp only [ite_true]
-    cases w.getLsbD p.1 <;> cases bvDot mask w <;> cases c <;> rfl
-  · rw [shearBitFun, getLsbD_bvOfFn _ i hi]
-    simp [hp]
-
-def shearBit (p : Fin 40) (mask : BitVec 40) (c : Bool)
-    (hzero : mask.getLsbD p.1 = false) : BitVec 40 ≃ BitVec 40 where
-  toFun := shearBitFun p mask c
-  invFun := shearBitFun p mask c
-  left_inv := shearBitFun_invol p mask c hzero
-  right_inv := shearBitFun_invol p mask c hzero
-
-theorem getLsbD_shearBit_eq (p : Fin 40) (mask : BitVec 40) (c : Bool)
-    (hzero : mask.getLsbD p.1 = false) (w : BitVec 40) :
-    (shearBit p mask c hzero w).getLsbD p.1 = (w.getLsbD p.1 ^^ bvDot mask w ^^ c) := by
-  simp [shearBit, shearBitFun]
-
-theorem getLsbD_shearBit_ne (p : Fin 40) (mask : BitVec 40) (c : Bool)
-    (hzero : mask.getLsbD p.1 = false) (w : BitVec 40)
-    (i : Nat) (hi : i < 40 := by decide) (hne : i ≠ p.1 := by decide) :
-    (shearBit p mask c hzero w).getLsbD i = w.getLsbD i := by
-  simp [shearBit, shearBitFun, hi, hne]
-
-def phi5 (out : Out2) : BitVec 40 ≃ BitVec 40 :=
-  (shearBit ⟨31, by decide⟩ (0x000820a081#40) (bvDot c5b.obsMask (packOut2 out)) (by decide)).trans
-    ((shearBit ⟨26, by decide⟩ (0x000000a001#40) (bvDot c5c.obsMask (packOut2 out)) (by decide)).trans
-      (shearBit ⟨13, by decide⟩ (0x0000008001#40) false (by decide)))
-
-def phi9 (out : Out2) : BitVec 40 ≃ BitVec 40 :=
-  let m36 := if c9e0.eval out 0 then (0x0010000025#40 : BitVec 40) else (0x0000000027#40 : BitVec 40)
-  have hz36 : m36.getLsbD 36 = false := by dsimp [m36]; split_ifs <;> decide
-  (shearBit ⟨36, by decide⟩ m36 (bvDot c9e2.obsMask (packOut2 out)) hz36).trans
-    (shearBit ⟨28, by decide⟩ (0x0000000004#40) (!(bvDot c9e3.obsMask (packOut2 out))) (by decide))
-
-def phi3 (out : Out2) : BitVec 40 ≃ BitVec 40 :=
-  (shearBit ⟨8, by decide⟩ (0x00001c0000#40) (bvDot c3b.obsMask (packOut2 out)) (by decide)).trans
-    ((shearBit ⟨29, by decide⟩ (0x0001000000#40) false (by decide)).trans
-      ((shearBit ⟨25, by decide⟩ (0x0001000000#40) false (by decide)).trans
-        ((shearBit ⟨24, by decide⟩ (0x0000800000#40) false (by decide)).trans
-          (shearBit ⟨23, by decide⟩ (0x0000040000#40) (bvDot c3c.obsMask (packOut2 out)) (by decide)))))
-
-def phi241 (out : Out2) : BitVec 40 ≃ BitVec 40 :=
-  (shearBit ⟨39, by decide⟩ (0x0000001000#40) false (by decide)).trans
-    (shearBit ⟨12, by decide⟩ (0x0#40) (out.2.getLsbD 49) (by decide))
-
-def phiEquiv38 (out : Out2) : BitVec 40 ≃ BitVec 40 :=
-  (phi5 out).trans ((phi9 out).trans ((phi3 out).trans (phi241 out)))
-
-theorem phi5_preserves (out : Out2) (w : BitVec 40) (i : Nat)
-    (hi : i < 40 := by decide) (h : i ∉ ([31, 26, 13] : List Nat) := by decide) :
-    (phi5 out w).getLsbD i = w.getLsbD i := by
-  simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at h
-  simp only [phi5, Equiv.trans_apply]
-  rw [getLsbD_shearBit_ne _ _ _ _ _ i hi h.2.2,
-    getLsbD_shearBit_ne _ _ _ _ _ i hi h.2.1,
-    getLsbD_shearBit_ne _ _ _ _ _ i hi h.1]
-
-theorem phi9_preserves (out : Out2) (w : BitVec 40) (i : Nat)
-    (hi : i < 40 := by decide) (h : i ∉ ([36, 28] : List Nat) := by decide) :
-    (phi9 out w).getLsbD i = w.getLsbD i := by
-  simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at h
-  simp only [phi9, Equiv.trans_apply]
-  rw [getLsbD_shearBit_ne _ _ _ _ _ i hi h.2, getLsbD_shearBit_ne _ _ _ _ _ i hi h.1]
-
-theorem phi3_preserves (out : Out2) (w : BitVec 40) (i : Nat)
-    (hi : i < 40 := by decide) (h : i ∉ ([8, 29, 25, 24, 23] : List Nat) := by decide) :
-    (phi3 out w).getLsbD i = w.getLsbD i := by
-  simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at h
-  simp only [phi3, Equiv.trans_apply]
-  rw [getLsbD_shearBit_ne _ _ _ _ _ i hi h.2.2.2.2,
-    getLsbD_shearBit_ne _ _ _ _ _ i hi h.2.2.2.1,
-    getLsbD_shearBit_ne _ _ _ _ _ i hi h.2.2.1,
-    getLsbD_shearBit_ne _ _ _ _ _ i hi h.2.1,
-    getLsbD_shearBit_ne _ _ _ _ _ i hi h.1]
-
-theorem phi241_preserves (out : Out2) (w : BitVec 40) (i : Nat)
-    (hi : i < 40 := by decide) (h : i ∉ ([39, 12] : List Nat) := by decide) :
-    (phi241 out w).getLsbD i = w.getLsbD i := by
-  simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at h
-  simp only [phi241, Equiv.trans_apply]
-  rw [getLsbD_shearBit_ne _ _ _ _ _ i hi h.2, getLsbD_shearBit_ne _ _ _ _ _ i hi h.1]
-
-theorem phiEquiv38_preserves_untouched (out : Out2) (w : BitVec 40) (i : Nat)
-    (hi : i < 40 := by decide)
-    (h : i ∉ ([39, 12, 8, 29, 25, 24, 23, 36, 28, 31, 26, 13] : List Nat) := by decide) :
-    (phiEquiv38 out w).getLsbD i = w.getLsbD i := by
-  simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at h
-  simp only [phiEquiv38, Equiv.trans_apply]
-  rw [phi241_preserves _ _ i hi (by simp [h]), phi3_preserves _ _ i hi (by simp [h]),
-    phi9_preserves _ _ i hi (by simp [h]), phi5_preserves _ _ i hi (by simp [h])]
-
-theorem c9e0_eval_eq (out : Out2) (w : BitVec 40) :
-    c9e0.eval out w = c9e0.eval out 0 := by
-  simp [c9e0, AffineBit.eval, bvDot_eq_foldl_filter]
-
-theorem phiEquiv38_bit24 (out : Out2) (w : BitVec 40) :
-    (phiEquiv38 out w).getLsbD 24 = triCoord0 w := by
-  simp only [phiEquiv38, Equiv.trans_apply]
-  rw [phi241_preserves _ _ 24]
-  simp only [phi3, Equiv.trans_apply]
-  rw [getLsbD_shearBit_ne _ _ _ _ _ 24, getLsbD_shearBit_eq ⟨24, by decide⟩,
-    bvDot_filter_eq (n := 40) (xs := [23]) (by decide)]
-  simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor]
-  rw [getLsbD_shearBit_ne _ _ _ _ _ 24, getLsbD_shearBit_ne _ _ _ _ _ 24,
-    getLsbD_shearBit_ne _ _ _ _ _ 24, getLsbD_shearBit_ne _ _ _ _ _ 23,
-    getLsbD_shearBit_ne _ _ _ _ _ 23, getLsbD_shearBit_ne _ _ _ _ _ 23,
-    phi9_preserves _ _ 24, phi9_preserves _ _ 23,
-    phi5_preserves _ _ 24, phi5_preserves _ _ 23]
-  unfold triCoord0
-  cases w.getLsbD 23 <;> cases w.getLsbD 24 <;> rfl
-
-theorem phiEquiv38_bit19 (out : Out2) (w : BitVec 40) :
-    (phiEquiv38 out w).getLsbD 19 = triCoord1 w :=
-  phiEquiv38_preserves_untouched out w 19
-
-theorem phiEquiv38_bit25 (out : Out2) (w : BitVec 40) :
-    (phiEquiv38 out w).getLsbD 25 = triCoord2 w := by
-  simp only [phiEquiv38, Equiv.trans_apply]
-  rw [phi241_preserves _ _ 25]
-  simp only [phi3, Equiv.trans_apply]
-  rw [getLsbD_shearBit_ne _ _ _ _ _ 25, getLsbD_shearBit_ne _ _ _ _ _ 25,
-    getLsbD_shearBit_eq ⟨25, by decide⟩, bvDot_filter_eq (n := 40) (xs := [24]) (by decide)]
-  simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor]
-  rw [getLsbD_shearBit_ne _ _ _ _ _ 25, getLsbD_shearBit_ne _ _ _ _ _ 25,
-    getLsbD_shearBit_ne _ _ _ _ _ 24, getLsbD_shearBit_ne _ _ _ _ _ 24,
-    phi9_preserves _ _ 25, phi9_preserves _ _ 24,
-    phi5_preserves _ _ 25, phi5_preserves _ _ 24]
-  unfold triCoord2
-  cases w.getLsbD 24 <;> cases w.getLsbD 25 <;> rfl
-
-theorem phiEquiv38_bit29 (out : Out2) (w : BitVec 40) :
-    (phiEquiv38 out w).getLsbD 29 = triCoord3 w := by
-  simp only [phiEquiv38, Equiv.trans_apply]
-  rw [phi241_preserves _ _ 29]
-  simp only [phi3, Equiv.trans_apply]
-  rw [getLsbD_shearBit_ne _ _ _ _ _ 29, getLsbD_shearBit_ne _ _ _ _ _ 29,
-    getLsbD_shearBit_ne _ _ _ _ _ 29, getLsbD_shearBit_eq ⟨29, by decide⟩,
-    bvDot_filter_eq (n := 40) (xs := [24]) (by decide)]
-  simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor]
-  rw [getLsbD_shearBit_ne _ _ _ _ _ 29, getLsbD_shearBit_ne _ _ _ _ _ 24,
-    phi9_preserves _ _ 29, phi9_preserves _ _ 24,
-    phi5_preserves _ _ 29, phi5_preserves _ _ 24]
-  unfold triCoord3
-  cases w.getLsbD 24 <;> cases w.getLsbD 29 <;> rfl
-
-theorem phiEquiv38_bit39 (out : Out2) (w : BitVec 40) :
-    (phiEquiv38 out w).getLsbD 39 = triCoord4 w := by
-  simp only [phiEquiv38, Equiv.trans_apply, phi241]
-  rw [getLsbD_shearBit_ne _ _ _ _ _ 39, getLsbD_shearBit_eq ⟨39, by decide⟩,
-    bvDot_filter_eq (n := 40) (xs := [12]) (by decide)]
-  simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor]
-  rw [phi3_preserves _ _ 39, phi3_preserves _ _ 12,
-    phi9_preserves _ _ 39, phi9_preserves _ _ 12,
-    phi5_preserves _ _ 39, phi5_preserves _ _ 12]
-  unfold triCoord4
-  cases w.getLsbD 12 <;> cases w.getLsbD 39 <;> rfl
-
-theorem phiEquiv38_bit12 (out : Out2) (w : BitVec 40) :
-    (phiEquiv38 out w).getLsbD 12 = triCoord5 out w := by
-  simp only [phiEquiv38, Equiv.trans_apply, phi241]
-  rw [getLsbD_shearBit_eq ⟨12, by decide⟩, bvDot_filter_eq (n := 40) (xs := []) (by decide)]
-  simp only [List.foldl_nil, Bool.xor_false]
-  rw [getLsbD_shearBit_ne _ _ _ _ _ 12,
-    phi3_preserves _ _ 12, phi9_preserves _ _ 12, phi5_preserves _ _ 12]
-  unfold triCoord5
-  cases out.2.getLsbD 49 <;> cases w.getLsbD 12 <;> rfl
-
-theorem phiEquiv38_bit36 (out : Out2) (w : BitVec 40) :
-    (phiEquiv38 out w).getLsbD 36 =
-      (c9e2.eval out w ^^ (c9e0.eval out w && c9e1.eval out w)) := by
-  simp only [phiEquiv38, Equiv.trans_apply]
-  rw [phi241_preserves _ _ 36, phi3_preserves _ _ 36]
-  simp only [phi9, Equiv.trans_apply]
-  rw [getLsbD_shearBit_ne _ _ _ _ _ 36, getLsbD_shearBit_eq ⟨36, by decide⟩, c9e0_eval_eq out w]
-  rw [AffineBit.eval, AffineBit.eval, AffineBit.eval]
-  generalize bvDot c9e2.obsMask (packOut2 out) = obs2
-  rw [show c9e1.obsMask = 0x0#128 from rfl, bvDot_zero_obs, Bool.false_xor,
-    show c9e1.const = false from rfl, show c9e2.const = false from rfl,
-    Bool.xor_false, Bool.xor_false,
-    bvDot_filter_eq (mask := c9e1.guessMask) (xs := [1, 28]) (by decide),
-    bvDot_filter_eq (mask := c9e2.guessMask) (xs := [0, 1, 2, 5, 36]) (by decide)]
-  simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor]
-  cases hc0 : bvDot c9e0.obsMask (packOut2 out) ^^ bvDot c9e0.guessMask 0 ^^ c9e0.const
-  · simp only [Bool.false_and, Bool.xor_false]
-    rw [bvDot_filter_eq (n := 40) (xs := [0, 1, 2, 5]) (by decide)]
-    simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor]
-    rw [phi5_preserves _ _ 36, phi5_preserves _ _ 0, phi5_preserves _ _ 1,
-      phi5_preserves _ _ 2, phi5_preserves _ _ 5]
-    ac_rfl
-  · simp only [Bool.true_and, ite_true]
-    rw [bvDot_filter_eq (n := 40) (xs := [0, 2, 5, 28]) (by decide)]
-    simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor]
-    rw [phi5_preserves _ _ 36, phi5_preserves _ _ 0, phi5_preserves _ _ 2,
-      phi5_preserves _ _ 5, phi5_preserves _ _ 28]
-    cases obs2 <;> cases w.getLsbD 0 <;> cases w.getLsbD 1 <;>
-      cases w.getLsbD 2 <;> cases w.getLsbD 5 <;> cases w.getLsbD 28 <;>
-      cases w.getLsbD 36 <;> rfl
-
-theorem phiEquiv38_bit28 (out : Out2) (w : BitVec 40) :
-    (phiEquiv38 out w).getLsbD 28 = !(c9e3.eval out w) := by
-  simp only [phiEquiv38, Equiv.trans_apply]
-  rw [phi241_preserves _ _ 28, phi3_preserves _ _ 28]
-  simp only [phi9, Equiv.trans_apply]
-  rw [getLsbD_shearBit_eq ⟨28, by decide⟩, bvDot_filter_eq (n := 40) (xs := [2]) (by decide)]
-  simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor]
-  rw [getLsbD_shearBit_ne _ _ _ _ _ 28, getLsbD_shearBit_ne _ _ _ _ _ 2,
-    phi5_preserves _ _ 28, phi5_preserves _ _ 2]
-  rw [AffineBit.eval, show c9e3.const = false from rfl, Bool.xor_false]
-  generalize bvDot c9e3.obsMask (packOut2 out) = obs3
-  rw [bvDot_filter_eq (n := 40) (xs := [2, 28]) (by decide)]
-  simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor]
-  cases obs3 <;> cases w.getLsbD 2 <;> cases w.getLsbD 28 <;> rfl
-
-theorem phiEquiv38_bit18 (out : Out2) (w : BitVec 40) :
-    (phiEquiv38 out w).getLsbD 18 = c3a.eval out w := by
-  rw [phiEquiv38_preserves_untouched out w 18,
-    AffineBit.eval, show c3a.obsMask = 0x0#128 from rfl, bvDot_zero_obs, Bool.false_xor,
-    show c3a.const = false from rfl, Bool.xor_false,
-    bvDot_filter_eq (n := 40) (xs := [18]) (by decide)]
-  simp [List.foldl_cons, List.foldl_nil]
-
-theorem phiEquiv38_bit8 (out : Out2) (w : BitVec 40) :
-    (phiEquiv38 out w).getLsbD 8 = c3b.eval out w := by
-  simp only [phiEquiv38, Equiv.trans_apply]
-  rw [phi241_preserves _ _ 8]
-  simp only [phi3, Equiv.trans_apply]
-  rw [getLsbD_shearBit_ne _ _ _ _ _ 8, getLsbD_shearBit_ne _ _ _ _ _ 8,
-    getLsbD_shearBit_ne _ _ _ _ _ 8, getLsbD_shearBit_ne _ _ _ _ _ 8,
-    getLsbD_shearBit_eq ⟨8, by decide⟩,
-    bvDot_filter_eq (n := 40) (xs := [18, 19, 20]) (by decide)]
-  simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor]
-  rw [phi9_preserves _ _ 8, phi9_preserves _ _ 18, phi9_preserves _ _ 19, phi9_preserves _ _ 20,
-    phi5_preserves _ _ 8, phi5_preserves _ _ 18, phi5_preserves _ _ 19, phi5_preserves _ _ 20]
-  rw [AffineBit.eval, show c3b.const = false from rfl, Bool.xor_false]
-  generalize bvDot c3b.obsMask (packOut2 out) = obs3b
-  rw [bvDot_filter_eq (n := 40) (xs := [8, 18, 19, 20]) (by decide)]
-  simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor]
-  ac_rfl
-
-theorem phiEquiv38_bit23 (out : Out2) (w : BitVec 40) :
-    (phiEquiv38 out w).getLsbD 23 = c3c.eval out w := by
-  simp only [phiEquiv38, Equiv.trans_apply]
-  rw [phi241_preserves _ _ 23]
-  simp only [phi3, Equiv.trans_apply]
-  rw [getLsbD_shearBit_eq ⟨23, by decide⟩, bvDot_filter_eq (n := 40) (xs := [18]) (by decide)]
-  simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor]
-  rw [getLsbD_shearBit_ne _ _ _ _ _ 23, getLsbD_shearBit_ne _ _ _ _ _ 23,
-    getLsbD_shearBit_ne _ _ _ _ _ 23, getLsbD_shearBit_ne _ _ _ _ _ 23,
-    getLsbD_shearBit_ne _ _ _ _ _ 18, getLsbD_shearBit_ne _ _ _ _ _ 18,
-    getLsbD_shearBit_ne _ _ _ _ _ 18, getLsbD_shearBit_ne _ _ _ _ _ 18,
-    phi9_preserves _ _ 23, phi9_preserves _ _ 18,
-    phi5_preserves _ _ 23, phi5_preserves _ _ 18]
-  rw [AffineBit.eval, show c3c.const = false from rfl, Bool.xor_false]
-  generalize bvDot c3c.obsMask (packOut2 out) = obs3c
-  rw [bvDot_filter_eq (n := 40) (xs := [18, 23]) (by decide)]
-  simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor]
-  ac_rfl
-
-theorem phiEquiv38_bit13 (out : Out2) (w : BitVec 40) :
-    (phiEquiv38 out w).getLsbD 13 = c5a.eval out w := by
-  simp only [phiEquiv38, Equiv.trans_apply]
-  rw [phi241_preserves _ _ 13, phi3_preserves _ _ 13, phi9_preserves _ _ 13]
-  simp only [phi5, Equiv.trans_apply]
-  rw [getLsbD_shearBit_eq ⟨13, by decide⟩, bvDot_filter_eq (n := 40) (xs := [0, 15]) (by decide)]
-  simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor]
-  rw [getLsbD_shearBit_ne _ _ _ _ _ 13, getLsbD_shearBit_ne _ _ _ _ _ 13,
-    getLsbD_shearBit_ne _ _ _ _ _ 0, getLsbD_shearBit_ne _ _ _ _ _ 0,
-    getLsbD_shearBit_ne _ _ _ _ _ 15, getLsbD_shearBit_ne _ _ _ _ _ 15]
-  rw [AffineBit.eval, show c5a.obsMask = 0x0#128 from rfl, bvDot_zero_obs, Bool.false_xor,
-    show c5a.const = false from rfl, Bool.xor_false,
-    bvDot_filter_eq (n := 40) (xs := [0, 13, 15]) (by decide)]
-  simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor]
-  ac_rfl
-
-theorem phiEquiv38_bit31 (out : Out2) (w : BitVec 40) :
-    (phiEquiv38 out w).getLsbD 31 = c5b.eval out w := by
-  simp only [phiEquiv38, Equiv.trans_apply]
-  rw [phi241_preserves _ _ 31, phi3_preserves _ _ 31, phi9_preserves _ _ 31]
-  simp only [phi5, Equiv.trans_apply]
-  rw [getLsbD_shearBit_ne _ _ _ _ _ 31, getLsbD_shearBit_ne _ _ _ _ _ 31,
-    getLsbD_shearBit_eq ⟨31, by decide⟩,
-    bvDot_filter_eq (n := 40) (xs := [0, 7, 13, 15, 21, 27]) (by decide)]
-  simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor]
-  rw [AffineBit.eval, show c5b.const = false from rfl, Bool.xor_false]
-  generalize bvDot c5b.obsMask (packOut2 out) = obs5b
-  rw [bvDot_filter_eq (n := 40) (xs := [0, 7, 13, 15, 21, 27, 31]) (by decide)]
-  simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor]
-  ac_rfl
-
-theorem phiEquiv38_bit26 (out : Out2) (w : BitVec 40) :
-    (phiEquiv38 out w).getLsbD 26 = c5c.eval out w := by
-  simp only [phiEquiv38, Equiv.trans_apply]
-  rw [phi241_preserves _ _ 26, phi3_preserves _ _ 26, phi9_preserves _ _ 26]
-  simp only [phi5, Equiv.trans_apply]
-  rw [getLsbD_shearBit_ne _ _ _ _ _ 26, getLsbD_shearBit_eq ⟨26, by decide⟩,
-    bvDot_filter_eq (n := 40) (xs := [0, 13, 15]) (by decide)]
-  simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor]
-  rw [getLsbD_shearBit_ne _ _ _ _ _ 26, getLsbD_shearBit_ne _ _ _ _ _ 0,
-    getLsbD_shearBit_ne _ _ _ _ _ 13, getLsbD_shearBit_ne _ _ _ _ _ 15]
-  rw [AffineBit.eval, show c5c.const = false from rfl, Bool.xor_false]
-  generalize bvDot c5c.obsMask (packOut2 out) = obs5c
-  rw [bvDot_filter_eq (n := 40) (xs := [0, 13, 15, 26]) (by decide)]
-  simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor]
-  ac_rfl
-
-def perm14Order : List Nat :=
-  [24, 19, 25, 29, 39, 12, 36, 28, 18, 8, 23, 13, 31, 26,
-    0, 1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 14, 15, 16, 17, 20, 21, 22, 27, 30, 32, 33, 34, 35, 37, 38]
-
-def perm14 : Fin 40 ≃ Fin 40 :=
-  listPerm perm14Order
-    (fun i => by fin_cases i <;> decide)
-    (fun j => by fin_cases j <;> decide)
-    (fun i => by fin_cases i <;> rfl)
-    (fun j => by fin_cases j <;> rfl)
-
-def permuteEquiv38 : BitVec 40 ≃ BitVec 40 :=
-  bvPermEquiv perm14
-
-def totalEquiv38 (out : Out2) : BitVec 40 ≃ BitVec 14 × BitVec 26 :=
-  (phiEquiv38 out).trans (permuteEquiv38.trans (bvSplitEquiv 14 26))
-
-def Valid14 (u : BitVec 14) : Bool :=
-  (!(u.getLsbD 0 && u.getLsbD 1)) &&
-  (!(u.getLsbD 2 && u.getLsbD 3)) &&
-  (!(u.getLsbD 4 && u.getLsbD 5)) &&
-  (!(u.getLsbD 6 && u.getLsbD 7)) &&
-  (!(u.getLsbD 8 && u.getLsbD 9 && u.getLsbD 10)) &&
-  (!(u.getLsbD 11 && u.getLsbD 12 && u.getLsbD 13))
-
-theorem totalEquiv38_coord (out : Out2) (w : BitVec 40) (j : Nat) (hj : j < 14) :
-    (totalEquiv38 out w).1.getLsbD j = (phiEquiv38 out w).getLsbD (perm14 ⟨j, by omega⟩).1 := by
-  simp only [totalEquiv38, Equiv.trans_apply, permuteEquiv38]
-  rw [getLsbD_bvSplitEquiv_fst 14 26 _ j hj, getLsbD_bvPermEquiv _ _ j (by omega)]
-
-theorem satisfiesDecomp38_iff_valid14 (out : Out2) (w : BitVec 40) :
-    SatisfiesDecomp38 out w ↔ Valid14 (totalEquiv38 out w).1 = true := by
-  rw [SatisfiesDecomp38, satisfiesPolytope_tetraConstraints_iff]
-  have h0 : (totalEquiv38 out w).1.getLsbD 0 = triCoord0 w := by
-    rw [totalEquiv38_coord _ _ 0 (by decide)]; exact phiEquiv38_bit24 out w
-  have h1 : (totalEquiv38 out w).1.getLsbD 1 = triCoord1 w := by
-    rw [totalEquiv38_coord _ _ 1 (by decide)]; exact phiEquiv38_bit19 out w
-  have h2 : (totalEquiv38 out w).1.getLsbD 2 = triCoord2 w := by
-    rw [totalEquiv38_coord _ _ 2 (by decide)]; exact phiEquiv38_bit25 out w
-  have h3 : (totalEquiv38 out w).1.getLsbD 3 = triCoord3 w := by
-    rw [totalEquiv38_coord _ _ 3 (by decide)]; exact phiEquiv38_bit29 out w
-  have h4 : (totalEquiv38 out w).1.getLsbD 4 = triCoord4 w := by
-    rw [totalEquiv38_coord _ _ 4 (by decide)]; exact phiEquiv38_bit39 out w
-  have h5 : (totalEquiv38 out w).1.getLsbD 5 = triCoord5 out w := by
-    rw [totalEquiv38_coord _ _ 5 (by decide)]; exact phiEquiv38_bit12 out w
-  have h6 : (totalEquiv38 out w).1.getLsbD 6 =
-      (c9e2.eval out w ^^ (c9e0.eval out w && c9e1.eval out w)) := by
-    rw [totalEquiv38_coord _ _ 6 (by decide)]; exact phiEquiv38_bit36 out w
-  have h7 : (totalEquiv38 out w).1.getLsbD 7 = !(c9e3.eval out w) := by
-    rw [totalEquiv38_coord _ _ 7 (by decide)]; exact phiEquiv38_bit28 out w
-  have h8 : (totalEquiv38 out w).1.getLsbD 8 = c3a.eval out w := by
-    rw [totalEquiv38_coord _ _ 8 (by decide)]; exact phiEquiv38_bit18 out w
-  have h9 : (totalEquiv38 out w).1.getLsbD 9 = c3b.eval out w := by
-    rw [totalEquiv38_coord _ _ 9 (by decide)]; exact phiEquiv38_bit8 out w
-  have h10 : (totalEquiv38 out w).1.getLsbD 10 = c3c.eval out w := by
-    rw [totalEquiv38_coord _ _ 10 (by decide)]; exact phiEquiv38_bit23 out w
-  have h11 : (totalEquiv38 out w).1.getLsbD 11 = c5a.eval out w := by
-    rw [totalEquiv38_coord _ _ 11 (by decide)]; exact phiEquiv38_bit13 out w
-  have h12 : (totalEquiv38 out w).1.getLsbD 12 = c5b.eval out w := by
-    rw [totalEquiv38_coord _ _ 12 (by decide)]; exact phiEquiv38_bit31 out w
-  have h13 : (totalEquiv38 out w).1.getLsbD 13 = c5c.eval out w := by
-    rw [totalEquiv38_coord _ _ 13 (by decide)]; exact phiEquiv38_bit26 out w
-  simp only [Valid14, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13,
-    InTriangle, Bool.and_eq_true, Bool.not_eq_true', and_assoc]
-
-public def tetraN38 : Nat := 3969 * 2 ^ 26
-
-public def tetraMaxGates38 : Nat := 32
-
-def tri7LUT (d : Nat) : Bool × Bool × Bool :=
-  (d % 2 == 1, (d / 2) % 2 == 1, d / 4 == 1)
-
-theorem tri7LUT_surj (b0 b1 b2 : Bool) (h : (b0 && b1 && b2) = false) :
-    ∃ d : Nat, d < 7 ∧ tri7LUT d = (b0, b1, b2) := by
-  cases b0 <;> cases b1 <;> cases b2
-  · exact ⟨0, by decide, rfl⟩
-  · exact ⟨4, by decide, rfl⟩
-  · exact ⟨2, by decide, rfl⟩
-  · exact ⟨6, by decide, rfl⟩
-  · exact ⟨1, by decide, rfl⟩
-  · exact ⟨5, by decide, rfl⟩
-  · exact ⟨3, by decide, rfl⟩
-  · simp at h
-
-def unrankValid14 (q : Nat) : BitVec 14 :=
-  let p0 := tri3LUT (q % 3)
-  let p1 := tri3LUT ((q / 3) % 3)
-  let p2 := tri3LUT ((q / 9) % 3)
-  let p3 := tri3LUT ((q / 27) % 3)
-  let t4 := tri7LUT ((q / 81) % 7)
-  let t5 := tri7LUT (q / 567)
-  bvOfFn fun i =>
-    if i.1 = 0 then p0.1
-    else if i.1 = 1 then p0.2
-    else if i.1 = 2 then p1.1
-    else if i.1 = 3 then p1.2
-    else if i.1 = 4 then p2.1
-    else if i.1 = 5 then p2.2
-    else if i.1 = 6 then p3.1
-    else if i.1 = 7 then p3.2
-    else if i.1 = 8 then t4.1
-    else if i.1 = 9 then t4.2.1
-    else if i.1 = 10 then t4.2.2
-    else if i.1 = 11 then t5.1
-    else if i.1 = 12 then t5.2.1
-    else t5.2.2
-
-theorem unrankValid14_surj (u : BitVec 14) (hu : Valid14 u = true) :
-    ∃ q : Nat, q < 3969 ∧ unrankValid14 q = u := by
-  simp only [Valid14, Bool.and_eq_true, Bool.not_eq_true'] at hu
-  rcases hu with ⟨⟨⟨⟨⟨h01, h23⟩, h45⟩, h67⟩, h810⟩, h1113⟩
-  obtain ⟨a0, ha0, hta0⟩ := tri3LUT_surj (u.getLsbD 0) (u.getLsbD 1) h01
-  obtain ⟨a1, ha1, hta1⟩ := tri3LUT_surj (u.getLsbD 2) (u.getLsbD 3) h23
-  obtain ⟨a2, ha2, hta2⟩ := tri3LUT_surj (u.getLsbD 4) (u.getLsbD 5) h45
-  obtain ⟨a3, ha3, hta3⟩ := tri3LUT_surj (u.getLsbD 6) (u.getLsbD 7) h67
-  obtain ⟨a4, ha4, hta4⟩ := tri7LUT_surj (u.getLsbD 8) (u.getLsbD 9) (u.getLsbD 10) h810
-  obtain ⟨a5, ha5, hta5⟩ := tri7LUT_surj (u.getLsbD 11) (u.getLsbD 12) (u.getLsbD 13) h1113
-  let q := a0 + 3 * a1 + 9 * a2 + 27 * a3 + 81 * a4 + 567 * a5
-  refine ⟨q, by omega, ?_⟩
-  apply BitVec.eq_of_getLsbD_eq
-  intro i hi
-  unfold unrankValid14
-  rw [getLsbD_bvOfFn _ i hi]
-  have hm0 : q % 3 = a0 := by dsimp [q]; omega
-  have hm1 : (q / 3) % 3 = a1 := by dsimp [q]; omega
-  have hm2 : (q / 9) % 3 = a2 := by dsimp [q]; omega
-  have hm3 : (q / 27) % 3 = a3 := by dsimp [q]; omega
-  have hm4 : (q / 81) % 7 = a4 := by dsimp [q]; omega
-  have hm5 : q / 567 = a5 := by dsimp [q]; omega
-  rw [hm0, hm1, hm2, hm3, hm4, hm5, hta0, hta1, hta2, hta3, hta4, hta5, BitVec.getLsbD_eq_getElem hi]
-  interval_cases i <;> rfl
-
-def tetraUnrank38 (out : Out2) (g : Fin tetraN38) : BitVec 40 :=
-  (totalEquiv38 out).symm (unrankValid14 (g.1 / 2 ^ 26), BitVec.ofNat 26 (g.1 % 2 ^ 26))
-
-theorem tetraUnrank38_surj (out : Out2) (w : BitVec 40)
-    (hw : SatisfiesDecomp38 out w) :
-    ∃ g : Fin tetraN38, tetraUnrank38 out g = w :=
-  splitUnrank_surj rfl (totalEquiv38 out) unrankValid14 w
-    (unrankValid14_surj _ ((satisfiesDecomp38_iff_valid14 out w).mp hw))
-
-def tetraUnranker38 :
-    VerifiedUnranker (tetraCirc_guesses_len ▸ mkXoroshiroSolution tetraCirc tetraCirc_check).witness
-      tetraN38 where
-  valid := SatisfiesDecomp38
-  unrank := tetraUnrank38
-  witness_valid s := decomp38_sound s
-  unrank_surj := tetraUnrank38_surj
-
-def tetraUnrank38Spec : AffineLUTSpec tetraN38 40 where
-  eval := tetraUnrank38
-  gateCost := 24
-
-def tetraUnrank2pow38 (out : Out2) (g : Fin (2 ^ 38)) : BitVec 40 :=
-  padUnrank (by decide) tetraUnrank38 out g
-
-theorem tetraUnrank2pow38_surj (out : Out2) (w : BitVec 40)
-    (hw : SatisfiesDecomp38 out w) :
-    ∃ g : Fin (2 ^ 38), tetraUnrank2pow38 out g = w :=
-  padUnrank_surj (by decide) (by decide) tetraUnrank38 tetraUnrank38_surj out w hw
-
-def tetraUnranker2pow38 :
-    VerifiedUnranker (tetraCirc_guesses_len ▸ mkXoroshiroSolution tetraCirc tetraCirc_check).witness
-      (2 ^ 38) where
-  valid := SatisfiesDecomp38
-  unrank := tetraUnrank2pow38
-  witness_valid s := decomp38_sound s
-  unrank_surj := tetraUnrank2pow38_surj
-
-def tetraUnrank2pow38Spec : AffineLUTSpec (2 ^ 38) 40 where
-  eval := tetraUnrank2pow38
-  gateCost := 24
-
-theorem law011_u0v1_u0v0v2 (u0 u1 u2 v0 v1 v2 : Bool)
-    (hu : InTetrahedron u0 u1 u2) (hv : InTetrahedron v0 v1 v2) :
-    (!(u0 ^^ u1) && (u0 ^^ v1) && (u0 ^^ v0 ^^ v2)) = false := by
-  cases u0 <;> cases u1 <;> cases u2 <;> cases v0 <;> cases v1 <;> cases v2 <;>
-    simp_all [InTetrahedron]
-
-theorem law101_v1_u0u1_u0v0 (u0 u1 u2 v0 v1 v2 : Bool)
-    (hu : InTetrahedron u0 u1 u2) (hv : InTetrahedron v0 v1 v2) :
-    (v1 && !(u0 ^^ u1) && (u0 ^^ v0)) = false := by
-  cases u0 <;> cases u1 <;> cases u2 <;> cases v0 <;> cases v1 <;> cases v2 <;>
-    simp_all [InTetrahedron]
-
-theorem law111_v1_u1v0_u0u2v0 (u0 u1 u2 v0 v1 v2 : Bool)
-    (hu : InTetrahedron u0 u1 u2) (hv : InTetrahedron v0 v1 v2) :
-    (v1 && (u1 ^^ v0) && (u0 ^^ u2 ^^ v0)) = false := by
-  cases u0 <;> cases u1 <;> cases u2 <;> cases v0 <;> cases v1 <;> cases v2 <;>
-    simp_all [InTetrahedron]
-
-theorem law101_u1v1_v0v1v2_u0u2v1 (u0 u1 u2 v0 v1 v2 : Bool)
-    (hu : InTetrahedron u0 u1 u2) (hv : InTetrahedron v0 v1 v2) :
-    ((u1 ^^ v1) && !(v0 ^^ v1 ^^ v2) && (u0 ^^ u2 ^^ v1)) = false := by
-  cases u0 <;> cases u1 <;> cases u2 <;> cases v0 <;> cases v1 <;> cases v2 <;>
-    simp_all [InTetrahedron]
-
-theorem law111_u1_u0v1_u0v0v2 (u0 u1 u2 v0 v1 v2 : Bool)
-    (hu : InTetrahedron u0 u1 u2) (hv : InTetrahedron v0 v1 v2) :
-    (u1 && (u0 ^^ v1) && (u0 ^^ v0 ^^ v2)) = false := by
-  cases u0 <;> cases u1 <;> cases u2 <;> cases v0 <;> cases v1 <;> cases v2 <;>
-    simp_all [InTetrahedron]
-
-theorem law101_u1_v0v1v2_u0u2v0 (u0 u1 u2 v0 v1 v2 : Bool)
-    (hu : InTetrahedron u0 u1 u2) (hv : InTetrahedron v0 v1 v2) :
-    (u1 && !(v0 ^^ v1 ^^ v2) && (u0 ^^ u2 ^^ v0)) = false := by
-  cases u0 <;> cases u1 <;> cases u2 <;> cases v0 <;> cases v1 <;> cases v2 <;>
-    simp_all [InTetrahedron]
-
-def rel142 : CarryRel := .carry3 526 142 206 525
-def rel206 : CarryRel := .carry3 654 637 142 653
-def rel223 : CarryRel := .carry3 671 590 159 670
-
-def c4f1 : AffineBit 40 :=
-  { obsMask := 0x00000000400000000000000000000000#128
-    guessMask := 0x0004980100#40
-    const := false }
-
-def c4f2 : AffineBit 40 :=
-  { obsMask := 0x00000000200000000000000000000000#128
-    guessMask := 0x0004000000#40
-    const := false }
-
-def c6f0 : AffineBit 40 :=
-  { obsMask := 0x00000000000000000000000000000000#128
-    guessMask := 0x0200008000#40
-    const := false }
-
-def c6f2 : AffineBit 40 :=
-  { obsMask := 0x00000000000000000000000000000000#128
-    guessMask := 0x0225000000#40
-    const := false }
-
-def c7f1 : AffineBit 40 :=
-  { obsMask := 0x00000000000000000000000000000000#128
-    guessMask := 0x2025000000#40
-    const := false }
-
-def c7f2 : AffineBit 40 :=
-  { obsMask := 0x00000000000000000000000000004000#128
-    guessMask := 0x0025000000#40
-    const := false }
-
-def c10f1 : AffineBit 40 :=
-  { obsMask := 0x00000000400000000000000000000000#128
-    guessMask := 0x0221980100#40
-    const := false }
-
-def c10f2 : AffineBit 40 :=
-  { obsMask := 0x00000000200000000000000000000000#128
-    guessMask := 0x0221000000#40
-    const := false }
-
-def c11f0 : AffineBit 40 :=
-  { obsMask := 0x00000000400000000000000000000000#128
-    guessMask := 0x2021980100#40
-    const := false }
-
-def c11f1 : AffineBit 40 :=
-  { obsMask := 0x00000000000000000000000000004000#128
-    guessMask := 0x2000000000#40
-    const := false }
-
-def c11f2 : AffineBit 40 :=
-  { obsMask := 0x00000000200000000000000000000000#128
-    guessMask := 0x2021000000#40
-    const := false }
-
-def c12f1 : AffineBit 40 :=
-  { obsMask := 0x00000000000000000000000000000000#128
-    guessMask := 0x2200000000#40
-    const := false }
-
-def c12f2 : AffineBit 40 :=
-  { obsMask := 0x00000000000000000000000000004000#128
-    guessMask := 0x0200000000#40
-    const := false }
-
-def c13f1 : AffineBit 40 :=
-  { obsMask := 0x00000000000000000000000080000000#128
-    guessMask := 0x4000000000#40
-    const := false }
-
-def c13f2 : AffineBit 40 :=
-  { obsMask := 0x00000000000000000000000000000000#128
-    guessMask := 0x4000008000#40
-    const := false }
-
-def checkCoupledDecomp148 (gs : List Nat) : Bool :=
-  hasCarry xoroshiroSystem.carries rel142 &&
-  hasCarry xoroshiroSystem.carries rel206 &&
-  hasCarry xoroshiroSystem.carries rel223 &&
-  (affineToRowVec gs c4f1 == ((carryShiftedRows rel5a).1 ^^^ (carryShiftedRows rel3b).2.1)) &&
-  (affineToRowVec gs c4f2 == ((carryShiftedRows rel5a).1 ^^^ (carryShiftedRows rel3b).1 ^^^ (carryShiftedRows rel3b).2.2)) &&
-  (affineToRowVec gs c6f0 == (carryShiftedRows rel142).2.1) &&
-  (affineToRowVec gs c6f2 == ((carryShiftedRows rel5a).1 ^^^ (carryShiftedRows rel142).1)) &&
-  (affineToRowVec gs c7f1 == ((carryShiftedRows rel5a).1 ^^^ (carryShiftedRows rel206).2.1)) &&
-  (affineToRowVec gs c7f2 == ((carryShiftedRows rel5a).1 ^^^ (carryShiftedRows rel206).1 ^^^ (carryShiftedRows rel206).2.2)) &&
-  (affineToRowVec gs c10f1 == ((carryShiftedRows rel3b).2.1 ^^^ (carryShiftedRows rel142).1)) &&
-  (affineToRowVec gs c10f2 == ((carryShiftedRows rel3b).1 ^^^ (carryShiftedRows rel3b).2.2 ^^^ (carryShiftedRows rel142).1)) &&
-  (affineToRowVec gs c11f0 == ((carryShiftedRows rel3b).2.1 ^^^ (carryShiftedRows rel206).2.1)) &&
-  (affineToRowVec gs c11f1 == ((carryShiftedRows rel206).1 ^^^ (carryShiftedRows rel206).2.1 ^^^ (carryShiftedRows rel206).2.2)) &&
-  (affineToRowVec gs c11f2 == ((carryShiftedRows rel3b).1 ^^^ (carryShiftedRows rel3b).2.2 ^^^ (carryShiftedRows rel206).2.1)) &&
-  (affineToRowVec gs c12f1 == ((carryShiftedRows rel142).1 ^^^ (carryShiftedRows rel206).2.1)) &&
-  (affineToRowVec gs c12f2 == ((carryShiftedRows rel142).1 ^^^ (carryShiftedRows rel206).1 ^^^ (carryShiftedRows rel206).2.2)) &&
-  (affineToRowVec gs c13f1 == ((carryShiftedRows rel223).1 ^^^ (carryShiftedRows rel223).2.1 ^^^ (carryShiftedRows rel223).2.2)) &&
-  (affineToRowVec gs c13f2 == ((carryShiftedRows rel142).1 ^^^ (carryShiftedRows rel142).2.2 ^^^ (carryShiftedRows rel223).1))
-
-theorem tetraCircOpt_coupled148_valid :
-    (tetraCircOpt.any fun c => checkCoupledDecomp148 c.guesses) = true := by
-  native_decide
-
-theorem tetraCirc_coupled148_valid : checkCoupledDecomp148 tetraCirc.guesses = true := by
-  have hopt : tetraCircOpt = some tetraCirc := (Option.some_get tetraCircOpt_isSome).symm
-  have h := tetraCircOpt_coupled148_valid
-  rw [hopt] at h
-  simpa using h
-
-def SatisfiesDecomp148 (out : Out2) (w : BitVec 40) : Prop :=
-  SatisfiesDecomp38 out w ∧
-  ((!(c5a.eval out w) && c4f1.eval out w && c4f2.eval out w) = false) ∧
-  ((c6f0.eval out w && !(c5a.eval out w) && c6f2.eval out w) = false) ∧
-  ((!(c5a.eval out w) && c7f1.eval out w && c7f2.eval out w) = false) ∧
-  ((c6f0.eval out w && c10f1.eval out w && c10f2.eval out w) = false) ∧
-  ((c11f0.eval out w && !(c11f1.eval out w) && c11f2.eval out w) = false) ∧
-  ((c6f0.eval out w && c12f1.eval out w && c12f2.eval out w) = false) ∧
-  ((c6f0.eval out w && !(c13f1.eval out w) && c13f2.eval out w) = false)
-
-theorem decomp148_sound (s : In2) :
-    SatisfiesDecomp148 (Xoroshiro s)
-      ((tetraCirc_guesses_len ▸ mkXoroshiroSolution tetraCirc tetraCirc_check).witness s) := by
-  have h38 := tetraCirc_coupled38_valid
-  simp only [checkCoupledDecomp38, Bool.and_eq_true, beq_iff_eq] at h38
-  rcases h38 with ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨_, _⟩, _⟩, h3b⟩, h5a⟩, _⟩,
-    _⟩, _⟩, _⟩, _⟩, _⟩, _⟩, _⟩, he5a⟩, _⟩, _⟩
-  have h148 := tetraCirc_coupled148_valid
-  simp only [checkCoupledDecomp148, Bool.and_eq_true, beq_iff_eq] at h148
-  rcases h148 with ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨h142, h206⟩, h223⟩,
-    he4f1⟩, he4f2⟩, he6f0⟩, he6f2⟩, he7f1⟩, he7f2⟩, he10f1⟩, he10f2⟩,
-    he11f0⟩, he11f1⟩, he11f2⟩, he12f1⟩, he12f2⟩, he13f1⟩, he13f2⟩
-  have ht5a := carryShiftedRows_inTetrahedron_proj s rel5a (mem_of_hasCarry_local h5a)
-  have ht3b := carryShiftedRows_inTetrahedron_proj s rel3b (mem_of_hasCarry_local h3b)
-  have ht142 := carryShiftedRows_inTetrahedron_proj s rel142 (mem_of_hasCarry_local h142)
-  have ht206 := carryShiftedRows_inTetrahedron_proj s rel206 (mem_of_hasCarry_local h206)
-  have ht223 := carryShiftedRows_inTetrahedron_proj s rel223 (mem_of_hasCarry_local h223)
-  refine ⟨decomp38_sound s, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · rw [tetraWitness_eval s c5a, tetraWitness_eval s c4f1, tetraWitness_eval s c4f2,
-      he5a, he4f1, he4f2]
-    simp only [gf2Dot_xor]
-    exact law011_u0v1_u0v0v2 _ _ _ _ _ _ ht5a ht3b
-  · rw [tetraWitness_eval s c6f0, tetraWitness_eval s c5a, tetraWitness_eval s c6f2,
-      he6f0, he5a, he6f2]
-    simp only [gf2Dot_xor]
-    exact law101_v1_u0u1_u0v0 _ _ _ _ _ _ ht5a ht142
-  · rw [tetraWitness_eval s c5a, tetraWitness_eval s c7f1, tetraWitness_eval s c7f2,
-      he5a, he7f1, he7f2]
-    simp only [gf2Dot_xor]
-    exact law011_u0v1_u0v0v2 _ _ _ _ _ _ ht5a ht206
-  · rw [tetraWitness_eval s c6f0, tetraWitness_eval s c10f1, tetraWitness_eval s c10f2,
-      he6f0, he10f1, he10f2]
-    simp only [gf2Dot_xor]
-    exact law111_v1_u1v0_u0u2v0 _ _ _ _ _ _ ht3b ht142
-  · rw [tetraWitness_eval s c11f0, tetraWitness_eval s c11f1, tetraWitness_eval s c11f2,
-      he11f0, he11f1, he11f2]
-    simp only [gf2Dot_xor]
-    exact law101_u1v1_v0v1v2_u0u2v1 _ _ _ _ _ _ ht3b ht206
-  · rw [tetraWitness_eval s c6f0, tetraWitness_eval s c12f1, tetraWitness_eval s c12f2,
-      he6f0, he12f1, he12f2]
-    simp only [gf2Dot_xor]
-    exact law111_u1_u0v1_u0v0v2 _ _ _ _ _ _ ht142 ht206
-  · rw [tetraWitness_eval s c6f0, tetraWitness_eval s c13f1, tetraWitness_eval s c13f2,
-      he6f0, he13f1, he13f2]
-    simp only [gf2Dot_xor]
-    exact law101_u1_v0v1v2_u0u2v0 _ _ _ _ _ _ ht142 ht223
-
-theorem phiEquiv38_bit15 (out : Out2) (w : BitVec 40) :
-    (phiEquiv38 out w).getLsbD 15 = w.getLsbD 15 :=
-  phiEquiv38_preserves_untouched out w 15
-
-theorem phiEquiv38_bit33 (out : Out2) (w : BitVec 40) :
-    (phiEquiv38 out w).getLsbD 33 = w.getLsbD 33 :=
-  phiEquiv38_preserves_untouched out w 33
-
-theorem phiEquiv38_bit37 (out : Out2) (w : BitVec 40) :
-    (phiEquiv38 out w).getLsbD 37 = w.getLsbD 37 :=
-  phiEquiv38_preserves_untouched out w 37
-
-theorem phiEquiv38_bit38 (out : Out2) (w : BitVec 40) :
-    (phiEquiv38 out w).getLsbD 38 = w.getLsbD 38 :=
-  phiEquiv38_preserves_untouched out w 38
-
-def obs4 (out : Out2) : BitVec 4 :=
-  bvOfFn fun i =>
-    if i.1 = 0 then (packOut2 out).getLsbD 93
-    else if i.1 = 1 then (packOut2 out).getLsbD 110
-    else if i.1 = 2 then (packOut2 out).getLsbD 14
-    else (packOut2 out).getLsbD 31
-
-@[simp] theorem obs4_bit0 (out : Out2) : (obs4 out).getLsbD 0 = (packOut2 out).getLsbD 93 := by
-  simp [obs4]
-@[simp] theorem obs4_bit1 (out : Out2) : (obs4 out).getLsbD 1 = (packOut2 out).getLsbD 110 := by
-  simp [obs4]
-@[simp] theorem obs4_bit2 (out : Out2) : (obs4 out).getLsbD 2 = (packOut2 out).getLsbD 14 := by
-  simp [obs4]
-@[simp] theorem obs4_bit3 (out : Out2) : (obs4 out).getLsbD 3 = (packOut2 out).getLsbD 31 := by
-  simp [obs4]
+  simp only [bvDot, h]
+  exact foldl_xor_xor (List.range n)
+    (fun i => a.getLsbD i && v.getLsbD i) (fun i => b.getLsbD i && v.getLsbD i) false false
+
+theorem bvDot_xor_right {n : Nat} (m a b : BitVec n) :
+    bvDot m (a ^^^ b) = (bvDot m a ^^ bvDot m b) := by
+  rw [bvDot_comm, bvDot_xor_mask, bvDot_comm a, bvDot_comm b]
+
+theorem bvDot_one_shiftLeft {n : Nat} (i : Nat) (hi : i < n) (x : BitVec n) :
+    bvDot (1#n <<< i) x = x.getLsbD i := by
+  have h : ∀ j, ((1#n <<< i).getLsbD j && x.getLsbD j) =
+      if i = j then x.getLsbD i else false := fun j => by
+    change ((BitVec.twoPow n i).getLsbD j && x.getLsbD j) = _
+    split_ifs with hij
+    · subst hij; simp [hi]
+    · simp [BitVec.getLsbD_twoPow, hij]
+  simp only [bvDot, h]; simpa [hi] using foldl_xor_range_ite n i (x.getLsbD i) false
+
+theorem bvDot_one_shiftLeft_right {n : Nat} (m : BitVec n) (i : Nat) (hi : i < n) :
+    bvDot m (1#n <<< i) = m.getLsbD i := by
+  rw [bvDot_comm, bvDot_one_shiftLeft i hi]
+
+def mkBit (guessMask : BitVec 40) (obsMask : BitVec 128 := 0#128) : AffineBit 40 :=
+  { obsMask, guessMask, const := false }
 
 def AffineBit.xor (a b : AffineBit 40) : AffineBit 40 :=
   { obsMask := a.obsMask ^^^ b.obsMask
     guessMask := a.guessMask ^^^ b.guessMask
     const := a.const ^^ b.const }
+
+local instance : XorOp (AffineBit 40) := ⟨AffineBit.xor⟩
 
 theorem AffineBit.eq_of_fields {a b : AffineBit 40}
     (ho : a.obsMask = b.obsMask := by decide)
@@ -1347,328 +148,223 @@ theorem AffineBit.eq_of_fields {a b : AffineBit 40}
     (hc : a.const = b.const := by decide) : a = b := by
   cases a; cases b; simp_all
 
+@[simp]
 theorem AffineBit.eval_xor (a b : AffineBit 40) (out : Out2) (w : BitVec 40) :
-    (a.xor b).eval out w = (a.eval out w ^^ b.eval out w) := by
-  simp only [AffineBit.eval, AffineBit.xor, bvDot_xor_mask]
-  ac_rfl
+    (a ^^^ b).eval out w = (a.eval out w ^^ b.eval out w) := by
+  change (a.xor b).eval out w = _
+  simp only [AffineBit.eval, AffineBit.xor, bvDot_xor_mask]; ac_rfl
 
-theorem bvDot_one_shiftLeft {n : Nat} (i : Nat) (hi : i < n) (x : BitVec n) :
-    bvDot (1#n <<< i) x = x.getLsbD i := by
-  rw [bvDot_eq_foldl_filter]
-  have hmem : ∀ j ∈ List.range n, (1#n <<< i).getLsbD j = decide (j = i) := by
-    intro j hj
-    rw [List.mem_range] at hj
-    rw [BitVec.getLsbD_shiftLeft, BitVec.getLsbD_one]
-    rcases lt_trichotomy j i with h | rfl | h
-    · simp [h, Nat.ne_of_lt h]
-    · simp [hi]; omega
-    · simp [Nat.ne_of_gt h, Nat.sub_ne_zero_of_lt h]
-  have hrange : ∀ m, i < m → (List.range m).filter (fun j => decide (j = i)) = [i] := by
-    intro m hm
-    induction m with
-    | zero => omega
-    | succ k ih =>
-      rw [List.range_succ, List.filter_append, List.filter_cons, List.filter_nil]
-      by_cases hki : k = i
-      · subst hki
-        have hnil : (List.range k).filter (fun j => decide (j = k)) = [] :=
-          List.filter_eq_nil_iff.mpr fun j hj => by
-            simp [Nat.ne_of_lt (List.mem_range.mp hj)]
-        simp [hnil]
-      · simp [hki, ih (by omega)]
-  rw [List.filter_congr hmem, hrange n hi]
-  simp
+def obsBit (i : Fin 128) : AffineBit 40 := mkBit 0#40 (1#128 <<< i.1)
+def guessBit (i : Fin 40) : AffineBit 40 := mkBit (1#40 <<< i.1)
+def negBit (a : AffineBit 40) : AffineBit 40 := { a with const := !a.const }
 
-def obsBit (i : Fin 128) : AffineBit 40 :=
-  { obsMask := 1#128 <<< i.1, guessMask := 0#40, const := false }
-
-def guessBit (i : Fin 40) : AffineBit 40 :=
-  { obsMask := 0#128, guessMask := 1#40 <<< i.1, const := false }
-
-def triCoord3Bit : AffineBit 40 :=
-  (guessBit 24).xor (guessBit 29)
-
+@[simp]
 theorem eval_obsBit (i : Fin 128) (out : Out2) (w : BitVec 40) :
     (obsBit i).eval out w = (packOut2 out).getLsbD i.1 := by
-  simp [obsBit, AffineBit.eval, bvDot_one_shiftLeft i.1 i.2, bvDot_eq_foldl_filter]
+  simp [obsBit, mkBit, AffineBit.eval, bvDot_one_shiftLeft i.1 i.2]
 
+@[simp]
 theorem eval_guessBit (i : Fin 40) (out : Out2) (w : BitVec 40) :
     (guessBit i).eval out w = w.getLsbD i.1 := by
-  simp [guessBit, AffineBit.eval, bvDot_zero_obs, bvDot_one_shiftLeft i.1 i.2]
+  simp [guessBit, mkBit, AffineBit.eval, bvDot_one_shiftLeft i.1 i.2]
 
-theorem eval_triCoord3Bit (out : Out2) (w : BitVec 40) :
-    triCoord3Bit.eval out w = triCoord3 w := by
-  simp [triCoord3Bit, AffineBit.eval_xor, eval_guessBit, triCoord3]
+theorem eval_negBit (a : AffineBit 40) (out : Out2) (w : BitVec 40) :
+    (negBit a).eval out w = !(a.eval out w) := by
+  cases h : a.const <;> simp [negBit, AffineBit.eval, h]
 
-theorem c4f1_eq (out : Out2) (w : BitVec 40) :
-    c4f1.eval out w =
-      ((phiEquiv38 out w).getLsbD 8 ^^ (phiEquiv38 out w).getLsbD 23 ^^
-       (phiEquiv38 out w).getLsbD 13 ^^ (phiEquiv38 out w).getLsbD 26 ^^
-       (obs4 out).getLsbD 0 ^^ (obs4 out).getLsbD 1) := by
-  have h : c4f1 = (((((c3b.xor c3c).xor c5a).xor c5c).xor (obsBit 93)).xor (obsBit 110)) :=
-    AffineBit.eq_of_fields
-  rw [h, phiEquiv38_bit8, phiEquiv38_bit23, phiEquiv38_bit13, phiEquiv38_bit26, obs4_bit0, obs4_bit1]
-  simp only [AffineBit.eval_xor, eval_obsBit]; rfl
+/-! ## Elementary Shears & Pullback Reflection -/
 
-theorem c4f2_eq (out : Out2) (w : BitVec 40) :
-    c4f2.eval out w =
-      ((phiEquiv38 out w).getLsbD 13 ^^ (phiEquiv38 out w).getLsbD 26 ^^
-       (obs4 out).getLsbD 0 ^^ (obs4 out).getLsbD 1) := by
-  have h : c4f2 = (((c5a.xor c5c).xor (obsBit 93)).xor (obsBit 110)) := AffineBit.eq_of_fields
-  rw [h, phiEquiv38_bit13, phiEquiv38_bit26, obs4_bit0, obs4_bit1]
-  simp only [AffineBit.eval_xor, eval_obsBit]; rfl
+def shearBitFun (p : Fin 40) (mask : BitVec 40) (c : Bool) (w : BitVec 40) : BitVec 40 :=
+  if bvDot mask w ^^ c then w ^^^ (1#40 <<< p.1) else w
 
-theorem c6f0_eq (out : Out2) (w : BitVec 40) :
-    c6f0.eval out w = ((phiEquiv38 out w).getLsbD 15 ^^ (phiEquiv38 out w).getLsbD 33) := by
-  have h : c6f0 = (guessBit 15).xor (guessBit 33) := AffineBit.eq_of_fields
-  rw [h, phiEquiv38_bit15, phiEquiv38_bit33]
-  simp only [AffineBit.eval_xor, eval_guessBit]; rfl
+theorem bvDot_shearBitFun (p : Fin 40) (mask m : BitVec 40) (c : Bool) (w : BitVec 40) :
+    bvDot m (shearBitFun p mask c w) =
+      if m.getLsbD p.1 then bvDot (m ^^^ mask) w ^^ c else bvDot m w := by
+  unfold shearBitFun
+  cases hb : (bvDot mask w ^^ c) <;> cases hm : m.getLsbD p.1 <;>
+    simp only [bvDot_xor_mask, bvDot_xor_right, bvDot_one_shiftLeft_right, p.2,
+      Bool.xor_assoc, hb, hm, Bool.false_eq_true, ↓reduceIte, Bool.xor_false]
 
-theorem c6f2_eq (out : Out2) (w : BitVec 40) :
-    c6f2.eval out w =
-      ((phiEquiv38 out w).getLsbD 29 ^^ (phiEquiv38 out w).getLsbD 13 ^^
-       (phiEquiv38 out w).getLsbD 26 ^^ (phiEquiv38 out w).getLsbD 33 ^^ (obs4 out).getLsbD 1) := by
-  have h : c6f2 = ((((triCoord3Bit.xor c5a).xor c5c).xor (guessBit 33)).xor (obsBit 110)) :=
-    AffineBit.eq_of_fields
-  rw [h, phiEquiv38_bit29, phiEquiv38_bit13, phiEquiv38_bit26, phiEquiv38_bit33, obs4_bit1]
-  simp only [AffineBit.eval_xor, eval_triCoord3Bit, eval_guessBit, eval_obsBit]; rfl
+theorem shearBitFun_invol (p : Fin 40) (mask : BitVec 40) (c : Bool)
+    (hzero : mask.getLsbD p.1 = false) (w : BitVec 40) :
+    shearBitFun p mask c (shearBitFun p mask c w) = w := by
+  have hdot : bvDot mask (shearBitFun p mask c w) = bvDot mask w := by
+    rw [bvDot_shearBitFun, hzero]; rfl
+  rw [shearBitFun, hdot, shearBitFun]
+  by_cases hb : (bvDot mask w ^^ c) = true <;> simp [hb, BitVec.xor_assoc]
 
-theorem c7f1_eq (out : Out2) (w : BitVec 40) :
-    c7f1.eval out w =
-      ((phiEquiv38 out w).getLsbD 29 ^^ (phiEquiv38 out w).getLsbD 13 ^^
-       (phiEquiv38 out w).getLsbD 26 ^^ (phiEquiv38 out w).getLsbD 37 ^^ (obs4 out).getLsbD 1) := by
-  have h : c7f1 = ((((triCoord3Bit.xor c5a).xor c5c).xor (guessBit 37)).xor (obsBit 110)) :=
-    AffineBit.eq_of_fields
-  rw [h, phiEquiv38_bit29, phiEquiv38_bit13, phiEquiv38_bit26, phiEquiv38_bit37, obs4_bit1]
-  simp only [AffineBit.eval_xor, eval_triCoord3Bit, eval_guessBit, eval_obsBit]; rfl
+structure ShearStep where
+  p : Fin 40
+  mask : BitVec 40
+  obsMask : BitVec 128 := 0#128
+  const : Bool := false
+  hzero : mask.getLsbD p.1 = false := by decide
 
-theorem c7f2_eq (out : Out2) (w : BitVec 40) :
-    c7f2.eval out w =
-      ((phiEquiv38 out w).getLsbD 29 ^^ (phiEquiv38 out w).getLsbD 13 ^^
-       (phiEquiv38 out w).getLsbD 26 ^^ (obs4 out).getLsbD 2 ^^ (obs4 out).getLsbD 1) := by
-  have h : c7f2 = ((((triCoord3Bit.xor c5a).xor c5c).xor (obsBit 14)).xor (obsBit 110)) :=
-    AffineBit.eq_of_fields
-  rw [h, phiEquiv38_bit29, phiEquiv38_bit13, phiEquiv38_bit26, obs4_bit2, obs4_bit1]
-  simp only [AffineBit.eval_xor, eval_triCoord3Bit, eval_obsBit]; rfl
+def ShearStep.equiv (st : ShearStep) (out : Out2) : BitVec 40 ≃ BitVec 40 :=
+  let c := bvDot st.obsMask (packOut2 out) ^^ st.const
+  ⟨shearBitFun st.p st.mask c, shearBitFun st.p st.mask c,
+    shearBitFun_invol st.p st.mask c st.hzero, shearBitFun_invol st.p st.mask c st.hzero⟩
 
-theorem c10f1_eq (out : Out2) (w : BitVec 40) :
-    c10f1.eval out w =
-      ((phiEquiv38 out w).getLsbD 29 ^^ (phiEquiv38 out w).getLsbD 8 ^^
-       (phiEquiv38 out w).getLsbD 23 ^^ (phiEquiv38 out w).getLsbD 33 ^^ (obs4 out).getLsbD 0) := by
-  have h : c10f1 = ((((triCoord3Bit.xor c3b).xor c3c).xor (guessBit 33)).xor (obsBit 93)) :=
-    AffineBit.eq_of_fields
-  rw [h, phiEquiv38_bit29, phiEquiv38_bit8, phiEquiv38_bit23, phiEquiv38_bit33, obs4_bit0]
-  simp only [AffineBit.eval_xor, eval_triCoord3Bit, eval_guessBit, eval_obsBit]; rfl
+def ShearStep.pullback (st : ShearStep) (a : AffineBit 40) : AffineBit 40 :=
+  if a.guessMask.getLsbD st.p.1 then
+    a ^^^ { obsMask := st.obsMask, guessMask := st.mask, const := st.const }
+  else a
 
-theorem c10f2_eq (out : Out2) (w : BitVec 40) :
-    c10f2.eval out w =
-      ((phiEquiv38 out w).getLsbD 29 ^^ (phiEquiv38 out w).getLsbD 33 ^^ (obs4 out).getLsbD 0) := by
-  have h : c10f2 = ((triCoord3Bit.xor (guessBit 33)).xor (obsBit 93)) := AffineBit.eq_of_fields
-  rw [h, phiEquiv38_bit29, phiEquiv38_bit33, obs4_bit0]
-  simp only [AffineBit.eval_xor, eval_triCoord3Bit, eval_guessBit, eval_obsBit]; rfl
+theorem ShearStep.eval_equiv (st : ShearStep) (a : AffineBit 40) (out : Out2) (w : BitVec 40) :
+    a.eval out (st.equiv out w) = (st.pullback a).eval out w := by
+  unfold ShearStep.pullback
+  split_ifs with hp
+  · rw [AffineBit.eval_xor]
+    simp only [AffineBit.eval, ShearStep.equiv, Equiv.coe_fn_mk,
+      bvDot_shearBitFun, hp, ↓reduceIte, bvDot_xor_mask]
+    ac_rfl
+  · simp only [AffineBit.eval, ShearStep.equiv, Equiv.coe_fn_mk,
+      bvDot_shearBitFun, hp, Bool.false_eq_true, ↓reduceIte]
 
-theorem c11f0_eq (out : Out2) (w : BitVec 40) :
-    c11f0.eval out w =
-      ((phiEquiv38 out w).getLsbD 29 ^^ (phiEquiv38 out w).getLsbD 8 ^^
-       (phiEquiv38 out w).getLsbD 23 ^^ (phiEquiv38 out w).getLsbD 37 ^^ (obs4 out).getLsbD 0) := by
-  have h : c11f0 = ((((triCoord3Bit.xor c3b).xor c3c).xor (guessBit 37)).xor (obsBit 93)) :=
-    AffineBit.eq_of_fields
-  rw [h, phiEquiv38_bit29, phiEquiv38_bit8, phiEquiv38_bit23, phiEquiv38_bit37, obs4_bit0]
-  simp only [AffineBit.eval_xor, eval_triCoord3Bit, eval_guessBit, eval_obsBit]; rfl
+def applyShears (steps : List ShearStep) (out : Out2) : BitVec 40 ≃ BitVec 40 :=
+  steps.foldr (fun s e => (s.equiv out).trans e) (Equiv.refl _)
 
-theorem c11f1_eq (out : Out2) (w : BitVec 40) :
-    c11f1.eval out w = ((phiEquiv38 out w).getLsbD 37 ^^ (obs4 out).getLsbD 2) := by
-  have h : c11f1 = (guessBit 37).xor (obsBit 14) := AffineBit.eq_of_fields
-  rw [h, phiEquiv38_bit37, obs4_bit2]
-  simp only [AffineBit.eval_xor, eval_guessBit, eval_obsBit]; rfl
+def pullbackShears (steps : List ShearStep) (a : AffineBit 40) : AffineBit 40 :=
+  steps.foldr ShearStep.pullback a
 
-theorem c11f2_eq (out : Out2) (w : BitVec 40) :
-    c11f2.eval out w =
-      ((phiEquiv38 out w).getLsbD 29 ^^ (phiEquiv38 out w).getLsbD 37 ^^ (obs4 out).getLsbD 0) := by
-  have h : c11f2 = ((triCoord3Bit.xor (guessBit 37)).xor (obsBit 93)) := AffineBit.eq_of_fields
-  rw [h, phiEquiv38_bit29, phiEquiv38_bit37, obs4_bit0]
-  simp only [AffineBit.eval_xor, eval_triCoord3Bit, eval_guessBit, eval_obsBit]; rfl
+theorem eval_applyShears (steps : List ShearStep) (a : AffineBit 40) (out : Out2) (w : BitVec 40) :
+    a.eval out (applyShears steps out w) = (pullbackShears steps a).eval out w := by
+  induction steps generalizing w with
+  | nil => rfl
+  | cons s ss ih =>
+    simp only [applyShears, pullbackShears] at ih ⊢
+    rw [List.foldr_cons, List.foldr_cons, Equiv.trans_apply, ih, s.eval_equiv]
 
-theorem c12f1_eq (out : Out2) (w : BitVec 40) :
-    c12f1.eval out w = ((phiEquiv38 out w).getLsbD 33 ^^ (phiEquiv38 out w).getLsbD 37) := by
-  have h : c12f1 = (guessBit 33).xor (guessBit 37) := AffineBit.eq_of_fields
-  rw [h, phiEquiv38_bit33, phiEquiv38_bit37]
-  simp only [AffineBit.eval_xor, eval_guessBit]; rfl
+theorem eval_applyShears_eq (steps : List ShearStep) (a target : AffineBit 40)
+    (h : pullbackShears steps a = target := by exact AffineBit.eq_of_fields)
+    (out : Out2) (w : BitVec 40) :
+    target.eval out w = a.eval out (applyShears steps out w) := by
+  rw [eval_applyShears, h]
 
-theorem c12f2_eq (out : Out2) (w : BitVec 40) :
-    c12f2.eval out w = ((phiEquiv38 out w).getLsbD 33 ^^ (obs4 out).getLsbD 2) := by
-  have h : c12f2 = (guessBit 33).xor (obsBit 14) := AffineBit.eq_of_fields
-  rw [h, phiEquiv38_bit33, obs4_bit2]
-  simp only [AffineBit.eval_xor, eval_guessBit, eval_obsBit]; rfl
+/-! ## Mixed-Radix & Padded Unranking -/
 
-theorem c13f1_eq (out : Out2) (w : BitVec 40) :
-    c13f1.eval out w = ((phiEquiv38 out w).getLsbD 38 ^^ (obs4 out).getLsbD 3) := by
-  have h : c13f1 = (guessBit 38).xor (obsBit 31) := AffineBit.eq_of_fields
-  rw [h, phiEquiv38_bit38, obs4_bit3]
-  simp only [AffineBit.eval_xor, eval_guessBit, eval_obsBit]; rfl
+theorem prodUnrank_surj {α β : Type*} {A B : Nat}
+    (f : Nat → α) (g : Nat → β) {a : α} {b : β}
+    (ha : ∃ x < A, f x = a) (hb : ∃ y < B, g y = b) :
+    ∃ z < A * B, f (z / B) = a ∧ g (z % B) = b := by
+  obtain ⟨x, hx, rfl⟩ := ha
+  obtain ⟨y, hy, rfl⟩ := hb
+  refine ⟨B * x + y, by nlinarith [Nat.mul_le_mul_right B hx], ?_, ?_⟩
+  · rw [Nat.mul_add_div (by omega : 0 < B), Nat.div_eq_of_lt hy, Nat.add_zero]
+  · rw [Nat.mul_add_mod, Nat.mod_eq_of_lt hy]
 
-theorem c13f2_eq (out : Out2) (w : BitVec 40) :
-    c13f2.eval out w = ((phiEquiv38 out w).getLsbD 15 ^^ (phiEquiv38 out w).getLsbD 38) := by
-  have h : c13f2 = (guessBit 15).xor (guessBit 38) := AffineBit.eq_of_fields
-  rw [h, phiEquiv38_bit15, phiEquiv38_bit38]
-  simp only [AffineBit.eval_xor, eval_guessBit]; rfl
+def mkSplitUnranker {α : Type*} {b N : Nat} (Q : Nat) (hN : N = Q * 2 ^ b := by rfl)
+    (valid : Out2 → BitVec 40 → Prop)
+    (e : Out2 → BitVec 40 ≃ α × BitVec b)
+    (decode : Out2 → Nat → α)
+    (witness_valid : ∀ s, valid (Xoroshiro s) (tetraWitness s))
+    (decode_surj : ∀ out w, valid out w → ∃ q < Q, decode out q = (e out w).1) :
+    VerifiedUnranker tetraWitness N where
+  valid := valid
+  unrank out g := (e out).symm (decode out (g.1 / 2 ^ b), BitVec.ofNat b (g.1 % 2 ^ b))
+  witness_valid := witness_valid
+  unrank_surj out w hw := by
+    have hb : ∃ y < 2 ^ b, BitVec.ofNat b y = (e out w).2 :=
+      ⟨(e out w).2.toNat, BitVec.isLt _, by simp⟩
+    obtain ⟨z, hz, h1, h2⟩ := prodUnrank_surj (decode out) (BitVec.ofNat b)
+      (decode_surj out w hw) hb
+    exact ⟨⟨z, hN ▸ hz⟩, by rw [h1, h2, Prod.mk.eta, (e out).symm_apply_apply]⟩
 
-def perm18Order : List Nat :=
-  [24, 19, 39, 12, 36, 28,
-   25, 29, 18, 8, 23, 13, 31, 26, 15, 33, 37, 38,
-   0, 1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 14, 16, 17, 20, 21, 22, 27, 30, 32, 34, 35]
+def VerifiedUnranker.pad {wit : In2 → BitVec 40} {N : Nat}
+    (u : VerifiedUnranker wit N) (M : Nat)
+    (hN : 0 < N := by decide) (hNM : N ≤ M := by decide) : VerifiedUnranker wit M where
+  valid := u.valid
+  unrank out g := if h : g.1 < N then u.unrank out ⟨g.1, h⟩ else u.unrank out ⟨0, hN⟩
+  witness_valid := u.witness_valid
+  unrank_surj out w hw := by
+    obtain ⟨g, hg⟩ := u.unrank_surj out w hw
+    exact ⟨⟨g.1, Nat.lt_of_lt_of_le g.2 hNM⟩, by simp [g.2, hg]⟩
 
-def perm18 : Fin 40 ≃ Fin 40 :=
-  listPerm perm18Order
-    (fun i => by fin_cases i <;> decide)
-    (fun j => by fin_cases j <;> decide)
-    (fun i => by fin_cases i <;> rfl)
-    (fun j => by fin_cases j <;> rfl)
+/-! ## Data-Driven Coupled Tetrahedron Certificates -/
 
-def permuteEquiv148 : BitVec 40 ≃ BitVec 40 :=
-  bvPermEquiv perm18
+theorem tetraCirc_of_opt (p : List Nat → Bool)
+    (h : (tetraCircOpt.any fun c => p c.guesses) = true) : p tetraCirc.guesses = true := by
+  have hopt : tetraCircOpt = some tetraCirc := (Option.some_get tetraCircOpt_isSome).symm
+  simpa [hopt] using h
 
-def splitEquiv18 : BitVec 40 ≃ BitVec 6 × BitVec 12 × BitVec 22 :=
-  (bvSplitEquiv 6 34).trans (Equiv.prodCongr (Equiv.refl _) (bvSplitEquiv 12 22))
+def inTet (u : Bool × Bool × Bool) : Bool :=
+  !(u.1 && u.2.1) && !(u.1 && u.2.2) && !(u.2.1 && u.2.2)
 
-def totalEquiv148 (out : Out2) : BitVec 40 ≃ BitVec 6 × BitVec 12 × BitVec 22 :=
-  (phiEquiv38 out).trans (permuteEquiv148.trans splitEquiv18)
+def carryDots (rel : CarryRel) (x : BitVec xoroshiroSystem.nCols) : Bool × Bool × Bool :=
+  let (r0, r1, r2) := carryShiftedRows rel
+  (gf2Dot r0 x, gf2Dot r1 x, gf2Dot r2 x)
 
-theorem totalEquiv148_fst (out : Out2) (w : BitVec 40) (j : Nat) (hj : j < 6) :
-    (totalEquiv148 out w).1.getLsbD j = (phiEquiv38 out w).getLsbD (perm18 ⟨j, by omega⟩).1 := by
-  simp only [totalEquiv148, Equiv.trans_apply, splitEquiv18, Equiv.prodCongr_apply, Prod.map_fst,
-    Equiv.refl_apply, permuteEquiv148]
-  rw [getLsbD_bvSplitEquiv_fst 6 34 _ j hj, getLsbD_bvPermEquiv _ _ j (by omega)]
+theorem carryDots_inTet (s : In2) (rel : CarryRel) (hmem : rel ∈ xoroshiroSystem.carries) :
+    inTet (carryDots rel (xoroshiroModel.basisOf s)) = true := by
+  have hiff : ∀ u : Bool × Bool × Bool, inTet u = true ↔ InTetrahedron u.1 u.2.1 u.2.2 := by
+    rintro ⟨u0, u1, u2⟩; cases u0 <;> cases u1 <;> cases u2 <;> simp [inTet, InTetrahedron]
+  have h := carryShiftedRows_inTetrahedron s rel hmem
+  rcases hcs : carryShiftedRows rel with ⟨r0, r1, r2⟩
+  rw [hiff]; simpa [carryDots, hcs] using h
 
-theorem totalEquiv148_snd (out : Out2) (w : BitVec 40) (j : Nat) (hj : j < 12) :
-    (totalEquiv148 out w).2.1.getLsbD j =
-      (phiEquiv38 out w).getLsbD (perm18 ⟨6 + j, by omega⟩).1 := by
-  simp only [totalEquiv148, Equiv.trans_apply, splitEquiv18, Equiv.prodCongr_apply, Prod.map_snd,
-    permuteEquiv148]
-  rw [getLsbD_bvSplitEquiv_fst 12 22 _ j hj, getLsbD_bvSplitEquiv_snd 6 34 _ j (by omega),
-    getLsbD_bvPermEquiv _ _ (6 + j) (by omega)]
+theorem tetraWitness_eval (s : In2) (a : AffineBit 40) (hc : a.const = false := by rfl) :
+    a.eval (Xoroshiro s) (tetraWitness s) =
+      gf2Dot (affineToRowVec tetraCirc.guesses a) (xoroshiroModel.basisOf s) :=
+  affineBit_eval_witness_eq_gf2Dot tetraCirc tetraCirc_check tetraCirc_guesses_len s a hc
 
-def comp2Valid (o : BitVec 4) (u : BitVec 12) : Bool :=
-  let v25 := u.getLsbD 0
-  let v29 := u.getLsbD 1
-  let v18 := u.getLsbD 2
-  let v8  := u.getLsbD 3
-  let v23 := u.getLsbD 4
-  let v13 := u.getLsbD 5
-  let v31 := u.getLsbD 6
-  let v26 := u.getLsbD 7
-  let v15 := u.getLsbD 8
-  let v33 := u.getLsbD 9
-  let v37 := u.getLsbD 10
-  let v38 := u.getLsbD 11
-  let o93  := o.getLsbD 0
-  let o110 := o.getLsbD 1
-  let o14  := o.getLsbD 2
-  let o31  := o.getLsbD 3
-  (!(v25 && v29)) &&
-  (!(v18 && v8 && v23)) &&
-  (!(v13 && v31 && v26)) &&
-  (!(!v13 && (v8 ^^ v23 ^^ v13 ^^ v26 ^^ o93 ^^ o110) && (v13 ^^ v26 ^^ o93 ^^ o110))) &&
-  (!((v15 ^^ v33) && !v13 && (v29 ^^ v13 ^^ v26 ^^ v33 ^^ o110))) &&
-  (!(!v13 && (v29 ^^ v13 ^^ v26 ^^ v37 ^^ o110) && (v29 ^^ v13 ^^ v26 ^^ o14 ^^ o110))) &&
-  (!((v15 ^^ v33) && (v29 ^^ v8 ^^ v23 ^^ v33 ^^ o93) && (v29 ^^ v33 ^^ o93))) &&
-  (!((v29 ^^ v8 ^^ v23 ^^ v37 ^^ o93) && !(v37 ^^ o14) && (v29 ^^ v37 ^^ o93))) &&
-  (!((v15 ^^ v33) && (v33 ^^ v37) && (v33 ^^ o14))) &&
-  (!((v15 ^^ v33) && !(v38 ^^ o31) && (v15 ^^ v38)))
+def dot6 (m : BitVec 6) (u v : Bool × Bool × Bool) : Bool :=
+  (m.getLsbD 0 && u.1) ^^ (m.getLsbD 1 && u.2.1) ^^ (m.getLsbD 2 && u.2.2) ^^
+  (m.getLsbD 3 && v.1) ^^ (m.getLsbD 4 && v.2.1) ^^ (m.getLsbD 5 && v.2.2)
 
-theorem satisfiesDecomp148_iff (out : Out2) (w : BitVec 40) :
-    SatisfiesDecomp148 out w ↔
-      Valid6 (totalEquiv148 out w).1 = true ∧
-      comp2Valid (obs4 out) (totalEquiv148 out w).2.1 = true := by
-  rw [SatisfiesDecomp148, SatisfiesDecomp38, satisfiesPolytope_tetraConstraints_iff]
-  simp only [Valid6, comp2Valid, InTriangle, Bool.and_eq_true, Bool.not_eq_true', and_assoc]
-  rw [totalEquiv148_fst _ _ 0 (by decide), totalEquiv148_fst _ _ 1 (by decide),
-    totalEquiv148_fst _ _ 2 (by decide), totalEquiv148_fst _ _ 3 (by decide),
-    totalEquiv148_fst _ _ 4 (by decide), totalEquiv148_fst _ _ 5 (by decide),
-    totalEquiv148_snd _ _ 0 (by decide), totalEquiv148_snd _ _ 1 (by decide),
-    totalEquiv148_snd _ _ 2 (by decide), totalEquiv148_snd _ _ 3 (by decide),
-    totalEquiv148_snd _ _ 4 (by decide), totalEquiv148_snd _ _ 5 (by decide),
-    totalEquiv148_snd _ _ 6 (by decide), totalEquiv148_snd _ _ 7 (by decide),
-    totalEquiv148_snd _ _ 8 (by decide), totalEquiv148_snd _ _ 9 (by decide),
-    totalEquiv148_snd _ _ 10 (by decide), totalEquiv148_snd _ _ 11 (by decide)]
-  dsimp only [perm18, listPerm, perm18Order, List.getD, List.getElem?_cons_zero,
-    List.getElem?_cons_succ, Option.getD_some]
-  rw [c4f1_eq, c4f2_eq, c6f0_eq, c6f2_eq, c7f1_eq, c7f2_eq, c10f1_eq, c10f2_eq,
-    c11f0_eq, c11f1_eq, c11f2_eq, c12f1_eq, c12f2_eq, c13f1_eq, c13f2_eq,
-    ← phiEquiv38_bit24 out w, ← phiEquiv38_bit19 out w, ← phiEquiv38_bit25 out w,
-    ← phiEquiv38_bit29 out w, ← phiEquiv38_bit39 out w, ← phiEquiv38_bit12 out w,
-    ← phiEquiv38_bit36 out w, ← phiEquiv38_bit28 out w, ← phiEquiv38_bit18 out w,
-    ← phiEquiv38_bit8 out w, ← phiEquiv38_bit23 out w, ← phiEquiv38_bit13 out w,
-    ← phiEquiv38_bit31 out w, ← phiEquiv38_bit26 out w]
-  constructor
-  · rintro ⟨h01, h23, h45, h67, h810, h1113, hc4, hc6, hc7, hc10, hc11, hc12, hc13⟩
-    exact ⟨h01, h45, h67, h23, h810, h1113, hc4, hc6, hc7, hc10, hc11, hc12, hc13⟩
-  · rintro ⟨h01, h45, h67, h23, h810, h1113, hc4, hc6, hc7, hc10, hc11, hc12, hc13⟩
-    exact ⟨h01, h23, h45, h67, h810, h1113, hc4, hc6, hc7, hc10, hc11, hc12, hc13⟩
+def combine6 (m : BitVec 6) (r1 r2 : CarryRel) : BitVec xoroshiroSystem.nCols :=
+  let (u0, u1, u2) := carryShiftedRows r1
+  let (v0, v1, v2) := carryShiftedRows r2
+  (if m.getLsbD 0 then u0 else 0) ^^^ (if m.getLsbD 1 then u1 else 0) ^^^
+  (if m.getLsbD 2 then u2 else 0) ^^^ (if m.getLsbD 3 then v0 else 0) ^^^
+  (if m.getLsbD 4 then v1 else 0) ^^^ (if m.getLsbD 5 then v2 else 0)
 
-def comp2List (o : BitVec 4) : List (BitVec 12) :=
-  ((List.range 4096).map (BitVec.ofNat 12)).filter (comp2Valid o)
+theorem gf2Dot_combine6 (m : BitVec 6) (r1 r2 : CarryRel) (x : BitVec xoroshiroSystem.nCols) :
+    gf2Dot (combine6 m r1 r2) x = dot6 m (carryDots r1 x) (carryDots r2 x) := by
+  have hite (b : Bool) (r : BitVec xoroshiroSystem.nCols) :
+      gf2Dot (if b then r else 0) x = (b && gf2Dot r x) := by cases b <;> simp [gf2Dot_zero]
+  rcases h1 : carryShiftedRows r1 with ⟨u0, u1, u2⟩
+  rcases h2 : carryShiftedRows r2 with ⟨v0, v1, v2⟩
+  simp only [combine6, dot6, carryDots, h1, h2, gf2Dot_xor, hite]
 
-theorem comp2List_len_le_aux :
-    ∀ i : Fin 16, (comp2List (BitVec.ofFin i)).length ≤ 1311 := by
-  native_decide
+structure TripleCert where
+  rel1 : CarryRel
+  rel2 : CarryRel
+  a1 : AffineBit 40
+  a2 : AffineBit 40
+  a3 : AffineBit 40
+  n1 : Bool := false
+  n2 : Bool := false
+  n3 : Bool := false
+  m1 : BitVec 6
+  m2 : BitVec 6
+  m3 : BitVec 6
 
-theorem comp2List_len_le (o : BitVec 4) : (comp2List o).length ≤ 1311 := by
-  simpa using comp2List_len_le_aux o.toFin
+def TripleCert.lawValid (c : TripleCert) : Bool :=
+  decide (∀ u0 u1 u2 v0 v1 v2 : Bool,
+    inTet (u0, u1, u2) = true → inTet (v0, v1, v2) = true →
+    ((dot6 c.m1 (u0, u1, u2) (v0, v1, v2) ^^ c.n1) &&
+     (dot6 c.m2 (u0, u1, u2) (v0, v1, v2) ^^ c.n2) &&
+     (dot6 c.m3 (u0, u1, u2) (v0, v1, v2) ^^ c.n3)) = false)
 
-def unrankComp2 (o : BitVec 4) (idx : Fin 1311) : BitVec 12 :=
-  (comp2List o).getD idx.1 0#12
+def TripleCert.check (gs : List Nat) (c : TripleCert) : Bool :=
+  hasCarry xoroshiroSystem.carries c.rel1 &&
+  hasCarry xoroshiroSystem.carries c.rel2 &&
+  c.lawValid &&
+  !c.a1.const && !c.a2.const && !c.a3.const &&
+  (affineToRowVec gs c.a1 == combine6 c.m1 c.rel1 c.rel2) &&
+  (affineToRowVec gs c.a2 == combine6 c.m2 c.rel1 c.rel2) &&
+  (affineToRowVec gs c.a3 == combine6 c.m3 c.rel1 c.rel2)
 
-theorem unrankComp2_surj (o : BitVec 4) (u : BitVec 12) (hu : comp2Valid o u = true) :
-    ∃ idx : Fin 1311, unrankComp2 o idx = u := by
-  have hmem : u ∈ comp2List o := by
-    simp only [comp2List, List.mem_filter, List.mem_map, List.mem_range]
-    refine ⟨⟨u.toNat, BitVec.isLt u, ?_⟩, hu⟩
-    simp
-  obtain ⟨k, hk, hget⟩ := List.getElem_of_mem hmem
-  refine ⟨⟨k, Nat.lt_of_lt_of_le hk (comp2List_len_le o)⟩, ?_⟩
-  unfold unrankComp2
-  simp [List.getD_eq_getElem?_getD, hk, hget]
+def TripleCert.holds (c : TripleCert) (out : Out2) (w : BitVec 40) : Prop :=
+  ((c.a1.eval out w ^^ c.n1) && (c.a2.eval out w ^^ c.n2) && (c.a3.eval out w ^^ c.n3)) = false
 
-public def tetraN148 : Nat := 148465778688
-
-public def tetraMaxGates148 : Nat := 64
-
-def tetraUnrank148 (out : Out2) (g : Fin tetraN148) : BitVec 40 :=
-  let q := g.1 / 2 ^ 22
-  let r := g.1 % 2 ^ 22
-  let q0 := q / 1311
-  let q1 : Fin 1311 := ⟨q % 1311, Nat.mod_lt q (by decide)⟩
-  (totalEquiv148 out).symm (unrankValid6 q0, unrankComp2 (obs4 out) q1, BitVec.ofNat 22 r)
-
-theorem tetraUnrank148_surj (out : Out2) (w : BitVec 40)
-    (hw : SatisfiesDecomp148 out w) :
-    ∃ g : Fin tetraN148, tetraUnrank148 out g = w := by
-  obtain ⟨hu6, hu12⟩ := (satisfiesDecomp148_iff out w).mp hw
-  obtain ⟨q0, hq0, hqu0⟩ := unrankValid6_surj (totalEquiv148 out w).1 hu6
-  obtain ⟨q1, hqu1⟩ := unrankComp2_surj (obs4 out) (totalEquiv148 out w).2.1 hu12
-  have hr : (totalEquiv148 out w).2.2.toNat < 2 ^ 22 := BitVec.isLt _
-  let q := q0 * 1311 + q1.1
-  have hq : q < 27 * 1311 := mul_add_lt_mul hq0 q1.2
-  refine ⟨⟨q * 2 ^ 22 + (totalEquiv148 out w).2.2.toNat,
-    lt_of_lt_of_eq (mul_add_lt_mul hq hr) (by decide)⟩, ?_⟩
-  unfold tetraUnrank148
-  simp only [mul_add_div_eq hr, mul_add_mod_eq hr]
-  have hq1 : (⟨q % 1311, Nat.mod_lt q (by decide)⟩ : Fin 1311) = q1 :=
-    Fin.ext (mul_add_mod_eq q1.2)
-  rw [hq1, hqu1]
-  dsimp only [q]
-  rw [mul_add_div_eq q1.2, hqu0]
-  simp
-
-def tetraUnranker148 :
-    VerifiedUnranker (tetraCirc_guesses_len ▸ mkXoroshiroSolution tetraCirc tetraCirc_check).witness
-      tetraN148 where
-  valid := SatisfiesDecomp148
-  unrank := tetraUnrank148
-  witness_valid s := decomp148_sound s
-  unrank_surj := tetraUnrank148_surj
-
-def tetraUnrank148Spec : AffineLUTSpec tetraN148 40 where
-  eval := tetraUnrank148
-  gateCost := 48
+theorem TripleCert.sound (c : TripleCert) (h : c.check tetraCirc.guesses = true) (s : In2) :
+    c.holds (Xoroshiro s) (tetraWitness s) := by
+  simp only [TripleCert.check, Bool.and_eq_true, Bool.not_eq_true', beq_iff_eq,
+    TripleCert.lawValid, decide_eq_true_eq, and_assoc] at h
+  rcases h with ⟨hr1, hr2, hlaw, hc1, hc2, hc3, he1, he2, he3⟩
+  simp only [TripleCert.holds, tetraWitness_eval s c.a1 hc1, tetraWitness_eval s c.a2 hc2,
+    tetraWitness_eval s c.a3 hc3, he1, he2, he3, gf2Dot_combine6]
+  exact hlaw _ _ _ _ _ _
+    (carryDots_inTet s c.rel1 (mem_of_hasCarry_local hr1))
+    (carryDots_inTet s c.rel2 (mem_of_hasCarry_local hr2))

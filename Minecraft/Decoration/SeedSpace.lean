@@ -247,8 +247,3 @@ public theorem exact_2adic_coord_partition
     refine lipschitz_bit_recovery world chunkX chunkZ ?_ ?_
     · exact two_adic_of_ctz (by omega)
     · exact two_adic_of_ctz (by omega)
-
-
-/-
-# 3-adic theorem to reduce seed space
--/

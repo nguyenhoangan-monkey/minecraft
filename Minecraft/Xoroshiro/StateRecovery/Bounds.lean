@@ -3,9 +3,11 @@ module
 public import Minecraft.Xoroshiro.StateRecovery.Statements
 public import Minecraft.Xoroshiro.StateRecovery.AntiCheat
 public import Minecraft.Xoroshiro.StateRecovery.Unranker
+public import Minecraft.Xoroshiro.StateRecovery.CounterExamples
 import Minecraft.Xoroshiro.StateRecovery.Pruning
 import all Minecraft.Xoroshiro.StateRecovery.Definition
 import all Minecraft.Xoroshiro.StateRecovery.Unranker
+import all Minecraft.Xoroshiro.StateRecovery.CounterExamples
 import all Minecraft.Xoroshiro.StateRecovery.Tetrahedron
 
 open scoped NNReal
