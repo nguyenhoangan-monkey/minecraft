@@ -26,5 +26,5 @@ I highly recommend reading [Minecraft.Xoroshiro.StateRecovery.LinearCarry](Minec
 ## Verification & Commits
 
 - Keep each commit or change focused on one logical step (for example, proving one conjecture or adding one helper lemma). Fixing linter warnings or stale docstrings in files you already touch is fine.
-- While iterating, check individual files with `lake build`. Before finishing a task, run `lake build Minecraft.Xoroshiro.StateRecovery` and confirm there are zero errors and no remaining `sorry`s.
+- While iterating and before finishing a task, run `lake build` and confirm there are zero errors and no remaining `sorry`s.
 - Summarize changes in two or three plain sentences explaining what was proved or changed and why it helps the reader. Include timings or heartbeats only when optimizing build performance, with exact before/after numbers per declaration.
