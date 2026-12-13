@@ -1,12 +1,12 @@
 module
 
-public import Minecraft.Xoroshiro.Is39Bits.Statements
-public import Minecraft.Xoroshiro.Is39Bits.AntiCheat
-public import Minecraft.Xoroshiro.Is39Bits.Unranker
-import Minecraft.Xoroshiro.Is39Bits.Pruning
-import all Minecraft.Xoroshiro.Is39Bits.Definition
-import all Minecraft.Xoroshiro.Is39Bits.Unranker
-import all Minecraft.Xoroshiro.Is39Bits.Tetrahedron
+public import Minecraft.Xoroshiro.StateRecovery.Statements
+public import Minecraft.Xoroshiro.StateRecovery.AntiCheat
+public import Minecraft.Xoroshiro.StateRecovery.Unranker
+import Minecraft.Xoroshiro.StateRecovery.Pruning
+import all Minecraft.Xoroshiro.StateRecovery.Definition
+import all Minecraft.Xoroshiro.StateRecovery.Unranker
+import all Minecraft.Xoroshiro.StateRecovery.Tetrahedron
 
 open scoped NNReal
 
@@ -86,3 +86,43 @@ public theorem exists_grandConjecture_tight38 :
       GrandConjecture_Tight UFast N :=
   ⟨ConcreteUFast tetraMaxGates38, tetraN38, concreteCostClass tetraMaxGates38,
     grandConjectureTight38⟩
+
+set_option exponentiation.threshold 50000 in
+theorem tetraN148_le_two_rpow : (tetraN148 : ℝ) ≤ (2 : ℝ) ^ (37.11134 : ℝ) := by
+  have h1 : (35397 : ℝ) ^ (2919 : ℕ) ≤ (2 : ℝ) ^ (44110 : ℕ) := by
+    exact_mod_cast (by decide : 35397 ^ 2919 ≤ 2 ^ 44110)
+  have h2 : (35397 : ℝ) ≤ (2 : ℝ) ^ ((44110 : ℝ) / 2919) := by
+    have hpos : (0 : ℝ) < 2919 := by norm_num
+    rw [← Real.rpow_le_rpow_iff (by positivity) (by positivity) hpos]
+    rw [← Real.rpow_mul (by positivity), div_mul_cancel₀ _ (ne_of_gt hpos)]
+    simpa [Real.rpow_natCast] using h1
+  have h3 : (2 : ℝ) ^ ((44110 : ℝ) / 2919) ≤ (2 : ℝ) ^ (15.11134 : ℝ) :=
+    Real.rpow_le_rpow_of_exponent_le (by norm_num) (by norm_num)
+  have h4 : (35397 : ℝ) ≤ (2 : ℝ) ^ (15.11134 : ℝ) := h2.trans h3
+  calc (tetraN148 : ℝ)
+      = (35397 : ℝ) * (2 : ℝ) ^ (22 : ℝ) := by unfold tetraN148; norm_num
+    _ ≤ (2 : ℝ) ^ (15.11134 : ℝ) * (2 : ℝ) ^ (22 : ℝ) := by gcongr
+    _ = (2 : ℝ) ^ (15.11134 + 22 : ℝ) := by rw [← Real.rpow_add (by positivity)]
+    _ = (2 : ℝ) ^ (37.11134 : ℝ) := by norm_num
+
+public theorem grandConjectureAlmost37 :
+    GrandConjecture_2powAlmost37 (ConcreteUFast tetraMaxGates148) := by
+  have : NeZero tetraN148 := ⟨by decide⟩
+  obtain ⟨hGuess, hAdv3, hAdv4⟩ :=
+    generalPrunedHook (ConcreteUFast tetraMaxGates148) tetraN148 40 tetraCirc
+      tetraCirc_check tetraCirc_guesses_len tetraUnranker148
+      ⟨tetraUnrank148Spec, by decide, rfl⟩
+  have hinv : ((2 : ℝ) ^ (37.11134 : ℝ))⁻¹ ≤ (tetraN148 : ℝ)⁻¹ :=
+    inv_anti₀ (by unfold tetraN148; positivity) tetraN148_le_two_rpow
+  refine ⟨⟨tetraN148, by decide, tetraN148_le_two_rpow, hGuess⟩, ?_, ?_⟩
+  · intro ε hε
+    exact hAdv3 ε (by linarith)
+  · intro ε hε
+    exact hAdv4 ε (by linarith)
+
+public theorem exists_GrandConjecture_2powAlmost37 :
+    ∃ UFast : UnrankerClass,
+      Conjecture2b_ConcreteCostClass UFast tetraMaxGates148 ∧
+      GrandConjecture_2powAlmost37 UFast :=
+  ⟨ConcreteUFast tetraMaxGates148, concreteCostClass tetraMaxGates148,
+    grandConjectureAlmost37⟩

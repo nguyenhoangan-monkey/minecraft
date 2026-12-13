@@ -1,6 +1,6 @@
 module
 
-public import Minecraft.Xoroshiro.Is39Bits.Statements
+public import Minecraft.Xoroshiro.StateRecovery.Statements
 
 def rawCounterSpec (k : Nat) : AffineLUTSpec (2 ^ k) k where
   eval     := fun _ g => BitVec.ofFin g

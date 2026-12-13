@@ -1,7 +1,8 @@
 module
 
-public import Minecraft.Xoroshiro.Is39Bits.Definition
-public import Minecraft.Xoroshiro.Is39Bits.Model
+public import Minecraft.Xoroshiro.StateRecovery.Definition
+public import Minecraft.Xoroshiro.StateRecovery.Model
+public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 
 open NNReal
 
@@ -159,6 +160,16 @@ def Next64Twice_2pow38
 def GrandConjecture_2pow38 (UFast : UnrankerClass) : Prop :=
   Hypothesis_2pow38 next64Double (PrunedCircuitIRFast UFast) ∧
   Next64Twice_2pow38 next64TripleGen (PrunedCircuitIRFast UFast)
+
+def GrandConjecture_2powAlmost37 (UFast : UnrankerClass) : Prop :=
+  (∃ N : Nat, 0 < N ∧ (N : ℝ) ≤ (2 : ℝ) ^ (37.11134 : ℝ) ∧
+    HaveToGuessXTimes next64Double (PrunedCircuitIRFast UFast) N) ∧
+  (∀ ε : ℝ≥0, (ε : ℝ) < ((2 : ℝ) ^ (37.11134 : ℝ))⁻¹ - ((2 ^ 64 : Nat) : ℝ)⁻¹ →
+    ¬ next64TripleGen.Secure
+        (SingleShotAdmissible (PrunedCircuitIRFast UFast) next64TripleGen proj3to2) ε) ∧
+  (∀ ε : ℝ≥0, (ε : ℝ) < ((2 : ℝ) ^ (37.11134 : ℝ))⁻¹ - ((2 ^ 128 : Nat) : ℝ)⁻¹ →
+    ¬ next64QuadrupleGen.Secure
+        (SingleShotAdmissible (PrunedCircuitIRFast UFast) next64QuadrupleGen proj4to2) ε)
 
 /--
 General form for any certified worst-case volume `N` achieved by intersecting

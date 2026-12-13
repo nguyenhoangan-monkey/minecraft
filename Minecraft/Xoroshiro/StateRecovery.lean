@@ -1,12 +1,12 @@
 module
 
-import Minecraft.Xoroshiro.Is39Bits.Statements
-import Minecraft.Xoroshiro.Is39Bits.LinearCarry
-import Minecraft.Xoroshiro.Is39Bits.Pruning
-import Minecraft.Xoroshiro.Is39Bits.AntiCheat
-import Minecraft.Xoroshiro.Is39Bits.Tetrahedron
-import Minecraft.Xoroshiro.Is39Bits.Unranker
-public import Minecraft.Xoroshiro.Is39Bits.Bounds
+import Minecraft.Xoroshiro.StateRecovery.Statements
+import Minecraft.Xoroshiro.StateRecovery.LinearCarry
+import Minecraft.Xoroshiro.StateRecovery.Pruning
+import Minecraft.Xoroshiro.StateRecovery.AntiCheat
+import Minecraft.Xoroshiro.StateRecovery.Tetrahedron
+import Minecraft.Xoroshiro.StateRecovery.Unranker
+public import Minecraft.Xoroshiro.StateRecovery.Bounds
 
 
 public section
@@ -81,5 +81,11 @@ theorem grand_conjecture_tight38_proof :
       Conjecture2b_ConcreteCostClass UFast tetraMaxGates38 ∧
       GrandConjecture_Tight UFast N :=
   exists_grandConjecture_tight38
+
+theorem grand_conjecture_2powAlmost37_proof :
+    ∃ UFast : UnrankerClass,
+      Conjecture2b_ConcreteCostClass UFast tetraMaxGates148 ∧
+      GrandConjecture_2powAlmost37 UFast :=
+  exists_GrandConjecture_2powAlmost37
 
 end

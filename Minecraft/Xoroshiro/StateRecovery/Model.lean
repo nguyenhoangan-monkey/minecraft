@@ -3,7 +3,7 @@ module
 public import Mathlib.Algebra.Field.ZMod
 public import Mathlib.LinearAlgebra.Span.Basic
 
-public import Minecraft.Xoroshiro.Is39Bits.Definition
+public import Minecraft.Xoroshiro.StateRecovery.Definition
 public import Minecraft.Xoroshiro.Circuit.IR
 public import Minecraft.Xoroshiro.Circuit.Synth
 

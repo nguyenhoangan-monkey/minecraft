@@ -1,7 +1,7 @@
 module
 
-public import Minecraft.Xoroshiro.Is39Bits.Statements
-import Minecraft.Xoroshiro.Is39Bits.LinearCarry
+public import Minecraft.Xoroshiro.StateRecovery.Statements
+import Minecraft.Xoroshiro.StateRecovery.LinearCarry
 
 open scoped NNReal
 

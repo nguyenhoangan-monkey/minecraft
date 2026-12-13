@@ -14,16 +14,16 @@ In [Minecraft.Xoroshiro](https://github.com/nguyenhoangan-monkey/minecraft/tree/
     - [Minecraft.Xoroshiro.Circuit.Synth](Minecraft/Xoroshiro/Circuit/Synth.lean) (generation of the Lean object), and
     - [Minecraft.Xoroshiro.Circuit.Codegen](Minecraft/Xoroshiro/Circuit/Codegen.lean) (to Cuda, as a toy)
 - [Minecraft.Xoroshiro.Reversal](Minecraft/Xoroshiro/Reversals.lean) - two known ways to reverse: one is using the output that spits out from the Python script at [Pseudogravity.lean](Minecraft/Xoroshiro/Pseudogravity.lean), another is using my Minecraft.Xoroshiro.Circuit to make the solution of 40 bits.
-- [Minecraft.Xoroshiro.Is39Bits](https://github.com/nguyenhoangan-monkey/minecraft/tree/main/Minecraft/Xoroshiro/Is39Bits) for context:
+- [Minecraft.Xoroshiro.StateRecovery](https://github.com/nguyenhoangan-monkey/minecraft/tree/main/Minecraft/Xoroshiro/StateRecovery) for context:
 > * 2 full nextLong()s → 128-bit state: down to 2^40 guesses in a fraction of a second. nobody's broken 39 yet (estimated local-rule floor is ~37–38 bits).
 - Given that after years of using Z3/SMT Python to find a solution that require less than 40 bits of guessing (given perfect output of Xoroshiro128++), I set out to find a proof to whether it's true or not. I use [CSlib](https://github.com/leanprover/cslib) and [Mathlib](https://github.com/leanprover-community/mathlib4) here.
-    - [Minecraft.Xoroshiro.Is39Bits.Definition](Minecraft/Xoroshiro/Is39Bits/Definition.lean) - Defining the problem with cryptographic bounds by CSlib
-    - [Minecraft.Xoroshiro.Is39Bits.Model](Minecraft/Xoroshiro/Is39Bits/Model.lean) - Model the potential "class" of solutions and datatypes used to represent the conjectures
-    - [Minecraft.Xoroshiro.Is39Bits.Statements](Minecraft/Xoroshiro/Is39Bits/Statements.lean) - The conjecture, a comprehensive listing
-    - [Minecraft.Xoroshiro.Is39Bits.LinearCarry](Minecraft/Xoroshiro/Is39Bits/LinearCarry.lean) - Completion of conjecture 1a (unpruned) and 1c, which verifies 40-bit baseline and proves F<sub>2</sub>-linear augmentation adds no power over 768-bit masks
-    - [Minecraft.Xoroshiro.Is39Bits.Pruning](Minecraft/Xoroshiro/Is39Bits/Pruning.lean) - Nothing on it, intended to be for proof of conjecture 1a, 1b and 1d, which connects `ast` is a subset of `PrunedCircuitIRFast`, calibrates at 2^40 bound, and exposes the `VerifiedUnranker` hook
-    - [Minecraft.Xoroshiro.Is39Bits.AntiCheat](Minecraft/Xoroshiro/Is39Bits/AntiCheatn.lean) - Nothing inside yet, intended to be for proof of conjecture 2a and 2b, which instantiates `UFast` with a concrete bounded-gate / affine + LUT class so no search can be smuggled 
-    - [Minecraft.Xoroshiro.Is39Bits.Tetrahedron](Minecraft/Xoroshiro/Is39Bits/Tetrahedron.lean) - The grand prize. Intended to be for conjecture 3a, 3b and 3c, which verifies this following comment by CactusDuper:
+    - [Minecraft.Xoroshiro.StateRecovery.Definition](Minecraft/Xoroshiro/StateRecovery/Definition.lean) - Defining the problem with cryptographic bounds by CSlib
+    - [Minecraft.Xoroshiro.StateRecovery.Model](Minecraft/Xoroshiro/StateRecovery/Model.lean) - Model the potential "class" of solutions and datatypes used to represent the conjectures
+    - [Minecraft.Xoroshiro.StateRecovery.Statements](Minecraft/Xoroshiro/StateRecovery/Statements.lean) - The conjecture, a comprehensive listing
+    - [Minecraft.Xoroshiro.StateRecovery.LinearCarry](Minecraft/Xoroshiro/StateRecovery/LinearCarry.lean) - Completion of conjecture 1a (unpruned) and 1c, which verifies 40-bit baseline and proves F<sub>2</sub>-linear augmentation adds no power over 768-bit masks
+    - [Minecraft.Xoroshiro.StateRecovery.Pruning](Minecraft/Xoroshiro/StateRecovery/Pruning.lean) - Nothing on it, intended to be for proof of conjecture 1a, 1b and 1d, which connects `ast` is a subset of `PrunedCircuitIRFast`, calibrates at 2^40 bound, and exposes the `VerifiedUnranker` hook
+    - [Minecraft.Xoroshiro.StateRecovery.AntiCheat](Minecraft/Xoroshiro/StateRecovery/AntiCheatn.lean) - Nothing inside yet, intended to be for proof of conjecture 2a and 2b, which instantiates `UFast` with a concrete bounded-gate / affine + LUT class so no search can be smuggled 
+    - [Minecraft.Xoroshiro.StateRecovery.Tetrahedron](Minecraft/Xoroshiro/StateRecovery/Tetrahedron.lean) - The grand prize. Intended to be for conjecture 3a, 3b and 3c, which verifies this following comment by CactusDuper:
     > represent constraints as affine space over gf(2) model each full adder as a Boolean tetrahedron, K = { 000, 001, 010, 100 } compute joint proj and intersections of tetrahedrons that are interconnected reduce relaxed candidate domain from 2^40 -> 2^35.5
     > it’s restricting candidate assignments for a given pair of outputs not restricting original eligible seeds 
 - [Minecraft.Reconstructor](Minecraft/Reconstructor.lean) - Abstract API used to represent various typeclasses in lean 

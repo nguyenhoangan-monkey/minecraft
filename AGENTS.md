@@ -1,12 +1,12 @@
 # AGENTS.md
 
-Read [README.md](README.md) first. [Minecraft.Xoroshiro.Is39Bits](https://github.com/nguyenhoangan-monkey/minecraft/tree/main/Minecraft/Xoroshiro/Is39Bits) is the readable edition of the proof you will be working on. Shorter or faster code is not an improvement if it makes the proof harder to follow.
+Read [README.md](README.md) first. [Minecraft.Xoroshiro.StateRecovery](https://github.com/nguyenhoangan-monkey/minecraft/tree/main/Minecraft/Xoroshiro/StateRecovery) is the readable edition of the proof you will be working on. Shorter or faster code is not an improvement if it makes the proof harder to follow.
 
-Looking for work? Look at [Minecraft.Xoroshiro.Is39Bits.Statements](Minecraft/Xoroshiro/Is39Bits/Statements.lean) for the conjectures that you could proof. I suggest to work on 1a (pruned), 1b, 1d, 2b, 3a, 3b and 3c in that order. Do not work on conjectures 4 and grand conjecture yet since the boundary is unclear. Avoid 2a, because this requires an UNSAT proof. I will do it.
+Looking for work? Look at [Minecraft.Xoroshiro.StateRecovery.Statements](Minecraft/Xoroshiro/StateRecovery/Statements.lean) for the conjectures that you could proof. I suggest to work on 1a (pruned), 1b, 1d, 2b, 3a, 3b and 3c in that order. Do not work on conjectures 4 and grand conjecture yet since the boundary is unclear. Avoid 2a, because this requires an UNSAT proof. I will do it.
 
 For 3b (finding exposed tetrahedra/triangles in xoroshiroSystem), write and run a Python script over the 768-bit rows rather than computing GF(2) spans manually.
 
-I highly recommend reading [Minecraft.Xoroshiro.Is39Bits.LinearCarry](Minecraft/Xoroshiro/Is39Bits/LinearCarry.lean) for reference because this is written with combination of human and AI.
+I highly recommend reading [Minecraft.Xoroshiro.StateRecovery.LinearCarry](Minecraft/Xoroshiro/StateRecovery/LinearCarry.lean) for reference because this is written with combination of human and AI.
 
 ## Proof changes
 - **Reuse library results.** Check that the Mathlib or CSLib result matches, including its
@@ -30,5 +30,5 @@ I highly recommend reading [Minecraft.Xoroshiro.Is39Bits.LinearCarry](Minecraft/
 ## Verification & Commits
 
 - Keep each commit or change focused on one logical step (for example, proving one conjecture or adding one helper lemma). Fixing linter warnings or stale docstrings in files you already touch is fine.
-- While iterating, check individual files with `lake env lean <path/to/file.lean>`. Before finishing a task, run `lake build Minecraft.Xoroshiro.Is39Bits` and confirm there are zero errors and no remaining `sorry`s.
+- While iterating, check individual files with `lake env lean <path/to/file.lean>`. Before finishing a task, run `lake build Minecraft.Xoroshiro.StateRecovery` and confirm there are zero errors and no remaining `sorry`s.
 - Summarize changes in two or three plain sentences explaining what was proved or changed and why it helps the reader. Include timings or heartbeats only when optimizing build performance, with exact before/after numbers per declaration.

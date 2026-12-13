@@ -1,7 +1,7 @@
 module
 
-public import Minecraft.Xoroshiro.Is39Bits.Statements
-import Minecraft.Xoroshiro.Is39Bits.LinearCarry
+public import Minecraft.Xoroshiro.StateRecovery.Statements
+import Minecraft.Xoroshiro.StateRecovery.LinearCarry
 
 meta import Minecraft.Xoroshiro.Circuit.IR
 meta import Minecraft.Xoroshiro.Circuit.Synth
@@ -184,6 +184,17 @@ theorem affineBit_eval_witness_eq_gf2Dot {k : Nat} (circ : Circuit)
     bvDot_eq_gf2Dot_linCombRows (n := k) f.guessMask _ circ.guesses
       (xoroshiroModel.basisOf s) (getLsbD_witness_eq_evalRow circ h hk s)]
 
+theorem carry2Val_eq_carry3Val (a b : Bool) : carry2Val a b = carry3Val a b false := by
+  cases a <;> cases b <;> rfl
+
+theorem inTetrahedron_of_carry3Val {a b c d : Bool} (h : d = carry3Val a b c) :
+    InTetrahedron (a ^^ d) (b ^^ d) (c ^^ d) := by
+  have hmaj : carry3Val a b c = ((a && b) || (a && c) || (b && c)) := by
+    cases a <;> cases b <;> cases c <;> rfl
+  subst h
+  rw [hmaj]
+  exact localAdderLaw a b c
+
 theorem carryShiftedRows_inTetrahedron (s : In2) (rel : CarryRel)
     (hrel : rel ∈ xoroshiroSystem.carries) :
     let (r0, r1, r2) := carryShiftedRows rel
@@ -191,47 +202,20 @@ theorem carryShiftedRows_inTetrahedron (s : In2) (rel : CarryRel)
       (gf2Dot r0 (xoroshiroModel.basisOf s))
       (gf2Dot r1 (xoroshiroModel.basisOf s))
       (gf2Dot r2 (xoroshiroModel.basisOf s)) := by
-  have hholds := xoroshiroModel.carries_ok s rel hrel
+  let t := xoroshiroSystem.evalRow (xoroshiroModel.basisOf s)
   cases rel with
   | carry2 dst x y =>
-    simp only [CarryRel.holds, carry2Val] at hholds
-    have hl := localAdderLaw
-      (xoroshiroSystem.evalRow (xoroshiroModel.basisOf s) x)
-      (xoroshiroSystem.evalRow (xoroshiroModel.basisOf s) y)
-      false
-    have hcout : ((xoroshiroSystem.evalRow (xoroshiroModel.basisOf s) x &&
-        xoroshiroSystem.evalRow (xoroshiroModel.basisOf s) y) ||
-        (xoroshiroSystem.evalRow (xoroshiroModel.basisOf s) x && false) ||
-        (xoroshiroSystem.evalRow (xoroshiroModel.basisOf s) y && false)) =
-        xoroshiroSystem.evalRow (xoroshiroModel.basisOf s) dst := by
-      rw [hholds]
-      cases xoroshiroSystem.evalRow (xoroshiroModel.basisOf s) x <;>
-        cases xoroshiroSystem.evalRow (xoroshiroModel.basisOf s) y <;> rfl
-    rw [hcout] at hl
+    have hholds : t dst = carry2Val (t x) (t y) := xoroshiroModel.carries_ok s _ hrel
+    have h := inTetrahedron_of_carry3Val (hholds.trans (carry2Val_eq_carry3Val _ _))
     dsimp only [carryShiftedRows]
     rw [gf2Dot_xor, gf2Dot_xor]
-    simpa only [LinearCarrySystem.evalRow, Bool.false_xor] using hl
+    simpa only [t, LinearCarrySystem.evalRow, Bool.false_xor] using h
   | carry3 dst x y cin =>
-    simp only [CarryRel.holds, carry3Val] at hholds
-    have hl := localAdderLaw
-      (xoroshiroSystem.evalRow (xoroshiroModel.basisOf s) x)
-      (xoroshiroSystem.evalRow (xoroshiroModel.basisOf s) y)
-      (xoroshiroSystem.evalRow (xoroshiroModel.basisOf s) cin)
-    have hcout : ((xoroshiroSystem.evalRow (xoroshiroModel.basisOf s) x &&
-        xoroshiroSystem.evalRow (xoroshiroModel.basisOf s) y) ||
-        (xoroshiroSystem.evalRow (xoroshiroModel.basisOf s) x &&
-          xoroshiroSystem.evalRow (xoroshiroModel.basisOf s) cin) ||
-        (xoroshiroSystem.evalRow (xoroshiroModel.basisOf s) y &&
-          xoroshiroSystem.evalRow (xoroshiroModel.basisOf s) cin)) =
-        xoroshiroSystem.evalRow (xoroshiroModel.basisOf s) dst := by
-      rw [hholds]
-      cases xoroshiroSystem.evalRow (xoroshiroModel.basisOf s) x <;>
-        cases xoroshiroSystem.evalRow (xoroshiroModel.basisOf s) y <;>
-        cases xoroshiroSystem.evalRow (xoroshiroModel.basisOf s) cin <;> rfl
-    rw [hcout] at hl
+    have hholds : t dst = carry3Val (t x) (t y) (t cin) := xoroshiroModel.carries_ok s _ hrel
+    have h := inTetrahedron_of_carry3Val hholds
     dsimp only [carryShiftedRows]
     rw [gf2Dot_xor, gf2Dot_xor, gf2Dot_xor]
-    exact hl
+    exact h
 
 theorem mem_of_hasCarry_local {cs : List CarryRel} {rel : CarryRel}
     (h : hasCarry cs rel = true) : rel ∈ cs := by

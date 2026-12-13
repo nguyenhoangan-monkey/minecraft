@@ -2,8 +2,8 @@ module
 
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 
-public import Minecraft.Xoroshiro.Is39Bits.Model
-public import Minecraft.Xoroshiro.Is39Bits.Statements
+public import Minecraft.Xoroshiro.StateRecovery.Model
+public import Minecraft.Xoroshiro.StateRecovery.Statements
 
 -- # 2. if a 39-bit linear-carry solution exists at all
 -- # then a 39-bit BitVec 768 mask exists too
@@ -111,6 +111,11 @@ public theorem rowSpan_le_iff {sys : LinearCarrySystem} {rs : List Nat}
     rowSpan sys rs ≤ M ↔ ∀ r ∈ rs, rowVec sys r ∈ M := by
   simp [rowSpan, Submodule.span_le, Set.subset_def]
 
+theorem rowSpan_mono (sys : LinearCarrySystem) {xs ys : List Nat} (h : xs ⊆ ys) :
+    rowSpan sys xs ≤ rowSpan sys ys :=
+  rowSpan_le_iff.mpr fun _ hr =>
+    Submodule.subset_span (Finset.mem_coe.mpr (Finset.mem_image_of_mem _ (List.mem_toFinset.mpr (h hr))))
+
 /--
 Steinitz exchange lemma is used here:
 
@@ -125,6 +130,28 @@ Well, why is it relevant here? because it essentially says:
 > all of the 768 trace rows are essential and form the entirity of
 > the space of all seeds
 -/
+theorem exists_sublist_extending (sys : LinearCarrySystem)
+    (U : Submodule (ZMod 2) (Fin sys.nCols → (ZMod 2))) (rs : List Nat) :
+    ∃ add : List Nat, add.Sublist rs ∧
+      rowSpan sys rs ≤ U ⊔ rowSpan sys add ∧
+      Module.finrank (ZMod 2) ↥(U ⊔ rowSpan sys add) = Module.finrank (ZMod 2) U + add.length := by
+  induction rs generalizing U with
+  | nil => exact ⟨[], .slnil, by simp, by rw [rowSpan_nil, sup_bot_eq]; simp⟩
+  | cons r rs ih =>
+    by_cases hrU : rowVec sys r ∈ U
+    · obtain ⟨add, hsub, hcover, hrank⟩ := ih U
+      exact ⟨add, hsub.cons r, by simp [Submodule.mem_sup_left hrU, hcover], hrank⟩
+    · let U1 := U ⊔ Submodule.span (ZMod 2) {rowVec sys r}
+      obtain ⟨add, hsub, hcover, hrank⟩ := ih U1
+      have hspan : U ⊔ rowSpan sys (r :: add) = U1 ⊔ rowSpan sys add := by
+        simp only [rowSpan_cons, U1]
+        ac_rfl
+      refine ⟨r :: add, hsub.cons_cons r, ?_, ?_⟩
+      · simp only [rowSpan_cons, U1] at hcover ⊢
+        order
+      · rw [hspan, hrank, Submodule.finrank_sup_span_singleton hrU, List.length_cons]
+        omega
+
 theorem add_indices_greedy (sys : LinearCarrySystem)
     (rs : List Nat) (hrs : ∀ r ∈ rs, r < sys.nRows)
     (U W : Submodule (ZMod 2) (Fin sys.nCols → (ZMod 2)))
@@ -135,31 +162,9 @@ theorem add_indices_greedy (sys : LinearCarrySystem)
       rowSpan sys rs ≤ U ⊔ rowSpan sys add ∧
       U ⊔ rowSpan sys add ≤ W ∧
       Module.finrank (ZMod 2) ↥(U ⊔ rowSpan sys add) = Module.finrank (ZMod 2) U + add.length := by
-  induction rs generalizing U with
-  | nil => exact ⟨[], by rw [rowSpan_nil, sup_bot_eq]; simp [hUW]⟩
-  | cons r _ ih =>
-    rw [List.forall_mem_cons] at hrs
-    rw [rowSpan_cons, sup_le_iff] at hmemW
-    by_cases hrU : rowVec sys r ∈ U
-    · obtain ⟨add, hadd_lt, hrest_in, hle, hrank⟩ := ih hrs.2 U hUW hmemW.2
-      exact ⟨add, hadd_lt, by simp [Submodule.mem_sup_left hrU, hrest_in], hle, hrank⟩
-    · let U1 := U ⊔ Submodule.span (ZMod 2) {rowVec sys r}
-      obtain ⟨add, _, hrest_in, _, hrank⟩ :=
-        ih hrs.2 U1 (sup_le hUW hmemW.1) hmemW.2
-      have hspan : U ⊔ rowSpan sys (r :: add) = U1 ⊔ rowSpan sys add := by
-        simp only [rowSpan_cons, U1]
-        ac_rfl
-      refine ⟨r :: add, ?bounds, ?cover, ?sub, ?rank⟩
-      case bounds =>
-        grind
-      case cover =>
-        simp only [rowSpan_cons, U1] at hrest_in ⊢
-        order
-      case sub =>
-        rwa [hspan]
-      case rank =>
-        rw [hspan, hrank, Submodule.finrank_sup_span_singleton hrU, List.length_cons]
-        omega
+  obtain ⟨add, hsub, hcover, hrank⟩ := exists_sublist_extending sys U rs
+  exact ⟨add, fun r hr => hrs r (hsub.subset hr), hcover,
+    sup_le hUW ((rowSpan_mono sys hsub.subset).trans hmemW), hrank⟩
 
 /--
 I'm gonna be frank. I don't understand wtf is
