@@ -4,6 +4,8 @@ This is a formalization/documentation of two seedcracking projects in Minecraft 
 
 You can find the reference algorithm at [Minecraft/Reference.lean](Minecraft/Reference.lean). Please read it before continuing.
 
+Thank you to the [Leap CLI](https://github.com/billkunghappy/LEAP-CLI) that for some random reason, gemini's antigravity recommended to me while orchestrating. it's a god send
+
 
 # Guide
 There are two big folders, Python and Minecraft. Minecraft is the core lean code, Python is just a scratchpad for myself. Decoration works on the reversal of the DecorationSeed algorithm while Xoroshiro works on the (toy) reversal of the core of the DecorationSeed algorithm, which is a variant of the Xoroshiro128++ cypher. The whole thing is under a Minecraft namespace.
