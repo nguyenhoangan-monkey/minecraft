@@ -45,6 +45,16 @@ theorem getLsbD_bvPermEquiv {n : Nat} (σ : Fin n ≃ Fin n) (v : BitVec n) (i :
     (bvPermEquiv σ v).getLsbD i = v.getLsbD (σ ⟨i, hi⟩).1 :=
   getLsbD_bvOfFn _ i hi
 
+def listPerm {n : Nat} (xs : List Nat)
+    (hget : ∀ i : Fin n, xs.getD i.1 0 < n)
+    (hidx : ∀ j : Fin n, xs.idxOf j.1 < n)
+    (hl : ∀ i : Fin n, xs.idxOf (xs.getD i.1 0) = i.1)
+    (hr : ∀ j : Fin n, xs.getD (xs.idxOf j.1) 0 = j.1) : Fin n ≃ Fin n where
+  toFun i := ⟨xs.getD i.1 0, hget i⟩
+  invFun j := ⟨xs.idxOf j.1, hidx j⟩
+  left_inv i := Fin.ext (hl i)
+  right_inv j := Fin.ext (hr j)
+
 def bvSplitEquiv (a b : Nat) : BitVec (a + b) ≃ BitVec a × BitVec b where
   toFun z := (bvOfFn fun i => z.getLsbD i.1, bvOfFn fun i => z.getLsbD (a + i.1))
   invFun p := bvOfFn fun i => if i.1 < a then p.1.getLsbD i.1 else p.2.getLsbD (i.1 - a)
@@ -149,36 +159,6 @@ theorem bvDot_packOut2_obs49 (out : Out2) :
   rw [BitVec.getLsbD_append]
   simp
 
-theorem bvDot_guess_23_24 (w : BitVec 40) :
-    bvDot (0x0001800000#40) w = (w.getLsbD 23 ^^ w.getLsbD 24) := by
-  rw [bvDot_filter_eq (xs := [23, 24]) (by decide)]
-  simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor]
-
-theorem bvDot_guess_19 (w : BitVec 40) :
-    bvDot (0x0000080000#40) w = w.getLsbD 19 := by
-  rw [bvDot_filter_eq (xs := [19]) (by decide)]
-  simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor]
-
-theorem bvDot_guess_24_25 (w : BitVec 40) :
-    bvDot (0x0003000000#40) w = (w.getLsbD 24 ^^ w.getLsbD 25) := by
-  rw [bvDot_filter_eq (xs := [24, 25]) (by decide)]
-  simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor]
-
-theorem bvDot_guess_24_29 (w : BitVec 40) :
-    bvDot (0x0021000000#40) w = (w.getLsbD 24 ^^ w.getLsbD 29) := by
-  rw [bvDot_filter_eq (xs := [24, 29]) (by decide)]
-  simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor]
-
-theorem bvDot_guess_12_39 (w : BitVec 40) :
-    bvDot (0x8000001000#40) w = (w.getLsbD 12 ^^ w.getLsbD 39) := by
-  rw [bvDot_filter_eq (xs := [12, 39]) (by decide)]
-  simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor]
-
-theorem bvDot_guess_12 (w : BitVec 40) :
-    bvDot (0x0000001000#40) w = w.getLsbD 12 := by
-  rw [bvDot_filter_eq (xs := [12]) (by decide)]
-  simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor]
-
 def triCoord0 (w : BitVec 40) : Bool := w.getLsbD 23 ^^ w.getLsbD 24
 def triCoord1 (w : BitVec 40) : Bool := w.getLsbD 19
 def triCoord2 (w : BitVec 40) : Bool := w.getLsbD 24 ^^ w.getLsbD 25
@@ -194,9 +174,15 @@ theorem satisfiesPolytope_tetraConstraints_iff (out : Out2) (w : BitVec 40) :
   simp only [SatisfiesPolytope, tetraConstraints, tetraCertList, List.map_cons, List.map_nil,
     List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq,
     TetrahedronConstraint.holds, AffineBit.eval, bvDot_zero_obs, bvDot_packOut2_obs49,
-    bvDot_guess_23_24, bvDot_guess_19, bvDot_guess_24_25, bvDot_guess_24_29,
-    bvDot_guess_12_39, bvDot_guess_12, Bool.false_xor, Bool.xor_false,
+    Bool.false_xor, Bool.xor_false,
     triCoord0, triCoord1, triCoord2, triCoord3, triCoord4, triCoord5]
+  rw [bvDot_filter_eq (mask := 0x0001800000#40) (xs := [23, 24]) (by decide),
+    bvDot_filter_eq (mask := 0x0000080000#40) (xs := [19]) (by decide),
+    bvDot_filter_eq (mask := 0x0003000000#40) (xs := [24, 25]) (by decide),
+    bvDot_filter_eq (mask := 0x0021000000#40) (xs := [24, 29]) (by decide),
+    bvDot_filter_eq (mask := 0x8000001000#40) (xs := [12, 39]) (by decide),
+    bvDot_filter_eq (mask := 0x0000001000#40) (xs := [12]) (by decide)]
+  simp only [List.foldl_cons, List.foldl_nil, Bool.false_xor]
 
 def phiFwd (o49 : Bool) (w : BitVec 40) : BitVec 40 :=
   bvOfFn fun i =>
@@ -936,20 +922,15 @@ def perm14Order : List Nat :=
   [24, 19, 25, 29, 39, 12, 36, 28, 18, 8, 23, 13, 31, 26,
     0, 1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 14, 15, 16, 17, 20, 21, 22, 27, 30, 32, 33, 34, 35, 37, 38]
 
-def perm14 (i : Fin 40) : Fin 40 :=
-  ⟨perm14Order.getD i.1 0, by fin_cases i <;> decide⟩
-
-def perm14Inv (j : Fin 40) : Fin 40 :=
-  ⟨perm14Order.idxOf j.1, by fin_cases j <;> decide⟩
-
-theorem perm14_inv_left (i : Fin 40) : perm14Inv (perm14 i) = i := by
-  fin_cases i <;> rfl
-
-theorem perm14_inv_right (j : Fin 40) : perm14 (perm14Inv j) = j := by
-  fin_cases j <;> rfl
+def perm14 : Fin 40 ≃ Fin 40 :=
+  listPerm perm14Order
+    (fun i => by fin_cases i <;> decide)
+    (fun j => by fin_cases j <;> decide)
+    (fun i => by fin_cases i <;> rfl)
+    (fun j => by fin_cases j <;> rfl)
 
 def permuteEquiv38 : BitVec 40 ≃ BitVec 40 :=
-  bvPermEquiv ⟨perm14, perm14Inv, perm14_inv_left, perm14_inv_right⟩
+  bvPermEquiv perm14
 
 def totalEquiv38 (out : Out2) : BitVec 40 ≃ BitVec 14 × BitVec 26 :=
   (phiEquiv38 out).trans (permuteEquiv38.trans (bvSplitEquiv 14 26))
@@ -966,7 +947,6 @@ theorem totalEquiv38_coord (out : Out2) (w : BitVec 40) (j : Nat) (hj : j < 14) 
     (totalEquiv38 out w).1.getLsbD j = (phiEquiv38 out w).getLsbD (perm14 ⟨j, by omega⟩).1 := by
   simp only [totalEquiv38, Equiv.trans_apply, permuteEquiv38]
   rw [getLsbD_bvSplitEquiv_fst 14 26 _ j hj, getLsbD_bvPermEquiv _ _ j (by omega)]
-  rfl
 
 theorem satisfiesDecomp38_iff_valid14 (out : Out2) (w : BitVec 40) :
     SatisfiesDecomp38 out w ↔ Valid14 (totalEquiv38 out w).1 = true := by
@@ -1377,14 +1357,12 @@ theorem bvDot_one_shiftLeft {n : Nat} (i : Nat) (hi : i < n) (x : BitVec n) :
   rw [bvDot_eq_foldl_filter]
   have hmem : ∀ j ∈ List.range n, (1#n <<< i).getLsbD j = decide (j = i) := by
     intro j hj
-    simp only [List.mem_range] at hj
-    simp only [BitVec.getLsbD_shiftLeft, BitVec.getLsbD_one]
-    by_cases hji : j = i
-    · subst hji; simp [hi]; omega
-    · by_cases hlt : j < i
-      · simp [hji, hlt]
-      · have hsub : j - i ≠ 0 := by omega
-        simp [hji, hsub]
+    rw [List.mem_range] at hj
+    rw [BitVec.getLsbD_shiftLeft, BitVec.getLsbD_one]
+    rcases lt_trichotomy j i with h | rfl | h
+    · simp [h, Nat.ne_of_lt h]
+    · simp [hi]; omega
+    · simp [Nat.ne_of_gt h, Nat.sub_ne_zero_of_lt h]
   have hrange : ∀ m, i < m → (List.range m).filter (fun j => decide (j = i)) = [i] := by
     intro m hm
     induction m with
@@ -1393,11 +1371,9 @@ theorem bvDot_one_shiftLeft {n : Nat} (i : Nat) (hi : i < n) (x : BitVec n) :
       rw [List.range_succ, List.filter_append, List.filter_cons, List.filter_nil]
       by_cases hki : k = i
       · subst hki
-        have hnil : (List.range k).filter (fun j => decide (j = k)) = [] := by
-          rw [List.filter_eq_nil_iff]
-          intro j hj
-          simp only [List.mem_range] at hj
-          simp [Nat.ne_of_lt hj]
+        have hnil : (List.range k).filter (fun j => decide (j = k)) = [] :=
+          List.filter_eq_nil_iff.mpr fun j hj => by
+            simp [Nat.ne_of_lt (List.mem_range.mp hj)]
         simp [hnil]
       · simp [hki, ih (by omega)]
   rw [List.filter_congr hmem, hrange n hi]
@@ -1542,20 +1518,15 @@ def perm18Order : List Nat :=
    25, 29, 18, 8, 23, 13, 31, 26, 15, 33, 37, 38,
    0, 1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 14, 16, 17, 20, 21, 22, 27, 30, 32, 34, 35]
 
-def perm18 (i : Fin 40) : Fin 40 :=
-  ⟨perm18Order.getD i.1 0, by fin_cases i <;> decide⟩
-
-def perm18Inv (j : Fin 40) : Fin 40 :=
-  ⟨perm18Order.idxOf j.1, by fin_cases j <;> decide⟩
-
-theorem perm18_inv_left (i : Fin 40) : perm18Inv (perm18 i) = i := by
-  fin_cases i <;> rfl
-
-theorem perm18_inv_right (j : Fin 40) : perm18 (perm18Inv j) = j := by
-  fin_cases j <;> rfl
+def perm18 : Fin 40 ≃ Fin 40 :=
+  listPerm perm18Order
+    (fun i => by fin_cases i <;> decide)
+    (fun j => by fin_cases j <;> decide)
+    (fun i => by fin_cases i <;> rfl)
+    (fun j => by fin_cases j <;> rfl)
 
 def permuteEquiv148 : BitVec 40 ≃ BitVec 40 :=
-  bvPermEquiv ⟨perm18, perm18Inv, perm18_inv_left, perm18_inv_right⟩
+  bvPermEquiv perm18
 
 def splitEquiv18 : BitVec 40 ≃ BitVec 6 × BitVec 12 × BitVec 22 :=
   (bvSplitEquiv 6 34).trans (Equiv.prodCongr (Equiv.refl _) (bvSplitEquiv 12 22))
@@ -1568,7 +1539,6 @@ theorem totalEquiv148_fst (out : Out2) (w : BitVec 40) (j : Nat) (hj : j < 6) :
   simp only [totalEquiv148, Equiv.trans_apply, splitEquiv18, Equiv.prodCongr_apply, Prod.map_fst,
     Equiv.refl_apply, permuteEquiv148]
   rw [getLsbD_bvSplitEquiv_fst 6 34 _ j hj, getLsbD_bvPermEquiv _ _ j (by omega)]
-  rfl
 
 theorem totalEquiv148_snd (out : Out2) (w : BitVec 40) (j : Nat) (hj : j < 12) :
     (totalEquiv148 out w).2.1.getLsbD j =
@@ -1577,7 +1547,6 @@ theorem totalEquiv148_snd (out : Out2) (w : BitVec 40) (j : Nat) (hj : j < 12) :
     permuteEquiv148]
   rw [getLsbD_bvSplitEquiv_fst 12 22 _ j hj, getLsbD_bvSplitEquiv_snd 6 34 _ j (by omega),
     getLsbD_bvPermEquiv _ _ (6 + j) (by omega)]
-  rfl
 
 def comp2Valid (o : BitVec 4) (u : BitVec 12) : Bool :=
   let v25 := u.getLsbD 0
@@ -1622,8 +1591,8 @@ theorem satisfiesDecomp148_iff (out : Out2) (w : BitVec 40) :
     totalEquiv148_snd _ _ 6 (by decide), totalEquiv148_snd _ _ 7 (by decide),
     totalEquiv148_snd _ _ 8 (by decide), totalEquiv148_snd _ _ 9 (by decide),
     totalEquiv148_snd _ _ 10 (by decide), totalEquiv148_snd _ _ 11 (by decide)]
-  dsimp only [perm18, perm18Order, List.getD, List.getElem?_cons_zero, List.getElem?_cons_succ,
-    Option.getD_some]
+  dsimp only [perm18, listPerm, perm18Order, List.getD, List.getElem?_cons_zero,
+    List.getElem?_cons_succ, Option.getD_some]
   rw [c4f1_eq, c4f2_eq, c6f0_eq, c6f2_eq, c7f1_eq, c7f2_eq, c10f1_eq, c10f2_eq,
     c11f0_eq, c11f1_eq, c11f2_eq, c12f1_eq, c12f2_eq, c13f1_eq, c13f2_eq,
     ← phiEquiv38_bit24 out w, ← phiEquiv38_bit19 out w, ← phiEquiv38_bit25 out w,
