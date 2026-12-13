@@ -655,7 +655,8 @@ theorem packTrace_regIndices (lo hi : BitVec 64) (a b : Nat)
     exact evalRow_reg lo hi b (j - 64) (by omega) hb
 
 public theorem Xoroshiro_eq_reg (lo hi : BitVec 64) :
-    Xoroshiro (lo, hi) = (reg lo hi 7, reg lo hi 11) := rfl
+    Xoroshiro (lo, hi) = (reg lo hi 7, reg lo hi 11) := by
+  simp only [Xoroshiro, reg]
 
 @[expose] public def xoroshiroModel : SystemModel xoroshiroSystem Xoroshiro where
   basisOf    := fun (lo, hi) => packBasis lo hi

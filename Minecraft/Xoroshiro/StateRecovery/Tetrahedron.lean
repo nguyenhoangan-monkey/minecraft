@@ -122,7 +122,9 @@ theorem getD_packOut2Rows (i : Nat) (hi : i < 128) :
     packOut2Rows.getD i 0 = if i < 64 then 11 * 64 + i else 7 * 64 + (i - 64) := by
   have hlen : i < packOut2Rows.length := by simp [packOut2Rows]; omega
   rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlen]
-  split <;> simp [packOut2Rows, List.getElem_append_left, List.getElem_append_right, *]
+  split
+  · simp [packOut2Rows, List.getElem_append_left, *]
+  · simp [packOut2Rows, List.getElem_append_right, show 64 ≤ i by omega]
 
 theorem getLsbD_packOut2 (s : In2) (i : Nat) (hi : i < 128) :
     (packOut2 (Xoroshiro s)).getLsbD i =
