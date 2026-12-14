@@ -2,6 +2,7 @@ module
 
 public import Minecraft.Xoroshiro.StateRecovery.Statements
 import Minecraft.Xoroshiro.StateRecovery.AntiCheat
+import Minecraft.Xoroshiro.StateRecovery.LinearCarry
 import all Minecraft.Xoroshiro.StateRecovery.Tetrahedron
 
 local instance : Std.Associative xor := ⟨Bool.xor_assoc⟩
@@ -78,55 +79,30 @@ theorem getLsbD_bvSplitEquiv_snd (a b : Nat) (z : BitVec (a + b)) (i : Nat) (hi 
 
 /-! ## `bvDot` & `AffineBit` Algebra -/
 
-theorem foldl_xor_range_ite (n i : Nat) (b init : Bool) :
-    (List.range n).foldl (fun acc j => acc ^^ if i = j then b else false) init =
-      if i < n then init ^^ b else init := by
-  induction n with
-  | zero => simp
-  | succ k ih =>
-    rw [List.range_succ, List.foldl_append, ih]
-    simp only [List.foldl_cons, List.foldl_nil]
-    split_ifs <;> first | omega | simp
+theorem gf2DotAux_comm {n : Nat} (k : Nat) (a b : BitVec n) :
+    gf2DotAux k a b = gf2DotAux k b a := by
+  induction k with
+  | zero => rfl
+  | succ k ih => simp [gf2DotAux, ih, Bool.and_comm]
 
-theorem foldl_xor_xor (xs : List Nat) (f g : Nat → Bool) (i1 i2 : Bool) :
-    xs.foldl (fun acc i => acc ^^ (f i ^^ g i)) (i1 ^^ i2) =
-      (xs.foldl (fun acc i => acc ^^ f i) i1 ^^ xs.foldl (fun acc i => acc ^^ g i) i2) := by
-  induction xs generalizing i1 i2 with
-  | nil => rfl
-  | cons x xs ih =>
-    simp only [List.foldl_cons]
-    rw [show ((i1 ^^ i2) ^^ (f x ^^ g x)) = ((i1 ^^ f x) ^^ (i2 ^^ g x)) by ac_rfl, ih]
-
-theorem bvDot_comm {n : Nat} (a b : BitVec n) : bvDot a b = bvDot b a := by
-  simp only [bvDot, Bool.and_comm]
+theorem bvDot_comm {n : Nat} (a b : BitVec n) : bvDot a b = bvDot b a :=
+  gf2DotAux_comm n a b
 
 @[simp]
-theorem bvDot_zero_left {n : Nat} (v : BitVec n) : bvDot 0#n v = false := by
-  simp [bvDot]
+theorem bvDot_zero_left {n : Nat} (v : BitVec n) : bvDot 0#n v = false :=
+  gf2Dot_zero v
 
 theorem bvDot_xor_mask {n : Nat} (a b v : BitVec n) :
-    bvDot (a ^^^ b) v = (bvDot a v ^^ bvDot b v) := by
-  have h : ∀ i, ((a ^^^ b).getLsbD i && v.getLsbD i) =
-      ((a.getLsbD i && v.getLsbD i) ^^ (b.getLsbD i && v.getLsbD i)) := fun i => by
-    simp only [BitVec.getLsbD_xor]
-    cases a.getLsbD i <;> cases b.getLsbD i <;> cases v.getLsbD i <;> rfl
-  simp only [bvDot, h]
-  exact foldl_xor_xor (List.range n)
-    (fun i => a.getLsbD i && v.getLsbD i) (fun i => b.getLsbD i && v.getLsbD i) false false
+    bvDot (a ^^^ b) v = (bvDot a v ^^ bvDot b v) :=
+  gf2Dot_xor a b v
 
 theorem bvDot_xor_right {n : Nat} (m a b : BitVec n) :
     bvDot m (a ^^^ b) = (bvDot m a ^^ bvDot m b) := by
   rw [bvDot_comm, bvDot_xor_mask, bvDot_comm a, bvDot_comm b]
 
 theorem bvDot_one_shiftLeft {n : Nat} (i : Nat) (hi : i < n) (x : BitVec n) :
-    bvDot (1#n <<< i) x = x.getLsbD i := by
-  have h : ∀ j, ((1#n <<< i).getLsbD j && x.getLsbD j) =
-      if i = j then x.getLsbD i else false := fun j => by
-    change ((BitVec.twoPow n i).getLsbD j && x.getLsbD j) = _
-    split_ifs with hij
-    · subst hij; simp [hi]
-    · simp [BitVec.getLsbD_twoPow, hij]
-  simp only [bvDot, h]; simpa [hi] using foldl_xor_range_ite n i (x.getLsbD i) false
+    bvDot (1#n <<< i) x = x.getLsbD i :=
+  gf2Dot_unit x i hi
 
 theorem bvDot_one_shiftLeft_right {n : Nat} (m : BitVec n) (i : Nat) (hi : i < n) :
     bvDot m (1#n <<< i) = m.getLsbD i := by
@@ -294,13 +270,14 @@ def carryDots (rel : CarryRel) (x : BitVec xoroshiroSystem.nCols) : Bool × Bool
   let (r0, r1, r2) := carryShiftedRows rel
   (gf2Dot r0 x, gf2Dot r1 x, gf2Dot r2 x)
 
+@[simp]
+theorem inTet_eq_true (u : Bool × Bool × Bool) :
+    inTet u = true ↔ InTetrahedron u.1 u.2.1 u.2.2 := by
+  rcases u with ⟨u0, u1, u2⟩; cases u0 <;> cases u1 <;> cases u2 <;> simp [inTet, InTetrahedron]
+
 theorem carryDots_inTet (s : In2) (rel : CarryRel) (hmem : rel ∈ xoroshiroSystem.carries) :
     inTet (carryDots rel (xoroshiroModel.basisOf s)) = true := by
-  have hiff : ∀ u : Bool × Bool × Bool, inTet u = true ↔ InTetrahedron u.1 u.2.1 u.2.2 := by
-    rintro ⟨u0, u1, u2⟩; cases u0 <;> cases u1 <;> cases u2 <;> simp [inTet, InTetrahedron]
-  have h := carryShiftedRows_inTetrahedron s rel hmem
-  rcases hcs : carryShiftedRows rel with ⟨r0, r1, r2⟩
-  rw [hiff]; simpa [carryDots, hcs] using h
+  simpa [carryDots] using carryShiftedRows_inTetrahedron s rel hmem
 
 theorem tetraWitness_eval (s : In2) (a : AffineBit 40) (hc : a.const = false := by rfl) :
     a.eval (Xoroshiro s) (tetraWitness s) =
@@ -321,10 +298,8 @@ def combine6 (m : BitVec 6) (r1 r2 : CarryRel) : BitVec xoroshiroSystem.nCols :=
 theorem gf2Dot_combine6 (m : BitVec 6) (r1 r2 : CarryRel) (x : BitVec xoroshiroSystem.nCols) :
     gf2Dot (combine6 m r1 r2) x = dot6 m (carryDots r1 x) (carryDots r2 x) := by
   have hite (b : Bool) (r : BitVec xoroshiroSystem.nCols) :
-      gf2Dot (if b then r else 0) x = (b && gf2Dot r x) := by cases b <;> simp [gf2Dot_zero]
-  rcases h1 : carryShiftedRows r1 with ⟨u0, u1, u2⟩
-  rcases h2 : carryShiftedRows r2 with ⟨v0, v1, v2⟩
-  simp only [combine6, dot6, carryDots, h1, h2, gf2Dot_xor, hite]
+      gf2Dot (if b then r else 0) x = (b && gf2Dot r x) := by cases b <;> simp
+  simp only [combine6, dot6, carryDots, gf2Dot_xor, hite]
 
 structure TripleCert where
   rel1 : CarryRel
@@ -366,5 +341,5 @@ theorem TripleCert.sound (c : TripleCert) (h : c.check tetraCirc.guesses = true)
   simp only [TripleCert.holds, tetraWitness_eval s c.a1 hc1, tetraWitness_eval s c.a2 hc2,
     tetraWitness_eval s c.a3 hc3, he1, he2, he3, gf2Dot_combine6]
   exact hlaw _ _ _ _ _ _
-    (carryDots_inTet s c.rel1 (mem_of_hasCarry_local hr1))
-    (carryDots_inTet s c.rel2 (mem_of_hasCarry_local hr2))
+    (carryDots_inTet s c.rel1 (hasCarry_eq_true.mp hr1))
+    (carryDots_inTet s c.rel2 (hasCarry_eq_true.mp hr2))

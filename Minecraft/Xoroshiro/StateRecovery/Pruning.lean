@@ -53,12 +53,6 @@ theorem haveToGuessXTimes_of_verifiedUnranker
     complexity  := ⟨k, circ, h, hk, U.unrank, hfast, rfl⟩
   }, trivial⟩
 
-public theorem prunedSub40Hook (UFast : UnrankerClass) :
-    Conjecture1d_PrunedSub40Hook UFast := fun U hfast =>
-  have hguess := haveToGuessXTimes_of_verifiedUnranker
-    explicitCirc explicitCirc_check explicitCirc_guesses_len U hfast
-  ⟨hguess, not_secure_triple hguess⟩
-
 public theorem generalPrunedHook (UFast : UnrankerClass) :
     Conjecture1e_GeneralPrunedHook UFast := by
   intro N _ _ circ h hk U hfast
@@ -67,3 +61,9 @@ public theorem generalPrunedHook (UFast : UnrankerClass) :
     fun ε hε => Bridge_NotSecureOfGuessBound next64Double _ next64QuadrupleGen proj4to2 N
       next64Quadruple_proj hguess ε
       (hε.trans_eq (by rw [advantageGap, card_In2, card_Out4]; push_cast; norm_num))⟩
+
+public theorem prunedSub40Hook (UFast : UnrankerClass) :
+    Conjecture1d_PrunedSub40Hook UFast := fun U hfast =>
+  let h := generalPrunedHook UFast (2 ^ 39) 40
+    explicitCirc explicitCirc_check explicitCirc_guesses_len U hfast
+  ⟨h.1, h.2.1⟩

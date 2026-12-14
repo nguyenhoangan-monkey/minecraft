@@ -2,6 +2,7 @@ module
 
 public import Minecraft.Xoroshiro.StateRecovery.Statements
 import Minecraft.Xoroshiro.StateRecovery.AntiCheat
+import Minecraft.Xoroshiro.StateRecovery.LinearCarry
 import all Minecraft.Xoroshiro.StateRecovery.Tetrahedron
 import all Minecraft.Xoroshiro.StateRecovery.Unranker
 
@@ -18,12 +19,10 @@ def filterUnrank {n : Nat} (p : BitVec n → Bool) (i : Nat) : BitVec n :=
 theorem filterUnrank_surj {n M : Nat} (p : BitVec n → Bool) (hlen : (filterList p).length ≤ M)
     (u : BitVec n) (hu : p u = true) :
     ∃ i < M, filterUnrank p i = u := by
-  have hmem : u ∈ filterList p := by
+  obtain ⟨k, hk, hget⟩ := List.getElem_of_mem (show u ∈ filterList p by
     simp only [filterList, List.mem_filter, List.mem_map, List.mem_range]
-    exact ⟨⟨u.toNat, BitVec.isLt u, by simp⟩, hu⟩
-  obtain ⟨k, hk, hget⟩ := List.getElem_of_mem hmem
-  exact ⟨k, Nat.lt_of_lt_of_le hk hlen,
-    by simp [filterUnrank, List.getD_eq_getElem?_getD, hk, hget]⟩
+    exact ⟨⟨u.toNat, BitVec.isLt u, by simp⟩, hu⟩)
+  exact ⟨k, Nat.lt_of_lt_of_le hk hlen, by simp [filterUnrank, List.getD_eq_getElem?_getD, hk, hget]⟩
 
 /-! ## Tier 1: 3-Triangle Polytope (`tetraN = 27 * 2^34`) -/
 
@@ -182,8 +181,8 @@ theorem decomp38_sound : ∀ s : In2, SatisfiesDecomp38 (Xoroshiro s) (tetraWitn
   simp only [InTriangle, tetraWitness_eval s c9e0, tetraWitness_eval s c9e1,
     tetraWitness_eval s c9e2, tetraWitness_eval s c9e3, he90, he91, he92, he93, gf2Dot_combine6]
   exact hlaw _ _
-    (carryDots_inTet s rel9a (mem_of_hasCarry_local h9a))
-    (carryDots_inTet s rel9b (mem_of_hasCarry_local h9b))
+    (carryDots_inTet s rel9a (hasCarry_eq_true.mp h9a))
+    (carryDots_inTet s rel9b (hasCarry_eq_true.mp h9b))
 
 def shears38 (b : Bool) : List ShearStep :=
   -- phi5

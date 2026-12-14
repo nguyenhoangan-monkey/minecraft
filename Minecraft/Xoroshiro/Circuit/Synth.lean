@@ -494,7 +494,7 @@ theorem getLsbD_rotl (x : BitVec 64) (k i : Nat) (hi : i < 64) (hk : k < 64 := b
     simp [hlt, show 64 ≤ 64 - k + i by omega]
 
 
-theorem gf2Dot_unit {n : Nat} (v : BitVec n) (idx : Nat) (h : idx < n) :
+public theorem gf2Dot_unit {n : Nat} (v : BitVec n) (idx : Nat) (h : idx < n) :
     gf2Dot (1#n <<< idx) v = v.getLsbD idx := by
   have haux : ∀ k ≤ n, gf2DotAux k (1#n <<< idx) v = if idx < k then v.getLsbD idx else false := by
     intro k
@@ -503,10 +503,8 @@ theorem gf2Dot_unit {n : Nat} (v : BitVec n) (idx : Nat) (h : idx < n) :
     | succ k ih =>
       intro hk
       have hbit : (1#n <<< idx).getLsbD k = decide (idx = k) := by
-        rw [BitVec.getLsbD_shiftLeft, BitVec.getLsbD_one]
-        by_cases h' : idx = k
-        · subst h'; simp; omega
-        · simp [h']; omega
+        change (BitVec.twoPow n idx).getLsbD k = _
+        rw [BitVec.getLsbD_twoPow]; grind
       simp only [gf2DotAux, ih (by omega), hbit]
       by_cases h' : idx = k
       · subst h'; simp
@@ -551,12 +549,11 @@ theorem represents_basis (lo hi : BitVec 64) (b : Nat) (hb : b < 6 := by decide)
       (reg lo hi (match b with | 0 => 0 | 1 => 1 | 2 => 4 | 3 => 6 | 4 => 8 | _ => 10)) := by
   intro j hj
   rw [basisRow, gf2Dot_unit _ _ (by omega)]
-  match b, hb with
-  | 0, _ | 1, _ | 2, _ | 3, _ | 4, _ | 5, _ =>
+  rcases b with _ | _ | _ | _ | _ | _ | b <;> try omega
+  all_goals
     simp only [packBasis, reg, BitVec.getLsbD_append]
     repeat (split <;> try omega)
     exact congrArg _ (by omega)
-  | _ + 6, h => omega
 
 theorem represents_reg (lo hi : BitVec 64) :
     ∀ r < 12, Represents (packBasis lo hi) (regRow r) (reg lo hi r) := by
@@ -679,7 +676,7 @@ public theorem Xoroshiro_eq_reg (lo hi : BitVec 64) :
   xoroshiroModel.mkReconstructor circ h
 
 
-public def guessesFromMask (mask : BitVec 768) : List Nat :=
+@[expose] public def guessesFromMask (mask : BitVec 768) : List Nat :=
   (List.range 768).filter fun r =>
     let reg := r / 64
     reg != 7 && reg != 11 && mask.getLsbD ((11 - reg) * 64 + r % 64)

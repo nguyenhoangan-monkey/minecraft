@@ -6,10 +6,7 @@ public import Minecraft.Xoroshiro.Circuit.IR
 
 @[expose] public def Circuit.evalUInt64 (sys : LinearCarrySystem) (c : Circuit)
     (obs : BitVec sys.obs.length) (guesses : Array UInt64) : Array UInt64 :=
-  let obsBit i := if obs.getLsbD i then (0xffffffffffffffff : UInt64) else 0
-  let guessBit i := getAt guesses i 0
-  let st := c.evalState sys obsBit guessBit
-  sys.targets.toArray.map (fun r => getAt st r 0)
+  c.evalWord sys obs guesses
 
 def BitWordHom.u64ToBitVec : BitWordHom UInt64 (BitVec 64) where
   toFun x  := x.toBitVec

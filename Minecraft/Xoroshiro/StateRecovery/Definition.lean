@@ -40,9 +40,8 @@ public def next64Triple (s : In2) : Out3 :=
   ).run' s
 theorem next64Triple_fst : ∀ s,
     (next64Triple s).1 = (next64Double s).1 ∧
-    (next64Triple s).2.1 = (next64Double s).2 := by
-  intro s
-  exact ⟨rfl, rfl⟩
+    (next64Triple s).2.1 = (next64Double s).2 :=
+  fun _ => ⟨rfl, rfl⟩
 
 -- suggested name: `next64DoubleThenTwo`
 public def next64Quadruple (s : In2) : Out4 :=
@@ -55,17 +54,15 @@ public def next64Quadruple (s : In2) : Out4 :=
   ).run' s
 theorem next64Quadruple_fst : ∀ s,
     (next64Quadruple s).1 = (next64Double s).1 ∧
-    (next64Quadruple s).2.1 = (next64Double s).2 := by
-  intro s
-  exact ⟨rfl, rfl⟩
+    (next64Quadruple s).2.1 = (next64Double s).2 :=
+  fun _ => ⟨rfl, rfl⟩
 
 -- suggested name: `next64Quadruple_extends_triple`
 theorem next64Quadruple_fst3 : ∀ s,
     (next64Quadruple s).1 = (next64Triple s).1 ∧
     (next64Quadruple s).2.1 = (next64Triple s).2.1 ∧
-    (next64Quadruple s).2.2.1 = (next64Triple s).2.2 := by
-  intro s
-  exact ⟨rfl, rfl, rfl⟩
+    (next64Quadruple s).2.2.1 = (next64Triple s).2.2 :=
+  fun _ => ⟨rfl, rfl, rfl⟩
 
 -- suggested name: `firstTwoOfThree`, `firstTwoOfFour`
 public abbrev proj3to2 (o : Out3) : Out2 := (o.1, o.2.1)
@@ -218,19 +215,16 @@ theorem idealExperiment_le_of_support_range
     (hzero : RejectsOutOfRange G adv) :
     (Generator.idealExperiment adv true).toReal ≤
       (Fintype.card Seed : ℝ) / (Fintype.card Output : ℝ) := by
-  have hpt : ∀ out : Output, adv out true ≤ G.rangeAdversary out true := by
-    intro out
+  have hpt : ∀ out : Output, adv out true ≤ G.rangeAdversary out true := fun out => by
     by_cases h : out ∈ Set.range G
     · simp [Generator.rangeAdversary, Generator.rangeTest,
         decide_eq_true (Set.mem_range.mp h), PMF.pure_apply, PMF.coe_le_one]
     · simp [hzero out h]
-  have hENN : Generator.idealExperiment adv true ≤
-      Generator.idealExperiment G.rangeAdversary true := by
-    simp only [Generator.idealExperiment, PMF.bind_apply]
-    exact tsum_le_tsum fun out => by gcongr; exact hpt out
   calc (Generator.idealExperiment adv true).toReal
       ≤ (Generator.idealExperiment G.rangeAdversary true).toReal :=
-        ENNReal.toReal_mono (PMF.apply_ne_top _ _) hENN
+        ENNReal.toReal_mono (PMF.apply_ne_top _ _)
+          (by simp only [Generator.idealExperiment, PMF.bind_apply]
+              exact tsum_le_tsum fun out => by gcongr; exact hpt out)
     _ = Nat.card (Set.range G) / (Fintype.card Output : ℝ) :=
         G.idealExperiment_rangeAdversary
     _ ≤ (Fintype.card Seed : ℝ) / (Fintype.card Output : ℝ) := by
@@ -258,9 +252,8 @@ theorem probability_lt_input_over_output
       (Fintype.card In2 : ℝ) / (Fintype.card Out : ℝ) := by
   refine idealExperiment_le_of_support_range G _ fun out hout => ?_
   rw [singleGuessAdversary, PMF.map_apply]
-  refine tsum_eq_zero_iff.mpr fun g => ?_
-  have hne : G (decode (proj2 out) g) ≠ out := fun heq => hout ⟨_, heq⟩
-  simp [hne]
+  exact tsum_eq_zero_iff.mpr fun g => by
+    simp [show G (decode (proj2 out) g) ≠ out from fun heq => hout ⟨_, heq⟩]
 
 /--
 Isolates the pure information-theoretic math
@@ -335,9 +328,7 @@ theorem not_haveToGuess_of_secure
 
 -- suggested name: `fintypeCard_u64`
 theorem card_u64 : Fintype.card u64 = 2 ^ 64 := by
-  rw [Fintype.card_congr ⟨BitVec.toFin, BitVec.ofFin,
-      fun _ => rfl, fun _ => rfl⟩,
-      Fintype.card_fin]
+  rw [Fintype.card_congr ⟨BitVec.toFin, BitVec.ofFin, fun _ => rfl, fun _ => rfl⟩, Fintype.card_fin]
 
 public theorem card_In2 : Fintype.card In2 = 2 ^ 128 := by
   simp only [In2, Fintype.card_prod, card_u64]; norm_num
@@ -361,9 +352,7 @@ theorem Bridge_2pow39 (Fast : DecoderXoro) :
     next64Double Fast next64TripleGen proj3to2 (2 ^ 39)
     next64Triple_proj hguess ε ?_
   rw [advantageGap, card_In2, card_Out3]
-  push_cast at hε ⊢
-  norm_num at hε ⊢
-  linarith
+  push_cast at hε ⊢; norm_num at hε ⊢; linarith
 
 -- suggested name: `notSecure_of_hypothesis_below_2pow40`
 theorem Bridge_Sub2pow40 (Fast : DecoderXoro) :
@@ -374,14 +363,11 @@ theorem Bridge_Sub2pow40 (Fast : DecoderXoro) :
   refine Bridge_NotSecureOfGuessBound
     next64Double Fast next64QuadrupleGen proj4to2 N
     next64Quadruple_proj hguess ((2 ^ 40 : ℝ≥0)⁻¹) ?_
-  have hN_le : (N : ℝ) ≤ ((2 ^ 40 - 1 : Nat) : ℝ) := by
-    exact_mod_cast (show N ≤ 2 ^ 40 - 1 by omega)
   have hinv : (((2 ^ 40 - 1 : Nat) : ℝ))⁻¹ ≤ (N : ℝ)⁻¹ :=
-    (inv_le_inv₀ (by norm_num) (Nat.cast_pos.mpr hNpos)).mpr hN_le
+    (inv_le_inv₀ (by norm_num) (Nat.cast_pos.mpr hNpos)).mpr
+      (by exact_mod_cast (by omega : N ≤ 2 ^ 40 - 1))
   rw [advantageGap, card_In2, card_Out4]
-  push_cast at hinv ⊢
-  norm_num at hinv ⊢
-  linarith
+  push_cast at hinv ⊢; norm_num at hinv ⊢; linarith
 
 -- suggested name: `notSecure_of_hypothesis_2pow40_sub_one`
 theorem Bridge_2pow40_sub1 (Fast : DecoderXoro) :
