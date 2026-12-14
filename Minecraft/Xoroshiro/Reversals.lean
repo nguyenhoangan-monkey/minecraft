@@ -89,7 +89,7 @@ theorem from2nextlongs_eq_decomposition
 
 
 
--- # Proof of pseudogravity's explicit inverse
+-- suggested name: `pseudogravityExplicitInverse`
 section pseudogravity
 theorem setBit0_eq {w : Nat} (x : BitVec w) (i : Nat) (b : Bool) :
     setBit0 x i b = x ||| (if b then (1#w <<< i) else 0#w) := by
@@ -175,7 +175,7 @@ end pseudogravity
 
 
 
--- # Proof of my inverse pure function
+-- suggested name: `explicitMaskInverse`
 section pure_func
 def explicitMask : BitVec 768 :=
   0x0008000000080000#64 ++  -- S1_lo

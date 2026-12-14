@@ -3,9 +3,7 @@ module
 public import Minecraft.Reconstructor
 public import Minecraft.Xoroshiro.Circuit.IR
 
--- ============================================================================
--- 64-bit word-level bit helpers
--- ============================================================================
+-- suggested name: `popcount64`
 
 @[inline] def popcountUInt64 (x : UInt64) : Nat :=
   let x := x - ((x >>> 1) &&& (0x5555555555555555 : UInt64))
@@ -57,9 +55,7 @@ def bitsOfNat (x : Nat) : List Nat := Id.run do
     shift := shift + 64
   return acc.reverse
 
--- ============================================================================
--- Low-weight representative in GF(2) coset `c0 + span(basis)`
--- ============================================================================
+-- suggested name: `lightestCosetRep`
 
 def insertLight (light : Array (Nat × Nat)) (vec w : Nat) : Array (Nat × Nat) := Id.run do
   if h : light.size == 32 then
@@ -166,9 +162,7 @@ def refineRep (curRep curW newNull : Nat) (basis : Array Nat)
       return greedyDescent best bestW basis light
     return (best, bestW)
 
--- ============================================================================
--- Incremental GF(2) circuit synthesizer
--- ============================================================================
+-- suggested name: `reduceByPivots`
 
 def reduceAgainstPivots (pivCols pivWork pivComb : Array Nat) (vec comb : Nat) : Nat × Nat := Id.run do
   let mut vec := vec
@@ -222,7 +216,7 @@ def Echelon.absorbRow (ech : Echelon) (sys : LinearCarrySystem) (r : Nat) : Eche
       pivWork := ech.pivWork.push v
       pivComb := ech.pivComb.push c }
 
--- Build initial sequential-pivot echelon basis from `obs` and `guesses`
+-- suggested name: `echelonOfObsAndGuesses`
 def buildInitialEchelon (sys : LinearCarrySystem) (guesses : List Nat) : Echelon := Id.run do
   let mut ech := Echelon.empty sys.nRows
   for r in sys.obs ++ guesses do
@@ -235,7 +229,7 @@ structure Residual where
   unknowns : Array Nat
   depRows : Array DepRow
 
--- Reduce every unknown row once against the initial pivots
+-- suggested name: `residualAgainstInitialPivots`
 def reduceUnknowns (sys : LinearCarrySystem) (ech : Echelon) : Residual := Id.run do
   let mut remWork := Array.replicate sys.nRows 0
   let mut remComb := Array.replicate sys.nRows 0
@@ -381,7 +375,7 @@ def deriveSteps (initEch : Echelon) (initRem : Residual) (initCarries : Array Ca
       steps := steps.push step
   return (ech, steps)
 
--- Backward dead-code pruning from `sys.targets`
+-- suggested name: `pruneBackwardFromTargets`
 def pruneDeadSteps (nRows : Nat) (targets : List Nat) (steps : Array Step) : List Step := Id.run do
   let mut live := Array.replicate nRows false
   for r in targets do
@@ -404,9 +398,7 @@ public def synthesizeCircuit (sys : LinearCarrySystem) (guesses : List Nat) :
     return .error s!"Incomplete derivation; missing {missing.length} target bits (first: {missing.take 8})"
   return .ok { guesses, steps := pruneDeadSteps sys.nRows sys.targets steps }
 
--- ============================================================================
--- Xoroshiro `Xoroshiro` system builder (w=64, a=49, b=21, c=28, d=17)
--- ============================================================================
+-- suggested name: `xoroshiroWordRows`
 
 def basisRow (b i : Nat) : BitVec 384 := 1#384 <<< (b * 64 + i)
 def xorRow (f g : Nat → BitVec 384) (i : Nat) : BitVec 384 := f i ^^^ g i
@@ -477,9 +469,7 @@ public def reg (lo hi : BitVec 64) : Nat → BitVec 64
 public def packBasis (lo hi : BitVec 64) : BitVec 384 :=
   reg lo hi 10 ++ (reg lo hi 8 ++ (reg lo hi 6 ++ (reg lo hi 4 ++ (reg lo hi 1 ++ reg lo hi 0))))
 
--- ============================================================================
--- Bit-level & combinator representation lemmas
--- ============================================================================
+-- suggested name: `carrySucc_eq_carry3`
 
 theorem carry_succ_eq (x y : BitVec 64) (i : Nat) :
     BitVec.carry (i + 1) x y false =
@@ -632,9 +622,7 @@ public theorem carryChain_ok (lo hi : BitVec 64) (rc rx ry : Nat) (rotX : Bool)
         hcarry, getLsbD_carry x y (k + 1) (by omega), getLsbD_carry x y k (by omega),
         carry_succ_eq]
 
--- ============================================================================
--- Model & public entry points
--- ============================================================================
+-- suggested name: `packTrace_twoRegs`
 
 theorem packTrace_regIndices (lo hi : BitVec 64) (a b : Nat)
     (ha : a < 12 := by decide) (hb : b < 12 := by decide) :

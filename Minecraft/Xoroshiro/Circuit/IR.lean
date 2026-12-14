@@ -2,9 +2,7 @@ module
 
 public import Minecraft.Reconstructor
 
--- ============================================================================
--- Bit-packing and array helpers
--- ============================================================================
+-- suggested name: `writeBit`, `arrayGetD`, `arraySetD`
 
 @[expose] public def setBitZero {n : Nat} (x : BitVec n) (i : Nat) (b : Bool) : BitVec n :=
   if b then x ||| (1#n <<< i) else x
@@ -46,9 +44,7 @@ theorem getLsbD_setBit0 {n : Nat} (x : BitVec n) (i j : Nat) (b : Bool) (hi : i 
   · simp only [setBitZero, ↓reduceIte, getLsbD_or_one_shiftLeft x i j hi]
     by_cases h : i = j <;> simp [h]
 
--- ============================================================================
--- BitWord abstraction (Bool, BitVec lane, UInt64)
--- ============================================================================
+-- suggested name: `BitCarrier`
 
 public class BitWord (α : Type) where
   zero : α
@@ -74,9 +70,7 @@ public instance : BitWord UInt64 where
   bor  := (· ||| ·)
   bxor := (· ^^^ ·)
 
--- ============================================================================
--- GF(2) inner product
--- ============================================================================
+-- suggested name: `gf2InnerProduct`
 
 @[expose] public def gf2DotAux {m : Nat} : Nat → BitVec m → BitVec m → Bool
   | 0, _, _ => false
@@ -109,9 +103,7 @@ public theorem gf2Dot_xor {m : Nat} (u w v : BitVec m) :
     gf2Dot (u ^^^ w) v = Bool.xor (gf2Dot u v) (gf2Dot w v) :=
   gf2DotAux_xor m u w v
 
--- ============================================================================
--- Linear + Carry System (ARX / GF(2))
--- ============================================================================
+-- suggested name: `andCarry`, `majCarry`, `ArxGf2System`
 
 @[expose] public def carry2Val (x y : Bool) : Bool :=
   x && y
@@ -162,9 +154,7 @@ deriving Repr, DecidableEq
     (basis : BitVec sys.nCols) (r : Nat) : Bool :=
   gf2Dot (sys.row r) basis
 
--- ============================================================================
--- Circuit IR and Polymorphic Evaluation
--- ============================================================================
+-- suggested name: `CircuitStep`
 
 public inductive Step where
   | xor    (dst : Nat) (srcs : List Nat)
@@ -234,9 +224,7 @@ deriving Repr, DecidableEq
   let st := c.evalState sys obsBit guessBit
   sys.targets.toArray.map (fun r => getAt st r (0#lane))
 
--- ============================================================================
--- Trace packing lemmas
--- ============================================================================
+-- suggested name: `packTrace_agree`
 
 theorem packTraceGo_congr {n : Nat} (f g : Nat → Bool)
     (rs : List Nat) (i : Nat) (acc : BitVec n)
@@ -284,9 +272,7 @@ public theorem getLsbD_packTrace (trace : Nat → Bool) (rs : List Nat)
     (packTrace trace rs).getLsbD j = trace rs[j] := by
   simpa [packTrace, hj] using getLsbD_packTraceGo trace rs 0 j (0#rs.length) (by omega)
 
--- ============================================================================
--- Executable Certificate Checker (`by decide`)
--- ============================================================================
+-- suggested name: `decideKnownBits`
 
 @[expose] public def markKnown (n : Nat) : List Nat → BitVec n → Option (BitVec n)
   | [], k => some k
@@ -320,9 +306,7 @@ public theorem getLsbD_packTrace (trace : Nat → Bool) (rs : List Nat)
       | none => false
       | some k3 => sys.targets.all (fun r => k3.getLsbD r)
 
--- ============================================================================
--- Master Soundness Proof
--- ============================================================================
+-- suggested name: `traceAgreesOnKnown`
 
 def Agrees (n : Nat) (trace : Nat → Bool) (st : Array Bool) (known : BitVec n) : Prop :=
   st.size = n ∧ ∀ r, known.getLsbD r = true → getAt st r false = trace r
@@ -437,9 +421,7 @@ public theorem Circuit.check_sound (sys : LinearCarrySystem) (c : Circuit)
     exact packTraceGo_congr _ trace sys.targets 0 _
       fun r hr => ha3.2 r (hcheck r hr)
 
--- ============================================================================
--- Verified Bitsliced Lane Agreement (`BitVec lane` ↔ `Bool`)
--- ============================================================================
+-- suggested name: `bitWordHomomorphism`
 public structure BitWordHom (α β : Type) [BitWord α] [BitWord β] where
   toFun    : α → β
   map_zero : toFun BitWord.zero = BitWord.zero
@@ -514,9 +496,7 @@ public theorem Circuit.evalState_getLsbD {lane : Nat}
   simpa only [BitWordHom.getLsbD, BitWord.zero] using
     Circuit.evalState_hom (BitWordHom.getLsbD j) sys c obsBit guessBit
 
--- ============================================================================
--- Connecting Any PRNG / Function to `BitReconstructor`
--- ============================================================================
+-- suggested name: `prngToBitReconstructor`
 
 /-- Proof obligation tying a concrete function `f : In → Out` to a `LinearCarrySystem`.
     Proved once per PRNG family (or observation layout), then reused across all circuits. -/

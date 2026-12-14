@@ -7,20 +7,14 @@ public import Minecraft.Xoroshiro.StateRecovery.Definition
 public import Minecraft.Xoroshiro.Circuit.IR
 public import Minecraft.Xoroshiro.Circuit.Synth
 
--- to generate a black box solution
+-- suggested name: `blackBoxCircuitSynth`
 meta import Minecraft.Xoroshiro.Circuit.IR
 meta import Minecraft.Xoroshiro.Circuit.Synth
 
 @[expose] public section
 
 abbrev Mask := BitVec 768
--- mechanical definitions that help us translate the carry system and
--- circuits into GF(2)/(ZMod 2). don't worry about it too much.
---
--- GF(2) is basically boolean algebra. We have two elements = 0 and 1,
--- where addition is XOR and multiplication is AND. We have two interesting
--- conclusions that would collapse this to a linear subspace:
---
+-- GF(2): two elements, addition is XOR and multiplication is AND.
 -- Every wire in the 2-round trace is a single vector in GF(2)^384
 -- (128 initial seed bits + 4×64 carry bits from the 4 total additions).
 -- Because the state transition linking Round 1 to Round 2 is purely GF(2)-linear
@@ -29,8 +23,7 @@ abbrev Mask := BitVec 768
 def bvToVec {n : Nat} (v : BitVec n) : Fin n → (ZMod 2) :=
   fun i => if v.getLsbD i.val then 1 else 0
 
--- And this is the internal representation as 384-bit GF(2) vector
--- aka the abstract representation of seed bits + carry bits
+-- suggested name: `seedCarryVector`
 def rowVec (sys : LinearCarrySystem) (r : Nat) : Fin sys.nCols → (ZMod 2) :=
   bvToVec (sys.row r)
 
@@ -45,8 +38,7 @@ def carryDstRow (sys : LinearCarrySystem) :
   | .carry2 dst _ _   => rowVec sys dst
   | .carry3 dst _ _ _ => rowVec sys dst
 
--- span unifies rows (known equations/wires) and columns (unknown state variables)
--- into the exact same data type: sets of bitvectors closed under bitwise XOR
+-- suggested name: `carryOutputSpan`
 def carryDstSpan (sys : LinearCarrySystem) (rel : CarryRel) :
     Submodule (ZMod 2) (Fin sys.nCols → (ZMod 2)) :=
   Submodule.span (ZMod 2) ({carryDstRow sys rel} : Set (Fin sys.nCols → (ZMod 2)))
@@ -102,8 +94,7 @@ cracks the PRNG with at most 2^k guesses?" See why below
 def SolvesNamedMask (sys : LinearCarrySystem) (k : Nat) : Prop :=
   ∃ gs : List Nat, gs.length ≤ k ∧ SolvesNamedIndices sys gs
 
--- Extracts active bit indices, skipping 64-bit registers `7` and `11`
--- and indexing `mask`
+-- suggested name: `guessIndicesExceptRegs7And11`
 def maskGuessIndices (mask : BitVec 768) : List Nat :=
   (List.range 768).filter fun r =>
     let reg := r / 64

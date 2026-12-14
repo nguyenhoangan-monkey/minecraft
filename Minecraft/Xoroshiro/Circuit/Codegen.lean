@@ -2,9 +2,7 @@ module
 
 public import Minecraft.Xoroshiro.Circuit.IR
 
--- ============================================================================
--- 1. Verified 64-Lane Bitsliced `UInt64` CPU Evaluator
--- ============================================================================
+-- suggested name: `evalUInt64Lanes`
 
 @[expose] public def Circuit.evalUInt64 (sys : LinearCarrySystem) (c : Circuit)
     (obs : BitVec sys.obs.length) (guesses : Array UInt64) : Array UInt64 :=
@@ -41,9 +39,7 @@ public theorem Circuit.evalState_u64_getLsbD
       (c.evalState_getLsbD (lane := 64) sys (fun i => (obsBit i).toBitVec)
         (fun i => (guessBit i).toBitVec) j).2 r]
 
--- ============================================================================
--- 2. 64-Way Bitsliced CPU Brute-Force Sweeper
--- ============================================================================
+-- suggested name: `bitslicedLaneMasks`
 
 public def laneMasks64 : Array UInt64 := #[
   0xaaaaaaaaaaaaaaaa, -- bit 0
@@ -90,9 +86,7 @@ public def laneMasks64 : Array UInt64 := #[
           results := hit :: results
     return results.reverse
 
--- ============================================================================
--- 3. Bitsliced SSA CUDA Kernel Emitter
--- ============================================================================
+-- suggested name: `emitCudaBitslicedKernel`
 
 @[expose] public def Circuit.emitCudaBitsliced
     (sys : LinearCarrySystem) (c : Circuit)

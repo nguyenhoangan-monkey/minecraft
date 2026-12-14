@@ -75,7 +75,7 @@ def Conjecture1d_PrunedSub40Hook (UFast : UnrankerClass) : Prop :=
       ¬ next64TripleGen.Secure
           (SingleShotAdmissible (PrunedCircuitIRFast UFast) next64TripleGen proj3to2) ε)
 
---- down here is AI generated
+-- suggested name: `prunedHook_anyCertifiedVolume`
 def Conjecture1e_GeneralPrunedHook (UFast : UnrankerClass) : Prop :=
   ∀ (N k : Nat) [NeZero N]
     (circ : Circuit) (h : circ.check xoroshiroSystem = true)

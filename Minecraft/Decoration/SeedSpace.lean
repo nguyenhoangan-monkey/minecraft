@@ -65,37 +65,28 @@ bound reduction purely from how this decorationseed is transformed. so, study th
 function above carefully.
 -/
 
--- First, we want to gut the RNG. to do so, we can prove that every single
--- decoration seed can be represented by a tuple of a and b. The main reason
--- is that we want Lean to be aware of these functions and simplify them.
--- this is also why I don't use mathlib's Odd since Lean's proof assistant
--- cannot see the "inside" of what's happening.
-
--- This also reveals the internal state of the 2-adic number. See more below
-
--- remove x | 1LL;
+-- suggested name: `odd_of_or_one`
 theorem odd_or_one (x : u64) : Odd (x ||| 1).toNat := by
   rw [Nat.odd_iff]
   apply of_decide_eq_true
   rw [← Nat.testBit_zero, BitVec.toNat_or, Nat.testBit_or]
   exact Bool.or_true _
 
--- remove the state monad that represent prng.nextLongJ()
+-- suggested name: `nextLongJ_factors_through_or_one`
 theorem remove_monad {σ : Type} (f : StateM σ u64) (s : σ) :
     ∃ x1 x2 : u64,
       (do let a := (← f) ||| 1; let b := (← f) ||| 1; return (a, b)).run' s
         = (x1 ||| 1, x2 ||| 1) :=
   ⟨(f s).1, (f (f s).2).1, rfl⟩
 
--- remove the decorationSeed wrapper
+-- suggested name: `decorationSeed_eq_oddLinear`
 theorem remove_rng (world chunkX chunkZ : u64) :
     ∃ a b : u64, Odd a.toNat ∧ Odd b.toNat ∧
       decorationSeed world chunkX chunkZ = (16 * chunkX * a + 16 * chunkZ * b) ^^^ world := by
   obtain ⟨x1, x2, h⟩ := remove_monad nextLongJ (xSetSeed world)
   exact ⟨x1 ||| 1, x2 ||| 1, odd_or_one x1, odd_or_one x2, by unfold decorationSeed; rw [h]⟩
 
--- Lean is dumb so we need to do this to make the downstream proofs visible
--- Every `u64` with at least `k` trailing zeros is divisible by `2 ^ k`
+-- suggested name: `dvd_two_pow_of_ctz`
 theorem u64_divisible_by_pow2_of_ctz {x : u64} {k : Nat}
     (hk : k ≤ x.ctz.toNat) : 2 ^ k ∣ x.toNat := by
   rw [Nat.dvd_iff_mod_eq_zero]
@@ -136,7 +127,7 @@ define all 2-adic numbers as the odd multiplier and exponent.
 abbrev TwoAdic (x : u64) (k : Nat) : Prop :=
   k ≤ 59 ∧ 2 ^ k ∣ x.toNat
 
--- Stripping an odd factor from 16 * x * a
+-- suggested name: `setWidth_mul_odd_eq`
 theorem strip_odd (x a : u64) {k : Nat}
     (hx : TwoAdic x k) (ha : Odd a.toNat) :
     (16 * x * a).setWidth (k + 5) = (16 * x).setWidth (k + 5) := by
@@ -175,7 +166,6 @@ theorem two_adic_truncate (chunkX chunkZ a b : u64) {k : Nat}
   (16 * chunkX * a + 16 * chunkZ * b).setWidth (k + 5) =
     (16 * chunkX + 16 * chunkZ).setWidth (k + 5) := by
 
-  -- Given `k + 5 ≤ 64` and a bunch of other expression rewrites, it works.
   have hle : k + 5 ≤ 64 := by omega
   rw [BitVec.setWidth_add _ _ hle, BitVec.setWidth_add _ _ hle,
     strip_odd chunkX a hx ha, strip_odd chunkZ b hz hb]
@@ -223,12 +213,12 @@ theorem lipschitz_bit_recovery (world chunkX chunkZ : u64) {k : Nat}
 **theorem 4: the proof**
 the two helper functions help it a bit more obvious what's happening
 -/
--- oh god please Lean could just just be intelligent and...
+-- suggested name: `twoAdic_of_minCtz`
 theorem two_adic_of_ctz {x : u64} {k : Nat}
     (hk : k ≤ min (x.ctz.toNat) 59) : TwoAdic x k :=
   ⟨by omega, u64_divisible_by_pow2_of_ctz (by omega)⟩
 
--- bit pattern end with a zero is always even
+-- suggested name: `hasTrailingZero`
 public def IsEven (bits : u64) : Prop := 1 ≤ bits.ctz.toNat
 
 public theorem exact_2adic_coord_partition

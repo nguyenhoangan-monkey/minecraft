@@ -7,31 +7,20 @@ public import Cslib.Crypto.Primitives.PRG.Basic
 public import Minecraft.Reference
 public import Minecraft.Reconstructor
 
--- sugar
+-- suggested name: `SeedPair`, `TwoOutputs`, `ThreeOutputs`, `FourOutputs`, `XoroshiroState`
 public abbrev In2  := u64 × u64
 public abbrev Out2 := u64 × u64
 public abbrev Out3 := u64 × u64 × u64
 public abbrev Out4 := u64 × u64 × u64 × u64
 public abbrev State := Out2
 
--- # 0. Definition and new types
--- since 2 input -> 2 output is bijective, this means that guessing
--- any given output pairs have an input. we want to "demostrate"
--- that our reversing algorithm is intelligent. if we ask the rng
--- to generate again, guessing correctly 3 outputs of 2 input
--- randomly without real knowledge of rng is 1/2^64, with a
--- resolution of 1 bit.
-
--- because our 2^40 solution is efficient, we would instead guess
--- with a probability of 1/2^40.
-
--- however it can't tell whether the solution is 2^39 or 1^40-1.
--- for 4 outputs of 2 inputs, the "resolution" of best lower bound is
--- better, down to 1/2^64 of 1 bit = one case
+-- A 2-input to 2-output map is bijective, so every output pair has an input.
+-- A third output guessed with no knowledge of the RNG is right with probability 1/2^64.
+-- An efficient 2^40 search is right with probability 1/2^40, which does not separate
+-- 2^39 from 2^40 - 1. A fourth output resolves that to one case, probability 1/2^64.
 
 
--- our OG algorithm
--- (a, b)
+-- suggested name: `originalNext64Pair`
 public def next64Double (s : In2) : Out2 :=
   (do
     let out1 ← next64
@@ -41,8 +30,7 @@ public def next64Double (s : In2) : Out2 :=
 public theorem «next64Double_iff_From2NextLongs» :
   next64Double = From2NextLongs := by rfl
 
--- triple is double + next64
--- (a, (b, c)))
+-- suggested name: `next64DoubleThenOne`
 public def next64Triple (s : In2) : Out3 :=
   (do
     let out1 ← next64
@@ -56,8 +44,7 @@ theorem next64Triple_fst : ∀ s,
   intro s
   exact ⟨rfl, rfl⟩
 
--- quadruple is double + next64 + next64
--- (a, (b, (c, d)))
+-- suggested name: `next64DoubleThenTwo`
 public def next64Quadruple (s : In2) : Out4 :=
   (do
     let out1 ← next64
@@ -72,7 +59,7 @@ theorem next64Quadruple_fst : ∀ s,
   intro s
   exact ⟨rfl, rfl⟩
 
--- quadruple is triple + next64  :D
+-- suggested name: `next64Quadruple_extends_triple`
 theorem next64Quadruple_fst3 : ∀ s,
     (next64Quadruple s).1 = (next64Triple s).1 ∧
     (next64Quadruple s).2.1 = (next64Triple s).2.1 ∧
@@ -80,7 +67,7 @@ theorem next64Quadruple_fst3 : ∀ s,
   intro s
   exact ⟨rfl, rfl, rfl⟩
 
--- projections, help to shorten proofs significantly
+-- suggested name: `firstTwoOfThree`, `firstTwoOfFour`
 public abbrev proj3to2 (o : Out3) : Out2 := (o.1, o.2.1)
 public abbrev proj4to2 (o : Out4) : Out2 := (o.1, o.2.1)
 
@@ -91,10 +78,7 @@ public theorem next64Quadruple_proj (s : In2) :
     proj4to2 (next64Quadruple s) = next64Double s := by rfl
 
 
--- # 0a. Hypothesis
--- there are many hypothesis variants here
--- the first is *civilian*, or the bound of a seed-recovery algorithm
--- of you guessing below 2^40 times
+-- Civilian hypothesis: seed recovery in strictly fewer than 2^40 guesses.
 public abbrev DecoderXoro :=
   DecoderClass In2 Out2
 
@@ -116,15 +100,12 @@ public abbrev Hypothesis_2pow39
   HaveToGuessXTimes From2NextLongs Fast (2 ^ 39)
 
 
--- then, this is the transition where you formalize this against
--- reasonable workarounds.
 open Cslib.Crypto.PRG
 open Cslib.Probability.PMF
 open scoped NNReal
 
--- this is where you essentially make an "anticheat" by only allow
--- one guess `g : Fin N`, run `decode` once and check `G`.
--- More precisely this is the PRGToOneWay of CSlib
+-- suggested name: `singleGuessPrgToOneWay`
+-- CSlib `PRGToOneWay`: one guess `g : Fin N`, one `decode`, then test `G`.
 noncomputable def singleGuessAdversary
     {Out : Type*} [DecidableEq Out]
     {N : Nat} [NeZero N]
@@ -135,10 +116,9 @@ noncomputable def singleGuessAdversary
     (uniformOfFintype (Fin N)).map fun g =>
       decide (G (decode (proj2 out) g) = out)
 
--- single-shot distinguishers backed by a `Fast` decoder.
--- Fast bounds per-guess work (e.g. O(1) gates), NOT `N`
--- so you don't get situation where you offer 2 guesses
--- and precompute 2^48 times
+-- Single-shot distinguishers backed by a `Fast` decoder.
+-- `Fast` bounds per-guess work (for example O(1) gates), not `N`,
+-- so two guesses cannot hide a 2^48 precomputation.
 public def SingleShotAdmissible
     {Out : Type*} [DecidableEq Out]
     (Fast : DecoderXoro)
@@ -148,8 +128,7 @@ public def SingleShotAdmissible
     Fast N decode ∧ adv = singleGuessAdversary G proj2 decode
 
 
--- the second is *military*, or the more restricted bounds enforced
--- by the computational constraints in CSlib
+-- Military hypothesis: the same recovery bound, restricted to CSlib's cost model.
 
 -- For any threshold below (1 / N) - (1 / 2^64)
 -- there exists a fast single-guess distinguisher that tells
@@ -191,12 +170,6 @@ def RejectsOutOfRange
 @[expose] public noncomputable def advantageGap (Out : Type*) [Fintype Out] (N : Nat) : ℝ :=
   (N : ℝ)⁻¹ - (Fintype.card In2 : ℝ) / (Fintype.card Out : ℝ)
 
-
--- # 1. why should we care?
--- if the civilian solution exists, then the military invariant exists
--- if the military invariant don't exist, then you can get rid of it
--- we need to link them together for the contrapositive
--- this is a glue theorem essentially
 
 /--
 If we actually brute force or do whatever intelligent to reverse
@@ -313,6 +286,7 @@ theorem advantage_singleGuess_ge
     (probability_gt_1_over_bound From2NextLongs G proj2 decode hproj hrec)
     (probability_lt_input_over_output G proj2 decode)).trans (le_abs_self _)
 
+-- suggested name: `notSecure_of_guessBound`
 /--
 combining both, it mean that Having an guess bound N recovery algorithm
 automatically means we found an advantage of
@@ -359,7 +333,7 @@ theorem not_haveToGuess_of_secure
     Bridge_NotSecureOfGuessBound From2NextLongs Fast G proj2 N hproj hguess ε hε hsec
 
 
--- abstracting for CSlib's Generator
+-- suggested name: `fintypeCard_u64`
 theorem card_u64 : Fintype.card u64 = 2 ^ 64 := by
   rw [Fintype.card_congr ⟨BitVec.toFin, BitVec.ofFin,
       fun _ => rfl, fun _ => rfl⟩,
@@ -377,8 +351,7 @@ public theorem card_Out4 : Fintype.card Out4 = 2 ^ 256 := by
 @[expose] public def next64TripleGen : Generator In2 Out3 := ⟨next64Triple⟩
 @[expose] public def next64QuadrupleGen : Generator In2 Out4 := ⟨next64Quadruple⟩
 
--- glue theorem that appllies our Bridge_NotSecureOfGuessBound
--- bound: <=2^39
+-- suggested name: `notSecure_of_hypothesis_2pow39`
 theorem Bridge_2pow39 (Fast : DecoderXoro) :
     Hypothesis_2pow39 next64Double Fast →
     Next64Twice_2pow39 next64TripleGen Fast := by
@@ -392,8 +365,7 @@ theorem Bridge_2pow39 (Fast : DecoderXoro) :
   norm_num at hε ⊢
   linarith
 
--- glue theorem that applies our Bridge_NotSecureOfGuessBound
--- bound: <2^40
+-- suggested name: `notSecure_of_hypothesis_below_2pow40`
 theorem Bridge_Sub2pow40 (Fast : DecoderXoro) :
     Hypothesis_Sub2pow40 next64Double Fast →
     Next64Twice_2pow40_sub1 next64QuadrupleGen Fast := by
@@ -411,9 +383,7 @@ theorem Bridge_Sub2pow40 (Fast : DecoderXoro) :
   norm_num at hinv ⊢
   linarith
 
--- glue theorem that applies our Bridge_NotSecureOfGuessBound
--- special: the exact proof for Bridge_Sub2pow40 can also be used
--- for 2 ^ 40 - 1 as it is the largest number smaller than 2^40
+-- suggested name: `notSecure_of_hypothesis_2pow40_sub_one`
 theorem Bridge_2pow40_sub1 (Fast : DecoderXoro) :
     Hypothesis_2pow40_sub1 next64Double Fast →
     Next64Twice_2pow40_sub1 next64QuadrupleGen Fast :=

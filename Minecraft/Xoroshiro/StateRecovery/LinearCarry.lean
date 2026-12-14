@@ -5,8 +5,8 @@ import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 public import Minecraft.Xoroshiro.StateRecovery.Model
 public import Minecraft.Xoroshiro.StateRecovery.Statements
 
--- # 2. if a 39-bit linear-carry solution exists at all
--- # then a 39-bit BitVec 768 mask exists too
+-- If a 39-bit linear-carry solution exists at all,
+-- then a 39-bit `BitVec 768` mask exists too.
 -- In every bit in the two-round trace is represented as a list of bits
 -- telling you which basis bits are XORed together to produce that wire.
 -- For xoroshiroSystem, there are 768 trace rows over 384 basis columns:
@@ -14,40 +14,26 @@ public import Minecraft.Xoroshiro.StateRecovery.Statements
 --
 -- We want to see why this mask of 768 is sufficient for us to cover all
 -- possible non-pruning, global solutions to the problem.
---
--- In this proof, we use the property of the Galois field of 2 elements
--- GF(2) and meaningfully link to it with why do we need to expose
--- twelve 64-bit planes. Doing so unlock one of the most powerful feature
--- of Lean, which is abstract algebra. Instead of searching, we use the work
--- of much more intelligent people to prove *global* properties.
 
--- This is where our proposed solution, 12 exposed 64-bit planes go
--- aka this is the abstract representation of the state of xoroshiro
+-- suggested name: `exposedPlaneRows`
 public def namedRows (sys : LinearCarrySystem) : Finset (Fin sys.nCols → ZMod 2) :=
   (Finset.range sys.nRows).image (rowVec sys)
 
--- how do we model non-linear carries then? we can decompose them to finite set of
--- input wire vectors required to compute that carry, aka, this is the basis of how
--- pseudogravity's decomposition works.
+-- suggested name: `carryInputVectors`
 public def carryPreRows (sys : LinearCarrySystem) :
     CarryRel → Finset (Fin sys.nCols → ZMod 2)
   | .carry2 _ x y     => {rowVec sys x, rowVec sys y}
   | .carry3 _ x y cin => {rowVec sys x, rowVec sys y, rowVec sys cin}
 
--- There are no out-of-bounds wire indices in our representation
+-- suggested name: `carryWiresInRange`
 public def carryInBounds (nRows : Nat) : CarryRel → Prop
   | .carry2 dst x y     => dst < nRows ∧ x < nRows ∧ y < nRows
   | .carry3 dst x y cin => dst < nRows ∧ x < nRows ∧ y < nRows ∧ cin < nRows
 
 /--
-All of our schizophrenic ranting above (should be) true:
-> All observed wires are in bounds in our GF(2) representation
-> All target wires are in bounds in our GF(2) representation
-> All carry gates are in bounds in our GF(2) representation
-
-This is a prerequisite (not a proof by itself) for showing that the abstract
-GF(2) carry system is necessary and sufficient for our concrete Xoroshiro
-circuits! Pack all of this to one spot makes the proof concise.
+Observed wires, target wires, and carry gates all lie inside the GF(2) trace.
+That is the hypothesis for matching the abstract carry system with a concrete
+Xoroshiro circuit.
 -/
 public def SystemWellFormed (sys : LinearCarrySystem) : Prop :=
   (∀ r ∈ sys.obs, r < sys.nRows) ∧
@@ -55,8 +41,7 @@ public def SystemWellFormed (sys : LinearCarrySystem) : Prop :=
   (∀ rel ∈ sys.carries, carryInBounds sys.nRows rel)
 
 
--- ## 2.1 bruh, but why do we care?
-
+-- suggested name: `determinedWireSpan`
 /--
 Very concequential lowering of circuit wire selection into
 our abstract representation GF(2). This has information loss though,
@@ -70,7 +55,7 @@ public def rowSpan (sys : LinearCarrySystem) (rs : List Nat) :
     Submodule (ZMod 2) (Fin sys.nCols → ZMod 2) :=
   Submodule.span (ZMod 2) ((rs.toFinset.image (rowVec sys) : Finset _))
 
--- simplification strategies of the cons-list
+-- suggested name: `rowSpan_listAlgebra`
 @[simp] theorem rowSpan_nil (sys : LinearCarrySystem) :
     rowSpan sys [] = ⊥ := by
   simp [rowSpan]
@@ -96,8 +81,7 @@ public theorem rowSpan_le_iff {sys : LinearCarrySystem} {rs : List Nat}
     rowSpan sys rs ≤ M ↔ ∀ r ∈ rs, rowVec sys r ∈ M := by
   simp [rowSpan, Submodule.span_le, Set.subset_def]
 
--- The carry equations linking additions across the trace
--- now connected to 768 trace rows
+-- suggested name: `carryInputs_below_nRows`
 theorem carryPreIndices_lt {n : Nat} {rel : CarryRel} (h : carryInBounds n rel) :
     ∀ r ∈ carryPreIndices rel, r < n := by
   cases rel <;> simp_all [carryPreIndices, carryInBounds]
@@ -144,12 +128,8 @@ theorem add_indices_greedy (sys : LinearCarrySystem)
       · rw [hEq, hrk, Submodule.finrank_sup_span_singleton hrU, List.length_cons]; omega
 
 /--
-I'm gonna be frank. I don't understand wtf is
-
-> "greedily replace an arbitrary linear subspace of guesses
-with individual named rows (wires) without increasing the total number of guesses"
-
-so I don't just going to pretend. it's AI generated of course
+Greedily replace an arbitrary linear subspace of guesses with individual
+named rows (wires) without increasing the total number of guesses.
 -/
 theorem greedy_exchange_reachable (sys : LinearCarrySystem) (hwf : SystemWellFormed sys)
     {W W' : Submodule (ZMod 2) (Fin sys.nCols → ZMod 2)}
@@ -215,9 +195,7 @@ public theorem named_mask_optimal_of_linear_guess
   exact ⟨gs, hlen, hgs_lt, W1, by rwa [Submodule.span_union], htarg'⟩
 
 
--- ============================================================
--- 1. BitVec ↔ (ZMod 2) bridge & knownSubspace
--- ============================================================
+-- suggested name: `bitVecAsZMod2`
 
 @[simp] public theorem bvToVec_zero {n : Nat} : bvToVec (0#n) = 0 := by
   funext i; simp [bvToVec]
@@ -318,9 +296,7 @@ theorem checkSteps_append (sys : LinearCarrySystem)
     simp only [List.cons_append, checkSteps] at h1 ⊢
     cases hstep : checkStep sys k s <;> simp_all
 
--- ============================================================
--- 2. Completeness: LinearCarrySystem → checked Circuit
--- ============================================================
+-- suggested name: `checkedCircuit_of_linearCarry`
 
 theorem exists_xor_srcs_of_mem_known (sys : LinearCarrySystem)
     (k : BitVec sys.nRows) {v : Fin sys.nCols → ZMod 2}
@@ -412,9 +388,7 @@ public theorem lcs_to_checked_circuit
     simpa [Circuit.check, hk1, hk2, checkSteps_append sys steps1 steps2 hcheck1 hcheck2,
       List.all_eq_true] using hbits⟩
 
--- ============================================================
--- 3. Soundness: checked Circuit → LinearCarrySystem
--- ============================================================
+-- suggested name: `linearCarry_of_checkedCircuit`
 
 theorem checkStep_sound (sys : LinearCarrySystem)
     (k k' : BitVec sys.nRows) (s : Step)
@@ -484,9 +458,7 @@ public theorem checked_circuit_iff_lcs
   ⟨lcs_to_checked_circuit sys hwf gs,
    fun ⟨circ, hgs, hcheck⟩ => hgs ▸ checked_circuit_to_lcs sys circ hcheck⟩
 
--- ============================================================
--- 4. Concrete Xoroshiro bridge & Mask Sufficiency
--- ============================================================
+-- suggested name: `xoroshiroMaskSufficiency`
 
 public theorem next64Double_eq_xoroshiro (s : In2) :
     next64Double s = Xoroshiro s := by
