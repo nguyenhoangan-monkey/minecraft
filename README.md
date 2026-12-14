@@ -154,10 +154,3 @@ On average, we expect one solution for a random instance, but some instances yie
 
 The current best known strategy is brute-forcing over all possible 64-bit seeds. We have implemented the fastest known version of this approach as a CUDA kernel in xsetseedreverse.cu, which serves as the baseline solution for this competition. On an RTX 5090, this code achieves roughly 580 billion seeds per second, implying a runtime of around one year for a full search. It uses a trick which searches the seed space in a non-consecutive order so that the hi value of one seed becomes the lo value of the next, reducing the number of splitMix64() calls required.
 
-
-
-
-lake env lean --run DepGraph.lean
-
-python -c "import networkx as nx; from pyvis.network import Network; g = nx.nx_pydot.read_dot('deps.dot'); net = Network(height='100vh', directed=True); net.from_nx(g); net.show('deps.html', notebook=False)"                 
-open deps.html
