@@ -107,11 +107,11 @@ public def Hypothesis_Sub2pow40
   ∃ (N : Nat), 0 < N ∧ N < 2 ^ 40 ∧
     HaveToGuessXTimes From2NextLongs Fast N
 
-public def Hypothesis_2pow40_sub1
+public abbrev Hypothesis_2pow40_sub1
     (From2NextLongs : In2 → Out2) (Fast : DecoderXoro) : Prop :=
   HaveToGuessXTimes From2NextLongs Fast (2 ^ 40 - 1)
 
-public def Hypothesis_2pow39
+public abbrev Hypothesis_2pow39
     (From2NextLongs : In2 → Out2) (Fast : DecoderXoro) : Prop :=
   HaveToGuessXTimes From2NextLongs Fast (2 ^ 39)
 
@@ -151,16 +151,21 @@ public def SingleShotAdmissible
 -- the second is *military*, or the more restricted bounds enforced
 -- by the computational constraints in CSlib
 
--- For any threshold below (1 / 2^39) - (1 / 2^64)
+-- For any threshold below (1 / N) - (1 / 2^64)
 -- there exists a fast single-guess distinguisher that tells
 -- real 3-output sequences apart from random ones
 -- with an advantage greater than that threshold.
-public def Next64Twice_2pow39
+public def Next64Twice
     (From3NextLongs : Generator In2 Out3)
-    (Fast : DecoderXoro) : Prop :=
-  ∀ ε : ℝ≥0, (ε : ℝ) < ((2 ^ 39 : Nat) : ℝ)⁻¹ - ((2 ^ 64 : Nat) : ℝ)⁻¹ →
+    (Fast : DecoderXoro) (N : Nat) : Prop :=
+  ∀ ε : ℝ≥0, (ε : ℝ) < (N : ℝ)⁻¹ - ((2 ^ 64 : Nat) : ℝ)⁻¹ →
     ¬ From3NextLongs.Secure
         (SingleShotAdmissible Fast From3NextLongs (fun o => (o.1, o.2.1))) ε
+
+public abbrev Next64Twice_2pow39
+    (From3NextLongs : Generator In2 Out3)
+    (Fast : DecoderXoro) : Prop :=
+  Next64Twice From3NextLongs Fast (2 ^ 39)
 
 -- There exists a fast single-guess distinguisher that tells
 -- real 4-output sequences apart from random ones

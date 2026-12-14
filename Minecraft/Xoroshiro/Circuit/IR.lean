@@ -212,14 +212,6 @@ deriving Repr, DecidableEq
   let st2 := loadBitsGo guessBit c.guesses 0 st1
   c.steps.foldl evalStep st2
 
-@[expose] public def packRowsGo {n : Nat} (st : Array Bool) :
-    List Nat → Nat → BitVec n → BitVec n
-  | [], _, acc => acc
-  | r :: rs, i, acc => packRowsGo st rs (i + 1) (setBitZero acc i (getAt st r false))
-
-@[expose] public def packRows (st : Array Bool) (rs : List Nat) : BitVec rs.length :=
-  packRowsGo st rs 0 (0#rs.length)
-
 @[expose] public def packTraceGo {n : Nat} (trace : Nat → Bool) :
     List Nat → Nat → BitVec n → BitVec n
   | [], _, acc => acc
@@ -232,7 +224,7 @@ deriving Repr, DecidableEq
     (obs : BitVec sys.obs.length) (g : BitVec c.guesses.length) :
     BitVec sys.targets.length :=
   let st := c.evalState sys obs.getLsbD g.getLsbD
-  packRows st sys.targets
+  packTrace (fun r => getAt st r false) sys.targets
 
 @[expose] public def Circuit.evalLanes {lane : Nat} (sys : LinearCarrySystem) (c : Circuit)
     (obs : BitVec sys.obs.length) (guesses : Array (BitVec lane)) :
@@ -246,15 +238,15 @@ deriving Repr, DecidableEq
 -- Trace packing lemmas
 -- ============================================================================
 
-theorem packRowsGo_eq_packTraceGo {n : Nat} (st : Array Bool) (trace : Nat → Bool)
+theorem packTraceGo_congr {n : Nat} (f g : Nat → Bool)
     (rs : List Nat) (i : Nat) (acc : BitVec n)
-    (h : ∀ r ∈ rs, getAt st r false = trace r) :
-    packRowsGo st rs i acc = packTraceGo trace rs i acc := by
+    (h : ∀ r ∈ rs, f r = g r) :
+    packTraceGo f rs i acc = packTraceGo g rs i acc := by
   induction rs generalizing i acc with
   | nil => rfl
   | cons r rs ih =>
-    simp only [packRowsGo, packTraceGo, h r (by simp)]
-    exact ih (i + 1) _ fun r' hr' => h r' (by simp [hr'])
+    simp only [packTraceGo, h r (by simp)]
+    exact ih (i + 1) _ (fun r' hr' => h r' (by simp [hr']))
 
 theorem getLsbD_packTraceGo {n : Nat} (trace : Nat → Bool)
     (rs : List Nat) (i k : Nat) (acc : BitVec n)
@@ -442,7 +434,7 @@ public theorem Circuit.check_sound (sys : LinearCarrySystem) (c : Circuit)
     have ha2 := loadBitsGo_agrees trace (packTrace trace c.guesses).getLsbD
       c.guesses 0 _ k1 k2 ha1 h2 fun j hj => by simpa using getLsbD_packTrace trace c.guesses j hj
     have ha3 := checkSteps_agrees sys basis hcarries c.steps _ k2 k3 ha2 h3
-    exact packRowsGo_eq_packTraceGo _ trace sys.targets 0 _
+    exact packTraceGo_congr _ trace sys.targets 0 _
       fun r hr => ha3.2 r (hcheck r hr)
 
 -- ============================================================================

@@ -17,12 +17,22 @@ theorem tetra_sub_2pow128_gt_inv_2pow40 :
   unfold tetraN
   norm_num
 
+private theorem tetra_hook (maxGates N : Nat) [NeZero N]
+    (U : VerifiedUnranker tetraWitness N)
+    (spec : AffineLUTSpec N 40)
+    (hcost : spec.gateCost ≤ maxGates) (heval : U.unrank = spec.eval) :
+    HaveToGuessXTimes next64Double (PrunedCircuitIRFast (ConcreteUFast maxGates)) N ∧
+    Next64Twice next64TripleGen (PrunedCircuitIRFast (ConcreteUFast maxGates)) N := by
+  obtain ⟨hGuess, hAdv3, _⟩ :=
+    generalPrunedHook (ConcreteUFast maxGates) N 40 tetraCirc tetraCirc_check
+      tetraCirc_guesses_len U ⟨spec, hcost, heval⟩
+  exact ⟨hGuess, hAdv3⟩
+
 public theorem john_seed_theoremTight :
     JohnSeedTheorem_Tight (ConcreteUFast tetraMaxGates) tetraN := by
   have : NeZero tetraN := ⟨by decide⟩
-  obtain ⟨hGuess, hAdv3, _⟩ :=
-    generalPrunedHook (ConcreteUFast tetraMaxGates) tetraN 40 tetraCirc tetraCirc_check
-      tetraCirc_guesses_len tetraUnranker ⟨tetraUnrankSpec, by decide, rfl⟩
+  obtain ⟨hGuess, hAdv3⟩ :=
+    tetra_hook tetraMaxGates tetraN tetraUnranker tetraUnrankSpec (by decide) rfl
   exact ⟨by decide, by decide, hGuess, hAdv3⟩
 
 public theorem john_seed_theoremSub2pow40 :
@@ -37,57 +47,21 @@ public theorem john_seed_theoremSub2pow40 :
 public theorem john_seed_theorem2pow39 :
     JohnSeedTheorem_2pow39 (ConcreteUFast tetraMaxGates) := by
   have : NeZero (2 ^ 39) := ⟨by decide⟩
-  obtain ⟨hGuess, hAdv3, _⟩ :=
-    generalPrunedHook (ConcreteUFast tetraMaxGates) (2 ^ 39) 40 tetraCirc tetraCirc_check
-      tetraCirc_guesses_len tetraUnranker2pow39 ⟨tetraUnrank2pow39Spec, by decide, rfl⟩
-  exact ⟨hGuess, hAdv3⟩
-
-public theorem exists_john_seed_theorem_sub2pow40 :
-    ∃ UFast : UnrankerClass,
-      Conjecture2b_ConcreteCostClass UFast tetraMaxGates ∧
-      JohnSeedTheorem_Sub2pow40 UFast :=
-  ⟨ConcreteUFast tetraMaxGates, concreteCostClass tetraMaxGates, john_seed_theoremSub2pow40⟩
-
-public theorem exists_john_seed_theorem_2pow39 :
-    ∃ UFast : UnrankerClass,
-      Conjecture2b_ConcreteCostClass UFast tetraMaxGates ∧
-      JohnSeedTheorem_2pow39 UFast :=
-  ⟨ConcreteUFast tetraMaxGates, concreteCostClass tetraMaxGates, john_seed_theorem2pow39⟩
-
-public theorem exists_john_seed_theorem_tight :
-    ∃ (UFast : UnrankerClass) (N : Nat),
-      Conjecture2b_ConcreteCostClass UFast tetraMaxGates ∧
-      JohnSeedTheorem_Tight UFast N :=
-  ⟨ConcreteUFast tetraMaxGates, tetraN, concreteCostClass tetraMaxGates, john_seed_theoremTight⟩
+  exact tetra_hook tetraMaxGates (2 ^ 39) tetraUnranker2pow39
+    tetraUnrank2pow39Spec (by decide) rfl
 
 public theorem john_seed_theorem2pow38 :
     JohnSeedTheorem_2pow38 (ConcreteUFast tetraMaxGates38) := by
   have : NeZero (2 ^ 38) := ⟨by decide⟩
-  obtain ⟨hGuess, hAdv3, _⟩ :=
-    generalPrunedHook (ConcreteUFast tetraMaxGates38) (2 ^ 38) 40 tetraCirc tetraCirc_check
-      tetraCirc_guesses_len tetraUnranker2pow38 ⟨tetraUnrank2pow38Spec, by decide, rfl⟩
-  exact ⟨hGuess, hAdv3⟩
-
-public theorem exists_john_seed_theorem_2pow38 :
-    ∃ UFast : UnrankerClass,
-      Conjecture2b_ConcreteCostClass UFast tetraMaxGates38 ∧
-      JohnSeedTheorem_2pow38 UFast :=
-  ⟨ConcreteUFast tetraMaxGates38, concreteCostClass tetraMaxGates38, john_seed_theorem2pow38⟩
+  exact tetra_hook tetraMaxGates38 (2 ^ 38) tetraUnranker2pow38
+    tetraUnrank2pow38Spec (by decide) rfl
 
 public theorem john_seed_theoremTight38 :
     JohnSeedTheorem_Tight (ConcreteUFast tetraMaxGates38) tetraN38 := by
   have : NeZero tetraN38 := ⟨by decide⟩
-  obtain ⟨hGuess, hAdv3, _⟩ :=
-    generalPrunedHook (ConcreteUFast tetraMaxGates38) tetraN38 40 tetraCirc tetraCirc_check
-      tetraCirc_guesses_len tetraUnranker38 ⟨tetraUnrank38Spec, by decide, rfl⟩
+  obtain ⟨hGuess, hAdv3⟩ :=
+    tetra_hook tetraMaxGates38 tetraN38 tetraUnranker38 tetraUnrank38Spec (by decide) rfl
   exact ⟨by decide, by decide, hGuess, hAdv3⟩
-
-public theorem exists_john_seed_theorem_tight38 :
-    ∃ (UFast : UnrankerClass) (N : Nat),
-      Conjecture2b_ConcreteCostClass UFast tetraMaxGates38 ∧
-      JohnSeedTheorem_Tight UFast N :=
-  ⟨ConcreteUFast tetraMaxGates38, tetraN38, concreteCostClass tetraMaxGates38,
-    john_seed_theoremTight38⟩
 
 set_option exponentiation.threshold 50000 in
 theorem tetraN148_le_two_rpow : (tetraN148 : ℝ) ≤ (2 : ℝ) ^ (37.11134 : ℝ) := by
@@ -121,10 +95,3 @@ public theorem john_seed_theoremAlmost37 :
     exact hAdv3 ε (by linarith)
   · intro ε hε
     exact hAdv4 ε (by linarith)
-
-public theorem exists_JohnSeedTheorem_2powAlmost37 :
-    ∃ UFast : UnrankerClass,
-      Conjecture2b_ConcreteCostClass UFast tetraMaxGates148 ∧
-      JohnSeedTheorem_2powAlmost37 UFast :=
-  ⟨ConcreteUFast tetraMaxGates148, concreteCostClass tetraMaxGates148,
-    john_seed_theoremAlmost37⟩

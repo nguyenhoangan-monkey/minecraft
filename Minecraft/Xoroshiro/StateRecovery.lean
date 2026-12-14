@@ -57,36 +57,38 @@ theorem john_seed_theorem_sub2pow40_proof :
     ∃ UFast : UnrankerClass,
       Conjecture2b_ConcreteCostClass UFast tetraMaxGates ∧
       JohnSeedTheorem_Sub2pow40 UFast :=
-  exists_john_seed_theorem_sub2pow40
+  ⟨ConcreteUFast tetraMaxGates, concreteCostClass tetraMaxGates, john_seed_theoremSub2pow40⟩
 
 theorem john_seed_theorem_2pow39_proof :
     ∃ UFast : UnrankerClass,
       Conjecture2b_ConcreteCostClass UFast tetraMaxGates ∧
       JohnSeedTheorem_2pow39 UFast :=
-  exists_john_seed_theorem_2pow39
+  ⟨ConcreteUFast tetraMaxGates, concreteCostClass tetraMaxGates, john_seed_theorem2pow39⟩
 
 theorem john_seed_theorem_2pow38_proof :
     ∃ UFast : UnrankerClass,
       Conjecture2b_ConcreteCostClass UFast tetraMaxGates38 ∧
       JohnSeedTheorem_2pow38 UFast :=
-  exists_john_seed_theorem_2pow38
+  ⟨ConcreteUFast tetraMaxGates38, concreteCostClass tetraMaxGates38, john_seed_theorem2pow38⟩
 
 theorem john_seed_theorem_tight_proof :
     ∃ (UFast : UnrankerClass) (N : Nat),
       Conjecture2b_ConcreteCostClass UFast tetraMaxGates ∧
       JohnSeedTheorem_Tight UFast N :=
-  exists_john_seed_theorem_tight
+  ⟨ConcreteUFast tetraMaxGates, tetraN, concreteCostClass tetraMaxGates, john_seed_theoremTight⟩
 
 theorem john_seed_theorem_tight38_proof :
     ∃ (UFast : UnrankerClass) (N : Nat),
       Conjecture2b_ConcreteCostClass UFast tetraMaxGates38 ∧
       JohnSeedTheorem_Tight UFast N :=
-  exists_john_seed_theorem_tight38
+  ⟨ConcreteUFast tetraMaxGates38, tetraN38, concreteCostClass tetraMaxGates38,
+    john_seed_theoremTight38⟩
 
 theorem john_seed_theorem_2powAlmost37_proof :
     ∃ UFast : UnrankerClass,
       Conjecture2b_ConcreteCostClass UFast tetraMaxGates148 ∧
       JohnSeedTheorem_2powAlmost37 UFast :=
-  exists_JohnSeedTheorem_2powAlmost37
+  ⟨ConcreteUFast tetraMaxGates148, concreteCostClass tetraMaxGates148,
+    john_seed_theoremAlmost37⟩
 
 end
