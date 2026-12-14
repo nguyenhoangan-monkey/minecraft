@@ -4,6 +4,16 @@ open Lean
 
 def targetPrefix : Name := `Minecraft.Xoroshiro.StateRecovery
 
+/-- Check whether `n` is an `abbrev` (or `@[reducible] def`). -/
+def isAbbrev (env : Environment) (n : Name) : Bool :=
+  match env.find? n with
+  | some (.defnInfo v) =>
+    v.hints.isAbbrev ||
+    match getReducibilityStatusCore env n with
+    | .reducible => true
+    | _ => false
+  | _ => false
+
 /-- Check whether `n` is defined in a module under `targetPrefix`. -/
 def isLocalDecl (env : Environment) (n : Name) : Bool :=
   if n.isInternal || n.isInternalDetail then false
@@ -14,16 +24,18 @@ def isLocalDecl (env : Environment) (n : Name) : Bool :=
   | none => false
 
 /-- Emit a Graphviz DOT graph of theorem/def dependencies. -/
-def dumpDot (env : Environment) (onlyTheorems : Bool := false) : String := Id.run do
+def dumpDot (env : Environment) (onlyTheorems : Bool := false) (excludeAbbrevs : Bool := true) : String := Id.run do
+  let shouldInclude (n : Name) : Bool :=
+    isLocalDecl env n && !(excludeAbbrevs && isAbbrev env n)
   let mut nodes : Array (Name × Bool) := #[]
   let mut edges : Array (Name × Name) := #[]
   for (name, cinfo) in env.constants.map₁ do
-    if !isLocalDecl env name then continue
+    if !shouldInclude name then continue
     let isThm := match cinfo with | .thmInfo _ => true | _ => false
     if onlyTheorems && !isThm then continue
     nodes := nodes.push (name, isThm)
     for dep in cinfo.getUsedConstantsAsSet do
-      if dep != name && isLocalDecl env dep then
+      if dep != name && shouldInclude dep then
         if !onlyTheorems || (env.find? dep).any (fun | .thmInfo _ => true | _ => false) then
           edges := edges.push (name, dep)
 
