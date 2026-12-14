@@ -25,10 +25,12 @@ theorem remove_rng (world chunkX chunkZ : u64) :
 theorem u64_divisible_by_pow2_of_ctz {x : u64} {k : Nat}
     (hk : k ≤ x.ctz.toNat) : 2 ^ k ∣ x.toNat := by
   rw [Nat.dvd_iff_mod_eq_zero, ← BitVec.toNat_setWidth]
-  have hzero : x.setWidth k = 0 :=
-    BitVec.eq_of_getLsbD_eq fun i hi => by
-      simp [BitVec.getLsbD_false_of_lt_ctz (x := x) (i := i) (by omega)]
-  simp [hzero]
+  suffices x.setWidth k = 0 by simp [this]
+  apply BitVec.eq_of_getLsbD_eq
+  intro i hi
+  simp [hi]
+  exact BitVec.getLsbD_false_of_lt_ctz (by omega)
+
 
 theorem odd_u64_decomp {a : u64} (ha : Odd a.toNat) :
     ∃ r : u64, a = 2 * r + 1 := by
@@ -38,14 +40,21 @@ theorem odd_u64_decomp {a : u64} (ha : Odd a.toNat) :
   rfl
 
 -- `32 * x` vanishes on the low `k + 5` bits whenever `2 ^ k ∣ x.toNat` and `k ≤ 59`
-theorem setWidth_32_mul_eq_zero {x : u64} {k : Nat}
-    (hk : k ≤ 59) (hdiv : 2 ^ k ∣ x.toNat) : (32 * x).setWidth (k + 5) = 0 := by
+theorem setWidth_32_mul_shiftLeft_eq_zero (x : u64) (k : Nat) :
+    (32 * (x <<< k)).setWidth (k + 5) = 0 := by
+  have hmul : (32 : u64) * (x <<< k) = (x <<< k) <<< 5 := by
+    apply BitVec.eq_of_toNat_eq
+    simp [Nat.shiftLeft_eq, mul_comm]
+  rw [hmul, ← BitVec.shiftLeft_add]
+  apply BitVec.eq_of_getLsbD_eq
+  intro i hi
+  simp [hi]
+
+theorem shiftLeft_ushiftRight_of_dvd {x : u64} {k : Nat}
+    (hdiv : 2 ^ k ∣ x.toNat) : (x >>> k) <<< k = x := by
   apply BitVec.eq_of_toNat_eq
-  have hdiv32 : 2 ^ (k + 5) ∣ (32 * x).toNat := by
-    rw [BitVec.toNat_mul, Nat.dvd_mod_iff (Nat.pow_dvd_pow 2 (by omega : k + 5 ≤ 64)),
-      Nat.pow_add, mul_comm]
-    exact Nat.mul_dvd_mul_left 32 hdiv
-  simpa [BitVec.toNat_setWidth] using Nat.mod_eq_zero_of_dvd hdiv32
+  rw [BitVec.toNat_shiftLeft, BitVec.toNat_ushiftRight, Nat.shiftLeft_eq,
+    Nat.shiftRight_eq_div_pow, Nat.div_mul_cancel hdiv, Nat.mod_eq_of_lt x.isLt]
 
 
 /--
@@ -70,24 +79,24 @@ Notice how we omitted the 1. The 1 is a barrier, so the number is an odd
 multiplier times an exponent.
 -/
 theorem strip_odd (x a : u64) {k : Nat}
-    (hk : k ≤ 59) (hdiv : 2 ^ k ∣ x.toNat) (ha : Odd a.toNat) :
-    (16 * x * a).setWidth (k + 5) = (16 * x).setWidth (k + 5) := by
+    (hk : k ≤ 59) (ha : Odd a.toNat) :
+    (16 * (x <<< k) * a).setWidth (k + 5) = (16 * (x <<< k)).setWidth (k + 5) := by
   obtain ⟨r, rfl⟩ := odd_u64_decomp ha
-  have h32 := setWidth_32_mul_eq_zero hk hdiv
   have hle : k + 5 ≤ 64 := by omega
-  rw [show 16 * x * (2 * r + 1) = 32 * x * r + 16 * x by ring,
-    BitVec.setWidth_add (32 * x * r) (16 * x) hle, BitVec.setWidth_mul (32 * x) r hle, h32]
+  have hsplit : 16 * (x <<< k) * (2 * r + 1) = 32 * (x <<< k) * r + 16 * (x <<< k) := by ring
+  rw [hsplit, BitVec.setWidth_add _ _ hle, BitVec.setWidth_mul _ _ hle,
+    setWidth_32_mul_shiftLeft_eq_zero]
   simp
 
+
 theorem two_adic_truncate (chunkX chunkZ a b : u64) {k : Nat}
-    (hk : k ≤ 59) (hx : 2 ^ k ∣ chunkX.toNat) (hz : 2 ^ k ∣ chunkZ.toNat)
-    (ha : Odd a.toNat) (hb : Odd b.toNat) :
-    (16 * chunkX * a + 16 * chunkZ * b).setWidth (k + 5) =
-      (16 * chunkX + 16 * chunkZ).setWidth (k + 5) := by
+    (hk : k ≤ 59) (ha : Odd a.toNat) (hb : Odd b.toNat) :
+    (16 * (chunkX <<< k) * a + 16 * (chunkZ <<< k) * b).setWidth (k + 5) =
+      (16 * (chunkX <<< k) + 16 * (chunkZ <<< k)).setWidth (k + 5) := by
   have hle : k + 5 ≤ 64 := by omega
-  rw [BitVec.setWidth_add (16 * chunkX * a) (16 * chunkZ * b) hle,
-    BitVec.setWidth_add (16 * chunkX) (16 * chunkZ) hle,
-    strip_odd chunkX a hk hx ha, strip_odd chunkZ b hk hz hb]
+  rw [BitVec.setWidth_add (16 * (chunkX <<< k) * a) (16 * (chunkZ <<< k) * b) hle,
+    BitVec.setWidth_add (16 * (chunkX <<< k)) (16 * (chunkZ <<< k)) hle,
+    strip_odd chunkX a hk ha, strip_odd chunkZ b hk hb]
 
 /--
 Whenever chunkX and chunkZ are both divisible by 2^k, you can directly recover
@@ -96,14 +105,18 @@ mask = 16 * chunkX + 16 * chunkZ.
 
 The theory behind it is, once again, 2-adic analysis and T-functions.
 -/
-public theorem lipschitz_bit_recovery (world chunkX chunkZ : u64) {k : Nat}
+theorem lipschitz_bit_recovery (world chunkX chunkZ : u64) {k : Nat}
     (hk : k ≤ 59) (hx : 2 ^ k ∣ chunkX.toNat) (hz : 2 ^ k ∣ chunkZ.toNat) :
     let D := decorationSeed world chunkX chunkZ
     let mask := 16 * chunkX + 16 * chunkZ
     (world >>> 5).toNat % 2 ^ k = ((D ^^^ mask) >>> 5).toNat % 2 ^ k := by
   intro D mask
   obtain ⟨a, b, ha, hb, hD⟩ := remove_rng world chunkX chunkZ
-  have htruncate := two_adic_truncate chunkX chunkZ a b hk hx hz ha hb
+
+  -- confirmation of our truncation by k + 5 works
+  have htruncate := by
+    have h := two_adic_truncate (chunkX >>> k) (chunkZ >>> k) a b hk ha hb
+    rwa [shiftLeft_ushiftRight_of_dvd hx, shiftLeft_ushiftRight_of_dvd hz] at h
 
   -- Linearize `decorationSeed` on the low `k + 5` bits
   have hlinearize :
