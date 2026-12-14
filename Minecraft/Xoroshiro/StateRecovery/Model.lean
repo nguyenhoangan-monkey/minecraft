@@ -95,10 +95,7 @@ def SolvesNamedMask (sys : LinearCarrySystem) (k : Nat) : Prop :=
   ∃ gs : List Nat, gs.length ≤ k ∧ SolvesNamedIndices sys gs
 
 -- suggested name: `guessIndicesExceptRegs7And11`
-def maskGuessIndices (mask : BitVec 768) : List Nat :=
-  (List.range 768).filter fun r =>
-    let reg := r / 64
-    reg != 7 && reg != 11 && mask.getLsbD ((11 - reg) * 64 + r % 64)
+abbrev maskGuessIndices := guessesFromMask
 
 /--
 Characterization of what we mean by "cost". Very useful for later proofs that
@@ -173,36 +170,27 @@ theorem rawCircOpt_valid :
     (rawCircOpt.any fun c => c.check xoroshiroSystem && c.guesses.length == 40) = true := by
   native_decide
 
-theorem exists_explicitCirc :
-    ∃ c, rawCircOpt = some c ∧ c.check xoroshiroSystem = true ∧ c.guesses.length = 40 := by
-  have h := rawCircOpt_valid
-  cases hopt : rawCircOpt with
-  | none => simp [hopt] at h
-  | some c =>
-    simp only [hopt, Option.any_some, Bool.and_eq_true, beq_iff_eq] at h
-    exact ⟨c, rfl, h.1, h.2⟩
+theorem option_isSome_of_any {α : Type*} {o : Option α} {p : α → Bool}
+    (h : o.any p = true) : o.isSome = true := by
+  cases o <;> simp_all
 
-theorem rawCircOpt_isSome : rawCircOpt.isSome = true := by
-  obtain ⟨c, hopt, _⟩ := exists_explicitCirc
-  simp [hopt]
+theorem option_get_of_any {α : Type*} {o : Option α} {p : α → Bool}
+    (h : o.any p = true) : p (o.get (option_isSome_of_any h)) = true := by
+  cases o <;> simp at h ⊢; exact h
+
+theorem rawCircOpt_isSome : rawCircOpt.isSome = true :=
+  option_isSome_of_any rawCircOpt_valid
 
 def explicitCirc : Circuit :=
   rawCircOpt.get rawCircOpt_isSome
 
-theorem explicitCirc_eq :
-    ∃ c, explicitCirc = c ∧ c.check xoroshiroSystem = true ∧ c.guesses.length = 40 := by
-  obtain ⟨c, hopt, hcheck, hlen⟩ := exists_explicitCirc
-  have hsome : some explicitCirc = some c :=
-    (Option.some_get rawCircOpt_isSome).trans hopt
-  exact ⟨c, Option.some.inj hsome, hcheck, hlen⟩
-
 theorem explicitCirc_check : explicitCirc.check xoroshiroSystem = true := by
-  obtain ⟨_, rfl, hcheck, _⟩ := explicitCirc_eq
-  exact hcheck
+  have h := option_get_of_any rawCircOpt_valid
+  simp_all [explicitCirc]
 
 theorem explicitCirc_guesses_len : explicitCirc.guesses.length = 40 := by
-  obtain ⟨_, rfl, _, hlen⟩ := explicitCirc_eq
-  exact hlen
+  have h := option_get_of_any rawCircOpt_valid
+  simp_all [explicitCirc]
 
 def explicitSol : BitReconstructor Xoroshiro 40 :=
   explicitCirc_guesses_len ▸ mkXoroshiroSolution explicitCirc explicitCirc_check
@@ -222,8 +210,7 @@ structure AffineBit (k : Nat) where
 
 def packOut2 (out : Out2) : BitVec 128 := out.1 ++ out.2
 
-def bvDot {n : Nat} (a b : BitVec n) : Bool :=
-  (List.range n).foldl (fun acc i => acc ^^ (a.getLsbD i && b.getLsbD i)) false
+abbrev bvDot {n : Nat} (a b : BitVec n) : Bool := gf2Dot a b
 
 def AffineBit.eval {k : Nat} (f : AffineBit k) (out : Out2) (w : BitVec k) : Bool :=
   bvDot f.obsMask (packOut2 out) ^^ bvDot f.guessMask w ^^ f.const

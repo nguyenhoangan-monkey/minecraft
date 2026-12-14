@@ -127,6 +127,15 @@ theorem add_indices_greedy (sys : LinearCarrySystem)
       · rw [hEq, rowSpan_cons]; order
       · rw [hEq, hrk, Submodule.finrank_sup_span_singleton hrU, List.length_cons]; omega
 
+theorem finrank_sup_codim_le {V : Type*} [AddCommGroup V] [Module (ZMod 2) V]
+    [Module.Finite (ZMod 2) V] {U W : Submodule (ZMod 2) V} (h : U ≤ W)
+    (D : Submodule (ZMod 2) V) :
+    Module.finrank (ZMod 2) ↥(W ⊔ D) + Module.finrank (ZMod 2) ↥U ≤
+      Module.finrank (ZMod 2) ↥W + Module.finrank (ZMod 2) ↥(U ⊔ D) := by
+  linarith [Submodule.finrank_sup_add_finrank_inf_eq U D,
+    Submodule.finrank_sup_add_finrank_inf_eq W D,
+    Submodule.finrank_mono (inf_le_inf_right D h)]
+
 /--
 Greedily replace an arbitrary linear subspace of guesses with individual
 named rows (wires) without increasing the total number of guesses.
@@ -164,9 +173,7 @@ theorem greedy_exchange_reachable (sys : LinearCarrySystem) (hwf : SystemWellFor
       · refine .head (.fire rel hmem (rowSpan_le_iff.mp ?_)) (hEq ▸ hreach2)
         rw [rowSpan_append]; order
       · simp only [List.length_append]
-        linarith [Submodule.finrank_sup_add_finrank_inf_eq (U ⊔ rowSpan sys add1) (carryDstSpan sys rel),
-          Submodule.finrank_sup_add_finrank_inf_eq W0 (carryDstSpan sys rel),
-          Submodule.finrank_mono (inf_le_inf_right (carryDstSpan sys rel) hadd1_le)]
+        linarith [hadd1_rank, hrank2, finrank_sup_codim_le hadd1_le (carryDstSpan sys rel)]
 
 /--
 With the application of Steinitz exchange lemma,
@@ -258,32 +265,22 @@ theorem markKnown_spec (sys : LinearCarrySystem) (rs : List Nat) (k : BitVec sys
     · simp only [hr, ↓reduceIte]
       specialize ih (k ||| (1#sys.nRows <<< r))
       cases h : markKnown sys.nRows rest (k ||| (1#sys.nRows <<< r)) with
-      | none =>
-        rw [h] at ih
-        intro hall
-        exact ih fun x hx => hall x (List.mem_cons_of_mem r hx)
+      | none => rw [h] at ih; exact fun hall => ih fun x hx => hall x (List.mem_cons_of_mem r hx)
       | some k' =>
         rw [h] at ih
         exact ⟨List.forall_mem_cons.mpr ⟨hr, ih.1⟩,
           by rw [ih.2, knownSubspace_or_one_shiftLeft sys k hr, rowSpan_cons, sup_assoc]⟩
     · simp only [hr, ↓reduceIte]
-      intro hall
-      exact hr (hall r (by simp))
+      exact fun hall => hr (hall r (by simp))
 
 theorem markKnown_of_inBounds (sys : LinearCarrySystem)
     (rs : List Nat) (k : BitVec sys.nRows) (hrs : ∀ r ∈ rs, r < sys.nRows) :
     ∃ k', markKnown sys.nRows rs k = some k' ∧
       knownSubspace sys k' = knownSubspace sys k ⊔ rowSpan sys rs := by
   have h := markKnown_spec sys rs k
-  cases hk : markKnown sys.nRows rs k with
-  | none => rw [hk] at h; exact absurd hrs h
-  | some k' => rw [hk] at h; exact ⟨k', rfl, h.2⟩
-
-@[simp] theorem hasCarry_eq_true {cs : List CarryRel} {rel : CarryRel} :
-    hasCarry cs rel = true ↔ rel ∈ cs := by
-  induction cs with
-  | nil => simp [hasCarry]
-  | cons c rest ih => simp only [hasCarry, List.mem_cons]; split <;> grind
+  cases hk : markKnown sys.nRows rs k <;> rw [hk] at h
+  · exact absurd hrs h
+  · exact ⟨_, rfl, h.2⟩
 
 theorem checkSteps_append (sys : LinearCarrySystem)
     (s1 s2 : List Step) {k k1 k2 : BitVec sys.nRows}
@@ -295,6 +292,12 @@ theorem checkSteps_append (sys : LinearCarrySystem)
   | cons s ss ih =>
     simp only [List.cons_append, checkSteps] at h1 ⊢
     cases hstep : checkStep sys k s <;> simp_all
+
+theorem checkSteps_snoc (sys : LinearCarrySystem)
+    (steps : List Step) (s : Step) {k k1 k2 : BitVec sys.nRows}
+    (h1 : checkSteps sys k steps = some k1) (h2 : checkStep sys k1 s = some k2) :
+    checkSteps sys k (steps ++ [s]) = some k2 :=
+  checkSteps_append sys steps [s] h1 (by simp [checkSteps, h2])
 
 -- suggested name: `checkedCircuit_of_linearCarry`
 
@@ -367,8 +370,8 @@ theorem synth_reachable_steps (sys : LinearCarrySystem) (hwf : SystemWellFormed 
             Step.inputs, Step.justified, carryInBounds], knownSubspace_or_one_shiftLeft sys kPre hb.1⟩
       obtain ⟨step, kNext, hstep', hkNext⟩ := hcarry
       exact ⟨steps1 ++ stepsPre ++ [step], kNext,
-        checkSteps_append sys (steps1 ++ stepsPre) [step]
-          (checkSteps_append sys steps1 stepsPre hcheck1 hcheckPre) (by simp [checkSteps, hstep']),
+        checkSteps_snoc sys (steps1 ++ stepsPre) step
+          (checkSteps_append sys steps1 stepsPre hcheck1 hcheckPre) hstep',
         by rw [hkNext, hsubPre, hkMid]⟩
 
 public theorem lcs_to_checked_circuit
@@ -394,9 +397,7 @@ theorem checkStep_sound (sys : LinearCarrySystem)
     (k k' : BitVec sys.nRows) (s : Step)
     (hstep : checkStep sys k s = some k') :
     Reachable sys (knownSubspace sys k) (knownSubspace sys k') := by
-  simp only [checkStep, Option.ite_none_right_eq_some, Option.some.injEq,
-    Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, and_assoc] at hstep
-  obtain ⟨hdst, hinputs, hjust, rfl⟩ := hstep
+  obtain ⟨hdst, hinputs, hjust, rfl⟩ := checkStep_eq_some_iff.mp hstep
   cases s with
   | xor dst srcs =>
     simp only [Step.dst, Step.inputs, Step.justified, beq_iff_eq] at hdst hinputs hjust ⊢
@@ -420,28 +421,18 @@ theorem checkSteps_sound (sys : LinearCarrySystem)
     (hcheck : checkSteps sys k steps = some k') :
     Reachable sys (knownSubspace sys k) (knownSubspace sys k') := by
   induction steps generalizing k with
-  | nil =>
-    obtain rfl : k = k' := by simpa [checkSteps] using hcheck
-    exact .refl
+  | nil => obtain rfl : k = k' := (by simpa [checkSteps] using hcheck); exact .refl
   | cons s ss ih =>
     simp only [checkSteps] at hcheck
     cases hstep : checkStep sys k s with
     | none => simp [hstep] at hcheck
-    | some kMid =>
-      exact (checkStep_sound sys k kMid s hstep).trans (ih kMid (by simpa [hstep] using hcheck))
+    | some kMid => exact (checkStep_sound sys k kMid s hstep).trans (ih kMid (by simpa [hstep] using hcheck))
 
 public theorem checked_circuit_to_lcs
     (sys : LinearCarrySystem) (circ : Circuit)
     (hcheck : circ.check sys = true) :
     SolvesNamedIndices sys circ.guesses := by
-  have hiff : circ.check sys = true ↔
-      ∃ k1 k2 k3,
-        markKnown sys.nRows sys.obs (0#sys.nRows) = some k1 ∧
-        markKnown sys.nRows circ.guesses k1 = some k2 ∧
-        checkSteps sys k2 circ.steps = some k3 ∧
-        ∀ t ∈ sys.targets, k3.getLsbD t = true := by
-    simp only [Circuit.check]; repeat (split <;> simp [*])
-  obtain ⟨k1, k2, k3, h1, h2, h3, htargets⟩ := hiff.mp hcheck
+  obtain ⟨k1, k2, k3, h1, h2, h3, htargets⟩ := Circuit.check_eq_true_iff.mp hcheck
   have hs1 := markKnown_spec sys sys.obs (0#sys.nRows); rw [h1] at hs1
   have hs2 := markKnown_spec sys circ.guesses k1; rw [h2] at hs2
   have hreach := checkSteps_sound sys circ.steps k2 k3 h3
@@ -479,16 +470,13 @@ public theorem circuit_check_gives_haveToGuess
   }, trivial⟩
 
 theorem xoroshiroSystem_wf : SystemWellFormed xoroshiroSystem := by
-  have hchain : ∀ rc rx ry rotX, rc < 12 → rx < 12 → ry < 12 →
-      ∀ rel ∈ carryChain rc rx ry rotX, carryInBounds 768 rel := by
-    intro rc rx ry rotX _ _ _ rel hrel
-    simp only [carryChain, List.mem_cons, List.mem_map, List.mem_range] at hrel
-    rcases hrel with rfl | ⟨k, hk, rfl⟩ <;> cases rotX <;> simp [carryInBounds] <;> omega
   refine ⟨fun r hr => ?_, fun r hr => ?_, ?_⟩
   · simp only [xoroshiroSystem, regIndices, List.mem_append, List.mem_range'] at hr ⊢; omega
   · simp only [xoroshiroSystem, regIndices, List.mem_append, List.mem_range'_1] at hr ⊢; omega
   · simp only [xoroshiroSystem, List.mem_append, or_assoc]
-    rintro rel (h | h | h | h) <;> refine hchain _ _ _ _ ?_ ?_ ?_ rel h <;> decide
+    rintro rel (h | h | h | h) <;>
+      (simp only [carryChain, List.mem_cons, List.mem_map, List.mem_range] at h
+       rcases h with rfl | ⟨k, hk, rfl⟩ <;> simp [carryInBounds]; omega)
 
 theorem obs_union_image_eq (sys : LinearCarrySystem) {gs₁ gs₂ : List Nat}
     (h : ∀ r, (r ∈ sys.obs ∨ r ∈ gs₁) ↔ (r ∈ sys.obs ∨ r ∈ gs₂)) :
@@ -519,7 +507,7 @@ theorem getLsbD_listToMask_fold (rs : List Nat) (acc : Mask) (j : Nat) :
 theorem mem_maskGuessIndices_listToMask {gs : List Nat}
     (hgs : ∀ r ∈ gs, r < 768) (r : Nat) :
     r ∈ maskGuessIndices (listToMask gs) ↔ r ∈ gs ∧ r / 64 ≠ 7 ∧ r / 64 ≠ 11 := by
-  simp only [maskGuessIndices, List.mem_filter, List.mem_range, Bool.and_eq_true,
+  simp only [maskGuessIndices, guessesFromMask, List.mem_filter, List.mem_range, Bool.and_eq_true,
     bne_iff_ne, ne_eq, listToMask, getLsbD_listToMask_fold,
     BitVec.getLsbD_zero, Bool.false_or, decide_eq_true_eq]
   constructor
