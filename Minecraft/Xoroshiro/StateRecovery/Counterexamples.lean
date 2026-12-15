@@ -273,8 +273,8 @@ def tetraUnrank2pow38Spec : AffineLUTSpec (2 ^ 38) 40 := ⟨tetraUnranker2pow38.
 
 /-! ## Tier 3: 148B Decomposition (`tetraN148 = 27 * 1311 * 2^22`) -/
 
-private abbrev gBit (i : Fin 40) : AffineBit 40 := guessBit i
-private abbrev oBit (i : Fin 128) : AffineBit 40 := obsBit i
+abbrev gBit (i : Fin 40) : AffineBit 40 := guessBit i
+abbrev oBit (i : Fin 128) : AffineBit 40 := obsBit i
 
 def pb38 (a : AffineBit 40) : AffineBit 40 := pullbackShears (shears38 false) a
 

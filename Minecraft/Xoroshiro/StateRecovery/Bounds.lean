@@ -17,7 +17,7 @@ theorem tetra_sub_2pow128_gt_inv_2pow40 :
   unfold tetraN
   norm_num
 
-private theorem tetra_hook (maxGates N : Nat) [NeZero N]
+theorem tetra_hook (maxGates N : Nat) [NeZero N]
     (U : VerifiedUnranker tetraWitness N)
     (spec : AffineLUTSpec N 40)
     (hcost : spec.gateCost ≤ maxGates) (heval : U.unrank = spec.eval) :
@@ -29,7 +29,7 @@ private theorem tetra_hook (maxGates N : Nat) [NeZero N]
   generalPrunedHook (ConcreteUFast maxGates) N 40 tetraCirc tetraCirc_check
     tetraCirc_guesses_len U ⟨spec, hcost, heval⟩
 
-private theorem john_seed_theoremTight_of_unranker (maxGates N : Nat) [NeZero N]
+theorem john_seed_theoremTight_of_unranker (maxGates N : Nat) [NeZero N]
     (hpos : 0 < N) (hlt : N < 2 ^ 40)
     (U : VerifiedUnranker tetraWitness N) (spec : AffineLUTSpec N 40)
     (hcost : spec.gateCost ≤ maxGates) (heval : U.unrank = spec.eval) :
