@@ -6,8 +6,8 @@ import Minecraft.Xoroshiro.StateRecovery.LinearCarry
 open scoped NNReal
 
 theorem ast_to_pruned {UFast : UnrankerClass} (hraw : AllowsRawUnrank UFast) {N : Nat} :
-    HaveToGuessXTimes next64Double ast N →
-    HaveToGuessXTimes next64Double (PrunedCircuitIRFast UFast) N := by
+    HaveToGuessXTimes originalNext64Pair ast N →
+    HaveToGuessXTimes originalNext64Pair (PrunedCircuitIRFast UFast) N := by
   have hsub : ∀ {N decode}, ast N decode → PrunedCircuitIRFast UFast N decode := by
     rintro _ _ ⟨circ, hcheck, hN, rfl⟩
     subst hN
@@ -21,20 +21,20 @@ public theorem haveToGuessXTimes_pruned_of_solvesLCS (UFast : UnrankerClass) :
     ast_to_pruned hraw (haveToGuessXTimes_of_solvesLCS k G hcard hsol)
 
 theorem not_secure_triple {Fast : DecoderXoro} {N : Nat} [NeZero N]
-    (hguess : HaveToGuessXTimes next64Double Fast N) :
+    (hguess : HaveToGuessXTimes originalNext64Pair Fast N) :
     ∀ ε : ℝ≥0, (ε : ℝ) < (N : ℝ)⁻¹ - ((2 ^ 64 : Nat) : ℝ)⁻¹ →
-      ¬ next64TripleGen.Secure (SingleShotAdmissible Fast next64TripleGen proj3to2) ε :=
-  fun ε hε => Bridge_NotSecureOfGuessBound next64Double Fast next64TripleGen proj3to2 N
+      ¬ next64TripleGen.Secure (SingleShotAdmissible Fast next64TripleGen firstTwoOfThree) ε :=
+  fun ε hε => notSecure_of_guessBound originalNext64Pair Fast next64TripleGen firstTwoOfThree N
     next64Triple_proj hguess ε
     (hε.trans_eq (by rw [advantageGap, card_In2, card_Out3]; push_cast; norm_num))
 
 public theorem calibration40 (UFast : UnrankerClass) :
     Conjecture1b_Calibration40 UFast := fun hraw =>
-  have hast : HaveToGuessXTimes next64Double ast (2 ^ 40) :=
+  have hast : HaveToGuessXTimes originalNext64Pair ast (2 ^ 40) :=
     explicitCirc_guesses_len ▸ circuit_check_gives_haveToGuess explicitCirc explicitCirc_check
   have hpruned := ast_to_pruned hraw hast
   ⟨⟨explicitCirc.guesses, explicitCirc_guesses_len.le,
-      checked_circuit_to_lcs xoroshiroSystem explicitCirc explicitCirc_check⟩,
+      linearCarry_of_checkedCircuit xoroshiroSystem explicitCirc explicitCirc_check⟩,
     hast, hpruned, not_secure_triple hpruned⟩
 
 theorem haveToGuessXTimes_of_verifiedUnranker
@@ -43,7 +43,7 @@ theorem haveToGuessXTimes_of_verifiedUnranker
     (hk : circ.guesses.length = k)
     (U : VerifiedUnranker (hk ▸ mkXoroshiroSolution circ h).witness N)
     (hfast : UFast N k U.unrank) :
-    HaveToGuessXTimes next64Double (PrunedCircuitIRFast UFast) N :=
+    HaveToGuessXTimes originalNext64Pair (PrunedCircuitIRFast UFast) N :=
   let sol := hk ▸ mkXoroshiroSolution circ h
   have hex s := U.unrank_surj _ _ (U.witness_valid s)
   ⟨{
@@ -54,11 +54,11 @@ theorem haveToGuessXTimes_of_verifiedUnranker
   }, trivial⟩
 
 public theorem generalPrunedHook (UFast : UnrankerClass) :
-    Conjecture1e_GeneralPrunedHook UFast := by
+    prunedHook_anyCertifiedVolume UFast := by
   intro N _ _ circ h hk U hfast
   have hguess := haveToGuessXTimes_of_verifiedUnranker circ h hk U hfast
   exact ⟨hguess, not_secure_triple hguess,
-    fun ε hε => Bridge_NotSecureOfGuessBound next64Double _ next64QuadrupleGen proj4to2 N
+    fun ε hε => notSecure_of_guessBound originalNext64Pair _ next64QuadrupleGen firstTwoOfFour N
       next64Quadruple_proj hguess ε
       (hε.trans_eq (by rw [advantageGap, card_In2, card_Out4]; push_cast; norm_num))⟩
 

@@ -2,43 +2,41 @@ module
 
 public import Minecraft.Xoroshiro.Circuit.IR
 
--- suggested name: `evalUInt64Lanes`
 
-@[expose] public def Circuit.evalUInt64 (sys : LinearCarrySystem) (c : Circuit)
+@[expose] public def Circuit.evalUInt64Lanes (sys : ArxGf2System) (c : Circuit)
     (obs : BitVec sys.obs.length) (guesses : Array UInt64) : Array UInt64 :=
   c.evalWord sys obs guesses
 
-def BitWordHom.u64ToBitVec : BitWordHom UInt64 (BitVec 64) where
+def bitWordHomomorphism.u64ToBitVec : bitWordHomomorphism UInt64 (BitVec 64) where
   toFun x  := x.toBitVec
-  map_zero := by simp [BitWord.zero]
-  map_band := fun _ _ => by simp [BitWord.band]
-  map_bor  := fun _ _ => by simp [BitWord.bor]
-  map_bxor := fun _ _ => by simp [BitWord.bxor]
+  map_zero := by simp [BitCarrier.zero]
+  map_band := fun _ _ => by simp [BitCarrier.band]
+  map_bor  := fun _ _ => by simp [BitCarrier.bor]
+  map_bxor := fun _ _ => by simp [BitCarrier.bxor]
 
 public theorem Circuit.evalState_u64_toBitVec
-    (sys : LinearCarrySystem) (c : Circuit)
+    (sys : ArxGf2System) (c : Circuit)
     (obsBit : Nat → UInt64) (guessBit : Nat → UInt64) :
     let stU := c.evalState sys obsBit guessBit
     let stB := c.evalState sys (fun i => (obsBit i).toBitVec) (fun i => (guessBit i).toBitVec)
-    stU.size = stB.size ∧ ∀ r, (getAt stU r 0).toBitVec = getAt stB r (0#64) :=
-  Circuit.evalState_hom BitWordHom.u64ToBitVec sys c obsBit guessBit
+    stU.size = stB.size ∧ ∀ r, (arrayGetD stU r 0).toBitVec = arrayGetD stB r (0#64) :=
+  Circuit.evalState_hom bitWordHomomorphism.u64ToBitVec sys c obsBit guessBit
 
 public theorem Circuit.evalState_u64_getLsbD
-    (sys : LinearCarrySystem) (c : Circuit)
+    (sys : ArxGf2System) (c : Circuit)
     (obsBit guessBit : Nat → UInt64) (j : Nat) :
     let stU := c.evalState sys obsBit guessBit
     let stBool := c.evalState sys
       (fun i => (obsBit i).toBitVec.getLsbD j)
       (fun i => (guessBit i).toBitVec.getLsbD j)
-    ∀ r, (getAt stU r 0).toBitVec.getLsbD j = getAt stBool r false := by
+    ∀ r, (arrayGetD stU r 0).toBitVec.getLsbD j = arrayGetD stBool r false := by
   intro _ _ r
   rw [(c.evalState_u64_toBitVec sys obsBit guessBit).2 r,
       (c.evalState_getLsbD (lane := 64) sys (fun i => (obsBit i).toBitVec)
         (fun i => (guessBit i).toBitVec) j).2 r]
 
--- suggested name: `bitslicedLaneMasks`
 
-public def laneMasks64 : Array UInt64 := #[
+public def bitslicedLaneMasks : Array UInt64 := #[
   0xaaaaaaaaaaaaaaaa, -- bit 0
   0xcccccccccccccccc, -- bit 1
   0xf0f0f0f0f0f0f0f0, -- bit 2
@@ -52,12 +50,12 @@ public def laneMasks64 : Array UInt64 := #[
     let mut acc : BitVec words.size := 0#words.size
     let shift := UInt64.ofNat lane
     for i in [:words.size] do
-      let bit := (((getAt words i 0) >>> shift) &&& 1) == 1
-      acc := setBitZero acc i bit
+      let bit := (((arrayGetD words i 0) >>> shift) &&& 1) == 1
+      acc := writeBit acc i bit
     return acc
 
 @[expose] public def Circuit.solveAllUInt64 {α : Type}
-    (sys : LinearCarrySystem) (c : Circuit)
+    (sys : ArxGf2System) (c : Circuit)
     (obs : BitVec sys.obs.length)
     (accept : BitVec sys.targets.length → Option α) : List α :=
   Id.run do
@@ -71,11 +69,11 @@ public def laneMasks64 : Array UInt64 := #[
       let mut gWords : Array UInt64 := Array.mkEmpty k
       for b in [:k] do
         let w : UInt64 :=
-          if b < 6 then getAt laneMasks64 b 0
+          if b < 6 then arrayGetD bitslicedLaneMasks b 0
           else if ((base >>> b) &&& 1) == 1 then 0xffffffffffffffff
           else 0
         gWords := gWords.push w
-      let outWords := c.evalUInt64 sys obs gWords
+      let outWords := c.evalUInt64Lanes sys obs gWords
       for lane in [:lanes] do
         let cand := extractLane64 outWords lane
         let cand' : BitVec sys.targets.length := BitVec.setWidth sys.targets.length cand
@@ -83,10 +81,9 @@ public def laneMasks64 : Array UInt64 := #[
           results := hit :: results
     return results.reverse
 
--- suggested name: `emitCudaBitslicedKernel`
 
-@[expose] public def Circuit.emitCudaBitsliced
-    (sys : LinearCarrySystem) (c : Circuit)
+@[expose] public def Circuit.emitCudaBitslicedKernel
+    (sys : ArxGf2System) (c : Circuit)
     (fnName : String)
     (rowIdent : Nat → String)
     (wordType : String := "uint64_t") : String :=

@@ -7,12 +7,11 @@ public import Cslib.Crypto.Primitives.PRG.Basic
 public import Minecraft.Reference
 public import Minecraft.Reconstructor
 
--- suggested name: `SeedPair`, `TwoOutputs`, `ThreeOutputs`, `FourOutputs`, `XoroshiroState`
-public abbrev In2  := u64 × u64
-public abbrev Out2 := u64 × u64
-public abbrev Out3 := u64 × u64 × u64
-public abbrev Out4 := u64 × u64 × u64 × u64
-public abbrev State := Out2
+public abbrev SeedPair  := u64 × u64
+public abbrev TwoOutputs := u64 × u64
+public abbrev ThreeOutputs := u64 × u64 × u64
+public abbrev FourOutputs := u64 × u64 × u64 × u64
+public abbrev XoroshiroState := TwoOutputs
 
 -- A 2-input to 2-output map is bijective, so every output pair has an input.
 -- A third output guessed with no knowledge of the RNG is right with probability 1/2^64.
@@ -20,18 +19,16 @@ public abbrev State := Out2
 -- 2^39 from 2^40 - 1. A fourth output resolves that to one case, probability 1/2^64.
 
 
--- suggested name: `originalNext64Pair`
-public def next64Double (s : In2) : Out2 :=
+public def originalNext64Pair (s : SeedPair) : TwoOutputs :=
   (do
     let out1 ← next64
     let out2 ← next64
     return (out1, out2)
   ).run' s
 public theorem «next64Double_iff_From2NextLongs» :
-  next64Double = From2NextLongs := by rfl
+  originalNext64Pair = From2NextLongs := by rfl
 
--- suggested name: `next64DoubleThenOne`
-public def next64Triple (s : In2) : Out3 :=
+public def next64DoubleThenOne (s : SeedPair) : ThreeOutputs :=
   (do
     let out1 ← next64
     let out2 ← next64
@@ -39,12 +36,11 @@ public def next64Triple (s : In2) : Out3 :=
     return (out1, out2, out3)
   ).run' s
 theorem next64Triple_fst : ∀ s,
-    (next64Triple s).1 = (next64Double s).1 ∧
-    (next64Triple s).2.1 = (next64Double s).2 :=
+    (next64DoubleThenOne s).1 = (originalNext64Pair s).1 ∧
+    (next64DoubleThenOne s).2.1 = (originalNext64Pair s).2 :=
   fun _ => ⟨rfl, rfl⟩
 
--- suggested name: `next64DoubleThenTwo`
-public def next64Quadruple (s : In2) : Out4 :=
+public def next64DoubleThenTwo (s : SeedPair) : FourOutputs :=
   (do
     let out1 ← next64
     let out2 ← next64
@@ -53,47 +49,45 @@ public def next64Quadruple (s : In2) : Out4 :=
     return (out1, out2, out3, out4)
   ).run' s
 theorem next64Quadruple_fst : ∀ s,
-    (next64Quadruple s).1 = (next64Double s).1 ∧
-    (next64Quadruple s).2.1 = (next64Double s).2 :=
+    (next64DoubleThenTwo s).1 = (originalNext64Pair s).1 ∧
+    (next64DoubleThenTwo s).2.1 = (originalNext64Pair s).2 :=
   fun _ => ⟨rfl, rfl⟩
 
--- suggested name: `next64Quadruple_extends_triple`
-theorem next64Quadruple_fst3 : ∀ s,
-    (next64Quadruple s).1 = (next64Triple s).1 ∧
-    (next64Quadruple s).2.1 = (next64Triple s).2.1 ∧
-    (next64Quadruple s).2.2.1 = (next64Triple s).2.2 :=
+theorem next64Quadruple_extends_triple : ∀ s,
+    (next64DoubleThenTwo s).1 = (next64DoubleThenOne s).1 ∧
+    (next64DoubleThenTwo s).2.1 = (next64DoubleThenOne s).2.1 ∧
+    (next64DoubleThenTwo s).2.2.1 = (next64DoubleThenOne s).2.2 :=
   fun _ => ⟨rfl, rfl, rfl⟩
 
--- suggested name: `firstTwoOfThree`, `firstTwoOfFour`
-public abbrev proj3to2 (o : Out3) : Out2 := (o.1, o.2.1)
-public abbrev proj4to2 (o : Out4) : Out2 := (o.1, o.2.1)
+public abbrev firstTwoOfThree (o : ThreeOutputs) : TwoOutputs := (o.1, o.2.1)
+public abbrev firstTwoOfFour (o : FourOutputs) : TwoOutputs := (o.1, o.2.1)
 
-public theorem next64Triple_proj (s : In2) :
-    proj3to2 (next64Triple s) = next64Double s := by rfl
+public theorem next64Triple_proj (s : SeedPair) :
+    firstTwoOfThree (next64DoubleThenOne s) = originalNext64Pair s := by rfl
 
-public theorem next64Quadruple_proj (s : In2) :
-    proj4to2 (next64Quadruple s) = next64Double s := by rfl
+public theorem next64Quadruple_proj (s : SeedPair) :
+    firstTwoOfFour (next64DoubleThenTwo s) = originalNext64Pair s := by rfl
 
 
 -- Civilian hypothesis: seed recovery in strictly fewer than 2^40 guesses.
 public abbrev DecoderXoro :=
-  DecoderClass In2 Out2
+  perGuessCostClass SeedPair TwoOutputs
 
 abbrev BoundedDecoderXoro
-    (From2NextLongs : In2 → Out2) (Bound : DecoderXoro) (N : Nat) :=
-  BoundedReconstructor From2NextLongs Bound N
+    (From2NextLongs : SeedPair → TwoOutputs) (Bound : DecoderXoro) (N : Nat) :=
+  costBoundedReconstructor From2NextLongs Bound N
 
 public def Hypothesis_Sub2pow40
-    (From2NextLongs : In2 → Out2) (Fast : DecoderXoro) : Prop :=
+    (From2NextLongs : SeedPair → TwoOutputs) (Fast : DecoderXoro) : Prop :=
   ∃ (N : Nat), 0 < N ∧ N < 2 ^ 40 ∧
     HaveToGuessXTimes From2NextLongs Fast N
 
 public abbrev Hypothesis_2pow40_sub1
-    (From2NextLongs : In2 → Out2) (Fast : DecoderXoro) : Prop :=
+    (From2NextLongs : SeedPair → TwoOutputs) (Fast : DecoderXoro) : Prop :=
   HaveToGuessXTimes From2NextLongs Fast (2 ^ 40 - 1)
 
 public abbrev Hypothesis_2pow39
-    (From2NextLongs : In2 → Out2) (Fast : DecoderXoro) : Prop :=
+    (From2NextLongs : SeedPair → TwoOutputs) (Fast : DecoderXoro) : Prop :=
   HaveToGuessXTimes From2NextLongs Fast (2 ^ 39)
 
 
@@ -101,14 +95,13 @@ open Cslib.Crypto.PRG
 open Cslib.Probability.PMF
 open scoped NNReal
 
--- suggested name: `singleGuessPrgToOneWay`
 -- CSlib `PRGToOneWay`: one guess `g : Fin N`, one `decode`, then test `G`.
-noncomputable def singleGuessAdversary
+noncomputable def singleGuessPrgToOneWay
     {Out : Type*} [DecidableEq Out]
     {N : Nat} [NeZero N]
-    (G : Generator In2 Out)
-    (proj2 : Out → Out2)
-    (decode : Out2 → Fin N → In2) : Adversary Out :=
+    (G : Generator SeedPair Out)
+    (proj2 : Out → TwoOutputs)
+    (decode : TwoOutputs → Fin N → SeedPair) : Adversary Out :=
   fun out =>
     (uniformOfFintype (Fin N)).map fun g =>
       decide (G (decode (proj2 out) g) = out)
@@ -119,10 +112,10 @@ noncomputable def singleGuessAdversary
 public def SingleShotAdmissible
     {Out : Type*} [DecidableEq Out]
     (Fast : DecoderXoro)
-    (G : Generator In2 Out)
-    (proj2 : Out → Out2) : Adversary Out → Prop :=
-  fun adv => ∃ (N : Nat) (_ : NeZero N) (decode : Out2 → Fin N → In2),
-    Fast N decode ∧ adv = singleGuessAdversary G proj2 decode
+    (G : Generator SeedPair Out)
+    (proj2 : Out → TwoOutputs) : Adversary Out → Prop :=
+  fun adv => ∃ (N : Nat) (_ : NeZero N) (decode : TwoOutputs → Fin N → SeedPair),
+    Fast N decode ∧ adv = singleGuessPrgToOneWay G proj2 decode
 
 
 -- Military hypothesis: the same recovery bound, restricted to CSlib's cost model.
@@ -132,14 +125,14 @@ public def SingleShotAdmissible
 -- real 3-output sequences apart from random ones
 -- with an advantage greater than that threshold.
 public def Next64Twice
-    (From3NextLongs : Generator In2 Out3)
+    (From3NextLongs : Generator SeedPair ThreeOutputs)
     (Fast : DecoderXoro) (N : Nat) : Prop :=
   ∀ ε : ℝ≥0, (ε : ℝ) < (N : ℝ)⁻¹ - ((2 ^ 64 : Nat) : ℝ)⁻¹ →
     ¬ From3NextLongs.Secure
         (SingleShotAdmissible Fast From3NextLongs (fun o => (o.1, o.2.1))) ε
 
 public abbrev Next64Twice_2pow39
-    (From3NextLongs : Generator In2 Out3)
+    (From3NextLongs : Generator SeedPair ThreeOutputs)
     (Fast : DecoderXoro) : Prop :=
   Next64Twice From3NextLongs Fast (2 ^ 39)
 
@@ -147,17 +140,17 @@ public abbrev Next64Twice_2pow39
 -- real 4-output sequences apart from random ones
 -- with an advantage strictly greater than 1 / 2^40
 public def Next64Twice_2pow40_sub1
-    (From4NextLongs : Generator In2 Out4)
+    (From4NextLongs : Generator SeedPair FourOutputs)
     (Fast : DecoderXoro) : Prop :=
   ¬ From4NextLongs.Secure
       (SingleShotAdmissible Fast From4NextLongs (fun o => (o.1, o.2.1)))
       ((2 ^ 40 : ℝ≥0)⁻¹)
 
 
-@[expose] public def ProjectsTo {Out : Type*} (G : Generator In2 Out) (proj2 : Out → Out2) (f : In2 → Out2) : Prop :=
+@[expose] public def ProjectsTo {Out : Type*} (G : Generator SeedPair Out) (proj2 : Out → TwoOutputs) (f : SeedPair → TwoOutputs) : Prop :=
   ∀ s, proj2 (G s) = f s
 
-def RecoversIn {N : Nat} (decode : Out2 → Fin N → In2) (f : In2 → Out2) : Prop :=
+def RecoversIn {N : Nat} (decode : TwoOutputs → Fin N → SeedPair) (f : SeedPair → TwoOutputs) : Prop :=
   ∀ s, ∃ g : Fin N, decode (f s) g = s
 
 def RejectsOutOfRange
@@ -165,7 +158,7 @@ def RejectsOutOfRange
   ∀ out, out ∉ Set.range G → adv out true = 0
 
 @[expose] public noncomputable def advantageGap (Out : Type*) [Fintype Out] (N : Nat) : ℝ :=
-  (N : ℝ)⁻¹ - (Fintype.card In2 : ℝ) / (Fintype.card Out : ℝ)
+  (N : ℝ)⁻¹ - (Fintype.card SeedPair : ℝ) / (Fintype.card Out : ℝ)
 
 
 /--
@@ -178,26 +171,26 @@ at random hits go with probability 1/"bound"
 -/
 theorem probability_gt_1_over_bound
     {Out : Type*} [Fintype Out] [Nonempty Out] [DecidableEq Out]
-    (From2NextLongs : In2 → Out2)
-    (G : Generator In2 Out)
-    (proj2 : Out → Out2)
+    (From2NextLongs : SeedPair → TwoOutputs)
+    (G : Generator SeedPair Out)
+    (proj2 : Out → TwoOutputs)
     {N : Nat} [NeZero N]
-    (decode : Out2 → Fin N → In2)
+    (decode : TwoOutputs → Fin N → SeedPair)
     (hproj : ProjectsTo G proj2 From2NextLongs)
     (hrec : RecoversIn decode From2NextLongs) :
     (N : ℝ)⁻¹ ≤
-      (G.realExperiment (singleGuessAdversary G proj2 decode) true).toReal := by
-  have hpt : ∀ s : In2,
-      (N : ENNReal)⁻¹ ≤ singleGuessAdversary G proj2 decode (G s) true := by
+      (G.realExperiment (singleGuessPrgToOneWay G proj2 decode) true).toReal := by
+  have hpt : ∀ s : SeedPair,
+      (N : ENNReal)⁻¹ ≤ singleGuessPrgToOneWay G proj2 decode (G s) true := by
     intro s
     obtain ⟨g₀, hg₀⟩ := hrec s
-    rw [singleGuessAdversary, PMF.map_apply]
+    rw [singleGuessPrgToOneWay, PMF.map_apply]
     refine le_trans ?_ (le_tsum _ g₀)
     simp [hproj s, hg₀, uniformOfFintype_apply]
   have hENN : (N : ENNReal)⁻¹ ≤
-      G.realExperiment (singleGuessAdversary G proj2 decode) true := by
+      G.realExperiment (singleGuessPrgToOneWay G proj2 decode) true := by
     rw [Generator.realExperiment, Generator.outputDist, PMF.bind_map, PMF.bind_apply,
-      ← one_mul (N : ENNReal)⁻¹, ← PMF.tsum_coe (uniformOfFintype In2),
+      ← one_mul (N : ENNReal)⁻¹, ← PMF.tsum_coe (uniformOfFintype SeedPair),
       ← ENNReal.tsum_mul_right]
     exact tsum_le_tsum fun s => by gcongr; exact hpt s
   simpa using ENNReal.toReal_mono (PMF.apply_ne_top _ _) hENN
@@ -244,20 +237,20 @@ though this depends on our proofs and invariants discovered
 -/
 theorem probability_lt_input_over_output
     {Out : Type*} [Fintype Out] [Nonempty Out] [DecidableEq Out]
-    (G : Generator In2 Out)
-    (proj2 : Out → Out2)
+    (G : Generator SeedPair Out)
+    (proj2 : Out → TwoOutputs)
     {N : Nat} [NeZero N]
-    (decode : Out2 → Fin N → In2) :
-    (Generator.idealExperiment (singleGuessAdversary G proj2 decode) true).toReal ≤
-      (Fintype.card In2 : ℝ) / (Fintype.card Out : ℝ) := by
+    (decode : TwoOutputs → Fin N → SeedPair) :
+    (Generator.idealExperiment (singleGuessPrgToOneWay G proj2 decode) true).toReal ≤
+      (Fintype.card SeedPair : ℝ) / (Fintype.card Out : ℝ) := by
   refine idealExperiment_le_of_support_range G _ fun out hout => ?_
-  rw [singleGuessAdversary, PMF.map_apply]
+  rw [singleGuessPrgToOneWay, PMF.map_apply]
   exact tsum_eq_zero_iff.mpr fun g => by
     simp [show G (decode (proj2 out) g) ≠ out from fun heq => hout ⟨_, heq⟩]
 
 /--
 Isolates the pure information-theoretic math
-(no complexity classes, no BoundedReconstructor, no G.Secure,
+(no complexity classes, no costBoundedReconstructor, no G.Secure,
 no proof by contradiction). this makes the proof below much simpler.
 
 Essentially it's a synthesis of:
@@ -266,31 +259,30 @@ Essentially it's a synthesis of:
 -/
 theorem advantage_singleGuess_ge
     {Out : Type*} [Fintype Out] [Nonempty Out] [DecidableEq Out]
-    (From2NextLongs : In2 → Out2)
-    (G : Generator In2 Out)
-    (proj2 : Out → Out2)
+    (From2NextLongs : SeedPair → TwoOutputs)
+    (G : Generator SeedPair Out)
+    (proj2 : Out → TwoOutputs)
     {N : Nat} [NeZero N]
-    (decode : Out2 → Fin N → In2)
+    (decode : TwoOutputs → Fin N → SeedPair)
     (hproj : ProjectsTo G proj2 From2NextLongs)
     (hrec : RecoversIn decode From2NextLongs) :
     advantageGap Out N ≤
-      G.advantage (singleGuessAdversary G proj2 decode) :=
+      G.advantage (singleGuessPrgToOneWay G proj2 decode) :=
   (sub_le_sub
     (probability_gt_1_over_bound From2NextLongs G proj2 decode hproj hrec)
     (probability_lt_input_over_output G proj2 decode)).trans (le_abs_self _)
 
--- suggested name: `notSecure_of_guessBound`
 /--
 combining both, it mean that Having an guess bound N recovery algorithm
 automatically means we found an advantage of
 1/"bound" - "all the valid inputs"/"all outputs, including flawed"
 -/
-public theorem Bridge_NotSecureOfGuessBound
+public theorem notSecure_of_guessBound
     {Out : Type*} [Fintype Out] [Nonempty Out] [DecidableEq Out]
-    (From2NextLongs : In2 → Out2)
+    (From2NextLongs : SeedPair → TwoOutputs)
     (Fast : DecoderXoro)
-    (G : Generator In2 Out)
-    (proj2 : Out → Out2)
+    (G : Generator SeedPair Out)
+    (proj2 : Out → TwoOutputs)
     (N : Nat) [NeZero N]
     (hproj : ProjectsTo G proj2 From2NextLongs)
     (hguess : HaveToGuessXTimes From2NextLongs Fast N)
@@ -312,10 +304,10 @@ then no fast N -guess recovery algorithm exists.
 -/
 theorem not_haveToGuess_of_secure
     {Out : Type*} [Fintype Out] [Nonempty Out] [DecidableEq Out]
-    (From2NextLongs : In2 → Out2)
+    (From2NextLongs : SeedPair → TwoOutputs)
     (Fast : DecoderXoro)
-    (G : Generator In2 Out)
-    (proj2 : Out → Out2)
+    (G : Generator SeedPair Out)
+    (proj2 : Out → TwoOutputs)
     (N : Nat) [NeZero N]
     (hproj : ProjectsTo G proj2 From2NextLongs)
     (ε : ℝ≥0)
@@ -323,45 +315,42 @@ theorem not_haveToGuess_of_secure
     (hsec : G.Secure (SingleShotAdmissible Fast G proj2) ε) :
     ¬ HaveToGuessXTimes From2NextLongs Fast N :=
   fun hguess =>
-    Bridge_NotSecureOfGuessBound From2NextLongs Fast G proj2 N hproj hguess ε hε hsec
+    notSecure_of_guessBound From2NextLongs Fast G proj2 N hproj hguess ε hε hsec
 
 
--- suggested name: `fintypeCard_u64`
-theorem card_u64 : Fintype.card u64 = 2 ^ 64 := by
+theorem fintypeCard_u64 : Fintype.card u64 = 2 ^ 64 := by
   rw [Fintype.card_congr ⟨BitVec.toFin, BitVec.ofFin, fun _ => rfl, fun _ => rfl⟩, Fintype.card_fin]
 
-public theorem card_In2 : Fintype.card In2 = 2 ^ 128 := by
-  simp only [In2, Fintype.card_prod, card_u64]; norm_num
+public theorem card_In2 : Fintype.card SeedPair = 2 ^ 128 := by
+  simp only [SeedPair, Fintype.card_prod, fintypeCard_u64]; norm_num
 
-public theorem card_Out3 : Fintype.card Out3 = 2 ^ 192 := by
-  simp only [Out3, Fintype.card_prod, card_u64]; norm_num
+public theorem card_Out3 : Fintype.card ThreeOutputs = 2 ^ 192 := by
+  simp only [ThreeOutputs, Fintype.card_prod, fintypeCard_u64]; norm_num
 
-public theorem card_Out4 : Fintype.card Out4 = 2 ^ 256 := by
-  simp only [Out4, Fintype.card_prod, card_u64]; norm_num
+public theorem card_Out4 : Fintype.card FourOutputs = 2 ^ 256 := by
+  simp only [FourOutputs, Fintype.card_prod, fintypeCard_u64]; norm_num
 
-@[expose] public def next64TripleGen : Generator In2 Out3 := ⟨next64Triple⟩
-@[expose] public def next64QuadrupleGen : Generator In2 Out4 := ⟨next64Quadruple⟩
+@[expose] public def next64TripleGen : Generator SeedPair ThreeOutputs := ⟨next64DoubleThenOne⟩
+@[expose] public def next64QuadrupleGen : Generator SeedPair FourOutputs := ⟨next64DoubleThenTwo⟩
 
--- suggested name: `notSecure_of_hypothesis_2pow39`
-theorem Bridge_2pow39 (Fast : DecoderXoro) :
-    Hypothesis_2pow39 next64Double Fast →
+theorem notSecure_of_hypothesis_2pow39 (Fast : DecoderXoro) :
+    Hypothesis_2pow39 originalNext64Pair Fast →
     Next64Twice_2pow39 next64TripleGen Fast := by
   intro hguess ε hε
   have : NeZero (2 ^ 39) := ⟨by norm_num⟩
-  refine Bridge_NotSecureOfGuessBound
-    next64Double Fast next64TripleGen proj3to2 (2 ^ 39)
+  refine notSecure_of_guessBound
+    originalNext64Pair Fast next64TripleGen firstTwoOfThree (2 ^ 39)
     next64Triple_proj hguess ε ?_
   rw [advantageGap, card_In2, card_Out3]
   push_cast at hε ⊢; norm_num at hε ⊢; linarith
 
--- suggested name: `notSecure_of_hypothesis_below_2pow40`
-theorem Bridge_Sub2pow40 (Fast : DecoderXoro) :
-    Hypothesis_Sub2pow40 next64Double Fast →
+theorem notSecure_of_hypothesis_below_2pow40 (Fast : DecoderXoro) :
+    Hypothesis_Sub2pow40 originalNext64Pair Fast →
     Next64Twice_2pow40_sub1 next64QuadrupleGen Fast := by
   rintro ⟨N, hNpos, hNlt, hguess⟩
   have : NeZero N := ⟨by omega⟩
-  refine Bridge_NotSecureOfGuessBound
-    next64Double Fast next64QuadrupleGen proj4to2 N
+  refine notSecure_of_guessBound
+    originalNext64Pair Fast next64QuadrupleGen firstTwoOfFour N
     next64Quadruple_proj hguess ((2 ^ 40 : ℝ≥0)⁻¹) ?_
   have hinv : (((2 ^ 40 - 1 : Nat) : ℝ))⁻¹ ≤ (N : ℝ)⁻¹ :=
     (inv_le_inv₀ (by norm_num) (Nat.cast_pos.mpr hNpos)).mpr
@@ -369,9 +358,8 @@ theorem Bridge_Sub2pow40 (Fast : DecoderXoro) :
   rw [advantageGap, card_In2, card_Out4]
   push_cast at hinv ⊢; norm_num at hinv ⊢; linarith
 
--- suggested name: `notSecure_of_hypothesis_2pow40_sub_one`
-theorem Bridge_2pow40_sub1 (Fast : DecoderXoro) :
-    Hypothesis_2pow40_sub1 next64Double Fast →
+theorem notSecure_of_hypothesis_2pow40_sub_one (Fast : DecoderXoro) :
+    Hypothesis_2pow40_sub1 originalNext64Pair Fast →
     Next64Twice_2pow40_sub1 next64QuadrupleGen Fast :=
-  fun hguess => Bridge_Sub2pow40 Fast
+  fun hguess => notSecure_of_hypothesis_below_2pow40 Fast
     ⟨2 ^ 40 - 1, by norm_num, by norm_num, hguess⟩

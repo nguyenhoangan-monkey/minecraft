@@ -33,7 +33,7 @@ def tri3Bit : AffineBit 40 := mkBit 0x0021000000#40
 def tri4Bit : AffineBit 40 := mkBit 0x8000001000#40
 def tri5Bit : AffineBit 40 := mkBit 0x0000001000#40 0x00000000000000000002000000000000#128
 
-theorem satisfiesPolytope_tetraConstraints_iff (out : Out2) (w : BitVec 40) :
+theorem satisfiesPolytope_tetraConstraints_iff (out : TwoOutputs) (w : BitVec 40) :
     SatisfiesPolytope tetraConstraints out w ↔
       InTriangle (tri0Bit.eval out w) (tri1Bit.eval out w) ∧
       InTriangle (tri2Bit.eval out w) (tri3Bit.eval out w) ∧
@@ -51,18 +51,18 @@ def shears6 : List ShearStep :=
 
 def perm6 : Fin 40 ≃ Fin 40 := permOfList (completePerm 40 [23, 19, 25, 29, 39, 12])
 
-def totalEquiv (out : Out2) : BitVec 40 ≃ BitVec 6 × BitVec 34 :=
+def totalEquiv (out : TwoOutputs) : BitVec 40 ≃ BitVec 6 × BitVec 34 :=
   (applyShears shears6 out).trans ((bvPermEquiv perm6).trans (bvSplitEquiv 6 34))
 
 def Valid6 (u : BitVec 6) : Bool :=
   !(u.getLsbD 0 && u.getLsbD 1) && !(u.getLsbD 2 && u.getLsbD 3) && !(u.getLsbD 4 && u.getLsbD 5)
 
-theorem totalEquiv_coord (out : Out2) (w : BitVec 40) (j : Nat) (hj : j < 6) :
+theorem totalEquiv_coord (out : TwoOutputs) (w : BitVec 40) (j : Nat) (hj : j < 6) :
     (totalEquiv out w).1.getLsbD j = (applyShears shears6 out w).getLsbD (perm6 ⟨j, by omega⟩).1 := by
   simp only [totalEquiv, Equiv.trans_apply]
   rw [getLsbD_bvSplitEquiv_fst 6 34 _ j hj, getLsbD_bvPermEquiv perm6 _ j (by omega)]
 
-theorem satisfiesPolytope_iff_valid6 (out : Out2) (w : BitVec 40) :
+theorem satisfiesPolytope_iff_valid6 (out : TwoOutputs) (w : BitVec 40) :
     SatisfiesPolytope tetraConstraints out w ↔ Valid6 (totalEquiv out w).1 = true := by
   rw [satisfiesPolytope_tetraConstraints_iff]
   simp (disch := decide) only [Valid6, InTriangle, Bool.and_eq_true, Bool.not_eq_true', and_assoc,
@@ -78,7 +78,7 @@ theorem satisfiesPolytope_iff_valid6 (out : Out2) (w : BitVec 40) :
 
 @[expose] public def tetraN : Nat := 27 * 2 ^ 34
 
-theorem tetraVolume_eq (out : Out2) :
+theorem tetraVolume_eq (out : TwoOutputs) :
     (Finset.univ.filter fun w : BitVec 40 => SatisfiesPolytope tetraConstraints out w).card =
       tetraN := by
   calc
@@ -164,12 +164,12 @@ def checkCoupledDecomp38 (gs : List Nat) : Bool :=
   (affineToRowVec gs c9e3 == combine6 0b000111#6 rel9a rel9b) &&
   cert3.check gs && cert5.check gs
 
-def SatisfiesDecomp38 (out : Out2) (w : BitVec 40) : Prop :=
+def SatisfiesDecomp38 (out : TwoOutputs) (w : BitVec 40) : Prop :=
   SatisfiesPolytope tetraConstraints out w ∧
   InTriangle (c9e2.eval out w ^^ (c9e0.eval out w && c9e1.eval out w)) (!(c9e3.eval out w)) ∧
   cert3.holds out w ∧ cert5.holds out w
 
-theorem decomp38_sound : ∀ s : In2, SatisfiesDecomp38 (Xoroshiro s) (tetraWitness s) := by
+theorem decomp38_sound : ∀ s : SeedPair, SatisfiesDecomp38 (Xoroshiro s) (tetraWitness s) := by
   have hlaw : ∀ u v : Bool × Bool × Bool, inTet u = true → inTet v = true →
       ((dot6 0b010010#6 u v ^^ (dot6 0b011000#6 u v && dot6 0b110000#6 u v)) &&
        !(dot6 0b000111#6 u v)) = false := by decide
@@ -205,17 +205,17 @@ def shears38 (b : Bool) : List ShearStep :=
   , { p := 39, mask := 0x0000001000#40 }
   , { p := 12, mask := 0x0#40, obsMask := tri5Bit.obsMask } ]
 
-def phiEquiv38 (out : Out2) : BitVec 40 ≃ BitVec 40 :=
+def phiEquiv38 (out : TwoOutputs) : BitVec 40 ≃ BitVec 40 :=
   applyShears (shears38 (c9e0.eval out 0)) out
 
 theorem phiEquiv38_lin (a target : AffineBit 40)
     (h : ∀ b : Bool, pullbackShears (shears38 b) a = target := by
       rintro (_ | _) <;> exact AffineBit.eq_of_fields)
-    (out : Out2) (w : BitVec 40) :
+    (out : TwoOutputs) (w : BitVec 40) :
     target.eval out w = a.eval out (phiEquiv38 out w) := by
   rw [phiEquiv38, eval_applyShears, h]
 
-theorem phiEquiv38_bit36 (out : Out2) (w : BitVec 40) :
+theorem phiEquiv38_bit36 (out : TwoOutputs) (w : BitVec 40) :
     (phiEquiv38 out w).getLsbD 36 =
       (c9e2.eval out w ^^ (c9e0.eval out w && c9e1.eval out w)) := by
   have h36 : (phiEquiv38 out w).getLsbD 36 = (guessBit 36).eval out (phiEquiv38 out w) :=
@@ -229,7 +229,7 @@ theorem phiEquiv38_bit36 (out : Out2) (w : BitVec 40) :
 def perm14 : Fin 40 ≃ Fin 40 :=
   permOfList (completePerm 40 [24, 19, 25, 29, 39, 12, 36, 28, 18, 8, 23, 13, 31, 26])
 
-def totalEquiv38 (out : Out2) : BitVec 40 ≃ BitVec 14 × BitVec 26 :=
+def totalEquiv38 (out : TwoOutputs) : BitVec 40 ≃ BitVec 14 × BitVec 26 :=
   (phiEquiv38 out).trans ((bvPermEquiv perm14).trans (bvSplitEquiv 14 26))
 
 def Valid14 (u : BitVec 14) : Bool :=
@@ -237,12 +237,12 @@ def Valid14 (u : BitVec 14) : Bool :=
   !(u.getLsbD 4 && u.getLsbD 5) && !(u.getLsbD 6 && u.getLsbD 7) &&
   !(u.getLsbD 8 && u.getLsbD 9 && u.getLsbD 10) && !(u.getLsbD 11 && u.getLsbD 12 && u.getLsbD 13)
 
-theorem totalEquiv38_coord (out : Out2) (w : BitVec 40) (j : Nat) (hj : j < 14) :
+theorem totalEquiv38_coord (out : TwoOutputs) (w : BitVec 40) (j : Nat) (hj : j < 14) :
     (totalEquiv38 out w).1.getLsbD j = (phiEquiv38 out w).getLsbD (perm14 ⟨j, by omega⟩).1 := by
   simp only [totalEquiv38, Equiv.trans_apply]
   rw [getLsbD_bvSplitEquiv_fst 14 26 _ j hj, getLsbD_bvPermEquiv perm14 _ j (by omega)]
 
-theorem satisfiesDecomp38_iff_valid14 (out : Out2) (w : BitVec 40) :
+theorem satisfiesDecomp38_iff_valid14 (out : TwoOutputs) (w : BitVec 40) :
     SatisfiesDecomp38 out w ↔ Valid14 (totalEquiv38 out w).1 = true := by
   rw [SatisfiesDecomp38, satisfiesPolytope_tetraConstraints_iff]
   simp (disch := decide) only [Valid14, TripleCert.holds, cert3, cert5, InTriangle,
@@ -280,7 +280,7 @@ def pb38 (a : AffineBit 40) : AffineBit 40 := pullbackShears (shears38 false) a
 
 theorem pb38_eval (a : AffineBit 40)
     (h : pullbackShears (shears38 true) a = pullbackShears (shears38 false) a)
-    (out : Out2) (w : BitVec 40) :
+    (out : TwoOutputs) (w : BitVec 40) :
     (pb38 a).eval out w = a.eval out (phiEquiv38 out w) :=
   phiEquiv38_lin a (pb38 a) (fun | false => rfl | true => h) out w
 
@@ -298,14 +298,14 @@ def certs148 : List TripleCert :=
   , { rel1 := rel142, rel2 := rel206, a1 := c6, a2 := pb38 (gBit 33 ^^^ gBit 37), a3 := pb38 (gBit 33 ^^^ oBit 14), m1 := 0b000010#6, m2 := 0b010001#6, m3 := 0b101001#6 }
   , { rel1 := rel142, rel2 := .carry3 671 590 159 670, a1 := c6, a2 := pb38 (gBit 38 ^^^ oBit 31), a3 := pb38 (gBit 15 ^^^ gBit 38), n2 := true, m1 := 0b000010#6, m2 := 0b111000#6, m3 := 0b001101#6 } ]
 
-def SatisfiesDecomp148 (out : Out2) (w : BitVec 40) : Prop :=
+def SatisfiesDecomp148 (out : TwoOutputs) (w : BitVec 40) : Prop :=
   SatisfiesDecomp38 out w ∧ ∀ c ∈ certs148, c.holds out w
 
-theorem decomp148_sound : ∀ s : In2, SatisfiesDecomp148 (Xoroshiro s) (tetraWitness s) :=
+theorem decomp148_sound : ∀ s : SeedPair, SatisfiesDecomp148 (Xoroshiro s) (tetraWitness s) :=
   have hvalid := tetraCirc_of_opt (fun gs => certs148.all (·.check gs)) (by native_decide)
   fun s => ⟨decomp38_sound s, fun c hc => c.sound (List.all_eq_true.mp hvalid c hc) s⟩
 
-def obs4 (out : Out2) : BitVec 4 :=
+def obs4 (out : TwoOutputs) : BitVec 4 :=
   let p := packOut2 out
   BitVec.ofBoolListLE [p.getLsbD 93, p.getLsbD 110, p.getLsbD 14, p.getLsbD 31]
 
@@ -313,18 +313,18 @@ def perm18 : Fin 40 ≃ Fin 40 :=
   permOfList (completePerm 40
     [24, 19, 39, 12, 36, 28, 25, 29, 18, 8, 23, 13, 31, 26, 15, 33, 37, 38])
 
-def totalEquiv148 (out : Out2) : BitVec 40 ≃ (BitVec 6 × BitVec 12) × BitVec 22 :=
+def totalEquiv148 (out : TwoOutputs) : BitVec 40 ≃ (BitVec 6 × BitVec 12) × BitVec 22 :=
   (phiEquiv38 out).trans
     ((bvPermEquiv perm18).trans
       ((bvSplitEquiv 18 22).trans ((bvSplitEquiv 6 12).prodCongr (.refl _))))
 
-theorem totalEquiv148_fst (out : Out2) (w : BitVec 40) (j : Nat) (hj : j < 6) :
+theorem totalEquiv148_fst (out : TwoOutputs) (w : BitVec 40) (j : Nat) (hj : j < 6) :
     (totalEquiv148 out w).1.1.getLsbD j = (phiEquiv38 out w).getLsbD (perm18 ⟨j, by omega⟩).1 := by
   simp only [totalEquiv148, Equiv.trans_apply, Equiv.prodCongr_apply, Prod.map_fst]
   rw [getLsbD_bvSplitEquiv_fst 6 12 _ j hj, getLsbD_bvSplitEquiv_fst 18 22 _ j (by omega),
     getLsbD_bvPermEquiv perm18 _ j (by omega)]
 
-theorem totalEquiv148_snd (out : Out2) (w : BitVec 40) (j : Nat) (hj : j < 12) :
+theorem totalEquiv148_snd (out : TwoOutputs) (w : BitVec 40) (j : Nat) (hj : j < 12) :
     (totalEquiv148 out w).1.2.getLsbD j = (phiEquiv38 out w).getLsbD (perm18 ⟨6 + j, by omega⟩).1 := by
   simp only [totalEquiv148, Equiv.trans_apply, Equiv.prodCongr_apply, Prod.map_fst]
   rw [getLsbD_bvSplitEquiv_snd 6 12 _ j hj, getLsbD_bvSplitEquiv_fst 18 22 _ (6 + j) (by omega),
@@ -346,7 +346,7 @@ def comp2Valid (o : BitVec 4) (u : BitVec 12) : Bool :=
   !((v15 ^^ v33) && (v33 ^^ v37) && (v33 ^^ o14)) &&
   !((v15 ^^ v33) && !(v38 ^^ o31) && (v15 ^^ v38))
 
-theorem satisfiesDecomp148_iff (out : Out2) (w : BitVec 40) :
+theorem satisfiesDecomp148_iff (out : TwoOutputs) (w : BitVec 40) :
     SatisfiesDecomp148 out w ↔
       Valid6 (totalEquiv148 out w).1.1 = true ∧
       comp2Valid (obs4 out) (totalEquiv148 out w).1.2 = true := by

@@ -73,8 +73,8 @@ def checkPolytopeCert {k : Nat} (guesses : List Nat)
 theorem gf2DotAux_foldl_xor {n : Nat} (mask v : BitVec n) (rs : List Nat)
     (basis rowAcc : BitVec xoroshiroSystem.nCols) (m : Nat) (hm : m ≤ n)
     (hl : ∀ i < m, v.getLsbD i = xoroshiroSystem.evalRow basis (rs.getD i 0)) :
-    Bool.xor (gf2DotAux m mask v) (gf2Dot rowAcc basis) =
-      gf2Dot ((List.range m).foldl (fun r i =>
+    Bool.xor (gf2DotAux m mask v) (gf2InnerProduct rowAcc basis) =
+      gf2InnerProduct ((List.range m).foldl (fun r i =>
         if mask.getLsbD i then r ^^^ xoroshiroSystem.row (rs.getD i 0) else r) rowAcc) basis := by
   induction m generalizing rowAcc with
   | zero => simp [gf2DotAux]
@@ -85,7 +85,7 @@ theorem gf2DotAux_foldl_xor {n : Nat} (mask v : BitVec n) (rs : List Nat)
       fun i hi => hl i (by omega)
     by_cases hmk : mask.getLsbD k
     · simp only [hmk, ↓reduceIte, gf2Dot_xor, ← ih rowAcc (by omega) hrest, gf2DotAux,
-        hk, LinearCarrySystem.evalRow]
+        hk, ArxGf2System.evalRow]
       exact Bool.xor_right_comm _ _ _
     · simp only [hmk, Bool.false_eq_true, ↓reduceIte, ← ih rowAcc (by omega) hrest,
         gf2DotAux, Bool.false_and, Bool.xor_false]
@@ -93,7 +93,7 @@ theorem gf2DotAux_foldl_xor {n : Nat} (mask v : BitVec n) (rs : List Nat)
 theorem bvDot_eq_gf2Dot_linCombRows {n : Nat} (mask v : BitVec n) (rs : List Nat)
     (basis : BitVec xoroshiroSystem.nCols)
     (hv : ∀ i, i < n → v.getLsbD i = xoroshiroSystem.evalRow basis (rs.getD i 0)) :
-    bvDot mask v = gf2Dot (linCombRows mask rs) basis := by
+    bvDot mask v = gf2InnerProduct (linCombRows mask rs) basis := by
   have h := gf2DotAux_foldl_xor mask v rs basis (0#xoroshiroSystem.nCols) n (Nat.le_refl _) hv
   rw [gf2Dot_zero, Bool.xor_false] at h
   exact h
@@ -106,7 +106,7 @@ theorem getD_packOut2Rows (i : Nat) (hi : i < 128) :
   · simp [packOut2Rows, List.getElem_append_left, *]
   · simp [packOut2Rows, List.getElem_append_right, show 64 ≤ i by omega]
 
-theorem getLsbD_packOut2 (s : In2) (i : Nat) (hi : i < 128) :
+theorem getLsbD_packOut2 (s : SeedPair) (i : Nat) (hi : i < 128) :
     (packOut2 (Xoroshiro s)).getLsbD i =
       xoroshiroSystem.evalRow (xoroshiroModel.basisOf s) (packOut2Rows.getD i 0) := by
   obtain ⟨s1, s2⟩ := s
@@ -118,7 +118,7 @@ theorem getLsbD_packOut2 (s : In2) (i : Nat) (hi : i < 128) :
 
 theorem getLsbD_witness_eq_evalRow {k : Nat} (circ : Circuit)
     (h : circ.check xoroshiroSystem = true) (hk : circ.guesses.length = k)
-    (s : In2) (i : Nat) (hi : i < k) :
+    (s : SeedPair) (i : Nat) (hi : i < k) :
     ((hk ▸ mkXoroshiroSolution circ h).witness s).getLsbD i =
       xoroshiroSystem.evalRow (xoroshiroModel.basisOf s) (circ.guesses.getD i 0) := by
   subst hk
@@ -129,9 +129,9 @@ theorem getLsbD_witness_eq_evalRow {k : Nat} (circ : Circuit)
 
 theorem affineBit_eval_witness_eq_gf2Dot {k : Nat} (circ : Circuit)
     (h : circ.check xoroshiroSystem = true) (hk : circ.guesses.length = k)
-    (s : In2) (f : AffineBit k) (hf : f.const = false) :
+    (s : SeedPair) (f : AffineBit k) (hf : f.const = false) :
     f.eval (Xoroshiro s) ((hk ▸ mkXoroshiroSolution circ h).witness s) =
-      gf2Dot (affineToRowVec circ.guesses f) (xoroshiroModel.basisOf s) := by
+      gf2InnerProduct (affineToRowVec circ.guesses f) (xoroshiroModel.basisOf s) := by
   unfold AffineBit.eval affineToRowVec
   rw [hf, Bool.xor_false, gf2Dot_xor,
     bvDot_eq_gf2Dot_linCombRows (n := 128) f.obsMask _ packOut2Rows
@@ -139,37 +139,37 @@ theorem affineBit_eval_witness_eq_gf2Dot {k : Nat} (circ : Circuit)
     bvDot_eq_gf2Dot_linCombRows (n := k) f.guessMask _ circ.guesses
       (xoroshiroModel.basisOf s) (getLsbD_witness_eq_evalRow circ h hk s)]
 
-theorem inTetrahedron_of_carry3Val {a b c d : Bool} (h : d = carry3Val a b c) :
+theorem inTetrahedron_of_carry3Val {a b c d : Bool} (h : d = majCarry a b c) :
     InTetrahedron (a ^^ d) (b ^^ d) (c ^^ d) := by
-  have hmaj : carry3Val a b c = ((a && b) || (a && c) || (b && c)) := by
+  have hmaj : majCarry a b c = ((a && b) || (a && c) || (b && c)) := by
     cases a <;> cases b <;> cases c <;> rfl
   subst h
   rw [hmaj]
   exact localAdderLaw a b c
 
-theorem carryShiftedRows_inTetrahedron (s : In2) (rel : CarryRel)
+theorem carryShiftedRows_inTetrahedron (s : SeedPair) (rel : CarryRel)
     (hrel : rel ∈ xoroshiroSystem.carries) :
     let (r0, r1, r2) := carryShiftedRows rel
     InTetrahedron
-      (gf2Dot r0 (xoroshiroModel.basisOf s))
-      (gf2Dot r1 (xoroshiroModel.basisOf s))
-      (gf2Dot r2 (xoroshiroModel.basisOf s)) := by
+      (gf2InnerProduct r0 (xoroshiroModel.basisOf s))
+      (gf2InnerProduct r1 (xoroshiroModel.basisOf s))
+      (gf2InnerProduct r2 (xoroshiroModel.basisOf s)) := by
   let t := xoroshiroSystem.evalRow (xoroshiroModel.basisOf s)
   cases rel with
   | carry2 dst x y =>
     have h := inTetrahedron_of_carry3Val
       ((xoroshiroModel.carries_ok s _ hrel).trans
-        (by cases t x <;> cases t y <;> rfl : carry2Val (t x) (t y) = carry3Val (t x) (t y) false))
-    simpa [carryShiftedRows, t, LinearCarrySystem.evalRow, gf2Dot_xor] using h
+        (by cases t x <;> cases t y <;> rfl : andCarry (t x) (t y) = majCarry (t x) (t y) false))
+    simpa [carryShiftedRows, t, ArxGf2System.evalRow, gf2Dot_xor] using h
   | carry3 dst x y cin =>
-    simpa [carryShiftedRows, t, LinearCarrySystem.evalRow, gf2Dot_xor] using
+    simpa [carryShiftedRows, t, ArxGf2System.evalRow, gf2Dot_xor] using
       inTetrahedron_of_carry3Val (xoroshiroModel.carries_ok s _ hrel)
 
 theorem holds_of_cert {k : Nat} (circ : Circuit)
     (h : circ.check xoroshiroSystem = true) (hk : circ.guesses.length = k)
     (c : TetrahedronConstraint k) (rel : CarryRel)
     (hhas : hasCarry xoroshiroSystem.carries rel = true)
-    (hmatch : certMatchesConstraint circ.guesses c rel = true) (s : In2) :
+    (hmatch : certMatchesConstraint circ.guesses c rel = true) (s : SeedPair) :
     c.holds (Xoroshiro s) ((hk ▸ mkXoroshiroSolution circ h).witness s) := by
   have htet := carryShiftedRows_inTetrahedron s rel (hasCarry_eq_true.mp hhas)
   cases c with

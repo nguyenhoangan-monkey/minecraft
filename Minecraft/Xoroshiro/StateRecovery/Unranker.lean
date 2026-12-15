@@ -125,7 +125,7 @@ theorem AffineBit.eq_of_fields {a b : AffineBit 40}
   cases a; cases b; simp_all
 
 @[simp]
-theorem AffineBit.eval_xor (a b : AffineBit 40) (out : Out2) (w : BitVec 40) :
+theorem AffineBit.eval_xor (a b : AffineBit 40) (out : TwoOutputs) (w : BitVec 40) :
     (a ^^^ b).eval out w = (a.eval out w ^^ b.eval out w) := by
   change (a.xor b).eval out w = _
   simp only [AffineBit.eval, AffineBit.xor, bvDot_xor_mask]; ac_rfl
@@ -135,16 +135,16 @@ def guessBit (i : Fin 40) : AffineBit 40 := mkBit (1#40 <<< i.1)
 def negBit (a : AffineBit 40) : AffineBit 40 := { a with const := !a.const }
 
 @[simp]
-theorem eval_obsBit (i : Fin 128) (out : Out2) (w : BitVec 40) :
+theorem eval_obsBit (i : Fin 128) (out : TwoOutputs) (w : BitVec 40) :
     (obsBit i).eval out w = (packOut2 out).getLsbD i.1 := by
   simp [obsBit, mkBit, AffineBit.eval, bvDot_one_shiftLeft i.1 i.2]
 
 @[simp]
-theorem eval_guessBit (i : Fin 40) (out : Out2) (w : BitVec 40) :
+theorem eval_guessBit (i : Fin 40) (out : TwoOutputs) (w : BitVec 40) :
     (guessBit i).eval out w = w.getLsbD i.1 := by
   simp [guessBit, mkBit, AffineBit.eval, bvDot_one_shiftLeft i.1 i.2]
 
-theorem eval_negBit (a : AffineBit 40) (out : Out2) (w : BitVec 40) :
+theorem eval_negBit (a : AffineBit 40) (out : TwoOutputs) (w : BitVec 40) :
     (negBit a).eval out w = !(a.eval out w) := by
   cases h : a.const <;> simp [negBit, AffineBit.eval, h]
 
@@ -176,7 +176,7 @@ structure ShearStep where
   const : Bool := false
   hzero : mask.getLsbD p.1 = false := by decide
 
-def ShearStep.equiv (st : ShearStep) (out : Out2) : BitVec 40 ≃ BitVec 40 :=
+def ShearStep.equiv (st : ShearStep) (out : TwoOutputs) : BitVec 40 ≃ BitVec 40 :=
   let c := bvDot st.obsMask (packOut2 out) ^^ st.const
   ⟨shearBitFun st.p st.mask c, shearBitFun st.p st.mask c,
     shearBitFun_invol st.p st.mask c st.hzero, shearBitFun_invol st.p st.mask c st.hzero⟩
@@ -186,7 +186,7 @@ def ShearStep.pullback (st : ShearStep) (a : AffineBit 40) : AffineBit 40 :=
     a ^^^ { obsMask := st.obsMask, guessMask := st.mask, const := st.const }
   else a
 
-theorem ShearStep.eval_equiv (st : ShearStep) (a : AffineBit 40) (out : Out2) (w : BitVec 40) :
+theorem ShearStep.eval_equiv (st : ShearStep) (a : AffineBit 40) (out : TwoOutputs) (w : BitVec 40) :
     a.eval out (st.equiv out w) = (st.pullback a).eval out w := by
   unfold ShearStep.pullback
   split_ifs with hp
@@ -197,13 +197,13 @@ theorem ShearStep.eval_equiv (st : ShearStep) (a : AffineBit 40) (out : Out2) (w
   · simp only [AffineBit.eval, ShearStep.equiv, Equiv.coe_fn_mk,
       bvDot_shearBitFun, hp, Bool.false_eq_true, ↓reduceIte]
 
-def applyShears (steps : List ShearStep) (out : Out2) : BitVec 40 ≃ BitVec 40 :=
+def applyShears (steps : List ShearStep) (out : TwoOutputs) : BitVec 40 ≃ BitVec 40 :=
   steps.foldr (fun s e => (s.equiv out).trans e) (Equiv.refl _)
 
 def pullbackShears (steps : List ShearStep) (a : AffineBit 40) : AffineBit 40 :=
   steps.foldr ShearStep.pullback a
 
-theorem eval_applyShears (steps : List ShearStep) (a : AffineBit 40) (out : Out2) (w : BitVec 40) :
+theorem eval_applyShears (steps : List ShearStep) (a : AffineBit 40) (out : TwoOutputs) (w : BitVec 40) :
     a.eval out (applyShears steps out w) = (pullbackShears steps a).eval out w := by
   induction steps generalizing w with
   | nil => rfl
@@ -213,7 +213,7 @@ theorem eval_applyShears (steps : List ShearStep) (a : AffineBit 40) (out : Out2
 
 theorem eval_applyShears_eq (steps : List ShearStep) (a target : AffineBit 40)
     (h : pullbackShears steps a = target := by exact AffineBit.eq_of_fields)
-    (out : Out2) (w : BitVec 40) :
+    (out : TwoOutputs) (w : BitVec 40) :
     target.eval out w = a.eval out (applyShears steps out w) := by
   rw [eval_applyShears, h]
 
@@ -230,9 +230,9 @@ theorem prodUnrank_surj {α β : Type*} {A B : Nat}
   · rw [Nat.mul_add_mod, Nat.mod_eq_of_lt hy]
 
 def mkSplitUnranker {α : Type*} {b N : Nat} (Q : Nat) (hN : N = Q * 2 ^ b := by rfl)
-    (valid : Out2 → BitVec 40 → Prop)
-    (e : Out2 → BitVec 40 ≃ α × BitVec b)
-    (decode : Out2 → Nat → α)
+    (valid : TwoOutputs → BitVec 40 → Prop)
+    (e : TwoOutputs → BitVec 40 ≃ α × BitVec b)
+    (decode : TwoOutputs → Nat → α)
     (witness_valid : ∀ s, valid (Xoroshiro s) (tetraWitness s))
     (decode_surj : ∀ out w, valid out w → ∃ q < Q, decode out q = (e out w).1) :
     VerifiedUnranker tetraWitness N where
@@ -246,7 +246,7 @@ def mkSplitUnranker {α : Type*} {b N : Nat} (Q : Nat) (hN : N = Q * 2 ^ b := by
       (decode_surj out w hw) hb
     exact ⟨⟨z, hN ▸ hz⟩, by rw [h1, h2, Prod.mk.eta, (e out).symm_apply_apply]⟩
 
-def VerifiedUnranker.pad {wit : In2 → BitVec 40} {N : Nat}
+def VerifiedUnranker.pad {wit : SeedPair → BitVec 40} {N : Nat}
     (u : VerifiedUnranker wit N) (M : Nat)
     (hN : 0 < N := by decide) (hNM : N ≤ M := by decide) : VerifiedUnranker wit M where
   valid := u.valid
@@ -268,20 +268,20 @@ def inTet (u : Bool × Bool × Bool) : Bool :=
 
 def carryDots (rel : CarryRel) (x : BitVec xoroshiroSystem.nCols) : Bool × Bool × Bool :=
   let (r0, r1, r2) := carryShiftedRows rel
-  (gf2Dot r0 x, gf2Dot r1 x, gf2Dot r2 x)
+  (gf2InnerProduct r0 x, gf2InnerProduct r1 x, gf2InnerProduct r2 x)
 
 @[simp]
 theorem inTet_eq_true (u : Bool × Bool × Bool) :
     inTet u = true ↔ InTetrahedron u.1 u.2.1 u.2.2 := by
   rcases u with ⟨u0, u1, u2⟩; cases u0 <;> cases u1 <;> cases u2 <;> simp [inTet, InTetrahedron]
 
-theorem carryDots_inTet (s : In2) (rel : CarryRel) (hmem : rel ∈ xoroshiroSystem.carries) :
+theorem carryDots_inTet (s : SeedPair) (rel : CarryRel) (hmem : rel ∈ xoroshiroSystem.carries) :
     inTet (carryDots rel (xoroshiroModel.basisOf s)) = true := by
   simpa [carryDots] using carryShiftedRows_inTetrahedron s rel hmem
 
-theorem tetraWitness_eval (s : In2) (a : AffineBit 40) (hc : a.const = false := by rfl) :
+theorem tetraWitness_eval (s : SeedPair) (a : AffineBit 40) (hc : a.const = false := by rfl) :
     a.eval (Xoroshiro s) (tetraWitness s) =
-      gf2Dot (affineToRowVec tetraCirc.guesses a) (xoroshiroModel.basisOf s) :=
+      gf2InnerProduct (affineToRowVec tetraCirc.guesses a) (xoroshiroModel.basisOf s) :=
   affineBit_eval_witness_eq_gf2Dot tetraCirc tetraCirc_check tetraCirc_guesses_len s a hc
 
 def dot6 (m : BitVec 6) (u v : Bool × Bool × Bool) : Bool :=
@@ -296,9 +296,9 @@ def combine6 (m : BitVec 6) (r1 r2 : CarryRel) : BitVec xoroshiroSystem.nCols :=
   (if m.getLsbD 4 then v1 else 0) ^^^ (if m.getLsbD 5 then v2 else 0)
 
 theorem gf2Dot_combine6 (m : BitVec 6) (r1 r2 : CarryRel) (x : BitVec xoroshiroSystem.nCols) :
-    gf2Dot (combine6 m r1 r2) x = dot6 m (carryDots r1 x) (carryDots r2 x) := by
+    gf2InnerProduct (combine6 m r1 r2) x = dot6 m (carryDots r1 x) (carryDots r2 x) := by
   have hite (b : Bool) (r : BitVec xoroshiroSystem.nCols) :
-      gf2Dot (if b then r else 0) x = (b && gf2Dot r x) := by cases b <;> simp
+      gf2InnerProduct (if b then r else 0) x = (b && gf2InnerProduct r x) := by cases b <;> simp
   simp only [combine6, dot6, carryDots, gf2Dot_xor, hite]
 
 structure TripleCert where
@@ -330,10 +330,10 @@ def TripleCert.check (gs : List Nat) (c : TripleCert) : Bool :=
   (affineToRowVec gs c.a2 == combine6 c.m2 c.rel1 c.rel2) &&
   (affineToRowVec gs c.a3 == combine6 c.m3 c.rel1 c.rel2)
 
-def TripleCert.holds (c : TripleCert) (out : Out2) (w : BitVec 40) : Prop :=
+def TripleCert.holds (c : TripleCert) (out : TwoOutputs) (w : BitVec 40) : Prop :=
   ((c.a1.eval out w ^^ c.n1) && (c.a2.eval out w ^^ c.n2) && (c.a3.eval out w ^^ c.n3)) = false
 
-theorem TripleCert.sound (c : TripleCert) (h : c.check tetraCirc.guesses = true) (s : In2) :
+theorem TripleCert.sound (c : TripleCert) (h : c.check tetraCirc.guesses = true) (s : SeedPair) :
     c.holds (Xoroshiro s) (tetraWitness s) := by
   simp only [TripleCert.check, Bool.and_eq_true, Bool.not_eq_true', beq_iff_eq,
     TripleCert.lawValid, decide_eq_true_eq, and_assoc] at h

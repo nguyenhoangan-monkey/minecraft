@@ -7,7 +7,7 @@ public import Minecraft.Xoroshiro.StateRecovery.Definition
 public import Minecraft.Xoroshiro.Circuit.IR
 public import Minecraft.Xoroshiro.Circuit.Synth
 
--- suggested name: `blackBoxCircuitSynth`
+-- blackBoxCircuitSynth
 meta import Minecraft.Xoroshiro.Circuit.IR
 meta import Minecraft.Xoroshiro.Circuit.Synth
 
@@ -23,23 +23,21 @@ abbrev Mask := BitVec 768
 def bvToVec {n : Nat} (v : BitVec n) : Fin n → (ZMod 2) :=
   fun i => if v.getLsbD i.val then 1 else 0
 
--- suggested name: `seedCarryVector`
-def rowVec (sys : LinearCarrySystem) (r : Nat) : Fin sys.nCols → (ZMod 2) :=
+def seedCarryVector (sys : ArxGf2System) (r : Nat) : Fin sys.nCols → (ZMod 2) :=
   bvToVec (sys.row r)
 
-def obsRows (sys : LinearCarrySystem) : Finset (Fin sys.nCols → (ZMod 2)) :=
-  sys.obs.toFinset.image (rowVec sys)
+def obsRows (sys : ArxGf2System) : Finset (Fin sys.nCols → (ZMod 2)) :=
+  sys.obs.toFinset.image (seedCarryVector sys)
 
-def targetRows (sys : LinearCarrySystem) : Finset (Fin sys.nCols → (ZMod 2)) :=
-  sys.targets.toFinset.image (rowVec sys)
+def targetRows (sys : ArxGf2System) : Finset (Fin sys.nCols → (ZMod 2)) :=
+  sys.targets.toFinset.image (seedCarryVector sys)
 
-def carryDstRow (sys : LinearCarrySystem) :
+def carryDstRow (sys : ArxGf2System) :
     CarryRel → (Fin sys.nCols → (ZMod 2))
-  | .carry2 dst _ _   => rowVec sys dst
-  | .carry3 dst _ _ _ => rowVec sys dst
+  | .carry2 dst _ _   => seedCarryVector sys dst
+  | .carry3 dst _ _ _ => seedCarryVector sys dst
 
--- suggested name: `carryOutputSpan`
-def carryDstSpan (sys : LinearCarrySystem) (rel : CarryRel) :
+def carryOutputSpan (sys : ArxGf2System) (rel : CarryRel) :
     Submodule (ZMod 2) (Fin sys.nCols → (ZMod 2)) :=
   Submodule.span (ZMod 2) ({carryDstRow sys rel} : Set (Fin sys.nCols → (ZMod 2)))
 
@@ -58,44 +56,43 @@ def carryPreIndices : CarryRel → List Nat
   | .carry2 _ x y     => [x, y]
   | .carry3 _ x y cin => [x, y, cin]
 
-inductive CarryStep (sys : LinearCarrySystem) :
-    Submodule (ZMod 2) (Fin sys.nCols → (ZMod 2)) → Submodule (ZMod 2) (Fin sys.nCols → (ZMod 2)) → Prop
-  | fire {W : Submodule (ZMod 2) (Fin sys.nCols → (ZMod 2))} (rel : CarryRel)
-      (hmem : rel ∈ sys.carries)
-      (hpre : ∀ r ∈ carryPreIndices rel, rowVec sys r ∈ W) :
-      CarryStep sys W (W ⊔ carryDstSpan sys rel)
-
-abbrev Reachable (sys : LinearCarrySystem) :=
-  Relation.ReflTransGen (CarryStep sys)
+def ValidCarryTrace (sys : ArxGf2System) :
+    Submodule (ZMod 2) (Fin sys.nCols → (ZMod 2)) → List CarryRel →
+    Submodule (ZMod 2) (Fin sys.nCols → (ZMod 2)) → Prop
+  | W, [], W_end => W = W_end
+  | W, rel :: rest, W_end =>
+    rel ∈ sys.carries ∧
+    (∀ r ∈ carryPreIndices rel, seedCarryVector sys r ∈ W) ∧
+    ValidCarryTrace sys (W ⊔ carryOutputSpan sys rel) rest W_end
 
 
 /--
 Does this specific guess set G suffice to fire carries and linearly
 recover all 128 seed bits?
 -/
-def SolvesLCS (sys : LinearCarrySystem)
+def SolvesLCS (sys : ArxGf2System)
     (G : Finset (Fin sys.nCols → (ZMod 2))) : Prop :=
-  ∃ W,
-    Reachable sys (Submodule.span (ZMod 2) ((obsRows sys ∪ G) : Set (Fin sys.nCols → (ZMod 2)))) W ∧
+  ∃ rels W,
+    ValidCarryTrace sys
+      (Submodule.span (ZMod 2) ((obsRows sys ∪ G) : Set (Fin sys.nCols → (ZMod 2)))) rels W ∧
     Submodule.span (ZMod 2) (targetRows sys : Set (Fin sys.nCols → (ZMod 2))) ≤ W
 
 /--
 Restricts my guesses from arbitrary math equations (∀ r ∈ gs) to
 actual named rows in the 768-row circuit trace in the carry system
 -/
-def SolvesNamedIndices (sys : LinearCarrySystem) (gs : List Nat) : Prop :=
+def SolvesNamedIndices (sys : ArxGf2System) (gs : List Nat) : Prop :=
   (∀ r ∈ gs, r < sys.nRows) ∧
-  SolvesLCS sys (gs.toFinset.image (rowVec sys))
+  SolvesLCS sys (gs.toFinset.image (seedCarryVector sys))
 
 /--
 Does a k-bit mask (an element of GF(2)^k) exist on the 768-row trace that
 cracks the PRNG with at most 2^k guesses?" See why below
 -/
-def SolvesNamedMask (sys : LinearCarrySystem) (k : Nat) : Prop :=
+def SolvesNamedMask (sys : ArxGf2System) (k : Nat) : Prop :=
   ∃ gs : List Nat, gs.length ≤ k ∧ SolvesNamedIndices sys gs
 
--- suggested name: `guessIndicesExceptRegs7And11`
-abbrev maskGuessIndices := guessesFromMask
+abbrev guessIndicesExceptRegs7And11 := guessesFromMask
 
 /--
 Characterization of what we mean by "cost". Very useful for later proofs that
@@ -111,11 +108,11 @@ def ast : DecoderXoro :=
       decode = fun out g =>
         (mkXoroshiroSolution circ h).reconstruct out (BitVec.ofFin (g.cast hN.symm))
 
-structure VerifiedUnranker {k : Nat} (witness : In2 → BitVec k) (N : Nat) where
-  valid         : Out2 → BitVec k → Prop
-  unrank        : Out2 → Fin N → BitVec k
-  witness_valid : ∀ s : In2, valid (Xoroshiro s) (witness s)
-  unrank_surj   : ∀ (out : Out2) (w : BitVec k),
+structure VerifiedUnranker {k : Nat} (witness : SeedPair → BitVec k) (N : Nat) where
+  valid         : TwoOutputs → BitVec k → Prop
+  unrank        : TwoOutputs → Fin N → BitVec k
+  witness_valid : ∀ s : SeedPair, valid (Xoroshiro s) (witness s)
+  unrank_surj   : ∀ (out : TwoOutputs) (w : BitVec k),
                     valid out w → ∃ g : Fin N, unrank out g = w
 
 /--
@@ -124,7 +121,7 @@ The anticheat bound, you can't smuggle complex calcs here as O(1).
 You are not allowed to fuck around with calc, you are only allowed to
 convert guess index to k-bit guess vector for an external algo to evaluate
 -/
-abbrev UnrankerClass := ∀ (N k : Nat), (Out2 → Fin N → BitVec k) → Prop
+abbrev UnrankerClass := ∀ (N k : Nat), (TwoOutputs → Fin N → BitVec k) → Prop
 
 /--
 Whatever 'fast' means in your rulebook, reading a loop counter in binary
@@ -141,7 +138,7 @@ def PrunedCircuitIRFast (UFast : UnrankerClass) : DecoderXoro :=
   fun N decode =>
     ∃ (k : Nat) (circ : Circuit) (h : circ.check xoroshiroSystem = true)
       (hk : circ.guesses.length = k)
-      (unrank : Out2 → Fin N → BitVec k),
+      (unrank : TwoOutputs → Fin N → BitVec k),
       UFast N k unrank ∧
       decode = fun out g =>
         (hk ▸ mkXoroshiroSolution circ h).reconstruct out (unrank out g)
@@ -192,15 +189,15 @@ theorem explicitCirc_guesses_len : explicitCirc.guesses.length = 40 := by
   have h := option_get_of_any rawCircOpt_valid
   simp_all [explicitCirc]
 
-def explicitSol : BitReconstructor Xoroshiro 40 :=
+def explicitSol : bitVecReconstructor Xoroshiro 40 :=
   explicitCirc_guesses_len ▸ mkXoroshiroSolution explicitCirc explicitCirc_check
 
 structure AffineLUTSpec (N k : Nat) where
-  eval     : Out2 → Fin N → BitVec k
+  eval     : TwoOutputs → Fin N → BitVec k
   gateCost : Nat
 
 /--
-A single GF(2)-affine linear bit over `(out : Out2, w : BitVec k)`:
+A single GF(2)-affine linear bit over `(out : TwoOutputs, w : BitVec k)`:
 `eval out w = ⟨obsMask, out⟩ ⊕ ⟨guessMask, w⟩ ⊕ const`.
 -/
 structure AffineBit (k : Nat) where
@@ -208,11 +205,11 @@ structure AffineBit (k : Nat) where
   guessMask : BitVec k
   const     : Bool
 
-def packOut2 (out : Out2) : BitVec 128 := out.1 ++ out.2
+def packOut2 (out : TwoOutputs) : BitVec 128 := out.1 ++ out.2
 
-abbrev bvDot {n : Nat} (a b : BitVec n) : Bool := gf2Dot a b
+abbrev bvDot {n : Nat} (a b : BitVec n) : Bool := gf2InnerProduct a b
 
-def AffineBit.eval {k : Nat} (f : AffineBit k) (out : Out2) (w : BitVec k) : Bool :=
+def AffineBit.eval {k : Nat} (f : AffineBit k) (out : TwoOutputs) (w : BitVec k) : Bool :=
   bvDot f.obsMask (packOut2 out) ^^ bvDot f.guessMask w ^^ f.const
 
 
@@ -235,14 +232,14 @@ inductive TetrahedronConstraint (k : Nat) where
   | full (u0 u1 u2 : AffineBit k)
   | proj (u0 u1 : AffineBit k)
 
-def TetrahedronConstraint.holds {k : Nat} (out : Out2) (w : BitVec k) :
+def TetrahedronConstraint.holds {k : Nat} (out : TwoOutputs) (w : BitVec k) :
     TetrahedronConstraint k → Prop
   | .full u0 u1 u2 => InTetrahedron (u0.eval out w) (u1.eval out w) (u2.eval out w)
   | .proj u0 u1    => InTriangle (u0.eval out w) (u1.eval out w)
 
 
 def SatisfiesPolytope {k : Nat} (cs : List (TetrahedronConstraint k))
-    (out : Out2) (w : BitVec k) : Prop :=
+    (out : TwoOutputs) (w : BitVec k) : Prop :=
   ∀ c ∈ cs, c.holds out w
 
 instance (u0 u1 u2 : Bool) : Decidable (InTetrahedron u0 u1 u2) :=
@@ -251,7 +248,7 @@ instance (u0 u1 u2 : Bool) : Decidable (InTetrahedron u0 u1 u2) :=
 instance (u0 u1 : Bool) : Decidable (InTriangle u0 u1) :=
   inferInstanceAs (Decidable ((u0 && u1) = false))
 
-instance {k : Nat} (out : Out2) (w : BitVec k) (c : TetrahedronConstraint k) :
+instance {k : Nat} (out : TwoOutputs) (w : BitVec k) (c : TetrahedronConstraint k) :
     Decidable (c.holds out w) :=
   match c with
   | .full u0 u1 u2 =>
@@ -259,7 +256,7 @@ instance {k : Nat} (out : Out2) (w : BitVec k) (c : TetrahedronConstraint k) :
   | .proj u0 u1 =>
       inferInstanceAs (Decidable (InTriangle (u0.eval out w) (u1.eval out w)))
 
-instance {k : Nat} (cs : List (TetrahedronConstraint k)) (out : Out2) (w : BitVec k) :
+instance {k : Nat} (cs : List (TetrahedronConstraint k)) (out : TwoOutputs) (w : BitVec k) :
     Decidable (SatisfiesPolytope cs out w) :=
   inferInstanceAs (Decidable (∀ c ∈ cs, c.holds out w))
 end

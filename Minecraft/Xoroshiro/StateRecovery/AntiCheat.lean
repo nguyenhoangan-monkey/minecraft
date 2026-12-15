@@ -19,7 +19,7 @@ theorem concreteUFast_of_affineLUTSpec {maxGates N k : Nat}
   ⟨spec, hcost, rfl⟩
 
 theorem concreteUFast_mono {g₁ g₂ N k : Nat} (hle : g₁ ≤ g₂)
-    {f : Out2 → Fin N → BitVec k} (h : ConcreteUFast g₁ N k f) :
+    {f : TwoOutputs → Fin N → BitVec k} (h : ConcreteUFast g₁ N k f) :
     ConcreteUFast g₂ N k f := by
   obtain ⟨spec, hcost, rfl⟩ := h
   exact ⟨spec, hcost.trans hle, rfl⟩

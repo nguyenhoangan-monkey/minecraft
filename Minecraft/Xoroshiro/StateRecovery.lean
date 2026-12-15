@@ -22,12 +22,12 @@ theorem conjecture1b_proof (UFast : UnrankerClass) : Conjecture1b_Calibration40 
   calibration40 UFast
 
 theorem conjecture1c_proof : Conjecture1c_MaskSufficiency :=
-  solvesLCS_iff_mask_iff_circuit
+  xoroshiroMaskSufficiency
 
 theorem conjecture1d_proof (UFast : UnrankerClass) : Conjecture1d_PrunedSub40Hook UFast :=
   prunedSub40Hook UFast
 
-theorem conjecture1e_proof (UFast : UnrankerClass) : Conjecture1e_GeneralPrunedHook UFast :=
+theorem conjecture1e_proof (UFast : UnrankerClass) : prunedHook_anyCertifiedVolume UFast :=
   generalPrunedHook UFast
 
 theorem conjecture2b_proof (maxGates : Nat) :

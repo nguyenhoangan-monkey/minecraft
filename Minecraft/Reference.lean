@@ -30,7 +30,6 @@ public def xSetSeed (s : u64) : u64 × u64 :=
   let hi  := mix64 (s + kGolden)
   (lo, hi)
 
--- suggested name: `next64PureStep`
 @[expose] public def next64 : StateM (u64 × u64) u64 := do
   let (lo, hi) ← get
   let result  := rotl (lo + hi) 17 + lo
@@ -76,8 +75,7 @@ public def nextLongJ : StateM (u64 × u64) u64 := do
   (output1, output2)
 
 
--- suggested name: `monadicFrom2NextLongs`
-def next64Twice (s : u64 × u64) : u64 × u64 :=
+def monadicFrom2NextLongs (s : u64 × u64) : u64 × u64 :=
   (do
     let out1 ← next64
     let out2 ← next64
@@ -85,4 +83,4 @@ def next64Twice (s : u64 × u64) : u64 × u64 :=
   ).run' s
 
 theorem «next64Twice_iff_From2NextLongs» :
-    next64Twice = From2NextLongs := by rfl
+    monadicFrom2NextLongs = From2NextLongs := by rfl

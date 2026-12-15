@@ -21,11 +21,11 @@ theorem tetra_hook (maxGates N : Nat) [NeZero N]
     (U : VerifiedUnranker tetraWitness N)
     (spec : AffineLUTSpec N 40)
     (hcost : spec.gateCost ≤ maxGates) (heval : U.unrank = spec.eval) :
-    HaveToGuessXTimes next64Double (PrunedCircuitIRFast (ConcreteUFast maxGates)) N ∧
+    HaveToGuessXTimes originalNext64Pair (PrunedCircuitIRFast (ConcreteUFast maxGates)) N ∧
     Next64Twice next64TripleGen (PrunedCircuitIRFast (ConcreteUFast maxGates)) N ∧
     (∀ ε : ℝ≥0, (ε : ℝ) < (N : ℝ)⁻¹ - ((2 ^ 128 : Nat) : ℝ)⁻¹ →
       ¬ next64QuadrupleGen.Secure
-          (SingleShotAdmissible (PrunedCircuitIRFast (ConcreteUFast maxGates)) next64QuadrupleGen proj4to2) ε) :=
+          (SingleShotAdmissible (PrunedCircuitIRFast (ConcreteUFast maxGates)) next64QuadrupleGen firstTwoOfFour) ε) :=
   generalPrunedHook (ConcreteUFast maxGates) N 40 tetraCirc tetraCirc_check
     tetraCirc_guesses_len U ⟨spec, hcost, heval⟩
 
