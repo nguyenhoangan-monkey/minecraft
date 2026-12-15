@@ -11,22 +11,12 @@ public abbrev SeedPair  := u64 × u64
 public abbrev TwoOutputs := u64 × u64
 public abbrev ThreeOutputs := u64 × u64 × u64
 public abbrev FourOutputs := u64 × u64 × u64 × u64
-public abbrev XoroshiroState := TwoOutputs
 
 -- A 2-input to 2-output map is bijective, so every output pair has an input.
 -- A third output guessed with no knowledge of the RNG is right with probability 1/2^64.
 -- An efficient 2^40 search is right with probability 1/2^40, which does not separate
 -- 2^39 from 2^40 - 1. A fourth output resolves that to one case, probability 1/2^64.
 
-
-public def originalNext64Pair (s : SeedPair) : TwoOutputs :=
-  (do
-    let out1 ← next64
-    let out2 ← next64
-    return (out1, out2)
-  ).run' s
-public theorem «next64Double_iff_From2NextLongs» :
-  originalNext64Pair = From2NextLongs := by rfl
 
 public def next64DoubleThenOne (s : SeedPair) : ThreeOutputs :=
   (do
@@ -35,10 +25,6 @@ public def next64DoubleThenOne (s : SeedPair) : ThreeOutputs :=
     let out3 ← next64
     return (out1, out2, out3)
   ).run' s
-theorem next64Triple_fst : ∀ s,
-    (next64DoubleThenOne s).1 = (originalNext64Pair s).1 ∧
-    (next64DoubleThenOne s).2.1 = (originalNext64Pair s).2 :=
-  fun _ => ⟨rfl, rfl⟩
 
 public def next64DoubleThenTwo (s : SeedPair) : FourOutputs :=
   (do
@@ -48,25 +34,15 @@ public def next64DoubleThenTwo (s : SeedPair) : FourOutputs :=
     let out4 ← next64
     return (out1, out2, out3, out4)
   ).run' s
-theorem next64Quadruple_fst : ∀ s,
-    (next64DoubleThenTwo s).1 = (originalNext64Pair s).1 ∧
-    (next64DoubleThenTwo s).2.1 = (originalNext64Pair s).2 :=
-  fun _ => ⟨rfl, rfl⟩
-
-theorem next64Quadruple_extends_triple : ∀ s,
-    (next64DoubleThenTwo s).1 = (next64DoubleThenOne s).1 ∧
-    (next64DoubleThenTwo s).2.1 = (next64DoubleThenOne s).2.1 ∧
-    (next64DoubleThenTwo s).2.2.1 = (next64DoubleThenOne s).2.2 :=
-  fun _ => ⟨rfl, rfl, rfl⟩
 
 public abbrev firstTwoOfThree (o : ThreeOutputs) : TwoOutputs := (o.1, o.2.1)
 public abbrev firstTwoOfFour (o : FourOutputs) : TwoOutputs := (o.1, o.2.1)
 
 public theorem next64Triple_proj (s : SeedPair) :
-    firstTwoOfThree (next64DoubleThenOne s) = originalNext64Pair s := by rfl
+    firstTwoOfThree (next64DoubleThenOne s) = From2NextLongs s := by rfl
 
 public theorem next64Quadruple_proj (s : SeedPair) :
-    firstTwoOfFour (next64DoubleThenTwo s) = originalNext64Pair s := by rfl
+    firstTwoOfFour (next64DoubleThenTwo s) = From2NextLongs s := by rfl
 
 
 -- Civilian hypothesis: seed recovery in strictly fewer than 2^40 guesses.
@@ -77,16 +53,16 @@ abbrev BoundedDecoderXoro
     (From2NextLongs : SeedPair → TwoOutputs) (Bound : DecoderXoro) (N : Nat) :=
   costBoundedReconstructor From2NextLongs Bound N
 
-public def Hypothesis_Sub2pow40
+@[expose] public def Hypothesis_Sub2pow40
     (From2NextLongs : SeedPair → TwoOutputs) (Fast : DecoderXoro) : Prop :=
   ∃ (N : Nat), 0 < N ∧ N < 2 ^ 40 ∧
     HaveToGuessXTimes From2NextLongs Fast N
 
-public abbrev Hypothesis_2pow40_sub1
+abbrev Hypothesis_2pow40_sub1
     (From2NextLongs : SeedPair → TwoOutputs) (Fast : DecoderXoro) : Prop :=
   HaveToGuessXTimes From2NextLongs Fast (2 ^ 40 - 1)
 
-public abbrev Hypothesis_2pow39
+abbrev Hypothesis_2pow39
     (From2NextLongs : SeedPair → TwoOutputs) (Fast : DecoderXoro) : Prop :=
   HaveToGuessXTimes From2NextLongs Fast (2 ^ 39)
 
@@ -125,14 +101,14 @@ public def SingleShotAdmissible
 -- there exists a fast single-guess distinguisher that tells
 -- real 3-output sequences apart from random ones
 -- with an advantage greater than that threshold.
-public def Next64Twice
+def Next64Twice
     (From3NextLongs : Generator SeedPair ThreeOutputs)
     (Fast : DecoderXoro) (N : Nat) : Prop :=
   ∀ ε : ℝ≥0, (ε : ℝ) < (N : ℝ)⁻¹ - ((2 ^ 64 : Nat) : ℝ)⁻¹ →
     ¬ From3NextLongs.Secure
         (SingleShotAdmissible Fast From3NextLongs (fun o => (o.1, o.2.1))) ε
 
-public abbrev Next64Twice_2pow39
+abbrev Next64Twice_2pow39
     (From3NextLongs : Generator SeedPair ThreeOutputs)
     (Fast : DecoderXoro) : Prop :=
   Next64Twice From3NextLongs Fast (2 ^ 39)
@@ -140,7 +116,7 @@ public abbrev Next64Twice_2pow39
 -- There exists a fast single-guess distinguisher that tells
 -- real 4-output sequences apart from random ones
 -- with an advantage strictly greater than 1 / 2^40
-public def Next64Twice_2pow40_sub1
+@[expose] public def Next64Twice_2pow40_sub1
     (From4NextLongs : Generator SeedPair FourOutputs)
     (Fast : DecoderXoro) : Prop :=
   ¬ From4NextLongs.Secure
@@ -148,7 +124,7 @@ public def Next64Twice_2pow40_sub1
       ((2 ^ 40 : ℝ≥0)⁻¹)
 
 
-@[expose] public def ProjectsTo {Out : Type*} (G : Generator SeedPair Out) (proj2 : Out → TwoOutputs) (f : SeedPair → TwoOutputs) : Prop :=
+public abbrev ProjectsTo {Out : Type*} (G : Generator SeedPair Out) (proj2 : Out → TwoOutputs) (f : SeedPair → TwoOutputs) : Prop :=
   ∀ s, proj2 (G s) = f s
 
 def RecoversIn {N : Nat} (decode : TwoOutputs → Fin N → SeedPair) (f : SeedPair → TwoOutputs) : Prop :=
@@ -158,7 +134,7 @@ def RejectsOutOfRange
     {Seed Output : Type*} (G : Generator Seed Output) (adv : Adversary Output) : Prop :=
   ∀ out, out ∉ Set.range G → adv out true = 0
 
-@[expose] public noncomputable def advantageGap (Out : Type*) [Fintype Out] (N : Nat) : ℝ :=
+public noncomputable abbrev advantageGap (Out : Type*) [Fintype Out] (N : Nat) : ℝ :=
   (N : ℝ)⁻¹ - (Fintype.card SeedPair : ℝ) / (Fintype.card Out : ℝ)
 
 
@@ -332,36 +308,36 @@ public theorem card_Out3 : Fintype.card ThreeOutputs = 2 ^ 192 := by
 public theorem card_Out4 : Fintype.card FourOutputs = 2 ^ 256 := by
   simp only [FourOutputs, Fintype.card_prod, fintypeCard_u64]; norm_num
 
-@[expose] public def next64TripleGen : Generator SeedPair ThreeOutputs := ⟨next64DoubleThenOne⟩
-@[expose] public def next64QuadrupleGen : Generator SeedPair FourOutputs := ⟨next64DoubleThenTwo⟩
+public abbrev next64TripleGen : Generator SeedPair ThreeOutputs := ⟨next64DoubleThenOne⟩
+public abbrev next64QuadrupleGen : Generator SeedPair FourOutputs := ⟨next64DoubleThenTwo⟩
 
 theorem notSecure_of_hypothesis_2pow39 (Fast : DecoderXoro) :
-    Hypothesis_2pow39 originalNext64Pair Fast →
+    Hypothesis_2pow39 From2NextLongs Fast →
     Next64Twice_2pow39 next64TripleGen Fast := by
   intro hguess ε hε
   have : NeZero (2 ^ 39) := ⟨by norm_num⟩
   refine notSecure_of_guessBound
-    originalNext64Pair Fast next64TripleGen firstTwoOfThree (2 ^ 39)
+    From2NextLongs Fast next64TripleGen firstTwoOfThree (2 ^ 39)
     next64Triple_proj hguess ε ?_
-  rw [advantageGap, card_In2, card_Out3]
+  dsimp only [advantageGap]; rw [card_In2, card_Out3]
   push_cast at hε ⊢; norm_num at hε ⊢; linarith
 
 theorem notSecure_of_hypothesis_below_2pow40 (Fast : DecoderXoro) :
-    Hypothesis_Sub2pow40 originalNext64Pair Fast →
+    Hypothesis_Sub2pow40 From2NextLongs Fast →
     Next64Twice_2pow40_sub1 next64QuadrupleGen Fast := by
   rintro ⟨N, hNpos, hNlt, hguess⟩
   have : NeZero N := ⟨by omega⟩
   refine notSecure_of_guessBound
-    originalNext64Pair Fast next64QuadrupleGen firstTwoOfFour N
+    From2NextLongs Fast next64QuadrupleGen firstTwoOfFour N
     next64Quadruple_proj hguess ((2 ^ 40 : ℝ≥0)⁻¹) ?_
   have hinv : (((2 ^ 40 - 1 : Nat) : ℝ))⁻¹ ≤ (N : ℝ)⁻¹ :=
     (inv_le_inv₀ (by norm_num) (Nat.cast_pos.mpr hNpos)).mpr
       (by exact_mod_cast (by omega : N ≤ 2 ^ 40 - 1))
-  rw [advantageGap, card_In2, card_Out4]
+  dsimp only [advantageGap]; rw [card_In2, card_Out4]
   push_cast at hinv ⊢; norm_num at hinv ⊢; linarith
 
 theorem notSecure_of_hypothesis_2pow40_sub_one (Fast : DecoderXoro) :
-    Hypothesis_2pow40_sub1 originalNext64Pair Fast →
+    Hypothesis_2pow40_sub1 From2NextLongs Fast →
     Next64Twice_2pow40_sub1 next64QuadrupleGen Fast :=
   fun hguess => notSecure_of_hypothesis_below_2pow40 Fast
     ⟨2 ^ 40 - 1, by norm_num, by norm_num, hguess⟩

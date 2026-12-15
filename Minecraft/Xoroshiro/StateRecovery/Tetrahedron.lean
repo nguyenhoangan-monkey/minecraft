@@ -107,10 +107,10 @@ theorem getD_packOut2Rows (i : Nat) (hi : i < 128) :
   · simp [packOut2Rows, List.getElem_append_right, show 64 ≤ i by omega]
 
 theorem getLsbD_packOut2 (s : SeedPair) (i : Nat) (hi : i < 128) :
-    (packOut2 (Xoroshiro s)).getLsbD i =
+    (packOut2 (From2NextLongs s)).getLsbD i =
       xoroshiroSystem.evalRow (xoroshiroModel.basisOf s) (packOut2Rows.getD i 0) := by
   obtain ⟨s1, s2⟩ := s
-  rw [Xoroshiro_eq_reg, getD_packOut2Rows i hi]
+  rw [From2NextLongs_eq_reg, getD_packOut2Rows i hi]
   simp only [packOut2, BitVec.getLsbD_append]
   split_ifs with hlt
   · exact (evalRow_reg s1 s2 11 i hlt).symm
@@ -130,7 +130,7 @@ theorem getLsbD_witness_eq_evalRow {k : Nat} (circ : Circuit)
 theorem affineBit_eval_witness_eq_gf2Dot {k : Nat} (circ : Circuit)
     (h : circ.check xoroshiroSystem = true) (hk : circ.guesses.length = k)
     (s : SeedPair) (f : AffineBit k) (hf : f.const = false) :
-    f.eval (Xoroshiro s) ((hk ▸ mkXoroshiroSolution circ h).witness s) =
+    f.eval (From2NextLongs s) ((hk ▸ mkXoroshiroSolution circ h).witness s) =
       gf2InnerProduct (affineToRowVec circ.guesses f) (xoroshiroModel.basisOf s) := by
   unfold AffineBit.eval affineToRowVec
   rw [hf, Bool.xor_false, gf2Dot_xor,
@@ -159,7 +159,7 @@ theorem carryShiftedRows_inTetrahedron (s : SeedPair) (rel : CarryRel)
   | carry2 dst x y =>
     have h := inTetrahedron_of_carry3Val
       ((xoroshiroModel.carries_ok s _ hrel).trans
-        (by cases t x <;> cases t y <;> rfl : andCarry (t x) (t y) = majCarry (t x) (t y) false))
+        (by cases t x <;> cases t y <;> rfl : (t x && t y) = majCarry (t x) (t y) false))
     simpa [carryShiftedRows, t, ArxGf2System.evalRow, gf2Dot_xor] using h
   | carry3 dst x y cin =>
     simpa [carryShiftedRows, t, ArxGf2System.evalRow, gf2Dot_xor] using
@@ -170,7 +170,7 @@ theorem holds_of_cert {k : Nat} (circ : Circuit)
     (c : TetrahedronConstraint k) (rel : CarryRel)
     (hhas : hasCarry xoroshiroSystem.carries rel = true)
     (hmatch : certMatchesConstraint circ.guesses c rel = true) (s : SeedPair) :
-    c.holds (Xoroshiro s) ((hk ▸ mkXoroshiroSolution circ h).witness s) = true := by
+    c.holds (From2NextLongs s) ((hk ▸ mkXoroshiroSolution circ h).witness s) = true := by
   have htet := carryShiftedRows_inTetrahedron s rel (hasCarry_eq_true.mp hhas)
   cases c with
   | full f0 f1 f2 =>

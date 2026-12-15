@@ -76,8 +76,6 @@ theorem satisfiesPolytope_iff_valid6 (out : TwoOutputs) (w : BitVec 40) :
   simp only [eval_guessBit]
   rfl
 
-@[expose] public def tetraN : Nat := 27 * 2 ^ 34
-
 theorem tetraVolume_eq (out : TwoOutputs) :
     (Finset.univ.filter fun w : BitVec 40 => SatisfiesPolytope tetraConstraints out w = true).card =
       tetraN := by
@@ -102,8 +100,6 @@ public theorem exists_worstCaseVolume :
       0 < N ∧ N < 2 ^ 40 ∧ Conjecture4a_WorstCaseVolume cs N :=
   ⟨40, tetraConstraints, tetraN, by decide, by decide, tetraWorstCaseVolume⟩
 
-@[expose] public def tetraMaxGates : Nat := 16
-
 def tetraUnranker : VerifiedUnranker tetraWitness tetraN :=
   mkSplitUnranker 27 rfl (fun out w => SatisfiesPolytope tetraConstraints out w = true) totalEquiv
     (fun _ => filterUnrank Valid6) tetraRelaxationSoundness fun out w hw =>
@@ -121,11 +117,6 @@ public theorem exists_fastTetraUnranker :
     ∃ (UFast : UnrankerClass) (N : Nat),
       0 < N ∧ N < 2 ^ 40 ∧ Conjecture4b_FastTetraUnranker UFast N :=
   ⟨ConcreteUFast tetraMaxGates, tetraN, by decide, by decide, fastTetraUnranker⟩
-
-def tetraUnranker2pow39 : VerifiedUnranker tetraWitness (2 ^ 39) :=
-  tetraUnranker.pad (2 ^ 39)
-
-def tetraUnrank2pow39Spec : AffineLUTSpec (2 ^ 39) 40 := ⟨tetraUnranker2pow39.unrank, 6⟩
 
 /-! ## Tier 2: Coupled Decomposition (`tetraN38 = 3969 * 2^26`) -/
 
@@ -169,7 +160,7 @@ def SatisfiesDecomp38 (out : TwoOutputs) (w : BitVec 40) : Prop :=
   InTriangle (c9e2.eval out w ^^ (c9e0.eval out w && c9e1.eval out w)) (!(c9e3.eval out w)) = true ∧
   cert3.holds out w ∧ cert5.holds out w
 
-theorem decomp38_sound : ∀ s : SeedPair, SatisfiesDecomp38 (Xoroshiro s) (tetraWitness s) := by
+theorem decomp38_sound : ∀ s : SeedPair, SatisfiesDecomp38 (From2NextLongs s) (tetraWitness s) := by
   have hlaw : ∀ u v : Bool × Bool × Bool, inTet u = true → inTet v = true →
       ((dot6 0b010010#6 u v ^^ (dot6 0b011000#6 u v && dot6 0b110000#6 u v)) &&
        !(dot6 0b000111#6 u v)) = false := by decide
@@ -256,20 +247,12 @@ theorem satisfiesDecomp38_iff_valid14 (out : TwoOutputs) (w : BitVec 40) :
   simp only [eval_guessBit]
   rfl
 
-public def tetraN38 : Nat := 3969 * 2 ^ 26
-public def tetraMaxGates38 : Nat := 32
-
 def tetraUnranker38 : VerifiedUnranker tetraWitness tetraN38 :=
   mkSplitUnranker 3969 rfl SatisfiesDecomp38 totalEquiv38
     (fun _ => filterUnrank Valid14) decomp38_sound fun out w hw =>
       filterUnrank_surj Valid14 (by native_decide) _ ((satisfiesDecomp38_iff_valid14 out w).mp hw)
 
 def tetraUnrank38Spec : AffineLUTSpec tetraN38 40 := ⟨tetraUnranker38.unrank, 24⟩
-
-def tetraUnranker2pow38 : VerifiedUnranker tetraWitness (2 ^ 38) :=
-  tetraUnranker38.pad (2 ^ 38)
-
-def tetraUnrank2pow38Spec : AffineLUTSpec (2 ^ 38) 40 := ⟨tetraUnranker2pow38.unrank, 24⟩
 
 /-! ## Tier 3: 148B Decomposition (`tetraN148 = 27 * 1311 * 2^22`) -/
 
@@ -301,7 +284,7 @@ def certs148 : List TripleCert :=
 def SatisfiesDecomp148 (out : TwoOutputs) (w : BitVec 40) : Prop :=
   SatisfiesDecomp38 out w ∧ ∀ c ∈ certs148, c.holds out w
 
-theorem decomp148_sound : ∀ s : SeedPair, SatisfiesDecomp148 (Xoroshiro s) (tetraWitness s) :=
+theorem decomp148_sound : ∀ s : SeedPair, SatisfiesDecomp148 (From2NextLongs s) (tetraWitness s) :=
   have hvalid := tetraCirc_of_opt (fun gs => certs148.all (·.check gs)) (by native_decide)
   fun s => ⟨decomp38_sound s, fun c hc => c.sound (List.all_eq_true.mp hvalid c hc) s⟩
 
@@ -359,9 +342,6 @@ theorem satisfiesDecomp148_iff (out : TwoOutputs) (w : BitVec 40) :
   simp only [gBit, oBit, AffineBit.eval_xor, eval_guessBit, eval_obsBit, Bool.xor_assoc]
   exact ⟨fun ⟨h01, h23, h45, h67, rest⟩ => ⟨h01, h45, h67, h23, rest⟩,
          fun ⟨h01, h45, h67, h23, rest⟩ => ⟨h01, h23, h45, h67, rest⟩⟩
-
-public def tetraN148 : Nat := 27 * 1311 * 2 ^ 22
-public def tetraMaxGates148 : Nat := 64
 
 def tetraUnranker148 : VerifiedUnranker tetraWitness tetraN148 :=
   have hlen : ∀ i : Fin 16, (filterList (comp2Valid (BitVec.ofFin i))).length ≤ 1311 := by

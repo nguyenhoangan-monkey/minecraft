@@ -3,37 +3,24 @@ module
 public import Minecraft.Xoroshiro.Circuit.IR
 
 
+@[expose] public def evalStepUInt64 (st : Array UInt64) (s : CircuitStep) : Array UInt64 :=
+  let v := match s with
+    | .xor _ srcs => srcs.foldl (fun acc r => acc ^^^ st.getD r 0) 0
+    | .carry2 _ x y => st.getD x 0 &&& st.getD y 0
+    | .carry3 _ x y cin =>
+      let a := st.getD x 0; let b := st.getD y 0; let c := st.getD cin 0
+      (a &&& b) ||| (c &&& (a ^^^ b))
+  st.setIfInBounds s.dst v
+
 @[expose] public def Circuit.evalUInt64Lanes (sys : ArxGf2System) (c : Circuit)
     (obs : BitVec sys.obs.length) (guesses : Array UInt64) : Array UInt64 :=
-  c.evalWord sys obs guesses
-
-def bitWordHomomorphism.u64ToBitVec : bitWordHomomorphism UInt64 (BitVec 64) where
-  toFun x  := x.toBitVec
-  map_zero := by simp [BitCarrier.zero]
-  map_band := fun _ _ => by simp [BitCarrier.band]
-  map_bor  := fun _ _ => by simp [BitCarrier.bor]
-  map_bxor := fun _ _ => by simp [BitCarrier.bxor]
-
-public theorem Circuit.evalState_u64_toBitVec
-    (sys : ArxGf2System) (c : Circuit)
-    (obsBit : Nat → UInt64) (guessBit : Nat → UInt64) :
-    let stU := c.evalState sys obsBit guessBit
-    let stB := c.evalState sys (fun i => (obsBit i).toBitVec) (fun i => (guessBit i).toBitVec)
-    stU.size = stB.size ∧ ∀ r, (arrayGetD stU r 0).toBitVec = arrayGetD stB r (0#64) :=
-  Circuit.evalState_hom bitWordHomomorphism.u64ToBitVec sys c obsBit guessBit
-
-public theorem Circuit.evalState_u64_getLsbD
-    (sys : ArxGf2System) (c : Circuit)
-    (obsBit guessBit : Nat → UInt64) (j : Nat) :
-    let stU := c.evalState sys obsBit guessBit
-    let stBool := c.evalState sys
-      (fun i => (obsBit i).toBitVec.getLsbD j)
-      (fun i => (guessBit i).toBitVec.getLsbD j)
-    ∀ r, (arrayGetD stU r 0).toBitVec.getLsbD j = arrayGetD stBool r false := by
-  intro _ _ r
-  rw [(c.evalState_u64_toBitVec sys obsBit guessBit).2 r,
-      (c.evalState_getLsbD (lane := 64) sys (fun i => (obsBit i).toBitVec)
-        (fun i => (guessBit i).toBitVec) j).2 r]
+  let obsBit i : UInt64 := if obs.getLsbD i then 0xffffffffffffffff else 0
+  let guessBit i : UInt64 := guesses.getD i 0
+  let st0 := Array.replicate sys.nRows (0 : UInt64)
+  let st1 := loadBitsGo obsBit sys.obs 0 st0
+  let st2 := loadBitsGo guessBit c.guesses 0 st1
+  let st := c.steps.foldl evalStepUInt64 st2
+  sys.targets.toArray.map (fun r => st.getD r 0)
 
 
 public def bitslicedLaneMasks : Array UInt64 := #[
@@ -50,7 +37,7 @@ public def bitslicedLaneMasks : Array UInt64 := #[
     let mut acc : BitVec words.size := 0#words.size
     let shift := UInt64.ofNat lane
     for i in [:words.size] do
-      let bit := (((arrayGetD words i 0) >>> shift) &&& 1) == 1
+      let bit := (((words.getD i 0) >>> shift) &&& 1) == 1
       acc := writeBit acc i bit
     return acc
 
@@ -69,7 +56,7 @@ public def bitslicedLaneMasks : Array UInt64 := #[
       let mut gWords : Array UInt64 := Array.mkEmpty k
       for b in [:k] do
         let w : UInt64 :=
-          if b < 6 then arrayGetD bitslicedLaneMasks b 0
+          if b < 6 then bitslicedLaneMasks.getD b 0
           else if ((base >>> b) &&& 1) == 1 then 0xffffffffffffffff
           else 0
         gWords := gWords.push w

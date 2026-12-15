@@ -11,15 +11,15 @@ This makes reasoning easier, though it is technically not the implementation
 
 public abbrev u64  := BitVec 64
 
-public def kSilver : u64 := 0x6a09e667f3bcc909
-public def kGolden : u64 := 0x9e3779b97f4a7c15
-public def kMix1   : u64 := 0xbf58476d1ce4e5b9
-public def kMix2   : u64 := 0x94d049bb133111eb
+def kSilver : u64 := 0x6a09e667f3bcc909
+def kGolden : u64 := 0x9e3779b97f4a7c15
+def kMix1   : u64 := 0xbf58476d1ce4e5b9
+def kMix2   : u64 := 0x94d049bb133111eb
 
 @[expose] public def rotl (x : u64) (r : Nat) : u64 :=
   (x <<< r) ||| (x >>> (64 - r))
 
-public def mix64 (x : u64) : u64 :=
+def mix64 (x : u64) : u64 :=
   let x := (x ^^^ (x >>> 30)) * kMix1
   let x := (x ^^^ (x >>> 27)) * kMix2
   x ^^^ (x >>> 31)

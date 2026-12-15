@@ -53,42 +53,47 @@ theorem conjecture4b_proof :
       0 < N ∧ N < 2 ^ 40 ∧ Conjecture4b_FastTetraUnranker UFast N :=
   exists_fastTetraUnranker
 
-theorem john_seed_theorem_sub2pow40_proof :
+theorem john_seed_sub2pow40_proof :
     ∃ UFast : UnrankerClass,
       Conjecture2b_ConcreteCostClass UFast tetraMaxGates ∧
-      JohnSeedTheorem_Sub2pow40 UFast :=
-  ⟨ConcreteUFast tetraMaxGates, concreteCostClass tetraMaxGates, john_seed_theoremSub2pow40⟩
+      Hypothesis_Sub2pow40 From2NextLongs (PrunedCircuitIRFast UFast) ∧
+      Next64Twice_2pow40_sub1 next64QuadrupleGen (PrunedCircuitIRFast UFast) :=
+  ⟨ConcreteUFast tetraMaxGates, concreteCostClass tetraMaxGates, JohnSeedBound.sub2pow40⟩
 
-theorem john_seed_theorem_2pow39_proof :
+theorem john_seed_tier1_proof :
     ∃ UFast : UnrankerClass,
       Conjecture2b_ConcreteCostClass UFast tetraMaxGates ∧
-      JohnSeedTheorem_2pow39 UFast :=
-  ⟨ConcreteUFast tetraMaxGates, concreteCostClass tetraMaxGates, john_seed_theorem2pow39⟩
+      JohnSeedBound UFast tetraN :=
+  JohnSeedBound.tier1.exists_concrete
 
-theorem john_seed_theorem_2pow38_proof :
+theorem john_seed_2pow39_proof :
+    ∃ UFast : UnrankerClass,
+      Conjecture2b_ConcreteCostClass UFast tetraMaxGates ∧
+      JohnSeedBound UFast (2 ^ 39) :=
+  JohnSeedBound.bound_2pow39.exists_concrete
+
+theorem john_seed_tier2_proof :
     ∃ UFast : UnrankerClass,
       Conjecture2b_ConcreteCostClass UFast tetraMaxGates38 ∧
-      JohnSeedTheorem_2pow38 UFast :=
-  ⟨ConcreteUFast tetraMaxGates38, concreteCostClass tetraMaxGates38, john_seed_theorem2pow38⟩
+      JohnSeedBound UFast tetraN38 :=
+  JohnSeedBound.tier2.exists_concrete
 
-theorem john_seed_theorem_tight_proof :
-    ∃ (UFast : UnrankerClass) (N : Nat),
-      Conjecture2b_ConcreteCostClass UFast tetraMaxGates ∧
-      JohnSeedTheorem_Tight UFast N :=
-  ⟨ConcreteUFast tetraMaxGates, tetraN, concreteCostClass tetraMaxGates, john_seed_theoremTight⟩
-
-theorem john_seed_theorem_tight38_proof :
-    ∃ (UFast : UnrankerClass) (N : Nat),
+theorem john_seed_2pow38_proof :
+    ∃ UFast : UnrankerClass,
       Conjecture2b_ConcreteCostClass UFast tetraMaxGates38 ∧
-      JohnSeedTheorem_Tight UFast N :=
-  ⟨ConcreteUFast tetraMaxGates38, tetraN38, concreteCostClass tetraMaxGates38,
-    john_seed_theoremTight38⟩
+      JohnSeedBound UFast (2 ^ 38) :=
+  JohnSeedBound.bound_2pow38.exists_concrete
 
-theorem john_seed_theorem_2powAlmost37_proof :
+theorem john_seed_tier3_proof :
     ∃ UFast : UnrankerClass,
       Conjecture2b_ConcreteCostClass UFast tetraMaxGates148 ∧
-      JohnSeedTheorem_2powAlmost37 UFast :=
-  ⟨ConcreteUFast tetraMaxGates148, concreteCostClass tetraMaxGates148,
-    john_seed_theoremAlmost37⟩
+      JohnSeedBound UFast tetraN148 :=
+  JohnSeedBound.tier3.exists_concrete
+
+theorem john_seed_almost37_proof :
+    ∃ UFast : UnrankerClass,
+      Conjecture2b_ConcreteCostClass UFast tetraMaxGates148 ∧
+      JohnSeedBound UFast ((2 : ℝ) ^ (37.11134 : ℝ)) :=
+  JohnSeedBound.almost37.exists_concrete
 
 end

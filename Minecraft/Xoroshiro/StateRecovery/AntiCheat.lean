@@ -6,7 +6,7 @@ def rawCounterSpec (k : Nat) : AffineLUTSpec (2 ^ k) k where
   eval     := fun _ g => BitVec.ofFin g
   gateCost := 0
 
-@[expose] public def ConcreteUFast (maxGates : Nat) : UnrankerClass :=
+public abbrev ConcreteUFast (maxGates : Nat) : UnrankerClass :=
   fun N k f => ∃ spec : AffineLUTSpec N k, spec.gateCost ≤ maxGates ∧ f = spec.eval
 
 theorem allowsRawUnrank_concreteUFast (maxGates : Nat) :

@@ -111,7 +111,7 @@ def ast : DecoderXoro :=
 structure VerifiedUnranker {k : Nat} (witness : SeedPair → BitVec k) (N : Nat) where
   valid         : TwoOutputs → BitVec k → Prop
   unrank        : TwoOutputs → Fin N → BitVec k
-  witness_valid : ∀ s : SeedPair, valid (Xoroshiro s) (witness s)
+  witness_valid : ∀ s : SeedPair, valid (From2NextLongs s) (witness s)
   unrank_surj   : ∀ (out : TwoOutputs) (w : BitVec k),
                     valid out w → ∃ g : Fin N, unrank out g = w
 
@@ -145,6 +145,8 @@ def PrunedCircuitIRFast (UFast : UnrankerClass) : DecoderXoro :=
 
 
 
+end
+
 def explicitMask : Mask :=
   0x0008000000080000#64 ++  -- S1_lo
   0x0000801200000002#64 ++  -- S1_hi
@@ -167,30 +169,32 @@ theorem rawCircOpt_valid :
     (rawCircOpt.any fun c => c.check xoroshiroSystem && c.guesses.length == 40) = true := by
   native_decide
 
-theorem option_isSome_of_any {α : Type*} {o : Option α} {p : α → Bool}
+public theorem option_isSome_of_any {α : Type*} {o : Option α} {p : α → Bool}
     (h : o.any p = true) : o.isSome = true := by
   cases o <;> simp_all
 
-theorem option_get_of_any {α : Type*} {o : Option α} {p : α → Bool}
+public theorem option_get_of_any {α : Type*} {o : Option α} {p : α → Bool}
     (h : o.any p = true) : p (o.get (option_isSome_of_any h)) = true := by
   cases o <;> simp at h ⊢; exact h
 
 theorem rawCircOpt_isSome : rawCircOpt.isSome = true :=
   option_isSome_of_any rawCircOpt_valid
 
-def explicitCirc : Circuit :=
+public def explicitCirc : Circuit :=
   rawCircOpt.get rawCircOpt_isSome
 
-theorem explicitCirc_check : explicitCirc.check xoroshiroSystem = true := by
+public theorem explicitCirc_check : explicitCirc.check xoroshiroSystem = true := by
   have h := option_get_of_any rawCircOpt_valid
   simp_all [explicitCirc]
 
-theorem explicitCirc_guesses_len : explicitCirc.guesses.length = 40 := by
+public theorem explicitCirc_guesses_len : explicitCirc.guesses.length = 40 := by
   have h := option_get_of_any rawCircOpt_valid
   simp_all [explicitCirc]
 
-def explicitSol : bitVecReconstructor Xoroshiro 40 :=
+public abbrev explicitSol : bitVecReconstructor From2NextLongs 40 :=
   explicitCirc_guesses_len ▸ mkXoroshiroSolution explicitCirc explicitCirc_check
+
+@[expose] public section
 
 structure AffineLUTSpec (N k : Nat) where
   eval     : TwoOutputs → Fin N → BitVec k

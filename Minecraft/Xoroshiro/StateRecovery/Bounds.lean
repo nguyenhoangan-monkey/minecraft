@@ -2,74 +2,56 @@ module
 
 public import Minecraft.Xoroshiro.StateRecovery.Statements
 public import Minecraft.Xoroshiro.StateRecovery.AntiCheat
-public import Minecraft.Xoroshiro.StateRecovery.Unranker
-public import Minecraft.Xoroshiro.StateRecovery.CounterExamples
 import Minecraft.Xoroshiro.StateRecovery.Pruning
-import all Minecraft.Xoroshiro.StateRecovery.Definition
 import all Minecraft.Xoroshiro.StateRecovery.Unranker
 import all Minecraft.Xoroshiro.StateRecovery.CounterExamples
 import all Minecraft.Xoroshiro.StateRecovery.Tetrahedron
 
 open scoped NNReal
 
-theorem tetra_sub_2pow128_gt_inv_2pow40 :
-    (((2 ^ 40 : ℝ≥0)⁻¹ : ℝ≥0) : ℝ) < (tetraN : ℝ)⁻¹ - ((2 ^ 128 : Nat) : ℝ)⁻¹ := by
-  unfold tetraN
-  norm_num
+namespace JohnSeedBound
 
-theorem tetra_hook (maxGates N : Nat) [NeZero N]
+theorem of_unranker {maxGates N : Nat} [NeZero N]
     (U : VerifiedUnranker tetraWitness N)
     (spec : AffineLUTSpec N 40)
     (hcost : spec.gateCost ≤ maxGates) (heval : U.unrank = spec.eval) :
-    HaveToGuessXTimes originalNext64Pair (PrunedCircuitIRFast (ConcreteUFast maxGates)) N ∧
-    Next64Twice next64TripleGen (PrunedCircuitIRFast (ConcreteUFast maxGates)) N ∧
-    (∀ ε : ℝ≥0, (ε : ℝ) < (N : ℝ)⁻¹ - ((2 ^ 128 : Nat) : ℝ)⁻¹ →
-      ¬ next64QuadrupleGen.Secure
-          (SingleShotAdmissible (PrunedCircuitIRFast (ConcreteUFast maxGates)) next64QuadrupleGen firstTwoOfFour) ε) :=
-  generalPrunedHook (ConcreteUFast maxGates) N 40 tetraCirc tetraCirc_check
-    tetraCirc_guesses_len U ⟨spec, hcost, heval⟩
+    JohnSeedBound (ConcreteUFast maxGates) (N : ℝ) :=
+  let ⟨hGuess, hAdv3, hAdv4⟩ := generalPrunedHook (ConcreteUFast maxGates) N 40
+    tetraCirc tetraCirc_check tetraCirc_guesses_len U ⟨spec, hcost, heval⟩
+  ⟨⟨N, Nat.pos_of_ne_zero (NeZero.ne N), le_rfl, hGuess⟩, hAdv3, hAdv4⟩
 
-theorem john_seed_theoremTight_of_unranker (maxGates N : Nat) [NeZero N]
-    (hpos : 0 < N) (hlt : N < 2 ^ 40)
-    (U : VerifiedUnranker tetraWitness N) (spec : AffineLUTSpec N 40)
-    (hcost : spec.gateCost ≤ maxGates) (heval : U.unrank = spec.eval) :
-    JohnSeedTheorem_Tight (ConcreteUFast maxGates) N :=
-  let ⟨hGuess, hAdv3, _⟩ := tetra_hook maxGates N U spec hcost heval
-  ⟨hpos, hlt, hGuess, hAdv3⟩
+public theorem exists_concrete {maxGates : Nat} {B : ℝ}
+    (h : JohnSeedBound (ConcreteUFast maxGates) B) :
+    ∃ UFast : UnrankerClass,
+      Conjecture2b_ConcreteCostClass UFast maxGates ∧ JohnSeedBound UFast B :=
+  ⟨ConcreteUFast maxGates, concreteCostClass maxGates, h⟩
 
-public theorem john_seed_theoremTight :
-    JohnSeedTheorem_Tight (ConcreteUFast tetraMaxGates) tetraN :=
+/-! ## Pareto Frontier: Certified `(maxGates, N)` Tiers -/
+
+public theorem tier1 : JohnSeedBound (ConcreteUFast tetraMaxGates) tetraN :=
   have : NeZero tetraN := ⟨by decide⟩
-  john_seed_theoremTight_of_unranker tetraMaxGates tetraN (by decide) (by decide)
-    tetraUnranker tetraUnrankSpec (by decide) rfl
+  of_unranker tetraUnranker tetraUnrankSpec (by decide) rfl
 
-public theorem john_seed_theoremSub2pow40 :
-    JohnSeedTheorem_Sub2pow40 (ConcreteUFast tetraMaxGates) := by
-  have : NeZero tetraN := ⟨by decide⟩
-  obtain ⟨hGuess, _, hAdv4⟩ :=
-    tetra_hook tetraMaxGates tetraN tetraUnranker tetraUnrankSpec (by decide) rfl
-  exact ⟨⟨tetraN, by decide, by decide, hGuess⟩,
-    hAdv4 ((2 ^ 40 : ℝ≥0)⁻¹) tetra_sub_2pow128_gt_inv_2pow40⟩
-
-public theorem john_seed_theorem2pow39 :
-    JohnSeedTheorem_2pow39 (ConcreteUFast tetraMaxGates) := by
-  have : NeZero (2 ^ 39) := ⟨by decide⟩
-  obtain ⟨hGuess, hAdv3, _⟩ := tetra_hook tetraMaxGates (2 ^ 39) tetraUnranker2pow39
-    tetraUnrank2pow39Spec (by decide) rfl
-  exact ⟨hGuess, hAdv3⟩
-
-public theorem john_seed_theorem2pow38 :
-    JohnSeedTheorem_2pow38 (ConcreteUFast tetraMaxGates38) := by
-  have : NeZero (2 ^ 38) := ⟨by decide⟩
-  obtain ⟨hGuess, hAdv3, _⟩ := tetra_hook tetraMaxGates38 (2 ^ 38) tetraUnranker2pow38
-    tetraUnrank2pow38Spec (by decide) rfl
-  exact ⟨hGuess, hAdv3⟩
-
-public theorem john_seed_theoremTight38 :
-    JohnSeedTheorem_Tight (ConcreteUFast tetraMaxGates38) tetraN38 :=
+public theorem tier2 : JohnSeedBound (ConcreteUFast tetraMaxGates38) tetraN38 :=
   have : NeZero tetraN38 := ⟨by decide⟩
-  john_seed_theoremTight_of_unranker tetraMaxGates38 tetraN38 (by decide) (by decide)
-    tetraUnranker38 tetraUnrank38Spec (by decide) rfl
+  of_unranker tetraUnranker38 tetraUnrank38Spec (by decide) rfl
+
+public theorem tier3 : JohnSeedBound (ConcreteUFast tetraMaxGates148) tetraN148 :=
+  have : NeZero tetraN148 := ⟨by decide⟩
+  of_unranker tetraUnranker148 tetraUnrank148Spec (by decide) rfl
+
+/-! ## Headline Corollaries via Monotonicity -/
+
+public theorem sub2pow40 :
+    Hypothesis_Sub2pow40 From2NextLongs (PrunedCircuitIRFast (ConcreteUFast tetraMaxGates)) ∧
+    Next64Twice_2pow40_sub1 next64QuadrupleGen (PrunedCircuitIRFast (ConcreteUFast tetraMaxGates)) :=
+  tier1.toSub2pow40 (by unfold tetraN; norm_num) (by unfold tetraN; norm_num)
+
+public theorem bound_2pow39 : JohnSeedBound (ConcreteUFast tetraMaxGates) (2 ^ 39) :=
+  tier1.mono (by unfold tetraN; positivity) (by unfold tetraN; norm_num)
+
+public theorem bound_2pow38 : JohnSeedBound (ConcreteUFast tetraMaxGates38) (2 ^ 38) :=
+  tier2.mono (by unfold tetraN38; positivity) (by unfold tetraN38; norm_num)
 
 set_option exponentiation.threshold 50000 in
 theorem tetraN148_le_two_rpow : (tetraN148 : ℝ) ≤ (2 : ℝ) ^ (37.11134 : ℝ) := by
@@ -84,16 +66,8 @@ theorem tetraN148_le_two_rpow : (tetraN148 : ℝ) ≤ (2 : ℝ) ^ (37.11134 : �
     _ ≤ (2 : ℝ) ^ (15.11134 : ℝ) * (2 : ℝ) ^ (22 : ℝ) := by gcongr
     _ = (2 : ℝ) ^ (37.11134 : ℝ) := by rw [← Real.rpow_add (by positivity)]; norm_num
 
-public theorem john_seed_theoremAlmost37 :
-    JohnSeedTheorem_2powAlmost37 (ConcreteUFast tetraMaxGates148) := by
-  have : NeZero tetraN148 := ⟨by decide⟩
-  obtain ⟨hGuess, hAdv3, hAdv4⟩ :=
-    tetra_hook tetraMaxGates148 tetraN148 tetraUnranker148
-      tetraUnrank148Spec (by decide) rfl
-  have hinv : ((2 : ℝ) ^ (37.11134 : ℝ))⁻¹ ≤ (tetraN148 : ℝ)⁻¹ :=
-    inv_anti₀ (by unfold tetraN148; positivity) tetraN148_le_two_rpow
-  refine ⟨⟨tetraN148, by decide, tetraN148_le_two_rpow, hGuess⟩, ?_, ?_⟩
-  · intro ε hε
-    exact hAdv3 ε (by linarith)
-  · intro ε hε
-    exact hAdv4 ε (by linarith)
+public theorem almost37 :
+    JohnSeedBound (ConcreteUFast tetraMaxGates148) ((2 : ℝ) ^ (37.11134 : ℝ)) :=
+  tier3.mono (by unfold tetraN148; positivity) tetraN148_le_two_rpow
+
+end JohnSeedBound

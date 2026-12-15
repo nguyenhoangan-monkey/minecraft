@@ -15,14 +15,14 @@ public import Minecraft.Xoroshiro.StateRecovery.Statements
 -- We want to see why this mask of 768 is sufficient for us to cover all
 -- possible non-pruning, global solutions to the problem.
 
-public abbrev TraceVec (sys : ArxGf2System) := Fin sys.nCols → ZMod 2
-public abbrev WireSubspace (sys : ArxGf2System) := Submodule (ZMod 2) (TraceVec sys)
+abbrev TraceVec (sys : ArxGf2System) := Fin sys.nCols → ZMod 2
+abbrev WireSubspace (sys : ArxGf2System) := Submodule (ZMod 2) (TraceVec sys)
 
 noncomputable abbrev dim2 {V : Type*} [AddCommGroup V] [Module (ZMod 2) V]
     (M : Submodule (ZMod 2) V) : Nat :=
   Module.finrank (ZMod 2) ↥M
 
-public def carryWiresInRange (nRows : Nat) : CarryRel → Prop
+def carryWiresInRange (nRows : Nat) : CarryRel → Prop
   | .carry2 dst x y     => dst < nRows ∧ x < nRows ∧ y < nRows
   | .carry3 dst x y cin => dst < nRows ∧ x < nRows ∧ y < nRows ∧ cin < nRows
 
@@ -31,7 +31,7 @@ Observed wires, target wires, and carry gates all lie inside the GF(2) trace.
 That is the hypothesis for matching the abstract carry system with a concrete
 Xoroshiro circuit.
 -/
-public structure SystemWellFormed (sys : ArxGf2System) : Prop where
+structure SystemWellFormed (sys : ArxGf2System) : Prop where
   obs_lt          : ∀ r ∈ sys.obs, r < sys.nRows
   targets_lt      : ∀ r ∈ sys.targets, r < sys.nRows
   carries_inRange : ∀ rel ∈ sys.carries, carryWiresInRange sys.nRows rel
@@ -46,7 +46,7 @@ so that's why our proof is just an existential proof.
 > is essentially the whole point why we go through the pain of
 > GF(2)
 -/
-public def determinedWireSpan (sys : ArxGf2System) (rs : List Nat) : WireSubspace sys :=
+def determinedWireSpan (sys : ArxGf2System) (rs : List Nat) : WireSubspace sys :=
   Submodule.span (ZMod 2) ((rs.toFinset.image (seedCarryVector sys) : Finset _))
 
 abbrev obsSpan (sys : ArxGf2System) : WireSubspace sys :=
@@ -79,7 +79,7 @@ determined by some smaller subspace of seed/carry bits, and unable to recover
 all 128 seed bits, you only need to verify membership in seed bits + carry bits
 row by row
 -/
-public lemma rowSpan_le_iff {sys : ArxGf2System} {rs : List Nat} {M : WireSubspace sys} :
+lemma rowSpan_le_iff {sys : ArxGf2System} {rs : List Nat} {M : WireSubspace sys} :
     determinedWireSpan sys rs ≤ M ↔ ∀ r ∈ rs, seedCarryVector sys r ∈ M := by
   simp [determinedWireSpan, Submodule.span_le, Set.subset_def]
 
@@ -281,7 +281,7 @@ information than guessing k individual wires
 > by contrapositive, ruling out all k-wire masks (via the 2^40 check)
 rules out every k-bit linear guessing strategy (k<40)
 -/
-public theorem named_mask_optimal_of_linear_guess
+theorem named_mask_optimal_of_linear_guess
     (sys : ArxGf2System) (hwf : SystemWellFormed sys)
     (G : Finset (TraceVec sys)) (hsol : SolvesLCS sys G) :
     SolvesNamedMask sys G.card := by
@@ -291,14 +291,14 @@ public theorem named_mask_optimal_of_linear_guess
 
 -- bitVecAsZMod2
 
-@[simp] public lemma bvToVec_zero {n : Nat} : bvToVec (0#n) = 0 := by
+@[simp] lemma bvToVec_zero {n : Nat} : bvToVec (0#n) = 0 := by
   funext i; simp [bvToVec]
 
-@[simp] public lemma bvToVec_xor {n : Nat} (u v : BitVec n) :
+@[simp] lemma bvToVec_xor {n : Nat} (u v : BitVec n) :
     bvToVec (u ^^^ v) = bvToVec u + bvToVec v := by
   funext i; simp [bvToVec]; grind
 
-public lemma bvToVec_injective {n : Nat} : Function.Injective (@bvToVec n) := fun _ _ h =>
+lemma bvToVec_injective {n : Nat} : Function.Injective (@bvToVec n) := fun _ _ h =>
   BitVec.eq_of_getLsbD_eq fun i hi => by
     have := congrFun h ⟨i, hi⟩; simp only [bvToVec] at this; grind
 
@@ -426,21 +426,29 @@ lemma synth_trace_to_targets (sys : ArxGf2System) (hwf : SystemWellFormed sys)
       checkSteps_append sys stepsPre (rel.toStep :: stepsRest) hcheckPre
         (by simpa [checkSteps, hstep] using hcheckRest), hbits⟩
 
-public theorem checkedCircuit_of_linearCarry
+lemma decideObsAndGuesses_subspace (sys : ArxGf2System) (gs : List Nat)
+    {k1 k2 : BitVec sys.nRows}
+    (h1 : decideKnownBits sys.nRows sys.obs (0#sys.nRows) = some k1)
+    (h2 : decideKnownBits sys.nRows gs k1 = some k2) :
+    (∀ r ∈ gs, r < sys.nRows) ∧
+    knownSubspace sys k2 =
+      Submodule.span (ZMod 2) ((obsRows sys ∪ gs.toFinset.image (seedCarryVector sys)) : Set _) := by
+  have hs1 := (decideKnownBits_spec sys sys.obs (0#sys.nRows)).1 k1 h1
+  have hs2 := (decideKnownBits_spec sys gs k1).1 k2 h2
+  refine ⟨hs2.1, ?_⟩
+  simp [hs2.2, hs1.2, knownSubspace_zero, determinedWireSpan, obsRows, Submodule.span_union]
+
+theorem checkedCircuit_of_linearCarry
     (sys : ArxGf2System) (hwf : SystemWellFormed sys)
     (gs : List Nat) (hsol : SolvesNamedIndices sys gs) :
     ∃ circ : Circuit, circ.guesses = gs ∧ circ.check sys = true := by
   obtain ⟨hgs_lt, rels, W, htrace, htarg⟩ := hsol
   obtain ⟨k1, hk1⟩ := (decideKnownBits_spec sys sys.obs (0#sys.nRows)).2 hwf.obs_lt
   obtain ⟨k2, hk2⟩ := (decideKnownBits_spec sys gs k1).2 hgs_lt
-  have hsub : knownSubspace sys k2 =
-      Submodule.span (ZMod 2) ((obsRows sys : Set _) ∪ (gs.toFinset.image (seedCarryVector sys) : Set _)) := by
-    have h1 := ((decideKnownBits_spec sys sys.obs (0#sys.nRows)).1 k1 hk1).2
-    have h2 := ((decideKnownBits_spec sys gs k1).1 k2 hk2).2
-    simp [h2, h1, determinedWireSpan, obsRows, Submodule.span_union]
+  have hsub := (decideObsAndGuesses_subspace sys gs hk1 hk2).2
   obtain ⟨steps, k3, hcheck, hbits⟩ := synth_trace_to_targets sys hwf rels (hsub.symm ▸ htrace) htarg
-  exact ⟨{ guesses := gs, steps }, rfl, by
-    simpa [Circuit.check, hk1, hk2, hcheck, List.all_eq_true] using hbits⟩
+  exact ⟨{ guesses := gs, steps }, rfl,
+    Circuit.check_eq_true_iff.mpr ⟨k1, k2, k3, hk1, hk2, hcheck, hbits⟩⟩
 
 def extractCarries : List CircuitStep → List CarryRel
   | [] => []
@@ -480,36 +488,26 @@ public theorem linearCarry_of_checkedCircuit
     (sys : ArxGf2System) (circ : Circuit) (hcheck : circ.check sys = true) :
     SolvesNamedIndices sys circ.guesses := by
   obtain ⟨k1, k2, k3, h1, h2, h3, htargets⟩ := Circuit.check_eq_true_iff.mp hcheck
-  have hs1 := (decideKnownBits_spec sys sys.obs (0#sys.nRows)).1 k1 h1
-  have hs2 := (decideKnownBits_spec sys circ.guesses k1).1 k2 h2
-  have htrace := checkSteps_toValidCarryTrace sys circ.steps h3
-  simp only [hs2.2, hs1.2, knownSubspace_zero, bot_sup_eq, determinedWireSpan] at htrace
-  rw [← obsRows, ← Submodule.span_union] at htrace
-  exact ⟨hs2.1, extractCarries circ.steps, knownSubspace sys k3, htrace,
+  obtain ⟨hgs_lt, hsub⟩ := decideObsAndGuesses_subspace sys circ.guesses h1 h2
+  exact ⟨hgs_lt, extractCarries circ.steps, knownSubspace sys k3,
+    hsub ▸ checkSteps_toValidCarryTrace sys circ.steps h3,
     rowSpan_le_iff.mpr fun t ht => known_mem_subspace sys (htargets t ht)⟩
 
-public theorem checked_circuit_iff_lcs
+theorem checked_circuit_iff_lcs
     (sys : ArxGf2System) (hwf : SystemWellFormed sys) (gs : List Nat) :
     SolvesNamedIndices sys gs ↔ ∃ circ : Circuit, circ.guesses = gs ∧ circ.check sys = true :=
   ⟨checkedCircuit_of_linearCarry sys hwf gs,
    fun ⟨circ, hgs, hcheck⟩ => hgs ▸ linearCarry_of_checkedCircuit sys circ hcheck⟩
 
 
-public theorem next64Double_eq_xoroshiro (s : SeedPair) :
-    originalNext64Pair s = Xoroshiro s := by
-  rw [next64Double_iff_From2NextLongs]
-  rcases s with ⟨lo, hi⟩
-  simp only [From2NextLongs, Xoroshiro, regS, regL, regH, _root_.rotl, rotl]
-  rw [BitVec.xor_comm hi lo]
-
 public theorem circuit_check_gives_haveToGuess
     (circ : Circuit) (h : circ.check xoroshiroSystem = true) :
-    HaveToGuessXTimes originalNext64Pair ast (2 ^ circ.guesses.length) := by
+    HaveToGuessXTimes From2NextLongs ast (2 ^ circ.guesses.length) := by
   let sol := mkXoroshiroSolution circ h
   exact ⟨{
     reconstruct := fun y g => sol.reconstruct y (BitVec.ofFin g)
     witness     := fun x => (sol.witness x).toFin
-    complete    := fun x => by rw [next64Double_eq_xoroshiro]; exact sol.complete x
+    complete    := fun x => sol.complete x
     complexity  := ⟨circ, h, rfl, rfl⟩
   }, trivial⟩
 
@@ -591,6 +589,25 @@ lemma iff_and_iff_of_cycle {P Q R : Prop} (h1 : P → Q) (h2 : Q → R) (h3 : R 
     (P ↔ Q) ∧ (Q ↔ R) :=
   ⟨⟨h1, h3 ∘ h2⟩, ⟨h2, h1 ∘ h3⟩⟩
 
+lemma solvesLCS_of_checkedCircuit (sys : ArxGf2System) {k : Nat}
+    (circ : Circuit) (hcheck : circ.check sys = true) (hlen : circ.guesses.length ≤ k) :
+    ∃ G : Finset (TraceVec sys), G.card ≤ k ∧ SolvesLCS sys G :=
+  let ⟨_, hsol⟩ := linearCarry_of_checkedCircuit sys circ hcheck
+  ⟨circ.guesses.toFinset.image (seedCarryVector sys),
+    Finset.card_image_le.trans ((List.toFinset_card_le _).trans hlen), hsol⟩
+
+lemma padNamedGuesses_xoroshiro {gs : List Nat} {k : Nat} (hlen : gs.length ≤ k)
+    (hnamed : SolvesNamedIndices xoroshiroSystem gs) :
+    ∃ gs' : List Nat, gs'.length = k ∧ SolvesNamedIndices xoroshiroSystem gs' := by
+  have h448 : 448 ∈ xoroshiroSystem.obs := by simp [xoroshiroSystem, regIndices, List.mem_range']
+  refine ⟨gs ++ List.replicate (k - gs.length) 448, by simp [Nat.add_sub_of_le hlen],
+    solvesNamedIndices_of_obs_equiv xoroshiroSystem
+      (fun r hr => by
+        rcases List.mem_append.mp hr with hr | hr
+        · exact hnamed.1 r hr
+        · rw [(List.mem_replicate.mp hr).2]; decide)
+      (fun r => by simp only [List.mem_append, List.mem_replicate]; grind) hnamed⟩
+
 public theorem xoroshiroMaskSufficiency : Conjecture1c_MaskSufficiency := by
   intro k
   refine iff_and_iff_of_cycle (fun ⟨G, hcard, hsol⟩ => solvesLCS_to_mask k G hcard hsol) ?_ ?_
@@ -599,24 +616,13 @@ public theorem xoroshiroMaskSufficiency : Conjecture1c_MaskSufficiency := by
       checkedCircuit_of_linearCarry xoroshiroSystem xoroshiroSystem_wf _ hsol
     exact ⟨circ, hcheck, hgs ▸ hlen⟩
   · rintro ⟨circ, hcheck, hlen⟩
-    obtain ⟨_, rels, W, htrace, htarg⟩ := linearCarry_of_checkedCircuit xoroshiroSystem circ hcheck
-    exact ⟨circ.guesses.toFinset.image (seedCarryVector xoroshiroSystem),
-      Finset.card_image_le.trans ((List.toFinset_card_le _).trans hlen),
-      ⟨rels, W, by simpa only [Finset.coe_union] using htrace, htarg⟩⟩
+    exact solvesLCS_of_checkedCircuit xoroshiroSystem circ hcheck hlen
 
 public theorem haveToGuessXTimes_of_solvesLCS : Conjecture1a_NoPrune_LCSRealizability := by
   intro k G hcard hsol
   obtain ⟨gs, hlen, hnamed⟩ :=
     named_mask_optimal_of_linear_guess xoroshiroSystem xoroshiroSystem_wf G hsol
-  have h448 : 448 ∈ xoroshiroSystem.obs := by simp [xoroshiroSystem, regIndices, List.mem_range']
-  have hsol' : SolvesNamedIndices xoroshiroSystem (gs ++ List.replicate (k - gs.length) 448) :=
-    solvesNamedIndices_of_obs_equiv xoroshiroSystem
-      (fun r hr => by
-        rcases List.mem_append.mp hr with hr | hr
-        · exact hnamed.1 r hr
-        · rw [(List.mem_replicate.mp hr).2]; decide)
-      (fun r => by simp only [List.mem_append, List.mem_replicate]; grind) hnamed
+  obtain ⟨gs', hlen', hsol'⟩ := padNamedGuesses_xoroshiro (hlen.trans hcard) hnamed
   obtain ⟨circ, hgs, hcheck⟩ :=
-    checkedCircuit_of_linearCarry xoroshiroSystem xoroshiroSystem_wf _ hsol'
-  have hlen' : circ.guesses.length = k := by simp [hgs, Nat.add_sub_of_le (hlen.trans hcard)]
-  simpa [hlen'] using circuit_check_gives_haveToGuess circ hcheck
+    checkedCircuit_of_linearCarry xoroshiroSystem xoroshiroSystem_wf gs' hsol'
+  simpa [hgs, hlen'] using circuit_check_gives_haveToGuess circ hcheck

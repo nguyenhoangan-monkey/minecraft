@@ -382,7 +382,7 @@ def pruneBackwardFromTargets (nRows : Nat) (targets : List Nat) (steps : Array C
         live := live.setIfInBounds src true
   return pruned
 
-public def synthesizeCircuit (sys : ArxGf2System) (guesses : List Nat) :
+def synthesizeCircuit (sys : ArxGf2System) (guesses : List Nat) :
     Except String Circuit := Id.run do
   let ech := echelonOfObsAndGuesses sys guesses
   let rem := residualAgainstInitialPivots sys ech
@@ -438,12 +438,9 @@ public def xoroshiroWordRows : Nat → Nat → BitVec 384
 
 public def carry (x y : BitVec 64) : BitVec 64 := (x &&& y) ||| ((x ^^^ y) &&& ~~~(x + y))
 
-public abbrev regL (lo hi : BitVec 64) : BitVec 64 := let t := lo ^^^ hi; rotl lo 49 ^^^ t ^^^ (t <<< 21)
-public abbrev regH (lo hi : BitVec 64) : BitVec 64 := rotl (lo ^^^ hi) 28
-public abbrev regS (lo hi : BitVec 64) : BitVec 64 := regL lo hi + regH lo hi
-
-@[expose] public def Xoroshiro (s : BitVec 64 × BitVec 64) : BitVec 64 × BitVec 64 :=
-  (rotl (s.1 + s.2) 17 + s.1, rotl (regS s.1 s.2) 17 + regL s.1 s.2)
+abbrev regL (lo hi : BitVec 64) : BitVec 64 := let t := lo ^^^ hi; rotl lo 49 ^^^ t ^^^ (t <<< 21)
+abbrev regH (lo hi : BitVec 64) : BitVec 64 := rotl (lo ^^^ hi) 28
+abbrev regS (lo hi : BitVec 64) : BitVec 64 := regL lo hi + regH lo hi
 
 public def reg (lo hi : BitVec 64) : Nat → BitVec 64
   | 0  => lo
@@ -577,13 +574,13 @@ public theorem evalRow_reg (lo hi : BitVec 64) (r i : Nat) (hi64 : i < 64)
     simp only [xoroshiroSystem, Array.size_ofFn]
   rw [show xoroshiroSystem.evalRow (packBasis lo hi) (r * 64 + i) =
       gf2InnerProduct (xoroshiroSystem.rows[r * 64 + i]'(by omega)) (packBasis lo hi) by
-    simp [ArxGf2System.evalRow, ArxGf2System.row, arrayGetD, hsize, hlt]]
+    simp [ArxGf2System.evalRow, ArxGf2System.row, Array.getD, hsize, hlt]]
   simp only [xoroshiroSystem, Array.getElem_ofFn,
              show (r * 64 + i) / 64 = r by omega,
              show (r * 64 + i) % 64 = i by omega]
   exact represents_reg lo hi r hr i hi64
 
-public theorem carryChain_ok (lo hi : BitVec 64) (rc rx ry : Nat) (rotX : Bool)
+theorem carryChain_ok (lo hi : BitVec 64) (rc rx ry : Nat) (rotX : Bool)
     (hcarry : reg lo hi rc =
       carry (cond rotX (rotl (reg lo hi rx) 17) (reg lo hi rx)) (reg lo hi ry))
     {rel : CarryRel} (hrel : rel ∈ carryChain rc rx ry rotX)
@@ -600,7 +597,7 @@ public theorem carryChain_ok (lo hi : BitVec 64) (rc rx ry : Nat) (rotX : Bool)
       exact evalRow_reg lo hi rx _ (Nat.mod_lt _ (by decide)) hrx
   simp only [carryChain, List.mem_cons, List.mem_map, List.mem_range] at hrel
   rcases hrel with rfl | ⟨k, hk, rfl⟩
-  · simp only [CarryRel.holds, andCarry]
+  · simp only [CarryRel.holds]
     rw [hx 0 (by decide), evalRow_reg lo hi ry 0 (by decide) hry,
         evalRow_reg lo hi rc 0 (by decide) hrc, hcarry,
         getLsbD_carry x y 0 (by decide), carrySucc_eq_carry3, BitVec.carry_zero]
@@ -630,11 +627,15 @@ theorem packTrace_twoRegs (lo hi : BitVec 64) (a b : Nat)
       simp [regIndices, List.getElem_append_right, show 64 ≤ j by omega]]
     exact evalRow_reg lo hi b (j - 64) (by omega) hb
 
-public theorem Xoroshiro_eq_reg (lo hi : BitVec 64) :
-    Xoroshiro (lo, hi) = (reg lo hi 7, reg lo hi 11) := by
-  simp only [Xoroshiro, reg]
+public theorem From2NextLongs_eq_reg (lo hi : BitVec 64) :
+    From2NextLongs (lo, hi) = (reg lo hi 7, reg lo hi 11) := by
+  simp only [From2NextLongs, reg, regS, regL, regH, BitVec.xor_comm hi lo]
 
-@[expose] public def xoroshiroModel : prngToBitReconstructor xoroshiroSystem Xoroshiro where
+theorem From2NextLongs_eq_iff (lo hi o1 o2 : BitVec 64) :
+    From2NextLongs (lo, hi) = (o1, o2) ↔ o1 = reg lo hi 7 ∧ o2 = reg lo hi 11 := by
+  rw [From2NextLongs_eq_reg, Prod.mk.injEq, eq_comm, eq_comm (a := reg lo hi 11)]
+
+@[expose] public def xoroshiroModel : prngToBitReconstructor xoroshiroSystem From2NextLongs where
   basisOf    := fun (lo, hi) => packBasis lo hi
   extractObs := fun y => BitVec.cast (by simp [xoroshiroSystem, regIndices]) (y.2 ++ y.1)
   packTarget := fun v => (BitVec.extractLsb' 0 64 v, BitVec.extractLsb' 64 64 v)
@@ -649,7 +650,7 @@ public theorem Xoroshiro_eq_reg (lo hi : BitVec 64) :
   obs_ok := by
     intro ⟨lo, hi⟩
     dsimp only
-    rw [Xoroshiro_eq_reg]
+    rw [From2NextLongs_eq_reg]
     exact (packTrace_twoRegs lo hi 7 11).symm
   target_ok := by
     intro ⟨lo, hi⟩
@@ -661,9 +662,9 @@ public theorem Xoroshiro_eq_reg (lo hi : BitVec 64) :
       BitVec.extractLsb'_append_eq_right, BitVec.extractLsb'_append_eq_left]
     rfl
 
-@[expose] public def mkXoroshiroSolution (circ : Circuit)
+public abbrev mkXoroshiroSolution (circ : Circuit)
     (h : circ.check xoroshiroSystem = true) :
-    bitVecReconstructor Xoroshiro circ.guesses.length :=
+    bitVecReconstructor From2NextLongs circ.guesses.length :=
   xoroshiroModel.mkReconstructor circ h
 
 

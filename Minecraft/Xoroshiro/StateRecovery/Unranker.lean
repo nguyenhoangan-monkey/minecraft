@@ -233,7 +233,7 @@ def mkSplitUnranker {α : Type*} {b N : Nat} (Q : Nat) (hN : N = Q * 2 ^ b := by
     (valid : TwoOutputs → BitVec 40 → Prop)
     (e : TwoOutputs → BitVec 40 ≃ α × BitVec b)
     (decode : TwoOutputs → Nat → α)
-    (witness_valid : ∀ s, valid (Xoroshiro s) (tetraWitness s))
+    (witness_valid : ∀ s, valid (From2NextLongs s) (tetraWitness s))
     (decode_surj : ∀ out w, valid out w → ∃ q < Q, decode out q = (e out w).1) :
     VerifiedUnranker tetraWitness N where
   valid := valid
@@ -245,16 +245,6 @@ def mkSplitUnranker {α : Type*} {b N : Nat} (Q : Nat) (hN : N = Q * 2 ^ b := by
     obtain ⟨z, hz, h1, h2⟩ := prodUnrank_surj (decode out) (BitVec.ofNat b)
       (decode_surj out w hw) hb
     exact ⟨⟨z, hN ▸ hz⟩, by rw [h1, h2, Prod.mk.eta, (e out).symm_apply_apply]⟩
-
-def VerifiedUnranker.pad {wit : SeedPair → BitVec 40} {N : Nat}
-    (u : VerifiedUnranker wit N) (M : Nat)
-    (hN : 0 < N := by decide) (hNM : N ≤ M := by decide) : VerifiedUnranker wit M where
-  valid := u.valid
-  unrank out g := if h : g.1 < N then u.unrank out ⟨g.1, h⟩ else u.unrank out ⟨0, hN⟩
-  witness_valid := u.witness_valid
-  unrank_surj out w hw := by
-    obtain ⟨g, hg⟩ := u.unrank_surj out w hw
-    exact ⟨⟨g.1, Nat.lt_of_lt_of_le g.2 hNM⟩, by simp [g.2, hg]⟩
 
 /-! ## Data-Driven Coupled Tetrahedron Certificates -/
 
@@ -275,7 +265,7 @@ theorem carryDots_inTet (s : SeedPair) (rel : CarryRel) (hmem : rel ∈ xoroshir
   carryShiftedRows_inTetrahedron s rel hmem
 
 theorem tetraWitness_eval (s : SeedPair) (a : AffineBit 40) (hc : a.const = false := by rfl) :
-    a.eval (Xoroshiro s) (tetraWitness s) =
+    a.eval (From2NextLongs s) (tetraWitness s) =
       gf2InnerProduct (affineToRowVec tetraCirc.guesses a) (xoroshiroModel.basisOf s) :=
   affineBit_eval_witness_eq_gf2Dot tetraCirc tetraCirc_check tetraCirc_guesses_len s a hc
 
@@ -329,7 +319,7 @@ def TripleCert.holds (c : TripleCert) (out : TwoOutputs) (w : BitVec 40) : Prop 
   ((c.a1.eval out w ^^ c.n1) && (c.a2.eval out w ^^ c.n2) && (c.a3.eval out w ^^ c.n3)) = false
 
 theorem TripleCert.sound (c : TripleCert) (h : c.check tetraCirc.guesses = true) (s : SeedPair) :
-    c.holds (Xoroshiro s) (tetraWitness s) := by
+    c.holds (From2NextLongs s) (tetraWitness s) := by
   simp only [TripleCert.check, Bool.and_eq_true, Bool.not_eq_true', beq_iff_eq,
     TripleCert.lawValid, decide_eq_true_eq, and_assoc] at h
   rcases h with ⟨hr1, hr2, hlaw, hc1, hc2, hc3, he1, he2, he3⟩

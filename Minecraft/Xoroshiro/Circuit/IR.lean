@@ -6,31 +6,6 @@ public import Minecraft.Reconstructor
 @[expose] public def writeBit {n : Nat} (x : BitVec n) (i : Nat) (b : Bool) : BitVec n :=
   if b then x ||| (1#n <<< i) else x
 
-@[expose] public def arrayGetD {α : Type} (a : Array α) (i : Nat) (d : α) : α :=
-  if h : i < a.size then a[i] else d
-
-@[expose] public def arraySetD {α : Type} (a : Array α) (i : Nat) (v : α) : Array α :=
-  if h : i < a.size then a.set i v h else a
-
-public theorem size_setAt {α : Type} (a : Array α) (i : Nat) (v : α) :
-    (arraySetD a i v).size = a.size := by
-  unfold arraySetD; split <;> simp
-
-public theorem setAt_of_not_lt {α : Type} {a : Array α} {i : Nat} (v : α)
-    (hi : ¬ i < a.size) : arraySetD a i v = a := by
-  simp [arraySetD, hi]
-
-public theorem getAt_setAt {α : Type} (a : Array α) (i j : Nat) (v d : α)
-    (hi : i < a.size) :
-    arrayGetD (arraySetD a i v) j d = if i = j then v else arrayGetD a j d := by
-  by_cases hij : i = j
-  · subst hij; simp [arraySetD, arrayGetD, hi]
-  · by_cases hj : j < a.size <;> simp [arraySetD, arrayGetD, hi, hij, hj]
-
-public theorem getAt_replicate {α : Type} (n r : Nat) (v : α) :
-    arrayGetD (Array.replicate n v) r v = v := by
-  unfold arrayGetD; split <;> simp
-
 theorem getLsbD_or_one_shiftLeft {n : Nat} (m : BitVec n) (r j : Nat) (hr : r < n) :
     (m ||| (1#n <<< r)).getLsbD j = (m.getLsbD j || decide (r = j)) := by
   change (m ||| BitVec.twoPow n r).getLsbD j = _
@@ -44,35 +19,6 @@ theorem getLsbD_setBit0 {n : Nat} (x : BitVec n) (i j : Nat) (b : Bool) (hi : i 
     by_cases h : i = j <;> simp [h]
 
 
-public class BitCarrier (α : Type) where
-  zero : α
-  allOnes : α
-  band : α → α → α
-  bor  : α → α → α
-  bxor : α → α → α
-
-public instance : BitCarrier Bool where
-  zero := false
-  allOnes := true
-  band := Bool.and
-  bor  := Bool.or
-  bxor := Bool.xor
-
-public instance {w : Nat} : BitCarrier (BitVec w) where
-  zero := 0#w
-  allOnes := BitVec.allOnes w
-  band := (· &&& ·)
-  bor  := (· ||| ·)
-  bxor := (· ^^^ ·)
-
-public instance : BitCarrier UInt64 where
-  zero := 0
-  allOnes := 0xffffffffffffffff
-  band := (· &&& ·)
-  bor  := (· ||| ·)
-  bxor := (· ^^^ ·)
-
-
 @[expose] public def gf2DotAux {m : Nat} : Nat → BitVec m → BitVec m → Bool
   | 0, _, _ => false
   | k + 1, u, v => Bool.xor (gf2DotAux k u v) (u.getLsbD k && v.getLsbD k)
@@ -80,7 +26,7 @@ public instance : BitCarrier UInt64 where
 @[expose] public def gf2InnerProduct {m : Nat} (u v : BitVec m) : Bool :=
   gf2DotAux m u v
 
-public theorem gf2DotAux_zero {m : Nat} (k : Nat) (v : BitVec m) :
+theorem gf2DotAux_zero {m : Nat} (k : Nat) (v : BitVec m) :
     gf2DotAux k (0#m) v = false := by
   induction k with
   | zero => rfl
@@ -90,7 +36,7 @@ public theorem gf2Dot_zero {m : Nat} (v : BitVec m) :
     gf2InnerProduct (0#m) v = false :=
   gf2DotAux_zero m v
 
-public theorem gf2DotAux_xor {m : Nat} (k : Nat) (u w v : BitVec m) :
+theorem gf2DotAux_xor {m : Nat} (k : Nat) (u w v : BitVec m) :
     gf2DotAux k (u ^^^ w) v = Bool.xor (gf2DotAux k u v) (gf2DotAux k w v) := by
   induction k with
   | zero => rfl
@@ -104,9 +50,6 @@ public theorem gf2Dot_xor {m : Nat} (u w v : BitVec m) :
     gf2InnerProduct (u ^^^ w) v = Bool.xor (gf2InnerProduct u v) (gf2InnerProduct w v) :=
   gf2DotAux_xor m u w v
 
-
-@[expose] public def andCarry (x y : Bool) : Bool :=
-  x && y
 
 @[expose] public def majCarry (x y cin : Bool) : Bool :=
   (x && y) || (cin && Bool.xor x y)
@@ -128,7 +71,7 @@ public instance : LawfulBEq CarryRel where
   rfl {a} := by cases a <;> simp [BEq.beq, CarryRel.beq]
 
 @[expose] public def CarryRel.holds (trace : Nat → Bool) : CarryRel → Prop
-  | .carry2 dst x y     => trace dst = andCarry (trace x) (trace y)
+  | .carry2 dst x y     => trace dst = (trace x && trace y)
   | .carry3 dst x y cin => trace dst = majCarry (trace x) (trace y) (trace cin)
 
 @[expose] public def hasCarry (cs : List CarryRel) (rel : CarryRel) : Bool :=
@@ -155,7 +98,7 @@ deriving Repr
 
 @[expose] public def ArxGf2System.row (sys : ArxGf2System) (r : Nat) :
     BitVec sys.nCols :=
-  arrayGetD sys.rows r (0#sys.nCols)
+  sys.rows.getD r (0#sys.nCols)
 
 @[expose] public def ArxGf2System.evalRow (sys : ArxGf2System)
     (basis : BitVec sys.nCols) (r : Nat) : Bool :=
@@ -176,7 +119,7 @@ deriving Repr
 @[expose] public def loadBitsGo {α : Type} (getBit : Nat → α) :
     List Nat → Nat → Array α → Array α
   | [], _, st => st
-  | r :: rs, i, st => loadBitsGo getBit rs (i + 1) (arraySetD st r (getBit i))
+  | r :: rs, i, st => loadBitsGo getBit rs (i + 1) (st.setIfInBounds r (getBit i))
 
 @[expose] public def CircuitStep.dst : CircuitStep → Nat
   | .xor dst _ | .carry2 dst _ _ | .carry3 dst _ _ _ => dst
@@ -186,24 +129,23 @@ deriving Repr
   | .carry2 _ x y => [x, y]
   | .carry3 _ x y cin => [x, y, cin]
 
-@[expose] public def CircuitStep.value {α : Type} [BitCarrier α] (get : Nat → α) : CircuitStep → α
-  | .xor _ srcs => srcs.foldl (fun acc r => BitCarrier.bxor acc (get r)) BitCarrier.zero
-  | .carry2 _ x y => BitCarrier.band (get x) (get y)
-  | .carry3 _ x y cin =>
-    BitCarrier.bor (BitCarrier.band (get x) (get y)) (BitCarrier.band (get cin) (BitCarrier.bxor (get x) (get y)))
+@[expose] public def CircuitStep.value (get : Nat → Bool) : CircuitStep → Bool
+  | .xor _ srcs => srcs.foldl (fun acc r => Bool.xor acc (get r)) false
+  | .carry2 _ x y => get x && get y
+  | .carry3 _ x y cin => majCarry (get x) (get y) (get cin)
 
 @[expose] public def CircuitStep.justified (sys : ArxGf2System) : CircuitStep → Bool
   | .xor dst srcs => srcs.foldl (fun acc r => acc ^^^ sys.row r) (0#sys.nCols) == sys.row dst
   | .carry2 dst x y => hasCarry sys.carries (.carry2 dst x y)
   | .carry3 dst x y cin => hasCarry sys.carries (.carry3 dst x y cin)
 
-@[expose] public def evalStep {α : Type} [BitCarrier α] (st : Array α) (s : CircuitStep) : Array α :=
-  arraySetD st s.dst (s.value (arrayGetD st · BitCarrier.zero))
+@[expose] public def evalStep (st : Array Bool) (s : CircuitStep) : Array Bool :=
+  st.setIfInBounds s.dst (s.value (st.getD · false))
 
-@[expose] public def Circuit.evalState {α : Type} [BitCarrier α]
+@[expose] public def Circuit.evalState
     (sys : ArxGf2System) (c : Circuit)
-    (obsBit : Nat → α) (guessBit : Nat → α) : Array α :=
-  let st0 := Array.replicate sys.nRows BitCarrier.zero
+    (obsBit : Nat → Bool) (guessBit : Nat → Bool) : Array Bool :=
+  let st0 := Array.replicate sys.nRows false
   let st1 := loadBitsGo obsBit sys.obs 0 st0
   let st2 := loadBitsGo guessBit c.guesses 0 st1
   c.steps.foldl evalStep st2
@@ -220,20 +162,7 @@ deriving Repr
     (obs : BitVec sys.obs.length) (g : BitVec c.guesses.length) :
     BitVec sys.targets.length :=
   let st := c.evalState sys obs.getLsbD g.getLsbD
-  packTrace (fun r => arrayGetD st r false) sys.targets
-
-@[expose] public def Circuit.evalWord {α : Type} [BitCarrier α]
-    (sys : ArxGf2System) (c : Circuit)
-    (obs : BitVec sys.obs.length) (guesses : Array α) : Array α :=
-  let obsBit i := if obs.getLsbD i then BitCarrier.allOnes else BitCarrier.zero
-  let guessBit i := arrayGetD guesses i BitCarrier.zero
-  let st := c.evalState sys obsBit guessBit
-  sys.targets.toArray.map (fun r => arrayGetD st r BitCarrier.zero)
-
-@[expose] public def Circuit.evalLanes {lane : Nat} (sys : ArxGf2System) (c : Circuit)
-    (obs : BitVec sys.obs.length) (guesses : Array (BitVec lane)) :
-    Array (BitVec lane) :=
-  c.evalWord sys obs guesses
+  packTrace (fun r => st.getD r false) sys.targets
 
 
 theorem packTrace_agree {n : Nat} (f g : Nat → Bool)
@@ -310,18 +239,20 @@ public theorem getLsbD_packTrace (trace : Nat → Bool) (rs : List Nat)
 
 
 def traceAgreesOnKnown (n : Nat) (trace : Nat → Bool) (st : Array Bool) (known : BitVec n) : Prop :=
-  st.size = n ∧ ∀ r, known.getLsbD r = true → arrayGetD st r false = trace r
+  st.size = n ∧ ∀ r, known.getLsbD r = true → st.getD r false = trace r
 
 theorem agrees_setAt {n : Nat} {trace : Nat → Bool} {st : Array Bool} {k : BitVec n}
     {dst : Nat} {v : Bool}
     (hagree : traceAgreesOnKnown n trace st k) (hdst : dst < n) (hv : v = trace dst) :
-    traceAgreesOnKnown n trace (arraySetD st dst v) (k ||| (1#n <<< dst)) := by
-  refine ⟨by rw [size_setAt, hagree.1], fun r hr => ?_⟩
+    traceAgreesOnKnown n trace (st.setIfInBounds dst v) (k ||| (1#n <<< dst)) := by
+  refine ⟨by rw [Array.size_setIfInBounds, hagree.1], fun r hr => ?_⟩
   rw [getLsbD_or_one_shiftLeft k dst r hdst, Bool.or_eq_true, decide_eq_true_eq] at hr
-  rw [getAt_setAt st dst r v false (hagree.1 ▸ hdst)]
-  split
-  · subst_vars; rfl
-  · exact hagree.2 r (hr.resolve_right ‹_›)
+  by_cases h : dst = r
+  · subst h; simp [Array.getD, hagree.1, hdst, hv]
+  · have h' := hagree.2 r (hr.resolve_right h)
+    by_cases hrlt : r < st.size
+    · simp_all [Array.getD]
+    · simp [Array.getD, hrlt] at h' ⊢; exact h'
 
 theorem loadBitsGo_agrees {n : Nat} (trace : Nat → Bool) (getBit : Nat → Bool)
     (rs : List Nat) (i : Nat) (st : Array Bool) (k k' : BitVec n)
@@ -341,7 +272,7 @@ theorem loadBitsGo_agrees {n : Nat} (trace : Nat → Bool) (getBit : Nat → Boo
       rwa [show i + (j + 1) = i + 1 + j by omega] at hj'
     · cases hmark
 
-theorem CircuitStep.value_congr {α : Type} [BitCarrier α] (s : CircuitStep) {get₁ get₂ : Nat → α}
+theorem CircuitStep.value_congr (s : CircuitStep) {get₁ get₂ : Nat → Bool}
     (h : ∀ r ∈ s.inputs, get₁ r = get₂ r) : s.value get₁ = s.value get₂ := by
   cases s with
   | xor _ srcs => exact List.foldl_rel (r := Eq) rfl fun r hr _ _ hacc => by rw [hacc, h r hr]
@@ -358,11 +289,10 @@ theorem CircuitStep.value_trace (sys : ArxGf2System) (basis : BitVec sys.nCols)
         srcs.foldl (fun b r => Bool.xor b (sys.evalRow basis r)) (gf2InnerProduct (0#sys.nCols) basis) =
           gf2InnerProduct (srcs.foldl (fun v r => v ^^^ sys.row r) (0#sys.nCols)) basis :=
       List.foldl_hom (gf2InnerProduct · basis) fun v r => (gf2Dot_xor v (sys.row r) basis).symm
-    simpa [CircuitStep.value, CircuitStep.dst, BitCarrier.zero, BitCarrier.bxor, ArxGf2System.evalRow,
-      gf2Dot_zero, hjust] using hfold
+    simpa [CircuitStep.value, CircuitStep.dst, ArxGf2System.evalRow, gf2Dot_zero, hjust] using hfold
   | carry2 dst x y | carry3 dst x y cin =>
-    simpa [CircuitStep.value, CircuitStep.dst, CarryRel.holds, andCarry, majCarry,
-      BitCarrier.band, BitCarrier.bor, BitCarrier.bxor] using (hcarries _ (hasCarry_eq_true.mp hjust)).symm
+    simpa [CircuitStep.value, CircuitStep.dst, CarryRel.holds] using
+      (hcarries _ (hasCarry_eq_true.mp hjust)).symm
 
 public theorem checkStep_eq_some_iff {sys : ArxGf2System} {k k' : BitVec sys.nRows} {s : CircuitStep} :
     checkStep sys k s = some k' ↔
@@ -405,7 +335,7 @@ public theorem Circuit.check_eq_true_iff {sys : ArxGf2System} {c : Circuit} :
         ∀ t ∈ sys.targets, k3.getLsbD t = true := by
   simp only [Circuit.check]; repeat (split <;> simp [*])
 
-public theorem Circuit.check_sound (sys : ArxGf2System) (c : Circuit)
+theorem Circuit.check_sound (sys : ArxGf2System) (c : Circuit)
     (hcheck : c.check sys = true)
     (basis : BitVec sys.nCols)
     (hcarries : ∀ rel ∈ sys.carries, rel.holds (sys.evalRow basis)) :
@@ -423,81 +353,6 @@ public theorem Circuit.check_sound (sys : ArxGf2System) (c : Circuit)
   have ha3 := checkSteps_agrees sys basis hcarries c.steps _ k2 k3 ha2 h3
   exact packTrace_agree _ trace sys.targets 0 _
     fun r hr => ha3.2 r (hcheck r hr)
-
-public structure bitWordHomomorphism (α β : Type) [BitCarrier α] [BitCarrier β] where
-  toFun    : α → β
-  map_zero : toFun BitCarrier.zero = BitCarrier.zero
-  map_band : ∀ x y, toFun (BitCarrier.band x y) = BitCarrier.band (toFun x) (toFun y)
-  map_bor  : ∀ x y, toFun (BitCarrier.bor x y)  = BitCarrier.bor (toFun x) (toFun y)
-  map_bxor : ∀ x y, toFun (BitCarrier.bxor x y) = BitCarrier.bxor (toFun x) (toFun y)
-
-def StateRel {α β : Type} [BitCarrier α] [BitCarrier β]
-    (φ : bitWordHomomorphism α β) (stA : Array α) (stB : Array β) : Prop :=
-  stA.size = stB.size ∧
-  ∀ r, φ.toFun (arrayGetD stA r BitCarrier.zero) = arrayGetD stB r BitCarrier.zero
-
-def bitWordHomomorphism.getLsbD {lane : Nat} (j : Nat) : bitWordHomomorphism (BitVec lane) Bool where
-  toFun x  := x.getLsbD j
-  map_zero := by simp [BitCarrier.zero]
-  map_band := fun _ _ => by simp [BitCarrier.band]
-  map_bor  := fun _ _ => by simp [BitCarrier.bor]
-  map_bxor := fun _ _ => by simp [BitCarrier.bxor]
-
-theorem CircuitStep.value_hom {α β : Type} [BitCarrier α] [BitCarrier β] (φ : bitWordHomomorphism α β)
-    (s : CircuitStep) (get : Nat → α) :
-    φ.toFun (s.value get) = s.value (fun r => φ.toFun (get r)) := by
-  cases s with
-  | xor _ srcs =>
-    exact List.foldl_rel (r := fun a b => φ.toFun a = b) φ.map_zero
-      fun _ _ _ _ hacc => by rw [φ.map_bxor, hacc]
-  | carry2 _ _ _ | carry3 _ _ _ _ => simp [CircuitStep.value, φ.map_band, φ.map_bor, φ.map_bxor]
-
-section StateRel
-variable {α β : Type} [BitCarrier α] [BitCarrier β] {φ : bitWordHomomorphism α β}
-
-theorem stateRel_setAt {stA : Array α} {stB : Array β} {vA : α} {vB : β}
-    (h : StateRel φ stA stB) (dst : Nat) (hv : φ.toFun vA = vB) :
-    StateRel φ (arraySetD stA dst vA) (arraySetD stB dst vB) := by
-  obtain ⟨hsize, hget⟩ := h
-  refine ⟨by simp [size_setAt, hsize], fun r => ?_⟩
-  by_cases hdst : dst < stA.size
-  · rw [getAt_setAt _ _ _ _ _ hdst, getAt_setAt _ _ _ _ _ (hsize ▸ hdst)]
-    split <;> simp [hv, hget]
-  · rw [setAt_of_not_lt _ hdst, setAt_of_not_lt _ (hsize ▸ hdst)]
-    exact hget r
-
-theorem loadBitsGo_stateRel (getBit : Nat → α) (rs : List Nat) (i : Nat)
-    {stA : Array α} {stB : Array β} (h : StateRel φ stA stB) :
-    StateRel φ (loadBitsGo getBit rs i stA)
-      (loadBitsGo (fun k => φ.toFun (getBit k)) rs i stB) := by
-  induction rs generalizing i stA stB with
-  | nil => exact h
-  | cons r rs ih => exact ih (i + 1) (stateRel_setAt h r rfl)
-
-end StateRel
-
-public theorem Circuit.evalState_hom {α β : Type} [BitCarrier α] [BitCarrier β]
-    (φ : bitWordHomomorphism α β) (sys : ArxGf2System) (c : Circuit)
-    (obsBit : Nat → α) (guessBit : Nat → α) :
-    let stA := c.evalState sys obsBit guessBit
-    let stB := c.evalState sys (fun i => φ.toFun (obsBit i)) (fun i => φ.toFun (guessBit i))
-    stA.size = stB.size ∧ ∀ r, φ.toFun (arrayGetD stA r BitCarrier.zero) = arrayGetD stB r BitCarrier.zero :=
-  List.foldl_rel (r := StateRel φ)
-    (loadBitsGo_stateRel guessBit c.guesses 0
-      (loadBitsGo_stateRel obsBit sys.obs 0
-        ⟨by simp, fun _ => by simp [getAt_replicate, φ.map_zero]⟩))
-    fun s _ _ _ h =>
-      stateRel_setAt h s.dst ((s.value_hom φ _).trans (s.value_congr fun r _ => h.2 r))
-
-public theorem Circuit.evalState_getLsbD {lane : Nat}
-    (sys : ArxGf2System) (c : Circuit)
-    (obsBit : Nat → BitVec lane) (guessBit : Nat → BitVec lane) (j : Nat) :
-    let stL := c.evalState sys obsBit guessBit
-    let stB := c.evalState sys (fun i => (obsBit i).getLsbD j) (fun i => (guessBit i).getLsbD j)
-    stL.size = stB.size ∧ ∀ r, (arrayGetD stL r (0#lane)).getLsbD j = arrayGetD stB r false := by
-  simpa only [bitWordHomomorphism.getLsbD, BitCarrier.zero] using
-    Circuit.evalState_hom (bitWordHomomorphism.getLsbD j) sys c obsBit guessBit
-
 
 /-- Proof obligation tying a concrete function `f : In → Out` to a `ArxGf2System`.
     Proved once per PRNG family (or observation layout), then reused across all circuits. -/

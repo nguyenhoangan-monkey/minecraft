@@ -18,20 +18,20 @@ def Conjecture1a_NoPrune_LCSRealizability : Prop :=
   ∀ (k : Nat) (G : Finset (Fin xoroshiroSystem.nCols → (ZMod 2))),
     G.card ≤ k →
     SolvesLCS xoroshiroSystem G →
-    HaveToGuessXTimes originalNext64Pair ast (2 ^ k)
+    HaveToGuessXTimes From2NextLongs ast (2 ^ k)
 
 def Conjecture1a_LCSRealizability (UFast : UnrankerClass) : Prop :=
   AllowsRawUnrank UFast →
   ∀ (k : Nat) (G : Finset (Fin xoroshiroSystem.nCols → (ZMod 2))),
     G.card ≤ k →
     SolvesLCS xoroshiroSystem G →
-    HaveToGuessXTimes originalNext64Pair (PrunedCircuitIRFast UFast) (2 ^ k)
+    HaveToGuessXTimes From2NextLongs (PrunedCircuitIRFast UFast) (2 ^ k)
 
 def Conjecture1b_Calibration40 (UFast : UnrankerClass) : Prop :=
   AllowsRawUnrank UFast →
   SolvesNamedMask xoroshiroSystem 40 ∧
-  HaveToGuessXTimes originalNext64Pair ast (2 ^ 40) ∧
-  HaveToGuessXTimes originalNext64Pair (PrunedCircuitIRFast UFast) (2 ^ 40) ∧
+  HaveToGuessXTimes From2NextLongs ast (2 ^ 40) ∧
+  HaveToGuessXTimes From2NextLongs (PrunedCircuitIRFast UFast) (2 ^ 40) ∧
   (∀ ε : ℝ≥0, (ε : ℝ) < ((2 ^ 40 : Nat) : ℝ)⁻¹ - ((2 ^ 64 : Nat) : ℝ)⁻¹ →
     ¬ next64TripleGen.Secure
         (SingleShotAdmissible (PrunedCircuitIRFast UFast) next64TripleGen firstTwoOfThree) ε)
@@ -70,7 +70,7 @@ def Conjecture1c_MaskSufficiency : Prop :=
 def Conjecture1d_PrunedSub40Hook (UFast : UnrankerClass) : Prop :=
   ∀ (U : VerifiedUnranker explicitSol.witness (2 ^ 39)),
     UFast (2 ^ 39) 40 U.unrank →
-    HaveToGuessXTimes originalNext64Pair (PrunedCircuitIRFast UFast) (2 ^ 39) ∧
+    HaveToGuessXTimes From2NextLongs (PrunedCircuitIRFast UFast) (2 ^ 39) ∧
     (∀ ε : ℝ≥0, (ε : ℝ) < ((2 ^ 39 : Nat) : ℝ)⁻¹ - ((2 ^ 64 : Nat) : ℝ)⁻¹ →
       ¬ next64TripleGen.Secure
           (SingleShotAdmissible (PrunedCircuitIRFast UFast) next64TripleGen firstTwoOfThree) ε)
@@ -81,7 +81,7 @@ def prunedHook_anyCertifiedVolume (UFast : UnrankerClass) : Prop :=
     (hk : circ.guesses.length = k)
     (U : VerifiedUnranker (hk ▸ mkXoroshiroSolution circ h).witness N),
     UFast N k U.unrank →
-    HaveToGuessXTimes originalNext64Pair (PrunedCircuitIRFast UFast) N ∧
+    HaveToGuessXTimes From2NextLongs (PrunedCircuitIRFast UFast) N ∧
     (∀ ε : ℝ≥0, (ε : ℝ) < (N : ℝ)⁻¹ - ((2 ^ 64 : Nat) : ℝ)⁻¹ →
       ¬ next64TripleGen.Secure
           (SingleShotAdmissible (PrunedCircuitIRFast UFast) next64TripleGen firstTwoOfThree) ε) ∧
@@ -119,7 +119,7 @@ def Conjecture3b_RelaxationSoundness
     {k : Nat} (circ : Circuit) (h : circ.check xoroshiroSystem = true)
     (hk : circ.guesses.length = k) (cs : List (TetrahedronConstraint k)) : Prop :=
   ∀ s : SeedPair,
-    SatisfiesPolytope cs (Xoroshiro s) ((hk ▸ mkXoroshiroSolution circ h).witness s) = true
+    SatisfiesPolytope cs (From2NextLongs s) ((hk ▸ mkXoroshiroSolution circ h).witness s) = true
 
 def Conjecture4a_WorstCaseVolume
     {k : Nat} (cs : List (TetrahedronConstraint k)) (N : Nat) : Prop :=
@@ -136,46 +136,44 @@ def Conjecture4b_FastTetraUnranker (UFast : UnrankerClass) (N : Nat) : Prop :=
     (∀ out w, U.valid out w ↔ SatisfiesPolytope cs out w = true) ∧
     UFast N k U.unrank
 
-def JohnSeedTheorem_Sub2pow40 (UFast : UnrankerClass) : Prop :=
-  Hypothesis_Sub2pow40 originalNext64Pair (PrunedCircuitIRFast UFast) ∧
-  Next64Twice_2pow40_sub1 next64QuadrupleGen (PrunedCircuitIRFast UFast)
-
-def JohnSeedTheorem_2pow39 (UFast : UnrankerClass) : Prop :=
-  Hypothesis_2pow39 originalNext64Pair (PrunedCircuitIRFast UFast) ∧
-  Next64Twice_2pow39 next64TripleGen (PrunedCircuitIRFast UFast)
-
-abbrev Hypothesis_2pow38
-    (From2NextLongs : SeedPair → TwoOutputs)
-    (Fast : DecoderXoro) : Prop :=
-  HaveToGuessXTimes From2NextLongs Fast (2 ^ 38)
-
-abbrev Next64Twice_2pow38
-    (From3NextLongs : Cslib.Crypto.PRG.Generator SeedPair ThreeOutputs)
-    (Fast : DecoderXoro) : Prop :=
-  Next64Twice From3NextLongs Fast (2 ^ 38)
-
-def JohnSeedTheorem_2pow38 (UFast : UnrankerClass) : Prop :=
-  Hypothesis_2pow38 originalNext64Pair (PrunedCircuitIRFast UFast) ∧
-  Next64Twice_2pow38 next64TripleGen (PrunedCircuitIRFast UFast)
-
-def JohnSeedTheorem_2powAlmost37 (UFast : UnrankerClass) : Prop :=
-  (∃ N : Nat, 0 < N ∧ (N : ℝ) ≤ (2 : ℝ) ^ (37.11134 : ℝ) ∧
-    HaveToGuessXTimes originalNext64Pair (PrunedCircuitIRFast UFast) N) ∧
-  (∀ ε : ℝ≥0, (ε : ℝ) < ((2 : ℝ) ^ (37.11134 : ℝ))⁻¹ - ((2 ^ 64 : Nat) : ℝ)⁻¹ →
-    ¬ next64TripleGen.Secure
-        (SingleShotAdmissible (PrunedCircuitIRFast UFast) next64TripleGen firstTwoOfThree) ε) ∧
-  (∀ ε : ℝ≥0, (ε : ℝ) < ((2 : ℝ) ^ (37.11134 : ℝ))⁻¹ - ((2 ^ 128 : Nat) : ℝ)⁻¹ →
-    ¬ next64QuadrupleGen.Secure
-        (SingleShotAdmissible (PrunedCircuitIRFast UFast) next64QuadrupleGen firstTwoOfFour) ε)
+def tetraN : Nat := 27 * 2 ^ 34
+def tetraMaxGates : Nat := 16
+def tetraN38 : Nat := 3969 * 2 ^ 26
+def tetraMaxGates38 : Nat := 32
+def tetraN148 : Nat := 27 * 1311 * 2 ^ 22
+def tetraMaxGates148 : Nat := 64
 
 /--
-General form for any certified worst-case volume `N` achieved by intersecting
-coupled tetrahedra (such as crayon muncher's ~2^35.5 geometry).
+A certified state-recovery bound of at most `B` guesses (real-valued, so exact volumes
+`tetraN`, powers of two `2^39` / `2^38`, and fractional exponents `2^37.11134` share one
+statement), together with the implied 3-output and 4-output PRG distinguishing bounds.
 -/
-def JohnSeedTheorem_Tight (UFast : UnrankerClass) (N : Nat) : Prop :=
-  0 < N ∧ N < 2 ^ 40 ∧
-  HaveToGuessXTimes originalNext64Pair (PrunedCircuitIRFast UFast) N ∧
-  (∀ ε : ℝ≥0, (ε : ℝ) < (N : ℝ)⁻¹ - ((2 ^ 64 : Nat) : ℝ)⁻¹ →
-    ¬ next64TripleGen.Secure
-        (SingleShotAdmissible (PrunedCircuitIRFast UFast) next64TripleGen firstTwoOfThree) ε)
+structure JohnSeedBound (UFast : UnrankerClass) (B : ℝ) : Prop where
+  exists_guess : ∃ N : Nat, 0 < N ∧ (N : ℝ) ≤ B ∧
+    HaveToGuessXTimes From2NextLongs (PrunedCircuitIRFast UFast) N
+  not_secure_triple :
+    ∀ ε : ℝ≥0, (ε : ℝ) < B⁻¹ - ((2 ^ 64 : Nat) : ℝ)⁻¹ →
+      ¬ next64TripleGen.Secure
+          (SingleShotAdmissible (PrunedCircuitIRFast UFast) next64TripleGen firstTwoOfThree) ε
+  not_secure_quadruple :
+    ∀ ε : ℝ≥0, (ε : ℝ) < B⁻¹ - ((2 ^ 128 : Nat) : ℝ)⁻¹ →
+      ¬ next64QuadrupleGen.Secure
+          (SingleShotAdmissible (PrunedCircuitIRFast UFast) next64QuadrupleGen firstTwoOfFour) ε
+
+theorem JohnSeedBound.mono {UFast : UnrankerClass} {B₁ B₂ : ℝ}
+    (h : JohnSeedBound UFast B₁) (hB₁ : 0 < B₁) (hle : B₁ ≤ B₂) :
+    JohnSeedBound UFast B₂ where
+  exists_guess := let ⟨N, hpos, hN, hg⟩ := h.exists_guess; ⟨N, hpos, hN.trans hle, hg⟩
+  not_secure_triple ε hε :=
+    h.not_secure_triple ε (lt_of_lt_of_le hε (sub_le_sub_right (inv_anti₀ hB₁ hle) _))
+  not_secure_quadruple ε hε :=
+    h.not_secure_quadruple ε (lt_of_lt_of_le hε (sub_le_sub_right (inv_anti₀ hB₁ hle) _))
+
+theorem JohnSeedBound.toSub2pow40 {UFast : UnrankerClass} {B : ℝ}
+    (h : JohnSeedBound UFast B) (hB : B < ((2 ^ 40 : Nat) : ℝ))
+    (hadv : (((2 ^ 40 : ℝ≥0)⁻¹ : ℝ≥0) : ℝ) < B⁻¹ - ((2 ^ 128 : Nat) : ℝ)⁻¹) :
+    Hypothesis_Sub2pow40 From2NextLongs (PrunedCircuitIRFast UFast) ∧
+    Next64Twice_2pow40_sub1 next64QuadrupleGen (PrunedCircuitIRFast UFast) :=
+  let ⟨N, hpos, hN, hg⟩ := h.exists_guess
+  ⟨⟨N, hpos, by exact_mod_cast hN.trans_lt hB, hg⟩, h.not_secure_quadruple _ hadv⟩
 end
