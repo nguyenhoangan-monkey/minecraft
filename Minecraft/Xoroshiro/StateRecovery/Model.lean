@@ -218,45 +218,26 @@ Boolean tetrahedron `K = {000, 001, 010, 100}` (Hamming weight ≤ 1):
 exact reparameterization of `cout = MAJ(a, b, cin)` via
 `(a ⊕ cout, b ⊕ cout, cin ⊕ cout) ∈ K`.
 -/
-def InTetrahedron (u0 u1 u2 : Bool) : Prop :=
-  (u0 && u1) = false ∧ (u0 && u2) = false ∧ (u1 && u2) = false
+def InTetrahedron (u0 u1 u2 : Bool) : Bool :=
+  !(u0 && u1) && !(u0 && u2) && !(u1 && u2)
 
 /--
 Projected triangle `{00, 01, 10}` (forbidding `11`):
 2-coordinate projection of `K` when one adder input is unknown.
 -/
-def InTriangle (u0 u1 : Bool) : Prop :=
-  (u0 && u1) = false
+def InTriangle (u0 u1 : Bool) : Bool :=
+  !(u0 && u1)
 
 inductive TetrahedronConstraint (k : Nat) where
   | full (u0 u1 u2 : AffineBit k)
   | proj (u0 u1 : AffineBit k)
 
 def TetrahedronConstraint.holds {k : Nat} (out : TwoOutputs) (w : BitVec k) :
-    TetrahedronConstraint k → Prop
+    TetrahedronConstraint k → Bool
   | .full u0 u1 u2 => InTetrahedron (u0.eval out w) (u1.eval out w) (u2.eval out w)
   | .proj u0 u1    => InTriangle (u0.eval out w) (u1.eval out w)
 
-
 def SatisfiesPolytope {k : Nat} (cs : List (TetrahedronConstraint k))
-    (out : TwoOutputs) (w : BitVec k) : Prop :=
-  ∀ c ∈ cs, c.holds out w
-
-instance (u0 u1 u2 : Bool) : Decidable (InTetrahedron u0 u1 u2) :=
-  inferInstanceAs (Decidable ((u0 && u1) = false ∧ (u0 && u2) = false ∧ (u1 && u2) = false))
-
-instance (u0 u1 : Bool) : Decidable (InTriangle u0 u1) :=
-  inferInstanceAs (Decidable ((u0 && u1) = false))
-
-instance {k : Nat} (out : TwoOutputs) (w : BitVec k) (c : TetrahedronConstraint k) :
-    Decidable (c.holds out w) :=
-  match c with
-  | .full u0 u1 u2 =>
-      inferInstanceAs (Decidable (InTetrahedron (u0.eval out w) (u1.eval out w) (u2.eval out w)))
-  | .proj u0 u1 =>
-      inferInstanceAs (Decidable (InTriangle (u0.eval out w) (u1.eval out w)))
-
-instance {k : Nat} (cs : List (TetrahedronConstraint k)) (out : TwoOutputs) (w : BitVec k) :
-    Decidable (SatisfiesPolytope cs out w) :=
-  inferInstanceAs (Decidable (∀ c ∈ cs, c.holds out w))
+    (out : TwoOutputs) (w : BitVec k) : Bool :=
+  cs.all (·.holds out w)
 end

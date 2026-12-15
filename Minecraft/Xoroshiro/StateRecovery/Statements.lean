@@ -108,7 +108,7 @@ def Conjecture2b_ConcreteCostClass
 def Conjecture3a_LocalAdderLaw : Prop :=
   ∀ (a b cin : Bool),
     let cout := (a && b) || (a && cin) || (b && cin)
-    InTetrahedron (a ^^ cout) (b ^^ cout) (cin ^^ cout)
+    InTetrahedron (a ^^ cout) (b ^^ cout) (cin ^^ cout) = true
 
 /--
 There exists a finite list `cs` of tetrahedron/triangle constraints in the
@@ -119,12 +119,12 @@ def Conjecture3b_RelaxationSoundness
     {k : Nat} (circ : Circuit) (h : circ.check xoroshiroSystem = true)
     (hk : circ.guesses.length = k) (cs : List (TetrahedronConstraint k)) : Prop :=
   ∀ s : SeedPair,
-    SatisfiesPolytope cs (Xoroshiro s) ((hk ▸ mkXoroshiroSolution circ h).witness s)
+    SatisfiesPolytope cs (Xoroshiro s) ((hk ▸ mkXoroshiroSolution circ h).witness s) = true
 
 def Conjecture4a_WorstCaseVolume
     {k : Nat} (cs : List (TetrahedronConstraint k)) (N : Nat) : Prop :=
   ∀ out : TwoOutputs,
-    (Finset.univ.filter fun w : BitVec k => SatisfiesPolytope cs out w).card ≤ N
+    (Finset.univ.filter fun w : BitVec k => SatisfiesPolytope cs out w = true).card ≤ N
 
 def Conjecture4b_FastTetraUnranker (UFast : UnrankerClass) (N : Nat) : Prop :=
   ∃ (k : Nat) (circ : Circuit) (h : circ.check xoroshiroSystem = true)
@@ -133,7 +133,7 @@ def Conjecture4b_FastTetraUnranker (UFast : UnrankerClass) (N : Nat) : Prop :=
     (U : VerifiedUnranker (hk ▸ mkXoroshiroSolution circ h).witness N),
     Conjecture3b_RelaxationSoundness circ h hk cs ∧
     Conjecture4a_WorstCaseVolume cs N ∧
-    (∀ out w, U.valid out w ↔ SatisfiesPolytope cs out w) ∧
+    (∀ out w, U.valid out w ↔ SatisfiesPolytope cs out w = true) ∧
     UFast N k U.unrank
 
 def JohnSeedTheorem_Sub2pow40 (UFast : UnrankerClass) : Prop :=

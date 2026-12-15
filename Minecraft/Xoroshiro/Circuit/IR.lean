@@ -114,22 +114,29 @@ public theorem gf2Dot_xor {m : Nat} (u w v : BitVec m) :
 public inductive CarryRel where
   | carry2 (dst x y : Nat)
   | carry3 (dst x y cin : Nat)
-deriving Repr, DecidableEq
+deriving Repr
+
+@[expose] public def CarryRel.beq : CarryRel → CarryRel → Bool
+  | .carry2 d₁ x₁ y₁,    .carry2 d₂ x₂ y₂    => d₁ == d₂ && x₁ == x₂ && y₁ == y₂
+  | .carry3 d₁ x₁ y₁ c₁, .carry3 d₂ x₂ y₂ c₂ => d₁ == d₂ && x₁ == x₂ && y₁ == y₂ && c₁ == c₂
+  | _, _ => false
+
+public instance : BEq CarryRel := ⟨CarryRel.beq⟩
+
+public instance : LawfulBEq CarryRel where
+  eq_of_beq {a b} h := by cases a <;> cases b <;> simp_all [BEq.beq, CarryRel.beq]
+  rfl {a} := by cases a <;> simp [BEq.beq, CarryRel.beq]
 
 @[expose] public def CarryRel.holds (trace : Nat → Bool) : CarryRel → Prop
   | .carry2 dst x y     => trace dst = andCarry (trace x) (trace y)
   | .carry3 dst x y cin => trace dst = majCarry (trace x) (trace y) (trace cin)
 
 @[expose] public def hasCarry (cs : List CarryRel) (rel : CarryRel) : Bool :=
-  match cs with
-  | [] => false
-  | c :: rest => if c = rel then true else hasCarry rest rel
+  cs.contains rel
 
 @[simp] public theorem hasCarry_eq_true {cs : List CarryRel} {rel : CarryRel} :
-    hasCarry cs rel = true ↔ rel ∈ cs := by
-  induction cs with
-  | nil => simp [hasCarry]
-  | cons c rest ih => simp only [hasCarry, List.mem_cons]; split <;> grind
+    hasCarry cs rel = true ↔ rel ∈ cs :=
+  List.contains_iff_mem
 
 /-- Generic ARX / GF(2) constraint system:
     - `nCols` basis bits (`COL_ORDER`)
@@ -144,7 +151,7 @@ public structure ArxGf2System where
   carries : List CarryRel
   obs     : List Nat
   targets : List Nat
-deriving Repr, DecidableEq
+deriving Repr
 
 @[expose] public def ArxGf2System.row (sys : ArxGf2System) (r : Nat) :
     BitVec sys.nCols :=
@@ -159,12 +166,12 @@ public inductive CircuitStep where
   | xor    (dst : Nat) (srcs : List Nat)
   | carry2 (dst x y : Nat)
   | carry3 (dst x y cin : Nat)
-deriving Repr, DecidableEq
+deriving Repr
 
 public structure Circuit where
   guesses : List Nat
   steps   : List CircuitStep
-deriving Repr, DecidableEq
+deriving Repr
 
 @[expose] public def loadBitsGo {α : Type} (getBit : Nat → α) :
     List Nat → Nat → Array α → Array α

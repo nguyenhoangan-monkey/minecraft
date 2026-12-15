@@ -96,8 +96,9 @@ open Cslib.Probability.PMF
 open scoped NNReal
 
 -- CSlib `PRGToOneWay`: one guess `g : Fin N`, one `decode`, then test `G`.
+open Classical in
 noncomputable def singleGuessPrgToOneWay
-    {Out : Type*} [DecidableEq Out]
+    {Out : Type*}
     {N : Nat} [NeZero N]
     (G : Generator SeedPair Out)
     (proj2 : Out → TwoOutputs)
@@ -110,7 +111,7 @@ noncomputable def singleGuessPrgToOneWay
 -- `Fast` bounds per-guess work (for example O(1) gates), not `N`,
 -- so two guesses cannot hide a 2^48 precomputation.
 public def SingleShotAdmissible
-    {Out : Type*} [DecidableEq Out]
+    {Out : Type*}
     (Fast : DecoderXoro)
     (G : Generator SeedPair Out)
     (proj2 : Out → TwoOutputs) : Adversary Out → Prop :=
@@ -170,7 +171,7 @@ at random hits go with probability 1/"bound"
 > 1/"bounds of searched cases" ≤ probability
 -/
 theorem probability_gt_1_over_bound
-    {Out : Type*} [Fintype Out] [Nonempty Out] [DecidableEq Out]
+    {Out : Type*} [Fintype Out] [Nonempty Out]
     (From2NextLongs : SeedPair → TwoOutputs)
     (G : Generator SeedPair Out)
     (proj2 : Out → TwoOutputs)
@@ -202,12 +203,13 @@ This is a CSlib thing, see below for explanation that makes more sense
 -/
 theorem idealExperiment_le_of_support_range
     {Seed Output : Type*} [Fintype Seed] [Nonempty Seed]
-    [Fintype Output] [Nonempty Output] [DecidableEq Output]
+    [Fintype Output] [Nonempty Output]
     (G : Generator Seed Output)
     (adv : Adversary Output)
     (hzero : RejectsOutOfRange G adv) :
     (Generator.idealExperiment adv true).toReal ≤
       (Fintype.card Seed : ℝ) / (Fintype.card Output : ℝ) := by
+  classical
   have hpt : ∀ out : Output, adv out true ≤ G.rangeAdversary out true := fun out => by
     by_cases h : out ∈ Set.range G
     · simp [Generator.rangeAdversary, Generator.rangeTest,
@@ -236,7 +238,7 @@ an upper bound because the actual bound would be
 though this depends on our proofs and invariants discovered
 -/
 theorem probability_lt_input_over_output
-    {Out : Type*} [Fintype Out] [Nonempty Out] [DecidableEq Out]
+    {Out : Type*} [Fintype Out] [Nonempty Out]
     (G : Generator SeedPair Out)
     (proj2 : Out → TwoOutputs)
     {N : Nat} [NeZero N]
@@ -258,7 +260,7 @@ Essentially it's a synthesis of:
 > probability ≤ "all the valid inputs"/"all the valid outputs"
 -/
 theorem advantage_singleGuess_ge
-    {Out : Type*} [Fintype Out] [Nonempty Out] [DecidableEq Out]
+    {Out : Type*} [Fintype Out] [Nonempty Out]
     (From2NextLongs : SeedPair → TwoOutputs)
     (G : Generator SeedPair Out)
     (proj2 : Out → TwoOutputs)
@@ -278,7 +280,7 @@ automatically means we found an advantage of
 1/"bound" - "all the valid inputs"/"all outputs, including flawed"
 -/
 public theorem notSecure_of_guessBound
-    {Out : Type*} [Fintype Out] [Nonempty Out] [DecidableEq Out]
+    {Out : Type*} [Fintype Out] [Nonempty Out]
     (From2NextLongs : SeedPair → TwoOutputs)
     (Fast : DecoderXoro)
     (G : Generator SeedPair Out)
@@ -303,7 +305,7 @@ single-shot adversary achieves advantage > E),
 then no fast N -guess recovery algorithm exists.
 -/
 theorem not_haveToGuess_of_secure
-    {Out : Type*} [Fintype Out] [Nonempty Out] [DecidableEq Out]
+    {Out : Type*} [Fintype Out] [Nonempty Out]
     (From2NextLongs : SeedPair → TwoOutputs)
     (Fast : DecoderXoro)
     (G : Generator SeedPair Out)

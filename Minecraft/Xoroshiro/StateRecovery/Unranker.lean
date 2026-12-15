@@ -270,14 +270,9 @@ def carryDots (rel : CarryRel) (x : BitVec xoroshiroSystem.nCols) : Bool × Bool
   let (r0, r1, r2) := carryShiftedRows rel
   (gf2InnerProduct r0 x, gf2InnerProduct r1 x, gf2InnerProduct r2 x)
 
-@[simp]
-theorem inTet_eq_true (u : Bool × Bool × Bool) :
-    inTet u = true ↔ InTetrahedron u.1 u.2.1 u.2.2 := by
-  rcases u with ⟨u0, u1, u2⟩; cases u0 <;> cases u1 <;> cases u2 <;> simp [inTet, InTetrahedron]
-
 theorem carryDots_inTet (s : SeedPair) (rel : CarryRel) (hmem : rel ∈ xoroshiroSystem.carries) :
-    inTet (carryDots rel (xoroshiroModel.basisOf s)) = true := by
-  simpa [carryDots] using carryShiftedRows_inTetrahedron s rel hmem
+    inTet (carryDots rel (xoroshiroModel.basisOf s)) = true :=
+  carryShiftedRows_inTetrahedron s rel hmem
 
 theorem tetraWitness_eval (s : SeedPair) (a : AffineBit 40) (hc : a.const = false := by rfl) :
     a.eval (Xoroshiro s) (tetraWitness s) =

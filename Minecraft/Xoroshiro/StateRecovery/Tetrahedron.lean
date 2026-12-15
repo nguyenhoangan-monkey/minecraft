@@ -8,11 +8,11 @@ meta import Minecraft.Xoroshiro.Circuit.Synth
 
 public theorem localAdderLaw : Conjecture3a_LocalAdderLaw := by
   intro a b cin
-  cases a <;> cases b <;> cases cin <;> decide
+  cases a <;> cases b <;> cases cin <;> rfl
 
-theorem inTetrahedron_projections {u0 u1 u2 : Bool} (h : InTetrahedron u0 u1 u2) :
-    InTriangle u0 u1 ∧ InTriangle u0 u2 ∧ InTriangle u1 u2 ∧
-    InTriangle u0 (u1 ^^ u2) ∧ InTriangle u1 (u0 ^^ u2) ∧ InTriangle u2 (u0 ^^ u1) := by
+theorem inTetrahedron_projections {u0 u1 u2 : Bool} (h : InTetrahedron u0 u1 u2 = true) :
+    InTriangle u0 u1 = true ∧ InTriangle u0 u2 = true ∧ InTriangle u1 u2 = true ∧
+    InTriangle u0 (u1 ^^ u2) = true ∧ InTriangle u1 (u0 ^^ u2) = true ∧ InTriangle u2 (u0 ^^ u1) = true := by
   cases u0 <;> cases u1 <;> cases u2 <;> simp_all [InTetrahedron, InTriangle]
 
 /-- Row-index layout matching `packOut2 (o1, o2) = o1 ++ o2`: LSB bits `0..63` come from
@@ -140,7 +140,7 @@ theorem affineBit_eval_witness_eq_gf2Dot {k : Nat} (circ : Circuit)
       (xoroshiroModel.basisOf s) (getLsbD_witness_eq_evalRow circ h hk s)]
 
 theorem inTetrahedron_of_carry3Val {a b c d : Bool} (h : d = majCarry a b c) :
-    InTetrahedron (a ^^ d) (b ^^ d) (c ^^ d) := by
+    InTetrahedron (a ^^ d) (b ^^ d) (c ^^ d) = true := by
   have hmaj : majCarry a b c = ((a && b) || (a && c) || (b && c)) := by
     cases a <;> cases b <;> cases c <;> rfl
   subst h
@@ -153,7 +153,7 @@ theorem carryShiftedRows_inTetrahedron (s : SeedPair) (rel : CarryRel)
     InTetrahedron
       (gf2InnerProduct r0 (xoroshiroModel.basisOf s))
       (gf2InnerProduct r1 (xoroshiroModel.basisOf s))
-      (gf2InnerProduct r2 (xoroshiroModel.basisOf s)) := by
+      (gf2InnerProduct r2 (xoroshiroModel.basisOf s)) = true := by
   let t := xoroshiroSystem.evalRow (xoroshiroModel.basisOf s)
   cases rel with
   | carry2 dst x y =>
@@ -170,7 +170,7 @@ theorem holds_of_cert {k : Nat} (circ : Circuit)
     (c : TetrahedronConstraint k) (rel : CarryRel)
     (hhas : hasCarry xoroshiroSystem.carries rel = true)
     (hmatch : certMatchesConstraint circ.guesses c rel = true) (s : SeedPair) :
-    c.holds (Xoroshiro s) ((hk ▸ mkXoroshiroSolution circ h).witness s) := by
+    c.holds (Xoroshiro s) ((hk ▸ mkXoroshiroSolution circ h).witness s) = true := by
   have htet := carryShiftedRows_inTetrahedron s rel (hasCarry_eq_true.mp hhas)
   cases c with
   | full f0 f1 f2 =>
@@ -203,8 +203,9 @@ theorem satisfiesPolytope_of_cert {k : Nat} (circ : Circuit)
     (certs : List (TetrahedronConstraint k × CarryRel))
     (hcerts : checkPolytopeCert circ.guesses certs = true) :
     Conjecture3b_RelaxationSoundness circ h hk (certs.map Prod.fst) := by
-  intro s c hcMem
-  obtain ⟨⟨c', rel⟩, hpairMem, rfl⟩ := List.mem_map.mp hcMem
+  intro s
+  simp only [SatisfiesPolytope, List.all_eq_true, List.mem_map]
+  rintro _ ⟨⟨c', rel⟩, hpairMem, rfl⟩
   simp only [checkPolytopeCert, List.all_eq_true, Bool.and_eq_true] at hcerts
   obtain ⟨hhas, hmatch⟩ := hcerts (c', rel) hpairMem
   exact holds_of_cert circ h hk c' rel hhas hmatch s

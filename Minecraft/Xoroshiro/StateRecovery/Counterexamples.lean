@@ -34,12 +34,12 @@ def tri4Bit : AffineBit 40 := mkBit 0x8000001000#40
 def tri5Bit : AffineBit 40 := mkBit 0x0000001000#40 0x00000000000000000002000000000000#128
 
 theorem satisfiesPolytope_tetraConstraints_iff (out : TwoOutputs) (w : BitVec 40) :
-    SatisfiesPolytope tetraConstraints out w ↔
-      InTriangle (tri0Bit.eval out w) (tri1Bit.eval out w) ∧
-      InTriangle (tri2Bit.eval out w) (tri3Bit.eval out w) ∧
-      InTriangle (tri4Bit.eval out w) (tri5Bit.eval out w) := by
+    SatisfiesPolytope tetraConstraints out w = true ↔
+      InTriangle (tri0Bit.eval out w) (tri1Bit.eval out w) = true ∧
+      InTriangle (tri2Bit.eval out w) (tri3Bit.eval out w) = true ∧
+      InTriangle (tri4Bit.eval out w) (tri5Bit.eval out w) = true := by
   simp only [SatisfiesPolytope, tetraConstraints, tetraCertList, List.map_cons, List.map_nil,
-    List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq,
+    List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true,
     TetrahedronConstraint.holds, mkBit, tri0Bit, tri1Bit, tri2Bit, tri3Bit, tri4Bit, tri5Bit]
 
 def shears6 : List ShearStep :=
@@ -63,7 +63,7 @@ theorem totalEquiv_coord (out : TwoOutputs) (w : BitVec 40) (j : Nat) (hj : j < 
   rw [getLsbD_bvSplitEquiv_fst 6 34 _ j hj, getLsbD_bvPermEquiv perm6 _ j (by omega)]
 
 theorem satisfiesPolytope_iff_valid6 (out : TwoOutputs) (w : BitVec 40) :
-    SatisfiesPolytope tetraConstraints out w ↔ Valid6 (totalEquiv out w).1 = true := by
+    SatisfiesPolytope tetraConstraints out w = true ↔ Valid6 (totalEquiv out w).1 = true := by
   rw [satisfiesPolytope_tetraConstraints_iff]
   simp (disch := decide) only [Valid6, InTriangle, Bool.and_eq_true, Bool.not_eq_true', and_assoc,
     totalEquiv_coord]
@@ -79,7 +79,7 @@ theorem satisfiesPolytope_iff_valid6 (out : TwoOutputs) (w : BitVec 40) :
 @[expose] public def tetraN : Nat := 27 * 2 ^ 34
 
 theorem tetraVolume_eq (out : TwoOutputs) :
-    (Finset.univ.filter fun w : BitVec 40 => SatisfiesPolytope tetraConstraints out w).card =
+    (Finset.univ.filter fun w : BitVec 40 => SatisfiesPolytope tetraConstraints out w = true).card =
       tetraN := by
   calc
     _ = ((Finset.univ.filter fun u : BitVec 6 => Valid6 u = true) ×ˢ
@@ -105,7 +105,7 @@ public theorem exists_worstCaseVolume :
 @[expose] public def tetraMaxGates : Nat := 16
 
 def tetraUnranker : VerifiedUnranker tetraWitness tetraN :=
-  mkSplitUnranker 27 rfl (SatisfiesPolytope tetraConstraints) totalEquiv
+  mkSplitUnranker 27 rfl (fun out w => SatisfiesPolytope tetraConstraints out w = true) totalEquiv
     (fun _ => filterUnrank Valid6) tetraRelaxationSoundness fun out w hw =>
       filterUnrank_surj Valid6 (by decide) _ ((satisfiesPolytope_iff_valid6 out w).mp hw)
 
@@ -165,8 +165,8 @@ def checkCoupledDecomp38 (gs : List Nat) : Bool :=
   cert3.check gs && cert5.check gs
 
 def SatisfiesDecomp38 (out : TwoOutputs) (w : BitVec 40) : Prop :=
-  SatisfiesPolytope tetraConstraints out w ∧
-  InTriangle (c9e2.eval out w ^^ (c9e0.eval out w && c9e1.eval out w)) (!(c9e3.eval out w)) ∧
+  SatisfiesPolytope tetraConstraints out w = true ∧
+  InTriangle (c9e2.eval out w ^^ (c9e0.eval out w && c9e1.eval out w)) (!(c9e3.eval out w)) = true ∧
   cert3.holds out w ∧ cert5.holds out w
 
 theorem decomp38_sound : ∀ s : SeedPair, SatisfiesDecomp38 (Xoroshiro s) (tetraWitness s) := by
@@ -178,7 +178,7 @@ theorem decomp38_sound : ∀ s : SeedPair, SatisfiesDecomp38 (Xoroshiro s) (tetr
   rcases hchk with ⟨h9a, h9b, he90, he91, he92, he93, hc3, hc5⟩
   intro s
   refine ⟨tetraRelaxationSoundness s, ?_, cert3.sound hc3 s, cert5.sound hc5 s⟩
-  simp only [InTriangle, tetraWitness_eval s c9e0, tetraWitness_eval s c9e1,
+  simp only [InTriangle, Bool.not_eq_true', tetraWitness_eval s c9e0, tetraWitness_eval s c9e1,
     tetraWitness_eval s c9e2, tetraWitness_eval s c9e3, he90, he91, he92, he93, gf2Dot_combine6]
   exact hlaw _ _
     (carryDots_inTet s rel9a (hasCarry_eq_true.mp h9a))
