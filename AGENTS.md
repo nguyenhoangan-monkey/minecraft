@@ -18,6 +18,7 @@ I highly recommend reading [Minecraft.Xoroshiro.StateRecovery.LinearCarry](Minec
   steps would depend on its exact output, or use `simp only` to pin the rewrites. Don't expand
   tactics into long rewrite lists or manual steps for a small speed or line-count gain. Add or
   widen a `seal` only when timing shows it is needed.
+- **Keep `public` surfaces minimal and avoid unnecessary `Decidable`.** Only mark declarations `public` when required by external callers or `@[expose]` signatures, avoid blanket `@[expose] public section` over internal proof plumbing, and prefer `Bool` / `BEq` (or local `classical` in `noncomputable` / `Prop` contexts) over manual `Decidable` instances or `[DecidableEq]` parameters.
 - **Lean `v4.37.0-rc2` gotchas.** Mark any `Module.finrank` helper `noncomputable`; `dsimp only` dimension abbreviations before `Submodule.finrank_*` rewrites; bind `have hstep : f (x :: xs) = ...` before rewriting inside `Module.finrank ↥(...)`; use `simp [..., hx]` instead of deprecated `if_pos`/`if_neg`; and keep `private` definitions out of `public` signatures under `module`.
 
 ## Documentation
