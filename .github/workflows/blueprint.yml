@@ -12,6 +12,7 @@ concurrency:
 
 permissions:
   contents: read
+  actions: read
   pages: write
   id-token: write
 
@@ -41,10 +42,7 @@ jobs:
     needs: changes
     if: ${{ github.event_name == 'push' && needs.changes.outputs.code_changed == 'false' }}
     runs-on: ubuntu-latest
-    name: Fast blueprint and homepage deploy
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+    name: Build blueprint and homepage (fast path)
     steps:
       - name: Checkout project
         uses: actions/checkout@v5
@@ -91,9 +89,6 @@ jobs:
           cp -r blueprint/web/* _site/blueprint/
           cp blueprint/print/print.pdf _site/blueprint.pdf
 
-      - name: Setup Pages
-        uses: actions/configure-pages@v5
-
       - name: Package Pages artifact
         run: tar --dereference --hard-dereference -cvf /tmp/artifact.tar -C _site .
 
@@ -104,19 +99,12 @@ jobs:
           path: /tmp/artifact.tar
           retention-days: 1
 
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
-
   # Full path: runs when Lean code/dependencies change or on manual dispatch
   build_and_docs:
     needs: changes
     if: ${{ github.event_name == 'workflow_dispatch' || needs.changes.outputs.code_changed == 'true' }}
     runs-on: ubuntu-latest
     name: Build Lean, doc-gen4, blueprint, and homepage
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - name: Checkout project
         uses: actions/checkout@v5
@@ -175,9 +163,6 @@ jobs:
           cp blueprint/print/print.pdf _site/blueprint.pdf
           cp -r .lake/build/doc/* _site/docs/
 
-      - name: Setup Pages
-        uses: actions/configure-pages@v5
-
       - name: Package Pages artifact
         run: tar --dereference --hard-dereference -cvf /tmp/artifact.tar -C _site .
 
@@ -187,6 +172,18 @@ jobs:
           name: github-pages
           path: /tmp/artifact.tar
           retention-days: 1
+
+  deploy:
+    needs: [blueprint_only, build_and_docs]
+    if: ${{ always() && !cancelled() && (needs.blueprint_only.result == 'success' || needs.build_and_docs.result == 'success') }}
+    runs-on: ubuntu-latest
+    name: Deploy to GitHub Pages
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
 
       - name: Deploy to GitHub Pages
         id: deployment
