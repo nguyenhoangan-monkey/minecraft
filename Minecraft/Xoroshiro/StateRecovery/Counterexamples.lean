@@ -1,12 +1,13 @@
 module
 
 public import Minecraft.Xoroshiro.StateRecovery.Statements
-import Minecraft.Xoroshiro.StateRecovery.AntiCheat
+public import Minecraft.Xoroshiro.StateRecovery.AntiCheat
 import Minecraft.Xoroshiro.StateRecovery.LinearCarry
-import all Minecraft.Xoroshiro.StateRecovery.Tetrahedron
-import all Minecraft.Xoroshiro.StateRecovery.Unranker
+import Minecraft.Xoroshiro.StateRecovery.Tetrahedron
+public import Minecraft.Xoroshiro.StateRecovery.Unranker
 
-local instance : XorOp (AffineBit 40) := ⟨AffineBit.xor⟩
+meta import Minecraft.Xoroshiro.StateRecovery.Tetrahedron
+meta import Minecraft.Xoroshiro.StateRecovery.Unranker
 
 /-! ## Generic Filter Unranker -/
 
@@ -24,15 +25,15 @@ lemma filterUnrank_surj {n M : Nat} (p : BitVec n → Bool) (hlen : (filterList 
     exact ⟨⟨u.toNat, BitVec.isLt u, by simp⟩, hu⟩)
   exact ⟨k, Nat.lt_of_lt_of_le hk hlen, by simp [filterUnrank, List.getD_eq_getElem?_getD, hk, hget]⟩
 
-/-! ## Tier 1: 3-Triangle Polytope (`tetraN = 27 * 2^34`) -/
+/-! ## 3-Triangle Decomposition (`27 * 2^34`) -/
 
 lemma satisfiesPolytope_tetraConstraints_iff (out : TwoOutputs) (w : BitVec 40) :
-    SatisfiesPolytope tetraConstraints out w = true ↔
-      InTriangle ((mkBit 0x0001800000#40).eval out w) ((mkBit 0x0000080000#40).eval out w) = true ∧
-      InTriangle ((mkBit 0x0003000000#40).eval out w) ((mkBit 0x0021000000#40).eval out w) = true ∧
-      InTriangle ((mkBit 0x8000001000#40).eval out w)
+    satisfiesPolytope tetraConstraints out w = true ↔
+      inTriangle ((mkBit 0x0001800000#40).eval out w) ((mkBit 0x0000080000#40).eval out w) = true ∧
+      inTriangle ((mkBit 0x0003000000#40).eval out w) ((mkBit 0x0021000000#40).eval out w) = true ∧
+      inTriangle ((mkBit 0x8000001000#40).eval out w)
         ((mkBit 0x0000001000#40 0x00000000000000000002000000000000#128).eval out w) = true := by
-  simp only [SatisfiesPolytope, tetraConstraints, tetraCertList, List.map_cons, List.map_nil,
+  simp only [satisfiesPolytope, tetraConstraints, tetraCertList, List.map_cons, List.map_nil,
     List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true,
     TetrahedronConstraint.holds, mkBit]
 
@@ -48,7 +49,7 @@ def perm6 : Fin 40 ≃ Fin 40 := permOfList (completePerm 40 [23, 19, 25, 29, 39
 def totalEquiv (out : TwoOutputs) : BitVec 40 ≃ BitVec 6 × BitVec 34 :=
   (applyShears shears6 out).trans ((bvPermEquiv perm6).trans (bvSplitEquiv 6 34))
 
-def Valid6 (u : BitVec 6) : Bool :=
+def valid6 (u : BitVec 6) : Bool :=
   !(u.getLsbD 0 && u.getLsbD 1) && !(u.getLsbD 2 && u.getLsbD 3) && !(u.getLsbD 4 && u.getLsbD 5)
 
 lemma totalEquiv_coord (out : TwoOutputs) (w : BitVec 40) (j : Nat) (hj : j < 6) :
@@ -57,9 +58,9 @@ lemma totalEquiv_coord (out : TwoOutputs) (w : BitVec 40) (j : Nat) (hj : j < 6)
   rw [getLsbD_bvSplitEquiv_fst 6 34 _ j hj, getLsbD_bvPermEquiv perm6 _ j (by omega)]
 
 lemma satisfiesPolytope_iff_valid6 (out : TwoOutputs) (w : BitVec 40) :
-    SatisfiesPolytope tetraConstraints out w = true ↔ Valid6 (totalEquiv out w).1 = true := by
+    satisfiesPolytope tetraConstraints out w = true ↔ valid6 (totalEquiv out w).1 = true := by
   rw [satisfiesPolytope_tetraConstraints_iff]
-  simp (disch := decide) only [Valid6, InTriangle, Bool.and_eq_true, Bool.not_eq_true', and_assoc,
+  simp (disch := decide) only [valid6, inTriangle, Bool.and_eq_true, Bool.not_eq_true', and_assoc,
     totalEquiv_coord]
   rw [eval_applyShears_eq shears6 (guessBit 23) (mkBit 0x0001800000#40),
     eval_applyShears_eq shears6 (guessBit 19) (mkBit 0x0000080000#40),
@@ -72,33 +73,33 @@ lemma satisfiesPolytope_iff_valid6 (out : TwoOutputs) (w : BitVec 40) :
   rfl
 
 lemma tetraVolume_eq (out : TwoOutputs) :
-    (Finset.univ.filter fun w : BitVec 40 => SatisfiesPolytope tetraConstraints out w = true).card =
-      tetraN := by
+    (Finset.univ.filter fun w : BitVec 40 => satisfiesPolytope tetraConstraints out w = true).card =
+      27 * 2 ^ 34 := by
   calc
-    _ = ((Finset.univ.filter fun u : BitVec 6 => Valid6 u = true) ×ˢ
+    _ = ((Finset.univ.filter fun u : BitVec 6 => valid6 u = true) ×ˢ
           (Finset.univ : Finset (Fin (2 ^ 34)))).card :=
       Finset.card_equiv
         ((totalEquiv out).trans
           ((Equiv.refl _).prodCongr
             ⟨BitVec.toFin, BitVec.ofFin, fun _ => by simp, fun _ => by simp⟩))
         (by simp [satisfiesPolytope_iff_valid6])
-    _ = (Finset.univ.filter fun u : BitVec 6 => Valid6 u = true).card * 2 ^ 34 := by
+    _ = (Finset.univ.filter fun u : BitVec 6 => valid6 u = true).card * 2 ^ 34 := by
       rw [Finset.card_product, Finset.card_univ, Fintype.card_fin]
-    _ = tetraN := by
-      rw [show (Finset.univ.filter fun u : BitVec 6 => Valid6 u = true).card = 27 by decide]; rfl
+    _ = 27 * 2 ^ 34 := by
+      rw [show (Finset.univ.filter fun u : BitVec 6 => valid6 u = true).card = 27 by decide]
 
 lemma tetraWorstCaseVolume :
     ∀ out : TwoOutputs,
       (Finset.univ.filter fun w : BitVec 40 =>
-        SatisfiesPolytope tetraConstraints out w = true).card ≤ tetraN :=
+        satisfiesPolytope tetraConstraints out w = true).card ≤ 27 * 2 ^ 34 :=
   fun out => (tetraVolume_eq out).le
 
 public theorem exists_worstCaseVolume :
     ∃ (k : Nat) (cs : List (TetrahedronConstraint k)) (N : Nat),
       0 < N ∧ N < 2 ^ 40 ∧
       ∀ out : TwoOutputs,
-        (Finset.univ.filter fun w : BitVec k => SatisfiesPolytope cs out w = true).card ≤ N :=
-  ⟨40, tetraConstraints, tetraN, by decide, by decide, tetraWorstCaseVolume⟩
+        (Finset.univ.filter fun w : BitVec k => satisfiesPolytope cs out w = true).card ≤ N :=
+  ⟨40, tetraConstraints, 27 * 2 ^ 34, by decide, by decide, tetraWorstCaseVolume⟩
 
 public theorem exists_fastTetraUnranker :
     ∃ (UFast : UnrankerClass) (N : Nat),
@@ -108,31 +109,31 @@ public theorem exists_fastTetraUnranker :
         (cs : List (TetrahedronConstraint k))
         (U : VerifiedUnranker (hk ▸ mkXoroshiroSolution circ h).witness N),
         (∀ s : SeedPair,
-          SatisfiesPolytope cs (From2NextLongs s)
+          satisfiesPolytope cs (From2NextLongs s)
             ((hk ▸ mkXoroshiroSolution circ h).witness s) = true) ∧
         (∀ out : TwoOutputs,
-          (Finset.univ.filter fun w : BitVec k => SatisfiesPolytope cs out w = true).card ≤ N) ∧
-        (∀ out w, U.valid out w ↔ SatisfiesPolytope cs out w = true) ∧
+          (Finset.univ.filter fun w : BitVec k => satisfiesPolytope cs out w = true).card ≤ N) ∧
+        (∀ out w, U.valid out w ↔ satisfiesPolytope cs out w = true) ∧
         UFast N k U.unrank :=
-  let U : VerifiedUnranker tetraWitness tetraN :=
-    mkSplitUnranker 27 rfl (fun out w => SatisfiesPolytope tetraConstraints out w = true) totalEquiv
-      (fun _ => filterUnrank Valid6) tetraRelaxationSoundness fun out w hw =>
-        filterUnrank_surj Valid6 (by decide) _ ((satisfiesPolytope_iff_valid6 out w).mp hw)
-  ⟨ConcreteUFast tetraMaxGates, tetraN, by decide, by decide,
+  let U : VerifiedUnranker tetraWitness (27 * 2 ^ 34) :=
+    mkSplitUnranker 27 rfl (fun out w => satisfiesPolytope tetraConstraints out w = true) totalEquiv
+      (fun _ => filterUnrank valid6) tetraRelaxationSoundness fun out w hw =>
+        filterUnrank_surj valid6 (by decide) _ ((satisfiesPolytope_iff_valid6 out w).mp hw)
+  ⟨ConcreteUFast 16, 27 * 2 ^ 34, by decide, by decide,
     40, tetraCirc, tetraCirc_check, tetraCirc_guesses_len, tetraConstraints, U,
     tetraRelaxationSoundness, tetraWorstCaseVolume, fun _ _ => Iff.rfl,
-    ⟨⟨U.unrank, 6⟩, show 6 ≤ tetraMaxGates by decide, rfl⟩⟩
+    ⟨⟨U.unrank, 6⟩, show 6 ≤ 16 by decide, rfl⟩⟩
 
-theorem exists_unranker_tier1 :
-    ∃ U : VerifiedUnranker tetraWitness tetraN,
-      ConcreteUFast tetraMaxGates tetraN 40 U.unrank :=
-  let U : VerifiedUnranker tetraWitness tetraN :=
-    mkSplitUnranker 27 rfl (fun out w => SatisfiesPolytope tetraConstraints out w = true) totalEquiv
-      (fun _ => filterUnrank Valid6) tetraRelaxationSoundness fun out w hw =>
-        filterUnrank_surj Valid6 (by decide) _ ((satisfiesPolytope_iff_valid6 out w).mp hw)
-  ⟨U, ⟨⟨U.unrank, 6⟩, show 6 ≤ tetraMaxGates by decide, rfl⟩⟩
+public theorem exists_unranker_tri3 :
+    ∃ U : VerifiedUnranker tetraWitness (27 * 2 ^ 34),
+      ConcreteUFast 16 (27 * 2 ^ 34) 40 U.unrank :=
+  let U : VerifiedUnranker tetraWitness (27 * 2 ^ 34) :=
+    mkSplitUnranker 27 rfl (fun out w => satisfiesPolytope tetraConstraints out w = true) totalEquiv
+      (fun _ => filterUnrank valid6) tetraRelaxationSoundness fun out w hw =>
+        filterUnrank_surj valid6 (by decide) _ ((satisfiesPolytope_iff_valid6 out w).mp hw)
+  ⟨U, ⟨⟨U.unrank, 6⟩, show 6 ≤ 16 by decide, rfl⟩⟩
 
-/-! ## Tier 2: Coupled Decomposition (`tetraN38 = 3969 * 2^26`) -/
+/-! ## 14-Bit Coupled Decomposition (`3969 * 2^26`) -/
 
 def c9e0 : AffineBit 40 := mkBit 0x0000000000#40 0x00000000000000000000000000000001#128
 def c9e1 : AffineBit 40 := mkBit 0x0010000002#40
@@ -154,8 +155,8 @@ def cert5 : TripleCert :=
     m1 := 0b000011#6, m2 := 0b001100#6, m3 := 0b110100#6 }
 
 def SatisfiesDecomp38 (out : TwoOutputs) (w : BitVec 40) : Prop :=
-  SatisfiesPolytope tetraConstraints out w = true ∧
-  InTriangle (c9e2.eval out w ^^ (c9e0.eval out w && c9e1.eval out w)) (!(c9e3.eval out w)) = true ∧
+  satisfiesPolytope tetraConstraints out w = true ∧
+  inTriangle (c9e2.eval out w ^^ (c9e0.eval out w && c9e1.eval out w)) (!(c9e3.eval out w)) = true ∧
   cert3.holds out w ∧ cert5.holds out w
 
 lemma decomp38_sound : ∀ s : SeedPair, SatisfiesDecomp38 (From2NextLongs s) (tetraWitness s) := by
@@ -170,7 +171,7 @@ lemma decomp38_sound : ∀ s : SeedPair, SatisfiesDecomp38 (From2NextLongs s) (t
     (affineToRowVec gs c9e3 == combine6 0b000111#6 rel9a rel9b) &&
     cert3.check gs && cert5.check gs
   have hlaw : ∀ u v : Bool × Bool × Bool,
-      InTetrahedron u.1 u.2.1 u.2.2 = true → InTetrahedron v.1 v.2.1 v.2.2 = true →
+      inTetrahedron u.1 u.2.1 u.2.2 = true → inTetrahedron v.1 v.2.1 v.2.2 = true →
       ((dot6 0b010010#6 u v ^^ (dot6 0b011000#6 u v && dot6 0b110000#6 u v)) &&
        !(dot6 0b000111#6 u v)) = false := by decide
   have hchk := tetraCirc_of_opt checkCoupledDecomp38 (by native_decide)
@@ -178,7 +179,7 @@ lemma decomp38_sound : ∀ s : SeedPair, SatisfiesDecomp38 (From2NextLongs s) (t
   rcases hchk with ⟨h9a, h9b, he90, he91, he92, he93, hc3, hc5⟩
   intro s
   refine ⟨tetraRelaxationSoundness s, ?_, cert3.sound hc3 s, cert5.sound hc5 s⟩
-  simp only [InTriangle, Bool.not_eq_true', tetraWitness_eval s c9e0, tetraWitness_eval s c9e1,
+  simp only [inTriangle, Bool.not_eq_true', tetraWitness_eval s c9e0, tetraWitness_eval s c9e1,
     tetraWitness_eval s c9e2, tetraWitness_eval s c9e3, he90, he91, he92, he93, gf2Dot_combine6]
   exact hlaw _ _
     (carryDots_inTet s rel9a (hasCarry_eq_true.mp h9a))
@@ -232,7 +233,7 @@ def perm14 : Fin 40 ≃ Fin 40 :=
 def totalEquiv38 (out : TwoOutputs) : BitVec 40 ≃ BitVec 14 × BitVec 26 :=
   (phiEquiv38 out).trans ((bvPermEquiv perm14).trans (bvSplitEquiv 14 26))
 
-def Valid14 (u : BitVec 14) : Bool :=
+def valid14 (u : BitVec 14) : Bool :=
   !(u.getLsbD 0 && u.getLsbD 1) && !(u.getLsbD 2 && u.getLsbD 3) &&
   !(u.getLsbD 4 && u.getLsbD 5) && !(u.getLsbD 6 && u.getLsbD 7) &&
   !(u.getLsbD 8 && u.getLsbD 9 && u.getLsbD 10) && !(u.getLsbD 11 && u.getLsbD 12 && u.getLsbD 13)
@@ -243,9 +244,9 @@ lemma totalEquiv38_coord (out : TwoOutputs) (w : BitVec 40) (j : Nat) (hj : j < 
   rw [getLsbD_bvSplitEquiv_fst 14 26 _ j hj, getLsbD_bvPermEquiv perm14 _ j (by omega)]
 
 lemma satisfiesDecomp38_iff_valid14 (out : TwoOutputs) (w : BitVec 40) :
-    SatisfiesDecomp38 out w ↔ Valid14 (totalEquiv38 out w).1 = true := by
+    SatisfiesDecomp38 out w ↔ valid14 (totalEquiv38 out w).1 = true := by
   rw [SatisfiesDecomp38, satisfiesPolytope_tetraConstraints_iff]
-  simp (disch := decide) only [Valid14, TripleCert.holds, InTriangle,
+  simp (disch := decide) only [valid14, TripleCert.holds, inTriangle,
     Bool.and_eq_true, Bool.not_eq_true', and_assoc, totalEquiv38_coord]
   rw [phiEquiv38_lin (guessBit 24) (mkBit 0x0001800000#40),
     phiEquiv38_lin (guessBit 19) (mkBit 0x0000080000#40),
@@ -260,16 +261,16 @@ lemma satisfiesDecomp38_iff_valid14 (out : TwoOutputs) (w : BitVec 40) :
   simp only [eval_guessBit, cert3, cert5, Bool.xor_false]
   rfl
 
-theorem exists_unranker_tier2 :
-    ∃ U : VerifiedUnranker tetraWitness tetraN38,
-      ConcreteUFast tetraMaxGates38 tetraN38 40 U.unrank :=
-  let U : VerifiedUnranker tetraWitness tetraN38 :=
+public theorem exists_unranker_coupled14 :
+    ∃ U : VerifiedUnranker tetraWitness (3969 * 2 ^ 26),
+      ConcreteUFast 32 (3969 * 2 ^ 26) 40 U.unrank :=
+  let U : VerifiedUnranker tetraWitness (3969 * 2 ^ 26) :=
     mkSplitUnranker 3969 rfl SatisfiesDecomp38 totalEquiv38
-      (fun _ => filterUnrank Valid14) decomp38_sound fun out w hw =>
-        filterUnrank_surj Valid14 (by native_decide) _ ((satisfiesDecomp38_iff_valid14 out w).mp hw)
-  ⟨U, ⟨⟨U.unrank, 24⟩, show 24 ≤ tetraMaxGates38 by decide, rfl⟩⟩
+      (fun _ => filterUnrank valid14) decomp38_sound fun out w hw =>
+        filterUnrank_surj valid14 (by native_decide) _ ((satisfiesDecomp38_iff_valid14 out w).mp hw)
+  ⟨U, ⟨⟨U.unrank, 24⟩, show 24 ≤ 32 by decide, rfl⟩⟩
 
-/-! ## Tier 3: 148B Decomposition (`tetraN148 = 27 * 1311 * 2^22`) -/
+/-! ## 18-Bit Coupled Decomposition (`27 * 1311 * 2^22`) -/
 
 def pb38 (a : AffineBit 40) : AffineBit 40 := pullbackShears (shears38 false) a
 
@@ -309,22 +310,13 @@ def perm18 : Fin 40 ≃ Fin 40 :=
   permOfList (completePerm 40
     [24, 19, 39, 12, 36, 28, 25, 29, 18, 8, 23, 13, 31, 26, 15, 33, 37, 38])
 
-def totalEquiv148 (out : TwoOutputs) : BitVec 40 ≃ (BitVec 6 × BitVec 12) × BitVec 22 :=
-  (phiEquiv38 out).trans
-    ((bvPermEquiv perm18).trans
-      ((bvSplitEquiv 18 22).trans ((bvSplitEquiv 6 12).prodCongr (.refl _))))
+def totalEquiv148 (out : TwoOutputs) : BitVec 40 ≃ BitVec 18 × BitVec 22 :=
+  (phiEquiv38 out).trans ((bvPermEquiv perm18).trans (bvSplitEquiv 18 22))
 
-lemma totalEquiv148_fst (out : TwoOutputs) (w : BitVec 40) (j : Nat) (hj : j < 6) :
-    (totalEquiv148 out w).1.1.getLsbD j = (phiEquiv38 out w).getLsbD (perm18 ⟨j, by omega⟩).1 := by
-  simp only [totalEquiv148, Equiv.trans_apply, Equiv.prodCongr_apply, Prod.map_fst]
-  rw [getLsbD_bvSplitEquiv_fst 6 12 _ j hj, getLsbD_bvSplitEquiv_fst 18 22 _ j (by omega),
-    getLsbD_bvPermEquiv perm18 _ j (by omega)]
-
-lemma totalEquiv148_snd (out : TwoOutputs) (w : BitVec 40) (j : Nat) (hj : j < 12) :
-    (totalEquiv148 out w).1.2.getLsbD j = (phiEquiv38 out w).getLsbD (perm18 ⟨6 + j, by omega⟩).1 := by
-  simp only [totalEquiv148, Equiv.trans_apply, Equiv.prodCongr_apply, Prod.map_fst]
-  rw [getLsbD_bvSplitEquiv_snd 6 12 _ j hj, getLsbD_bvSplitEquiv_fst 18 22 _ (6 + j) (by omega),
-    getLsbD_bvPermEquiv perm18 _ (6 + j) (by omega)]
+lemma totalEquiv148_coord (out : TwoOutputs) (w : BitVec 40) (j : Nat) (hj : j < 18) :
+    (totalEquiv148 out w).1.getLsbD j = (phiEquiv38 out w).getLsbD (perm18 ⟨j, by omega⟩).1 := by
+  simp only [totalEquiv148, Equiv.trans_apply]
+  rw [getLsbD_bvSplitEquiv_fst 18 22 _ j hj, getLsbD_bvPermEquiv perm18 _ j (by omega)]
 
 def comp2Valid (o : BitVec 4) (u : BitVec 12) : Bool :=
   let v25 := u.getLsbD 0;  let v29 := u.getLsbD 1;  let v18 := u.getLsbD 2;  let v8  := u.getLsbD 3
@@ -344,33 +336,33 @@ def comp2Valid (o : BitVec 4) (u : BitVec 12) : Bool :=
 
 lemma satisfiesDecomp148_iff (out : TwoOutputs) (w : BitVec 40) :
     (SatisfiesDecomp38 out w ∧ ∀ c ∈ certs148, c.holds out w) ↔
-      Valid6 (totalEquiv148 out w).1.1 = true ∧
-      comp2Valid (obs4 out) (totalEquiv148 out w).1.2 = true := by
+      valid6 ((totalEquiv148 out w).1.extractLsb' 0 6) = true ∧
+      comp2Valid (obs4 out) ((totalEquiv148 out w).1.extractLsb' 6 12) = true := by
   rw [satisfiesDecomp38_iff_valid14]
-  simp (disch := decide) only [Valid14, certs148, List.mem_cons, List.not_mem_nil, or_false,
-    forall_eq_or_imp, forall_eq, TripleCert.holds, Valid6, comp2Valid, Bool.and_eq_true,
+  simp (disch := decide) only [valid14, certs148, List.mem_cons, List.not_mem_nil, or_false,
+    forall_eq_or_imp, forall_eq, TripleCert.holds, valid6, comp2Valid, Bool.and_eq_true,
     Bool.not_eq_true', Bool.xor_false, Bool.xor_true, and_assoc, obs4, BitVec.getLsbD_ofBoolListLE,
-    totalEquiv38_coord, totalEquiv148_fst, totalEquiv148_snd]
+    BitVec.getLsbD_extractLsb', totalEquiv38_coord, totalEquiv148_coord]
   simp (disch := exact AffineBit.eq_of_fields) only [pb38_eval]
   simp only [AffineBit.eval_xor, eval_guessBit, eval_obsBit, Bool.xor_assoc]
   exact ⟨fun ⟨h01, h23, h45, h67, rest⟩ => ⟨h01, h45, h67, h23, rest⟩,
          fun ⟨h01, h45, h67, h23, rest⟩ => ⟨h01, h23, h45, h67, rest⟩⟩
 
-theorem exists_unranker_tier3 :
-    ∃ U : VerifiedUnranker tetraWitness tetraN148,
-      ConcreteUFast tetraMaxGates148 tetraN148 40 U.unrank :=
+public theorem exists_unranker_coupled18 :
+    ∃ U : VerifiedUnranker tetraWitness (27 * 1311 * 2 ^ 22),
+      ConcreteUFast 64 (27 * 1311 * 2 ^ 22) 40 U.unrank :=
   have hlen : ∀ i : Fin 16, (filterList (comp2Valid (BitVec.ofFin i))).length ≤ 1311 := by
     native_decide
-  let U : VerifiedUnranker tetraWitness tetraN148 :=
+  let U : VerifiedUnranker tetraWitness (27 * 1311 * 2 ^ 22) :=
     mkSplitUnranker (27 * 1311) rfl
       (fun out w => SatisfiesDecomp38 out w ∧ ∀ c ∈ certs148, c.holds out w) totalEquiv148
-      (fun out q =>
-        (filterUnrank Valid6 (q / 1311), filterUnrank (comp2Valid (obs4 out)) (q % 1311)))
+      (fun out q => (bvSplitEquiv 6 12).symm
+        (filterUnrank valid6 (q / 1311), filterUnrank (comp2Valid (obs4 out)) (q % 1311)))
       decomp148_sound fun out w hw => by
         obtain ⟨hu6, hu12⟩ := (satisfiesDecomp148_iff out w).mp hw
-        obtain ⟨q, hq, h1, h2⟩ := prodUnrank_surj (filterUnrank Valid6)
+        obtain ⟨q, hq, h1, h2⟩ := prodUnrank_surj (filterUnrank valid6)
           (filterUnrank (comp2Valid (obs4 out)))
-          (filterUnrank_surj (M := 27) Valid6 (by decide) _ hu6)
+          (filterUnrank_surj (M := 27) valid6 (by decide) _ hu6)
           (filterUnrank_surj (comp2Valid (obs4 out)) (by simpa using hlen (obs4 out).toFin) _ hu12)
-        exact ⟨q, hq, by rw [h1, h2]⟩
-  ⟨U, ⟨⟨U.unrank, 48⟩, show 48 ≤ tetraMaxGates148 by decide, rfl⟩⟩
+        exact ⟨q, hq, by rw [h1, h2]; exact (bvSplitEquiv 6 12).left_inv _⟩
+  ⟨U, ⟨⟨U.unrank, 48⟩, show 48 ≤ 64 by decide, rfl⟩⟩

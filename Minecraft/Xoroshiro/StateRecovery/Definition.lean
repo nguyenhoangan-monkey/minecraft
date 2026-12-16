@@ -49,23 +49,6 @@ public theorem next64Quadruple_proj (s : SeedPair) :
 public abbrev DecoderXoro :=
   perGuessCostClass SeedPair TwoOutputs
 
-abbrev BoundedDecoderXoro
-    (From2NextLongs : SeedPair → TwoOutputs) (Bound : DecoderXoro) (N : Nat) :=
-  costBoundedReconstructor From2NextLongs Bound N
-
-@[expose] public def Hypothesis_Sub2pow40
-    (From2NextLongs : SeedPair → TwoOutputs) (Fast : DecoderXoro) : Prop :=
-  ∃ (N : Nat), 0 < N ∧ N < 2 ^ 40 ∧
-    HaveToGuessXTimes From2NextLongs Fast N
-
-abbrev Hypothesis_2pow40_sub1
-    (From2NextLongs : SeedPair → TwoOutputs) (Fast : DecoderXoro) : Prop :=
-  HaveToGuessXTimes From2NextLongs Fast (2 ^ 40 - 1)
-
-abbrev Hypothesis_2pow39
-    (From2NextLongs : SeedPair → TwoOutputs) (Fast : DecoderXoro) : Prop :=
-  HaveToGuessXTimes From2NextLongs Fast (2 ^ 39)
-
 
 open Cslib.Crypto.PRG
 open Cslib.Probability.PMF
@@ -93,35 +76,6 @@ public def SingleShotAdmissible
     (proj2 : Out → TwoOutputs) : Adversary Out → Prop :=
   fun adv => ∃ (N : Nat) (_ : NeZero N) (decode : TwoOutputs → Fin N → SeedPair),
     Fast N decode ∧ adv = singleGuessPrgToOneWay G proj2 decode
-
-
--- Military hypothesis: the same recovery bound, restricted to CSlib's cost model.
-
--- For any threshold below (1 / N) - (1 / 2^64)
--- there exists a fast single-guess distinguisher that tells
--- real 3-output sequences apart from random ones
--- with an advantage greater than that threshold.
-def Next64Twice
-    (From3NextLongs : Generator SeedPair ThreeOutputs)
-    (Fast : DecoderXoro) (N : Nat) : Prop :=
-  ∀ ε : ℝ≥0, (ε : ℝ) < (N : ℝ)⁻¹ - ((2 ^ 64 : Nat) : ℝ)⁻¹ →
-    ¬ From3NextLongs.Secure
-        (SingleShotAdmissible Fast From3NextLongs (fun o => (o.1, o.2.1))) ε
-
-abbrev Next64Twice_2pow39
-    (From3NextLongs : Generator SeedPair ThreeOutputs)
-    (Fast : DecoderXoro) : Prop :=
-  Next64Twice From3NextLongs Fast (2 ^ 39)
-
--- There exists a fast single-guess distinguisher that tells
--- real 4-output sequences apart from random ones
--- with an advantage strictly greater than 1 / 2^40
-@[expose] public def Next64Twice_2pow40_sub1
-    (From4NextLongs : Generator SeedPair FourOutputs)
-    (Fast : DecoderXoro) : Prop :=
-  ¬ From4NextLongs.Secure
-      (SingleShotAdmissible Fast From4NextLongs (fun o => (o.1, o.2.1)))
-      ((2 ^ 40 : ℝ≥0)⁻¹)
 
 
 public abbrev ProjectsTo {Out : Type*} (G : Generator SeedPair Out) (proj2 : Out → TwoOutputs) (f : SeedPair → TwoOutputs) : Prop :=
@@ -274,27 +228,6 @@ public theorem notSecure_of_guessBound
   have hle := hsec _ ⟨N, inferInstance, decode.reconstruct, decode.complexity, rfl⟩
   exact (hε.trans_le hadv).not_ge hle
 
-/--
-for us it matters more in the contrapositive side:
-if G is proven & secure against SingleShotAdmissible (so no admissible
-single-shot adversary achieves advantage > E),
-then no fast N -guess recovery algorithm exists.
--/
-lemma not_haveToGuess_of_secure
-    {Out : Type*} [Fintype Out] [Nonempty Out]
-    (From2NextLongs : SeedPair → TwoOutputs)
-    (Fast : DecoderXoro)
-    (G : Generator SeedPair Out)
-    (proj2 : Out → TwoOutputs)
-    (N : Nat) [NeZero N]
-    (hproj : ProjectsTo G proj2 From2NextLongs)
-    (ε : ℝ≥0)
-    (hε : (ε : ℝ) < advantageGap Out N)
-    (hsec : G.Secure (SingleShotAdmissible Fast G proj2) ε) :
-    ¬ HaveToGuessXTimes From2NextLongs Fast N :=
-  fun hguess =>
-    notSecure_of_guessBound From2NextLongs Fast G proj2 N hproj hguess ε hε hsec
-
 
 lemma fintypeCard_u64 : Fintype.card u64 = 2 ^ 64 := by
   rw [Fintype.card_congr ⟨BitVec.toFin, BitVec.ofFin, fun _ => rfl, fun _ => rfl⟩, Fintype.card_fin]
@@ -310,34 +243,3 @@ public theorem card_Out4 : Fintype.card FourOutputs = 2 ^ 256 := by
 
 public abbrev next64TripleGen : Generator SeedPair ThreeOutputs := ⟨next64DoubleThenOne⟩
 public abbrev next64QuadrupleGen : Generator SeedPair FourOutputs := ⟨next64DoubleThenTwo⟩
-
-theorem notSecure_of_hypothesis_2pow39 (Fast : DecoderXoro) :
-    Hypothesis_2pow39 From2NextLongs Fast →
-    Next64Twice_2pow39 next64TripleGen Fast := by
-  intro hguess ε hε
-  have : NeZero (2 ^ 39) := ⟨by norm_num⟩
-  refine notSecure_of_guessBound
-    From2NextLongs Fast next64TripleGen firstTwoOfThree (2 ^ 39)
-    next64Triple_proj hguess ε ?_
-  dsimp only [advantageGap]; rw [card_In2, card_Out3]
-  push_cast at hε ⊢; norm_num at hε ⊢; linarith
-
-theorem notSecure_of_hypothesis_below_2pow40 (Fast : DecoderXoro) :
-    Hypothesis_Sub2pow40 From2NextLongs Fast →
-    Next64Twice_2pow40_sub1 next64QuadrupleGen Fast := by
-  rintro ⟨N, hNpos, hNlt, hguess⟩
-  have : NeZero N := ⟨by omega⟩
-  refine notSecure_of_guessBound
-    From2NextLongs Fast next64QuadrupleGen firstTwoOfFour N
-    next64Quadruple_proj hguess ((2 ^ 40 : ℝ≥0)⁻¹) ?_
-  have hinv : (((2 ^ 40 - 1 : Nat) : ℝ))⁻¹ ≤ (N : ℝ)⁻¹ :=
-    (inv_le_inv₀ (by norm_num) (Nat.cast_pos.mpr hNpos)).mpr
-      (by exact_mod_cast (by omega : N ≤ 2 ^ 40 - 1))
-  dsimp only [advantageGap]; rw [card_In2, card_Out4]
-  push_cast at hinv ⊢; norm_num at hinv ⊢; linarith
-
-theorem notSecure_of_hypothesis_2pow40_sub_one (Fast : DecoderXoro) :
-    Hypothesis_2pow40_sub1 From2NextLongs Fast →
-    Next64Twice_2pow40_sub1 next64QuadrupleGen Fast :=
-  fun hguess => notSecure_of_hypothesis_below_2pow40 Fast
-    ⟨2 ^ 40 - 1, by norm_num, by norm_num, hguess⟩

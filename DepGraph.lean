@@ -109,7 +109,7 @@ def dumpDot (env : Environment) (onlyTheorems : Bool := false)
     out := out ++ s!"  \"{n}\" [label=\"{label}\", style=filled, fillcolor={fill}, color={fill}];\n"
   for (src, dst, thmEdge) in edges do
     let attrs :=
-      if thmEdge then " [color=steelblue, width=2, penwidth=2]"
+      if thmEdge then " [color=lightblue, width=2, penwidth=2]"
       else " [color=lightgray, style=dashed, dashes=true]"
     out := out ++ s!"  \"{dst}\" -> \"{src}\"{attrs};\n"
   return (out ++ "}\n", nThms, nDefs, nThmEdges, nDefEdges)

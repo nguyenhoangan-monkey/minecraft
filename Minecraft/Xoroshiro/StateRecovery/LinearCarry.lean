@@ -495,13 +495,6 @@ public theorem linearCarry_of_checkedCircuit
     hsub ▸ checkSteps_toValidCarryTrace sys circ.steps h3,
     rowSpan_le_iff.mpr fun t ht => known_mem_subspace sys (htargets t ht)⟩
 
-theorem checked_circuit_iff_lcs
-    (sys : ArxGf2System) (hwf : SystemWellFormed sys) (gs : List Nat) :
-    SolvesNamedIndices sys gs ↔ ∃ circ : Circuit, circ.guesses = gs ∧ circ.check sys = true :=
-  ⟨checkedCircuit_of_linearCarry sys hwf gs,
-   fun ⟨circ, hgs, hcheck⟩ => hgs ▸ linearCarry_of_checkedCircuit sys circ hcheck⟩
-
-
 public theorem circuit_check_gives_haveToGuess
     (circ : Circuit) (h : circ.check xoroshiroSystem = true) :
     HaveToGuessXTimes From2NextLongs ast (2 ^ circ.guesses.length) := by

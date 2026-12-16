@@ -631,10 +631,6 @@ public theorem From2NextLongs_eq_reg (lo hi : BitVec 64) :
     From2NextLongs (lo, hi) = (reg lo hi 7, reg lo hi 11) := by
   simp only [From2NextLongs, reg, regS, regL, regH, BitVec.xor_comm hi lo]
 
-theorem From2NextLongs_eq_iff (lo hi o1 o2 : BitVec 64) :
-    From2NextLongs (lo, hi) = (o1, o2) ↔ o1 = reg lo hi 7 ∧ o2 = reg lo hi 11 := by
-  rw [From2NextLongs_eq_reg, Prod.mk.injEq, eq_comm, eq_comm (a := reg lo hi 11)]
-
 @[expose] public def xoroshiroModel : prngToBitReconstructor xoroshiroSystem From2NextLongs where
   basisOf    := fun (lo, hi) => packBasis lo hi
   extractObs := fun y => BitVec.cast (by simp [xoroshiroSystem, regIndices]) (y.2 ++ y.1)

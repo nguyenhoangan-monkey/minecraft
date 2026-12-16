@@ -1,13 +1,13 @@
 module
 
-import Minecraft.Xoroshiro.StateRecovery.Statements
+public import Minecraft.Xoroshiro.StateRecovery.Statements
 import Minecraft.Xoroshiro.StateRecovery.LinearCarry
 import Minecraft.Xoroshiro.StateRecovery.Pruning
 import Minecraft.Xoroshiro.StateRecovery.AntiCheat
 import Minecraft.Xoroshiro.StateRecovery.Tetrahedron
 import Minecraft.Xoroshiro.StateRecovery.Unranker
 import Minecraft.Xoroshiro.StateRecovery.CounterExamples
-public import Minecraft.Xoroshiro.StateRecovery.Bounds
+import Minecraft.Xoroshiro.StateRecovery.Bounds
 
 
 open scoped NNReal
@@ -19,7 +19,7 @@ Any set `G` of `≤ k` linear combinations of seed and carry bits that uniquely
 determines the state in our math model compiles into an executable `ast` decoder
 that cracks Xoroshiro in at most `2^k` guesses.
 -/
-theorem conjecture1a_noprune_proof
+theorem no_prune_LCS_realizability_conjecture
     (k : Nat) (G : Finset (Fin xoroshiroSystem.nCols → (ZMod 2)))
     (hcard : G.card ≤ k) (hsol : SolvesLCS xoroshiroSystem G) :
     HaveToGuessXTimes From2NextLongs ast (2 ^ k) :=
@@ -30,13 +30,13 @@ Assuming `AllowsRawUnrank UFast`, any set `G` of `≤ k` linear combinations
 of seed and carry bits that uniquely determines the state compiles into a
 `PrunedCircuitIRFast UFast` decoder that cracks Xoroshiro in at most `2^k` guesses.
 -/
-theorem conjecture1a_proof (UFast : UnrankerClass) (hraw : AllowsRawUnrank UFast)
+theorem LCS_realizability_conjecture (UFast : UnrankerClass) (hraw : AllowsRawUnrank UFast)
     (k : Nat) (G : Finset (Fin xoroshiroSystem.nCols → (ZMod 2)))
     (hcard : G.card ≤ k) (hsol : SolvesLCS xoroshiroSystem G) :
     HaveToGuessXTimes From2NextLongs (PrunedCircuitIRFast UFast) (2 ^ k) :=
   haveToGuessXTimes_pruned_of_solvesLCS UFast hraw k G hcard hsol
 
-theorem conjecture1b_proof (UFast : UnrankerClass) (hraw : AllowsRawUnrank UFast) :
+theorem calibration_40_conjecture (UFast : UnrankerClass) (hraw : AllowsRawUnrank UFast) :
     SolvesNamedMask xoroshiroSystem 40 ∧
     HaveToGuessXTimes From2NextLongs ast (2 ^ 40) ∧
     HaveToGuessXTimes From2NextLongs (PrunedCircuitIRFast UFast) (2 ^ 40) ∧
@@ -58,7 +58,7 @@ Restricting to masks loses no expressive power compared to arbitrary GF(2)
 equations or general circuits, and every valid mask compiles directly into a
 verified circuit.
 -/
-theorem conjecture1c_proof (k : Nat) :
+theorem mask_sufficiency_conjecture (k : Nat) :
     ((∃ G : Finset (Fin xoroshiroSystem.nCols → (ZMod 2)),
       G.card ≤ k ∧ SolvesLCS xoroshiroSystem G) ↔
     (∃ m : Mask,
@@ -71,7 +71,7 @@ theorem conjecture1c_proof (k : Nat) :
       circ.check xoroshiroSystem = true ∧ circ.guesses.length ≤ k)) :=
   xoroshiroMaskSufficiency k
 
-theorem conjecture1d_proof (UFast : UnrankerClass)
+theorem pruned_sub40_hook_conjecture (UFast : UnrankerClass)
     (circ : Circuit) (h : circ.check xoroshiroSystem = true)
     (hk : circ.guesses.length = 40)
     (U : VerifiedUnranker (hk ▸ mkXoroshiroSolution circ h).witness (2 ^ 39))
@@ -82,7 +82,7 @@ theorem conjecture1d_proof (UFast : UnrankerClass)
           (SingleShotAdmissible (PrunedCircuitIRFast UFast) next64TripleGen firstTwoOfThree) ε) :=
   prunedSub40Hook UFast circ h hk U hfast
 
-theorem conjecture1e_proof (UFast : UnrankerClass)
+theorem pruned_hook_any_volume_conjecture (UFast : UnrankerClass)
     (N k : Nat) [NeZero N]
     (circ : Circuit) (h : circ.check xoroshiroSystem = true)
     (hk : circ.guesses.length = k)
@@ -97,13 +97,13 @@ theorem conjecture1e_proof (UFast : UnrankerClass)
           (SingleShotAdmissible (PrunedCircuitIRFast UFast) next64QuadrupleGen firstTwoOfFour) ε) :=
   generalPrunedHook UFast N k circ h hk U hfast
 
-theorem conjecture2b_proof (maxGates : Nat) :
-    ∃ ConcreteUFast : UnrankerClass, Conjecture2b_ConcreteCostClass ConcreteUFast maxGates :=
+theorem concrete_cost_class_conjecture (maxGates : Nat) :
+    ∃ ConcreteUFast : UnrankerClass, ConcreteCostClass ConcreteUFast maxGates :=
   exists_concreteCostClass maxGates
 
-theorem conjecture3a_proof (a b cin : Bool) :
+theorem local_adder_law_conjecture (a b cin : Bool) :
     let cout := (a && b) || (a && cin) || (b && cin)
-    InTetrahedron (a ^^ cout) (b ^^ cout) (cin ^^ cout) = true :=
+    inTetrahedron (a ^^ cout) (b ^^ cout) (cin ^^ cout) = true :=
   localAdderLaw a b cin
 
 /--
@@ -111,22 +111,22 @@ There exists a finite list `cs` of tetrahedron/triangle constraints in the
 affine span of `(TwoOutputs, w)` such that every true 128-bit seed witness satisfies `cs`
 (100% seed coverage — zero eligible seeds dropped).
 -/
-theorem conjecture3b_proof :
+theorem relaxation_soundness_conjecture :
     ∃ (k : Nat) (circ : Circuit) (h : circ.check xoroshiroSystem = true)
       (hk : circ.guesses.length = k) (cs : List (TetrahedronConstraint k)),
       ∀ s : SeedPair,
-        SatisfiesPolytope cs (From2NextLongs s)
+        satisfiesPolytope cs (From2NextLongs s)
           ((hk ▸ mkXoroshiroSolution circ h).witness s) = true :=
   exists_relaxationSoundness
 
-theorem conjecture4a_proof :
+theorem worst_case_volume_conjecture :
     ∃ (k : Nat) (cs : List (TetrahedronConstraint k)) (N : Nat),
       0 < N ∧ N < 2 ^ 40 ∧
       ∀ out : TwoOutputs,
-        (Finset.univ.filter fun w : BitVec k => SatisfiesPolytope cs out w = true).card ≤ N :=
+        (Finset.univ.filter fun w : BitVec k => satisfiesPolytope cs out w = true).card ≤ N :=
   exists_worstCaseVolume
 
-theorem conjecture4b_proof :
+theorem fast_tetra_unranker_conjecture :
     ∃ (UFast : UnrankerClass) (N : Nat),
       0 < N ∧ N < 2 ^ 40 ∧
       ∃ (k : Nat) (circ : Circuit) (h : circ.check xoroshiroSystem = true)
@@ -134,55 +134,30 @@ theorem conjecture4b_proof :
         (cs : List (TetrahedronConstraint k))
         (U : VerifiedUnranker (hk ▸ mkXoroshiroSolution circ h).witness N),
         (∀ s : SeedPair,
-          SatisfiesPolytope cs (From2NextLongs s)
+          satisfiesPolytope cs (From2NextLongs s)
             ((hk ▸ mkXoroshiroSolution circ h).witness s) = true) ∧
         (∀ out : TwoOutputs,
-          (Finset.univ.filter fun w : BitVec k => SatisfiesPolytope cs out w = true).card ≤ N) ∧
-        (∀ out w, U.valid out w ↔ SatisfiesPolytope cs out w = true) ∧
+          (Finset.univ.filter fun w : BitVec k => satisfiesPolytope cs out w = true).card ≤ N) ∧
+        (∀ out w, U.valid out w ↔ satisfiesPolytope cs out w = true) ∧
         UFast N k U.unrank :=
   exists_fastTetraUnranker
 
-theorem john_seed_sub2pow40_proof :
-    ∃ UFast : UnrankerClass,
-      Conjecture2b_ConcreteCostClass UFast tetraMaxGates ∧
-      Hypothesis_Sub2pow40 From2NextLongs (PrunedCircuitIRFast UFast) ∧
-      Next64Twice_2pow40_sub1 next64QuadrupleGen (PrunedCircuitIRFast UFast) :=
-  ⟨ConcreteUFast tetraMaxGates, concreteCostClass tetraMaxGates, JohnSeedBound.sub2pow40⟩
-
-theorem john_seed_tier1_proof :
-    ∃ UFast : UnrankerClass,
-      Conjecture2b_ConcreteCostClass UFast tetraMaxGates ∧
-      JohnSeedBound UFast tetraN :=
-  JohnSeedBound.tier1.exists_concrete
-
 theorem john_seed_2pow39_proof :
     ∃ UFast : UnrankerClass,
-      Conjecture2b_ConcreteCostClass UFast tetraMaxGates ∧
+      ConcreteCostClass UFast 16 ∧
       JohnSeedBound UFast (2 ^ 39) :=
-  JohnSeedBound.bound_2pow39.exists_concrete
-
-theorem john_seed_tier2_proof :
-    ∃ UFast : UnrankerClass,
-      Conjecture2b_ConcreteCostClass UFast tetraMaxGates38 ∧
-      JohnSeedBound UFast tetraN38 :=
-  JohnSeedBound.tier2.exists_concrete
+  john_seed_theorem (JohnSeedBound.tri3.mono (by positivity) (by norm_num))
 
 theorem john_seed_2pow38_proof :
     ∃ UFast : UnrankerClass,
-      Conjecture2b_ConcreteCostClass UFast tetraMaxGates38 ∧
+      ConcreteCostClass UFast 32 ∧
       JohnSeedBound UFast (2 ^ 38) :=
-  JohnSeedBound.bound_2pow38.exists_concrete
-
-theorem john_seed_tier3_proof :
-    ∃ UFast : UnrankerClass,
-      Conjecture2b_ConcreteCostClass UFast tetraMaxGates148 ∧
-      JohnSeedBound UFast tetraN148 :=
-  JohnSeedBound.tier3.exists_concrete
+  john_seed_theorem (JohnSeedBound.coupled14.mono (by positivity) (by norm_num))
 
 theorem john_seed_almost37_proof :
     ∃ UFast : UnrankerClass,
-      Conjecture2b_ConcreteCostClass UFast tetraMaxGates148 ∧
+      ConcreteCostClass UFast 64 ∧
       JohnSeedBound UFast ((2 : ℝ) ^ (37.11134 : ℝ)) :=
-  JohnSeedBound.almost37.exists_concrete
+  john_seed_theorem (JohnSeedBound.coupled18.mono (by positivity) JohnSeedBound.tetraN148_le_two_rpow)
 
 end

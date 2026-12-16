@@ -162,14 +162,14 @@ Boolean tetrahedron `K = {000, 001, 010, 100}` (Hamming weight ≤ 1):
 exact reparameterization of `cout = MAJ(a, b, cin)` via
 `(a ⊕ cout, b ⊕ cout, cin ⊕ cout) ∈ K`.
 -/
-@[expose] public def InTetrahedron (u0 u1 u2 : Bool) : Bool :=
+@[expose] public def inTetrahedron (u0 u1 u2 : Bool) : Bool :=
   !(u0 && u1) && !(u0 && u2) && !(u1 && u2)
 
 /--
 Projected triangle `{00, 01, 10}` (forbidding `11`):
 2-coordinate projection of `K` when one adder input is unknown.
 -/
-@[expose] public def InTriangle (u0 u1 : Bool) : Bool :=
+@[expose] public def inTriangle (u0 u1 : Bool) : Bool :=
   !(u0 && u1)
 
 public inductive TetrahedronConstraint (k : Nat) where
@@ -178,9 +178,9 @@ public inductive TetrahedronConstraint (k : Nat) where
 
 @[expose] public def TetrahedronConstraint.holds {k : Nat} (out : TwoOutputs) (w : BitVec k) :
     TetrahedronConstraint k → Bool
-  | .full u0 u1 u2 => InTetrahedron (u0.eval out w) (u1.eval out w) (u2.eval out w)
-  | .proj u0 u1    => InTriangle (u0.eval out w) (u1.eval out w)
+  | .full u0 u1 u2 => inTetrahedron (u0.eval out w) (u1.eval out w) (u2.eval out w)
+  | .proj u0 u1    => inTriangle (u0.eval out w) (u1.eval out w)
 
-@[expose] public def SatisfiesPolytope {k : Nat} (cs : List (TetrahedronConstraint k))
+@[expose] public def satisfiesPolytope {k : Nat} (cs : List (TetrahedronConstraint k))
     (out : TwoOutputs) (w : BitVec k) : Bool :=
   cs.all (·.holds out w)
