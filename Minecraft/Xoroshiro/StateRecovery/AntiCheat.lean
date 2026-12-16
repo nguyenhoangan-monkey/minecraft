@@ -14,6 +14,7 @@ lemma concreteUFast_of_affineLUTSpec {maxGates N k : Nat}
     ConcreteUFast maxGates N k spec.eval :=
   ⟨spec, hcost, rfl⟩
 
+
 public theorem concreteCostClass (maxGates : Nat) :
     ConcreteCostClass (ConcreteUFast maxGates) maxGates :=
   ⟨allowsRawUnrank_concreteUFast maxGates, fun _ _ spec hcost =>
