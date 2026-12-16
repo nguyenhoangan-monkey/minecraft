@@ -61,11 +61,15 @@ jobs:
       - name: Install TeX Live and leanblueprint
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y \
+            --no-install-recommends \
+            -o Acquire::Retries=3 \
+            -o Acquire::http::Timeout=30 \
             texlive-latex-base texlive-latex-recommended texlive-latex-extra \
             texlive-xetex texlive-fonts-recommended texlive-science \
             lmodern latexmk pdf2svg graphviz
           pip install leanblueprint
+
 
       - name: Build web and PDF blueprint
         run: leanblueprint all
