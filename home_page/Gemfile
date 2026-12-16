@@ -5,9 +5,9 @@ gem "jekyll", "~> 4.3"
 group :jekyll_plugins do
   gem "jekyll-remote-theme"
   gem "jekyll-github-metadata"
+  gem "jekyll-seo-tag"
 end
 
-# Needed on Ruby 3.3+ (silences stdlib warnings & supports local `jekyll serve`)
 gem "csv"
 gem "base64"
 gem "bigdecimal"
