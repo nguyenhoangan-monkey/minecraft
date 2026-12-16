@@ -6,7 +6,7 @@ import Minecraft.Xoroshiro.StateRecovery.Pruning
 import Minecraft.Xoroshiro.StateRecovery.AntiCheat
 import Minecraft.Xoroshiro.StateRecovery.Tetrahedron
 import Minecraft.Xoroshiro.StateRecovery.Unranker
-import Minecraft.Xoroshiro.StateRecovery.CounterExamples
+import Minecraft.Xoroshiro.StateRecovery.Counterexamples
 import Minecraft.Xoroshiro.StateRecovery.Bounds
 
 
