@@ -36,7 +36,7 @@ jobs:
               - 'lake-manifest.json'
               - 'lean-toolchain'
 
-  # Fast path (~1-2 min): runs when only blueprint/, home_page/, or non-Lean files changed
+  # Fast path: runs when only blueprint/, home_page/, or non-Lean files changed
   blueprint_only:
     needs: changes
     if: ${{ github.event_name == 'push' && needs.changes.outputs.code_changed == 'false' }}
@@ -51,6 +51,14 @@ jobs:
         with:
           fetch-depth: 1
 
+      - name: Setup Lean and restore cached .olean files
+        uses: leanprover/lean-action@v1
+        with:
+          build: true
+          lint: false
+          lean4checker: false
+          mk_all-check: false
+
       - name: Install TeX Live and leanblueprint
         run: |
           sudo apt-get update
@@ -60,7 +68,7 @@ jobs:
             -o Acquire::http::Timeout=30 \
             texlive-latex-base texlive-latex-recommended texlive-latex-extra \
             texlive-xetex texlive-fonts-recommended texlive-science \
-            lmodern latexmk pdf2svg graphviz
+            texlive-extra-utils ghostscript lmodern latexmk pdf2svg graphviz
           pip install leanblueprint
 
       - name: Build web and PDF blueprint
@@ -143,7 +151,7 @@ jobs:
             -o Acquire::http::Timeout=30 \
             texlive-latex-base texlive-latex-recommended texlive-latex-extra \
             texlive-xetex texlive-fonts-recommended texlive-science \
-            lmodern latexmk pdf2svg graphviz
+            texlive-extra-utils ghostscript lmodern latexmk pdf2svg graphviz
           pip install leanblueprint
 
       - name: Build web and PDF blueprint
