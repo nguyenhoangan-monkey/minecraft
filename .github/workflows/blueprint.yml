@@ -1,4 +1,4 @@
-name: Compile blueprint
+name: Compile blueprint and deploy Pages
 
 on:
   push:
@@ -7,15 +7,13 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: ${{ github.ref }}
+  group: github-pages-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
   contents: read
   pages: write
   id-token: write
-  issues: write
-  pull-requests: write
 
 jobs:
   changes:
@@ -43,20 +41,15 @@ jobs:
     needs: changes
     if: ${{ github.event_name == 'push' && needs.changes.outputs.code_changed == 'false' }}
     runs-on: ubuntu-latest
-    name: Fast blueprint and homepage deploy (skip doc-gen4)
+    name: Fast blueprint and homepage deploy
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - name: Checkout project
         uses: actions/checkout@v5
         with:
           fetch-depth: 1
-
-      - name: Build Lean project (cached .olean)
-        uses: leanprover/lean-action@v1
-        with:
-          build: true
-          lint: false
-          lean4checker: false
-          mk_all-check: false
 
       - name: Install TeX Live and leanblueprint
         run: |
@@ -70,18 +63,17 @@ jobs:
             lmodern latexmk pdf2svg graphviz
           pip install leanblueprint
 
-
       - name: Build web and PDF blueprint
         run: leanblueprint all
 
-      - name: Setup Ruby and build Jekyll homepage
+      - name: Setup Ruby and install Jekyll gems
         uses: ruby/setup-ruby@v1
         with:
           ruby-version: '3.3'
           bundler-cache: true
           working-directory: home_page
 
-      - name: Build Jekyll site
+      - name: Build Jekyll homepage
         working-directory: home_page
         run: bundle exec jekyll build -d ../_site
 
@@ -94,28 +86,36 @@ jobs:
       - name: Setup Pages
         uses: actions/configure-pages@v5
 
+      - name: Package Pages artifact
+        run: tar --dereference --hard-dereference -cvf /tmp/artifact.tar -C _site .
+
       - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v4
+        uses: actions/upload-artifact@v4
         with:
-          path: _site
+          name: github-pages
+          path: /tmp/artifact.tar
+          retention-days: 1
 
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
 
-  # Full path: runs when Lean code or dependencies change (or manual dispatch)
+  # Full path: runs when Lean code/dependencies change or on manual dispatch
   build_and_docs:
     needs: changes
     if: ${{ github.event_name == 'workflow_dispatch' || needs.changes.outputs.code_changed == 'true' }}
     runs-on: ubuntu-latest
-    name: Build project, blueprint, and doc-gen4
+    name: Build Lean, doc-gen4, blueprint, and homepage
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - name: Checkout project
         uses: actions/checkout@v5
         with:
           fetch-depth: 1
 
-      - name: Build project (skip duplicate lint/checker)
+      - name: Build Lean project
         uses: leanprover/lean-action@v1
         with:
           build: true
@@ -131,8 +131,55 @@ jobs:
           restore-keys: |
             docgen-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-
 
-      - name: Compile blueprint and documentation
-        uses: leanprover-community/docgen-action@deed0cdc44dd8e5de07a300773eb751d33e32fc8
+      - name: Build doc-gen4 documentation
+        run: lake build Minecraft:docs
+
+      - name: Install TeX Live and leanblueprint
+        run: |
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y \
+            --no-install-recommends \
+            -o Acquire::Retries=3 \
+            -o Acquire::http::Timeout=30 \
+            texlive-latex-base texlive-latex-recommended texlive-latex-extra \
+            texlive-xetex texlive-fonts-recommended texlive-science \
+            lmodern latexmk pdf2svg graphviz
+          pip install leanblueprint
+
+      - name: Build web and PDF blueprint
+        run: leanblueprint all
+
+      - name: Setup Ruby and install Jekyll gems
+        uses: ruby/setup-ruby@v1
         with:
-          blueprint: true
-          homepage: home_page
+          ruby-version: '3.3'
+          bundler-cache: true
+          working-directory: home_page
+
+      - name: Build Jekyll homepage
+        working-directory: home_page
+        run: bundle exec jekyll build -d ../_site
+
+      - name: Assemble GitHub Pages site
+        run: |
+          mkdir -p _site/blueprint _site/docs
+          cp -r blueprint/web/* _site/blueprint/
+          cp blueprint/print/print.pdf _site/blueprint.pdf
+          cp -r .lake/build/doc/* _site/docs/
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Package Pages artifact
+        run: tar --dereference --hard-dereference -cvf /tmp/artifact.tar -C _site .
+
+      - name: Upload Pages artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: github-pages
+          path: /tmp/artifact.tar
+          retention-days: 1
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
