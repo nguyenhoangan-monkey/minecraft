@@ -9,6 +9,7 @@ import Minecraft.Xoroshiro.StateRecovery.Tetrahedron
 
 open scoped NNReal
 
+
 public theorem john_seed_theorem {maxGates : Nat} {B : ℝ}
     (h : JohnSeedBound (ConcreteUFast maxGates) B) :
     ∃ UFast : UnrankerClass,
