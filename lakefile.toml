@@ -1,9 +1,11 @@
 name = "minecraft"
 version = "0.1.0"
 defaultTargets = ["Minecraft"]
+lintDriver = "batteries/runLinter"
 
 [[lean_lib]]
 name = "Minecraft"
+
 
 [[require]]
 name = "cslib"
