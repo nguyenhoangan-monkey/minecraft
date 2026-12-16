@@ -1,4 +1,4 @@
-name: Compile blueprint and deploy Pages
+name: Compile blueprint and deploy pages
 
 on:
   push:
@@ -17,16 +17,18 @@ permissions:
   id-token: write
 
 jobs:
-  changes:
+  build:
     runs-on: ubuntu-latest
-    outputs:
-      code_changed: ${{ steps.filter.outputs.code }}
+    name: Build blueprint, docs, and homepage
     steps:
-      - uses: actions/checkout@v5
+      - name: Checkout project
+        uses: actions/checkout@v5
         with:
           fetch-depth: 2
 
-      - uses: dorny/paths-filter@v3
+      - name: Detect Lean code changes
+        if: github.event_name == 'push'
+        uses: dorny/paths-filter@v3
         id: filter
         with:
           filters: |
@@ -37,25 +39,26 @@ jobs:
               - 'lake-manifest.json'
               - 'lean-toolchain'
 
-  # Fast path: runs when only blueprint/, home_page/, or non-Lean files changed
-  blueprint_only:
-    needs: changes
-    if: ${{ github.event_name == 'push' && needs.changes.outputs.code_changed == 'false' }}
-    runs-on: ubuntu-latest
-    name: Build blueprint and homepage (fast path)
-    steps:
-      - name: Checkout project
-        uses: actions/checkout@v5
-        with:
-          fetch-depth: 1
-
-      - name: Setup Lean and restore cached .olean files
+      - name: Setup Lean and build project
         uses: leanprover/lean-action@v1
         with:
           build: true
           lint: false
           lean4checker: false
-          mk_all-check: false
+          mk_all-check: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.code == 'true' }}
+
+      - name: Cache doc-gen4 HTML output
+        uses: actions/cache@v4
+        with:
+          path: .lake/build/doc
+          key: docgen-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-${{ github.sha }}
+          restore-keys: |
+            docgen-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-
+            docgen-${{ runner.os }}-
+
+      - name: Build doc-gen4 documentation
+        if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.code == 'true'
+        run: lake build Minecraft:docs || lake -Kenv=dev build Minecraft:docs
 
       - name: Install TeX Live and leanblueprint
         run: |
@@ -88,85 +91,15 @@ jobs:
           mkdir -p _site/blueprint
           cp -r blueprint/web/* _site/blueprint/
           cp blueprint/print/print.pdf _site/blueprint.pdf
+          if [ -d .lake/build/doc ] && [ -n "$(ls -A .lake/build/doc)" ]; then
+            mkdir -p _site/docs
+            cp -r .lake/build/doc/* _site/docs/
+          fi
 
-      - name: Package Pages artifact
+      - name: Package pages artifact
         run: tar --dereference --hard-dereference -cvf /tmp/artifact.tar -C _site .
 
-      - name: Upload Pages artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: github-pages
-          path: /tmp/artifact.tar
-          retention-days: 1
-
-  # Full path: runs when Lean code/dependencies change or on manual dispatch
-  build_and_docs:
-    needs: changes
-    if: ${{ github.event_name == 'workflow_dispatch' || needs.changes.outputs.code_changed == 'true' }}
-    runs-on: ubuntu-latest
-    name: Build Lean, doc-gen4, blueprint, and homepage
-    steps:
-      - name: Checkout project
-        uses: actions/checkout@v5
-        with:
-          fetch-depth: 1
-
-      - name: Build Lean project
-        uses: leanprover/lean-action@v1
-        with:
-          build: true
-          lint: false
-          lean4checker: false
-          mk_all-check: true
-
-      - name: Cache doc-gen4 HTML output
-        uses: actions/cache@v4
-        with:
-          path: .lake/build/doc
-          key: docgen-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-${{ github.sha }}
-          restore-keys: |
-            docgen-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-
-
-      - name: Build doc-gen4 documentation
-        run: lake build Minecraft:docs
-
-      - name: Install TeX Live and leanblueprint
-        run: |
-          sudo apt-get update
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y \
-            --no-install-recommends \
-            -o Acquire::Retries=3 \
-            -o Acquire::http::Timeout=30 \
-            texlive-latex-base texlive-latex-recommended texlive-latex-extra \
-            texlive-xetex texlive-fonts-recommended texlive-science \
-            texlive-extra-utils ghostscript lmodern latexmk pdf2svg graphviz
-          pip install leanblueprint
-
-      - name: Build web and PDF blueprint
-        run: leanblueprint all
-
-      - name: Setup Ruby and install Jekyll gems
-        uses: ruby/setup-ruby@v1
-        with:
-          ruby-version: '3.3'
-          bundler-cache: true
-          working-directory: home_page
-
-      - name: Build Jekyll homepage
-        working-directory: home_page
-        run: bundle exec jekyll build -d ../_site
-
-      - name: Assemble GitHub Pages site
-        run: |
-          mkdir -p _site/blueprint _site/docs
-          cp -r blueprint/web/* _site/blueprint/
-          cp blueprint/print/print.pdf _site/blueprint.pdf
-          cp -r .lake/build/doc/* _site/docs/
-
-      - name: Package Pages artifact
-        run: tar --dereference --hard-dereference -cvf /tmp/artifact.tar -C _site .
-
-      - name: Upload Pages artifact
+      - name: Upload pages artifact
         uses: actions/upload-artifact@v4
         with:
           name: github-pages
@@ -174,15 +107,14 @@ jobs:
           retention-days: 1
 
   deploy:
-    needs: [blueprint_only, build_and_docs]
-    if: ${{ always() && !cancelled() && (needs.blueprint_only.result == 'success' || needs.build_and_docs.result == 'success') }}
+    needs: build
     runs-on: ubuntu-latest
     name: Deploy to GitHub Pages
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Setup Pages
+      - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
 
       - name: Deploy to GitHub Pages
