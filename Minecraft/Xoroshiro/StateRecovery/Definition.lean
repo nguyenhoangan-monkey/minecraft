@@ -146,7 +146,7 @@ at random hits go with probability 1/"bound"
 
 > 1/"bounds of searched cases" ≤ probability
 -/
-theorem probability_gt_1_over_bound
+lemma probability_gt_1_over_bound
     {Out : Type*} [Fintype Out] [Nonempty Out]
     (From2NextLongs : SeedPair → TwoOutputs)
     (G : Generator SeedPair Out)
@@ -177,7 +177,7 @@ Any adversary that rejects all outputs outside `Set.range G` has ideal
 acceptance probability at most `|Seed| / |Output|`.
 This is a CSlib thing, see below for explanation that makes more sense
 -/
-theorem idealExperiment_le_of_support_range
+lemma idealExperiment_le_of_support_range
     {Seed Output : Type*} [Fintype Seed] [Nonempty Seed]
     [Fintype Output] [Nonempty Output]
     (G : Generator Seed Output)
@@ -213,7 +213,7 @@ an upper bound because the actual bound would be
 
 though this depends on our proofs and invariants discovered
 -/
-theorem probability_lt_input_over_output
+lemma probability_lt_input_over_output
     {Out : Type*} [Fintype Out] [Nonempty Out]
     (G : Generator SeedPair Out)
     (proj2 : Out → TwoOutputs)
@@ -235,7 +235,7 @@ Essentially it's a synthesis of:
 > 1/"bounds of searched cases" ≤ probability
 > probability ≤ "all the valid inputs"/"all the valid outputs"
 -/
-theorem advantage_singleGuess_ge
+lemma advantage_singleGuess_ge
     {Out : Type*} [Fintype Out] [Nonempty Out]
     (From2NextLongs : SeedPair → TwoOutputs)
     (G : Generator SeedPair Out)
@@ -280,7 +280,7 @@ if G is proven & secure against SingleShotAdmissible (so no admissible
 single-shot adversary achieves advantage > E),
 then no fast N -guess recovery algorithm exists.
 -/
-theorem not_haveToGuess_of_secure
+lemma not_haveToGuess_of_secure
     {Out : Type*} [Fintype Out] [Nonempty Out]
     (From2NextLongs : SeedPair → TwoOutputs)
     (Fast : DecoderXoro)
@@ -296,7 +296,7 @@ theorem not_haveToGuess_of_secure
     notSecure_of_guessBound From2NextLongs Fast G proj2 N hproj hguess ε hε hsec
 
 
-theorem fintypeCard_u64 : Fintype.card u64 = 2 ^ 64 := by
+lemma fintypeCard_u64 : Fintype.card u64 = 2 ^ 64 := by
   rw [Fintype.card_congr ⟨BitVec.toFin, BitVec.ofFin, fun _ => rfl, fun _ => rfl⟩, Fintype.card_fin]
 
 public theorem card_In2 : Fintype.card SeedPair = 2 ^ 128 := by

@@ -50,7 +50,7 @@ def determinedWireSpan (sys : ArxGf2System) (rs : List Nat) : WireSubspace sys :
   Submodule.span (ZMod 2) ((rs.toFinset.image (seedCarryVector sys) : Finset _))
 
 abbrev obsSpan (sys : ArxGf2System) : WireSubspace sys :=
-  Submodule.span (ZMod 2) (↑(obsRows sys) : Set (TraceVec sys))
+  determinedWireSpan sys sys.obs
 
 abbrev targetSpan (sys : ArxGf2System) : WireSubspace sys :=
   determinedWireSpan sys sys.targets
@@ -419,7 +419,7 @@ lemma synth_trace_to_targets (sys : ArxGf2System) (hwf : SystemWellFormed sys)
         by cases rel <;> simp [CarryRel.toStep, CircuitStep.justified, hmem], rfl⟩
     have hkNext : knownSubspace sys (kPre ||| (1#sys.nRows <<< rel.toStep.dst)) =
         knownSubspace sys k ⊔ carryOutputSpan sys rel := by
-      rw [knownSubspace_or_one_shiftLeft sys kPre hdst, hsubPre, carryOutputSpan]
+      rw [knownSubspace_or_one_shiftLeft sys kPre hdst, hsubPre]
       cases rel <;> rfl
     obtain ⟨stepsRest, kEnd, hcheckRest, hbits⟩ := ih (hkNext.symm ▸ htail)
     exact ⟨stepsPre ++ rel.toStep :: stepsRest, kEnd,
@@ -432,11 +432,13 @@ lemma decideObsAndGuesses_subspace (sys : ArxGf2System) (gs : List Nat)
     (h2 : decideKnownBits sys.nRows gs k1 = some k2) :
     (∀ r ∈ gs, r < sys.nRows) ∧
     knownSubspace sys k2 =
-      Submodule.span (ZMod 2) ((obsRows sys ∪ gs.toFinset.image (seedCarryVector sys)) : Set _) := by
+      Submodule.span (ZMod 2)
+        ((sys.obs.toFinset.image (seedCarryVector sys) ∪ gs.toFinset.image (seedCarryVector sys)) :
+          Set _) := by
   have hs1 := (decideKnownBits_spec sys sys.obs (0#sys.nRows)).1 k1 h1
   have hs2 := (decideKnownBits_spec sys gs k1).1 k2 h2
   refine ⟨hs2.1, ?_⟩
-  simp [hs2.2, hs1.2, knownSubspace_zero, determinedWireSpan, obsRows, Submodule.span_union]
+  simp [hs2.2, hs1.2, knownSubspace_zero, determinedWireSpan, Submodule.span_union]
 
 theorem checkedCircuit_of_linearCarry
     (sys : ArxGf2System) (hwf : SystemWellFormed sys)
@@ -526,9 +528,11 @@ lemma solvesNamedIndices_of_obs_equiv (sys : ArxGf2System) {gs₁ gs₂ : List N
     (hsol : SolvesNamedIndices sys gs₂) :
     SolvesNamedIndices sys gs₁ := by
   obtain ⟨_, rels, W, htrace, htarg⟩ := hsol
-  have hset : (↑(obsRows sys) : Set (TraceVec sys)) ∪ ↑(gs₁.toFinset.image (seedCarryVector sys)) =
-      ↑(obsRows sys) ∪ ↑(gs₂.toFinset.image (seedCarryVector sys)) := by
-    simp only [obsRows, ← Finset.coe_union, ← Finset.image_union]
+  have hset : (↑(sys.obs.toFinset.image (seedCarryVector sys)) : Set (TraceVec sys)) ∪
+        ↑(gs₁.toFinset.image (seedCarryVector sys)) =
+      ↑(sys.obs.toFinset.image (seedCarryVector sys)) ∪
+        ↑(gs₂.toFinset.image (seedCarryVector sys)) := by
+    simp only [← Finset.coe_union, ← Finset.image_union]
     refine congrArg (fun s : Finset Nat => (↑(s.image (seedCarryVector sys)) : Set (TraceVec sys))) ?_
     ext r; simpa using heq r
   exact ⟨hlt, rels, W, by rwa [hset], htarg⟩
@@ -549,8 +553,8 @@ lemma getLsbD_listToMask (rs : List Nat) (j : Nat) :
 
 lemma mem_maskGuessIndices_listToMask {gs : List Nat}
     (hgs : ∀ r ∈ gs, r < 768) (r : Nat) :
-    r ∈ guessIndicesExceptRegs7And11 (listToMask gs) ↔ r ∈ gs ∧ r / 64 ≠ 7 ∧ r / 64 ≠ 11 := by
-  simp only [guessIndicesExceptRegs7And11, guessesFromMask, List.mem_filter, List.mem_range,
+    r ∈ guessesFromMask (listToMask gs) ↔ r ∈ gs ∧ r / 64 ≠ 7 ∧ r / 64 ≠ 11 := by
+  simp only [guessesFromMask, List.mem_filter, List.mem_range,
     Bool.and_eq_true, bne_iff_ne, ne_eq, getLsbD_listToMask]
   constructor
   · rintro ⟨hr, ⟨h7, h11⟩, x, hx, hEq⟩
@@ -562,8 +566,8 @@ lemma mem_maskGuessIndices_listToMask {gs : List Nat}
 lemma solvesLCS_to_mask (k : Nat) (G : Finset (TraceVec xoroshiroSystem))
     (hcard : G.card ≤ k) (hsol : SolvesLCS xoroshiroSystem G) :
     ∃ m : Mask,
-      SolvesNamedIndices xoroshiroSystem (guessIndicesExceptRegs7And11 m) ∧
-      (guessIndicesExceptRegs7And11 m).length ≤ k := by
+      SolvesNamedIndices xoroshiroSystem (guessesFromMask m) ∧
+      (guessesFromMask m).length ≤ k := by
   obtain ⟨gs, hlen, hnamed⟩ :=
     named_mask_optimal_of_linear_guess xoroshiroSystem xoroshiroSystem_wf G hsol
   have hmem := mem_maskGuessIndices_listToMask hnamed.1
@@ -578,10 +582,10 @@ lemma solvesLCS_to_mask (k : Nat) (G : Finset (TraceVec xoroshiroSystem))
         · left; simp only [xoroshiroSystem, regIndices, List.mem_append, List.mem_range'_1]; omega
         · exact Or.inr ⟨hr, fun h => hobs (Or.inl h), fun h => hobs (Or.inr h)⟩)
     hnamed, ?_⟩
-  have hcard_eq : (guessIndicesExceptRegs7And11 (listToMask gs)).length =
-      (guessIndicesExceptRegs7And11 (listToMask gs)).toFinset.card :=
+  have hcard_eq : (guessesFromMask (listToMask gs)).length =
+      (guessesFromMask (listToMask gs)).toFinset.card :=
     (List.toFinset_card_of_nodup (List.nodup_range.filter _)).symm
-  have hle : (guessIndicesExceptRegs7And11 (listToMask gs)).toFinset.card ≤ gs.toFinset.card :=
+  have hle : (guessesFromMask (listToMask gs)).toFinset.card ≤ gs.toFinset.card :=
     Finset.card_le_card fun r hr => List.mem_toFinset.mpr ((hmem r).mp (List.mem_toFinset.mp hr)).1
   have := List.toFinset_card_le gs; omega
 
@@ -608,8 +612,17 @@ lemma padNamedGuesses_xoroshiro {gs : List Nat} {k : Nat} (hlen : gs.length ≤ 
         · rw [(List.mem_replicate.mp hr).2]; decide)
       (fun r => by simp only [List.mem_append, List.mem_replicate]; grind) hnamed⟩
 
-public theorem xoroshiroMaskSufficiency : Conjecture1c_MaskSufficiency := by
-  intro k
+public theorem xoroshiroMaskSufficiency (k : Nat) :
+    ((∃ G : Finset (Fin xoroshiroSystem.nCols → (ZMod 2)),
+      G.card ≤ k ∧ SolvesLCS xoroshiroSystem G) ↔
+    (∃ m : Mask,
+      SolvesNamedIndices xoroshiroSystem (guessesFromMask m) ∧
+      (guessesFromMask m).length ≤ k)) ∧
+    ((∃ m : Mask,
+      SolvesNamedIndices xoroshiroSystem (guessesFromMask m) ∧
+      (guessesFromMask m).length ≤ k) ↔
+    (∃ circ : Circuit,
+      circ.check xoroshiroSystem = true ∧ circ.guesses.length ≤ k)) := by
   refine iff_and_iff_of_cycle (fun ⟨G, hcard, hsol⟩ => solvesLCS_to_mask k G hcard hsol) ?_ ?_
   · rintro ⟨m, hsol, hlen⟩
     obtain ⟨circ, hgs, hcheck⟩ :=
@@ -618,8 +631,10 @@ public theorem xoroshiroMaskSufficiency : Conjecture1c_MaskSufficiency := by
   · rintro ⟨circ, hcheck, hlen⟩
     exact solvesLCS_of_checkedCircuit xoroshiroSystem circ hcheck hlen
 
-public theorem haveToGuessXTimes_of_solvesLCS : Conjecture1a_NoPrune_LCSRealizability := by
-  intro k G hcard hsol
+public theorem haveToGuessXTimes_of_solvesLCS
+    (k : Nat) (G : Finset (Fin xoroshiroSystem.nCols → (ZMod 2)))
+    (hcard : G.card ≤ k) (hsol : SolvesLCS xoroshiroSystem G) :
+    HaveToGuessXTimes From2NextLongs ast (2 ^ k) := by
   obtain ⟨gs, hlen, hnamed⟩ :=
     named_mask_optimal_of_linear_guess xoroshiroSystem xoroshiroSystem_wf G hsol
   obtain ⟨gs', hlen', hsol'⟩ := padNamedGuesses_xoroshiro (hlen.trans hcard) hnamed

@@ -11,13 +11,12 @@ open scoped NNReal
 
 namespace JohnSeedBound
 
-theorem of_unranker {maxGates N : Nat} [NeZero N]
-    (U : VerifiedUnranker tetraWitness N)
-    (spec : AffineLUTSpec N 40)
-    (hcost : spec.gateCost ≤ maxGates) (heval : U.unrank = spec.eval) :
+lemma of_unranker {maxGates N : Nat} [NeZero N]
+    (h : ∃ U : VerifiedUnranker tetraWitness N, ConcreteUFast maxGates N 40 U.unrank) :
     JohnSeedBound (ConcreteUFast maxGates) (N : ℝ) :=
+  let ⟨U, hfast⟩ := h
   let ⟨hGuess, hAdv3, hAdv4⟩ := generalPrunedHook (ConcreteUFast maxGates) N 40
-    tetraCirc tetraCirc_check tetraCirc_guesses_len U ⟨spec, hcost, heval⟩
+    tetraCirc tetraCirc_check tetraCirc_guesses_len U hfast
   ⟨⟨N, Nat.pos_of_ne_zero (NeZero.ne N), le_rfl, hGuess⟩, hAdv3, hAdv4⟩
 
 public theorem exists_concrete {maxGates : Nat} {B : ℝ}
@@ -30,15 +29,15 @@ public theorem exists_concrete {maxGates : Nat} {B : ℝ}
 
 public theorem tier1 : JohnSeedBound (ConcreteUFast tetraMaxGates) tetraN :=
   have : NeZero tetraN := ⟨by decide⟩
-  of_unranker tetraUnranker tetraUnrankSpec (by decide) rfl
+  of_unranker exists_unranker_tier1
 
 public theorem tier2 : JohnSeedBound (ConcreteUFast tetraMaxGates38) tetraN38 :=
   have : NeZero tetraN38 := ⟨by decide⟩
-  of_unranker tetraUnranker38 tetraUnrank38Spec (by decide) rfl
+  of_unranker exists_unranker_tier2
 
 public theorem tier3 : JohnSeedBound (ConcreteUFast tetraMaxGates148) tetraN148 :=
   have : NeZero tetraN148 := ⟨by decide⟩
-  of_unranker tetraUnranker148 tetraUnrank148Spec (by decide) rfl
+  of_unranker exists_unranker_tier3
 
 /-! ## Headline Corollaries via Monotonicity -/
 
@@ -54,7 +53,7 @@ public theorem bound_2pow38 : JohnSeedBound (ConcreteUFast tetraMaxGates38) (2 ^
   tier2.mono (by unfold tetraN38; positivity) (by unfold tetraN38; norm_num)
 
 set_option exponentiation.threshold 50000 in
-theorem tetraN148_le_two_rpow : (tetraN148 : ℝ) ≤ (2 : ℝ) ^ (37.11134 : ℝ) := by
+lemma tetraN148_le_two_rpow : (tetraN148 : ℝ) ≤ (2 : ℝ) ^ (37.11134 : ℝ) := by
   have h1 : (35397 : ℝ) ^ (2919 : ℝ) ≤ ((2 : ℝ) ^ ((44110 : ℝ) / 2919)) ^ (2919 : ℝ) := by
     rw [← Real.rpow_mul (by positivity), div_mul_cancel₀ _ (by norm_num)]
     exact_mod_cast (by decide : 35397 ^ 2919 ≤ 2 ^ 44110)
