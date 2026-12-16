@@ -18,9 +18,81 @@ permissions:
   pull-requests: write
 
 jobs:
-  build_project:
+  changes:
     runs-on: ubuntu-latest
-    name: Build project
+    outputs:
+      code_changed: ${{ steps.filter.outputs.code }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            code:
+              - '**/*.lean'
+              - 'lakefile.toml'
+              - 'lakefile.lean'
+              - 'lake-manifest.json'
+              - 'lean-toolchain'
+
+  # Fast path (~1-2 min): runs when only blueprint/ or non-Lean files changed
+  blueprint_only:
+    needs: changes
+    if: ${{ github.event_name == 'push' && needs.changes.outputs.code_changed == 'false' }}
+    runs-on: ubuntu-latest
+    name: Fast blueprint deploy (skip doc-gen4)
+    steps:
+      - name: Checkout project
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+
+      - name: Build Lean project (cached .olean)
+        uses: leanprover/lean-action@v1
+        with:
+          build: true
+          lint: false
+          lean4checker: false
+          mk_all-check: false
+
+      - name: Install TeX Live and leanblueprint
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            texlive-latex-base texlive-latex-recommended texlive-latex-extra \
+            texlive-fonts-recommended texlive-science latexmk pdf2svg graphviz
+          pip install leanblueprint
+
+      - name: Build web and PDF blueprint
+        run: leanblueprint all
+
+      - name: Assemble GitHub Pages site
+        run: |
+          mkdir -p _site
+          cp -r blueprint/web/* _site/
+          cp blueprint/print/print.pdf _site/blueprint.pdf
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+  # Full path: runs when Lean code or dependencies change (or manual dispatch)
+  build_and_docs:
+    needs: changes
+    if: ${{ github.event_name == 'workflow_dispatch' || needs.changes.outputs.code_changed == 'true' }}
+    runs-on: ubuntu-latest
+    name: Build project, blueprint, and doc-gen4
     steps:
       - name: Checkout project
         uses: actions/checkout@v5
