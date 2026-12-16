@@ -5,7 +5,7 @@
 % If you want to split the blueprint content into several files then
 % the current file can be a simple sequence of \input. Otherwise It
 % can start with a \section or \chapter for instance.
-\chapter{Sub-$2^{40}$ Xoroshiro128++ state recovery}
+\section{Fast unranking and the almost-37-bit bound}
 
 This chapter outlines the polyhedral relaxation and fast unranking pipeline
 used to recover the 128-bit state of \texttt{Xoroshiro128++} from two consecutive
@@ -56,8 +56,6 @@ used to recover the 128-bit state of \texttt{Xoroshiro128++} from two consecutiv
   \leanok
   Follows from the coupled constraint volume bound over the polytope defined by $cs$.
 \end{proof}
-
-\section{Fast unranking and the almost-$2^{37}$ bound}
 
 \begin{lemma}[Concrete gate-cost unranker class]\label{lem:concrete-cost-class}
   \lean{concrete_cost_class_conjecture}
