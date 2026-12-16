@@ -5,3 +5,24 @@
 % If you want to split the blueprint content into several files then
 % the current file can be a simple sequence of \input. Otherwise It
 % can start with a \section or \chapter for instance.
+\chapter{Carry-Trace Conservation and State Recovery}
+
+\begin{definition}\label{def:codim-gap}
+  \lean{Minecraft.Xoroshiro.codimGap}
+  \leanok
+  Given a subspace $U \subseteq \mathbb{F}_2^n$ and a constraint list $L$, the codimension gap
+  $\operatorname{codimGap}(U, L)$ measures the remaining rank deficiency relative to the target space.
+\end{definition}
+
+\begin{lemma}\label{lem:slack-conservation}
+  \lean{Minecraft.Xoroshiro.linear_guess_slack_conservation}
+  \uses{def:codim-gap}
+  \leanok
+  Along any valid carry-firing trace, the sum of the codimension gap and accumulated join slack is invariant.
+\end{lemma}
+
+\begin{proof}
+  \leanok
+  Apply Grassmann's dimension formula $\dim(U + V) + \dim(U \cap V) = \dim U + \dim V$
+  at each step of the trace induction.
+\end{proof}
