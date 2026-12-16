@@ -11,15 +11,15 @@ This makes reasoning easier, though it is technically not the implementation
 
 public abbrev u64  := BitVec 64
 
-public def kSilver : u64 := 0x6a09e667f3bcc909
-public def kGolden : u64 := 0x9e3779b97f4a7c15
-public def kMix1   : u64 := 0xbf58476d1ce4e5b9
-public def kMix2   : u64 := 0x94d049bb133111eb
+def kSilver : u64 := 0x6a09e667f3bcc909
+def kGolden : u64 := 0x9e3779b97f4a7c15
+def kMix1   : u64 := 0xbf58476d1ce4e5b9
+def kMix2   : u64 := 0x94d049bb133111eb
 
 @[expose] public def rotl (x : u64) (r : Nat) : u64 :=
   (x <<< r) ||| (x >>> (64 - r))
 
-public def mix64 (x : u64) : u64 :=
+def mix64 (x : u64) : u64 :=
   let x := (x ^^^ (x >>> 30)) * kMix1
   let x := (x ^^^ (x >>> 27)) * kMix2
   x ^^^ (x >>> 31)
@@ -30,8 +30,6 @@ public def xSetSeed (s : u64) : u64 × u64 :=
   let hi  := mix64 (s + kGolden)
   (lo, hi)
 
--- there is a mutation of lo and hi in next64()
--- to make this pure, we give the result and newly mutated state
 @[expose] public def next64 : StateM (u64 × u64) u64 := do
   let (lo, hi) ← get
   let result  := rotl (lo + hi) 17 + lo
@@ -77,8 +75,7 @@ public def nextLongJ : StateM (u64 × u64) u64 := do
   (output1, output2)
 
 
--- the given From2NextLongs function is From2Nextongs, called twice
-def next64Twice (s : u64 × u64) : u64 × u64 :=
+def monadicFrom2NextLongs (s : u64 × u64) : u64 × u64 :=
   (do
     let out1 ← next64
     let out2 ← next64
@@ -86,4 +83,4 @@ def next64Twice (s : u64 × u64) : u64 × u64 :=
   ).run' s
 
 theorem «next64Twice_iff_From2NextLongs» :
-    next64Twice = From2NextLongs := by rfl
+    monadicFrom2NextLongs = From2NextLongs := by rfl

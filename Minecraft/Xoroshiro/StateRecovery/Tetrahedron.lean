@@ -6,50 +6,32 @@ import Minecraft.Xoroshiro.StateRecovery.LinearCarry
 meta import Minecraft.Xoroshiro.Circuit.IR
 meta import Minecraft.Xoroshiro.Circuit.Synth
 
-public theorem localAdderLaw : Conjecture3a_LocalAdderLaw := by
-  intro a b cin
-  cases a <;> cases b <;> cases cin <;> decide
+public theorem localAdderLaw (a b cin : Bool) :
+    let cout := (a && b) || (a && cin) || (b && cin)
+    inTetrahedron (a ^^ cout) (b ^^ cout) (cin ^^ cout) = true := by
+  cases a <;> cases b <;> cases cin <;> rfl
 
-theorem inTriangle_of_inTetrahedron_01 {u0 u1 u2 : Bool} (h : InTetrahedron u0 u1 u2) :
-    InTriangle u0 u1 := by
-  cases u0 <;> cases u1 <;> cases u2 <;> simp_all [InTetrahedron, InTriangle]
-
-theorem inTriangle_of_inTetrahedron_02 {u0 u1 u2 : Bool} (h : InTetrahedron u0 u1 u2) :
-    InTriangle u0 u2 := by
-  cases u0 <;> cases u1 <;> cases u2 <;> simp_all [InTetrahedron, InTriangle]
-
-theorem inTriangle_of_inTetrahedron_12 {u0 u1 u2 : Bool} (h : InTetrahedron u0 u1 u2) :
-    InTriangle u1 u2 := by
-  cases u0 <;> cases u1 <;> cases u2 <;> simp_all [InTetrahedron, InTriangle]
-
-theorem inTriangle_of_inTetrahedron_0_12 {u0 u1 u2 : Bool} (h : InTetrahedron u0 u1 u2) :
-    InTriangle u0 (u1 ^^ u2) := by
-  cases u0 <;> cases u1 <;> cases u2 <;> simp_all [InTetrahedron, InTriangle]
-
-theorem inTriangle_of_inTetrahedron_1_02 {u0 u1 u2 : Bool} (h : InTetrahedron u0 u1 u2) :
-    InTriangle u1 (u0 ^^ u2) := by
-  cases u0 <;> cases u1 <;> cases u2 <;> simp_all [InTetrahedron, InTriangle]
-
-theorem inTriangle_of_inTetrahedron_2_01 {u0 u1 u2 : Bool} (h : InTetrahedron u0 u1 u2) :
-    InTriangle u2 (u0 ^^ u1) := by
-  cases u0 <;> cases u1 <;> cases u2 <;> simp_all [InTetrahedron, InTriangle]
+lemma inTetrahedron_projections {u0 u1 u2 : Bool} (h : inTetrahedron u0 u1 u2 = true) :
+    inTriangle u0 u1 = true ∧ inTriangle u0 u2 = true ∧ inTriangle u1 u2 = true ∧
+    inTriangle u0 (u1 ^^ u2) = true ∧ inTriangle u1 (u0 ^^ u2) = true ∧ inTriangle u2 (u0 ^^ u1) = true := by
+  cases u0 <;> cases u1 <;> cases u2 <;> simp_all [inTetrahedron, inTriangle]
 
 /-- Row-index layout matching `packOut2 (o1, o2) = o1 ++ o2`: LSB bits `0..63` come from
     `S2_out` (`704..767`) and MSB bits `64..127` come from `S1_out` (`448..511`). -/
-def packOut2Rows : List Nat :=
+@[expose] public def packOut2Rows : List Nat :=
   List.range' 704 64 ++ List.range' 448 64
 
-def linCombRows {n : Nat} (mask : BitVec n) (rs : List Nat) :
+@[expose] public def linCombRows {n : Nat} (mask : BitVec n) (rs : List Nat) :
     BitVec xoroshiroSystem.nCols :=
   (List.range n).foldl
     (fun acc i => if mask.getLsbD i then acc ^^^ xoroshiroSystem.row (rs.getD i 0) else acc)
     (0#xoroshiroSystem.nCols)
 
-def affineToRowVec {k : Nat} (guesses : List Nat) (f : AffineBit k) :
+@[expose] public def affineToRowVec {k : Nat} (guesses : List Nat) (f : AffineBit k) :
     BitVec xoroshiroSystem.nCols :=
   linCombRows f.obsMask packOut2Rows ^^^ linCombRows f.guessMask guesses
 
-def carryShiftedRows : CarryRel →
+@[expose] public def carryShiftedRows : CarryRel →
     BitVec xoroshiroSystem.nCols × BitVec xoroshiroSystem.nCols × BitVec xoroshiroSystem.nCols
   | .carry2 dst x y =>
       (xoroshiroSystem.row x ^^^ xoroshiroSystem.row dst,
@@ -60,65 +42,60 @@ def carryShiftedRows : CarryRel →
        xoroshiroSystem.row y ^^^ xoroshiroSystem.row dst,
        xoroshiroSystem.row cin ^^^ xoroshiroSystem.row dst)
 
-def certMatchesProj {k : Nat} (guesses : List Nat)
-    (f0 f1 : AffineBit k) (rel : CarryRel) : Bool :=
-  let v0 := affineToRowVec guesses f0
-  let v1 := affineToRowVec guesses f1
-  let (r0, r1, r2) := carryShiftedRows rel
-  f0.const == false && f1.const == false &&
-    ((v0 == r0 && v1 == r1) ||
-     (v0 == r0 && v1 == r2) ||
-     (v0 == r1 && v1 == r2) ||
-     (v0 == r0 && v1 == (r1 ^^^ r2)) ||
-     (v0 == r1 && v1 == (r0 ^^^ r2)) ||
-     (v0 == r2 && v1 == (r0 ^^^ r1)))
-
 def certMatchesConstraint {k : Nat} (guesses : List Nat)
     (c : TetrahedronConstraint k) (rel : CarryRel) : Bool :=
+  let (r0, r1, r2) := carryShiftedRows rel
   match c with
   | .full f0 f1 f2 =>
-      let (r0, r1, r2) := carryShiftedRows rel
       f0.const == false && f1.const == false && f2.const == false &&
         affineToRowVec guesses f0 == r0 &&
         affineToRowVec guesses f1 == r1 &&
         affineToRowVec guesses f2 == r2
-  | .proj f0 f1 => certMatchesProj guesses f0 f1 rel
+  | .proj f0 f1 =>
+      let v0 := affineToRowVec guesses f0
+      let v1 := affineToRowVec guesses f1
+      f0.const == false && f1.const == false &&
+        ((v0 == r0 && v1 == r1) ||
+         (v0 == r0 && v1 == r2) ||
+         (v0 == r1 && v1 == r2) ||
+         (v0 == r0 && v1 == (r1 ^^^ r2)) ||
+         (v0 == r1 && v1 == (r0 ^^^ r2)) ||
+         (v0 == r2 && v1 == (r0 ^^^ r1)))
 
 def checkPolytopeCert {k : Nat} (guesses : List Nat)
     (certs : List (TetrahedronConstraint k × CarryRel)) : Bool :=
   certs.all fun (c, rel) =>
     hasCarry xoroshiroSystem.carries rel && certMatchesConstraint guesses c rel
 
-theorem bvDot_foldl_eq_gf2Dot {n : Nat} (mask v : BitVec n) (rs : List Nat)
-    (basis rowAcc : BitVec xoroshiroSystem.nCols) (l : List Nat)
-    (hl : ∀ i ∈ l, v.getLsbD i = xoroshiroSystem.evalRow basis (rs.getD i 0)) :
-    l.foldl (fun acc i => acc ^^ (mask.getLsbD i && v.getLsbD i)) (gf2Dot rowAcc basis) =
-      gf2Dot (l.foldl (fun r i =>
+lemma gf2DotAux_foldl_xor {n : Nat} (mask v : BitVec n) (rs : List Nat)
+    (basis rowAcc : BitVec xoroshiroSystem.nCols) (m : Nat) (hm : m ≤ n)
+    (hl : ∀ i < m, v.getLsbD i = xoroshiroSystem.evalRow basis (rs.getD i 0)) :
+    Bool.xor (gf2DotAux m mask v) (gf2InnerProduct rowAcc basis) =
+      gf2InnerProduct ((List.range m).foldl (fun r i =>
         if mask.getLsbD i then r ^^^ xoroshiroSystem.row (rs.getD i 0) else r) rowAcc) basis := by
-  induction l generalizing rowAcc with
-  | nil => rfl
-  | cons i rest ih =>
-    simp only [List.foldl_cons]
-    have hi : v.getLsbD i = xoroshiroSystem.evalRow basis (rs.getD i 0) := hl i (by simp)
-    have hrest : ∀ j ∈ rest, v.getLsbD j = xoroshiroSystem.evalRow basis (rs.getD j 0) :=
-      fun j hj => hl j (by simp [hj])
-    cases hm : mask.getLsbD i
-    · simp only [Bool.false_and, Bool.xor_false, Bool.false_eq_true, ↓reduceIte]
-      exact ih rowAcc hrest
-    · simp only [Bool.true_and, ↓reduceIte]
-      rw [hi, LinearCarrySystem.evalRow, ← gf2Dot_xor]
-      exact ih (rowAcc ^^^ xoroshiroSystem.row (rs.getD i 0)) hrest
+  induction m generalizing rowAcc with
+  | zero => simp [gf2DotAux]
+  | succ k ih =>
+    rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    have hk : v.getLsbD k = xoroshiroSystem.evalRow basis (rs.getD k 0) := hl k (by omega)
+    have hrest : ∀ i < k, v.getLsbD i = xoroshiroSystem.evalRow basis (rs.getD i 0) :=
+      fun i hi => hl i (by omega)
+    by_cases hmk : mask.getLsbD k
+    · simp only [hmk, ↓reduceIte, gf2Dot_xor, ← ih rowAcc (by omega) hrest, gf2DotAux,
+        hk, ArxGf2System.evalRow]
+      exact Bool.xor_right_comm _ _ _
+    · simp only [hmk, Bool.false_eq_true, ↓reduceIte, ← ih rowAcc (by omega) hrest,
+        gf2DotAux, Bool.false_and, Bool.xor_false]
 
-theorem bvDot_eq_gf2Dot_linCombRows {n : Nat} (mask v : BitVec n) (rs : List Nat)
+lemma bvDot_eq_gf2Dot_linCombRows {n : Nat} (mask v : BitVec n) (rs : List Nat)
     (basis : BitVec xoroshiroSystem.nCols)
     (hv : ∀ i, i < n → v.getLsbD i = xoroshiroSystem.evalRow basis (rs.getD i 0)) :
-    bvDot mask v = gf2Dot (linCombRows mask rs) basis := by
-  unfold bvDot linCombRows
-  rw [← gf2Dot_zero basis]
-  exact bvDot_foldl_eq_gf2Dot mask v rs basis (0#xoroshiroSystem.nCols) (List.range n)
-    (fun i hi => hv i (List.mem_range.mp hi))
+    gf2InnerProduct mask v = gf2InnerProduct (linCombRows mask rs) basis := by
+  have h := gf2DotAux_foldl_xor mask v rs basis (0#xoroshiroSystem.nCols) n (Nat.le_refl _) hv
+  rw [gf2Dot_zero, Bool.xor_false] at h
+  exact h
 
-theorem getD_packOut2Rows (i : Nat) (hi : i < 128) :
+lemma getD_packOut2Rows (i : Nat) (hi : i < 128) :
     packOut2Rows.getD i 0 = if i < 64 then 11 * 64 + i else 7 * 64 + (i - 64) := by
   have hlen : i < packOut2Rows.length := by simp [packOut2Rows]; omega
   rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlen]
@@ -126,19 +103,19 @@ theorem getD_packOut2Rows (i : Nat) (hi : i < 128) :
   · simp [packOut2Rows, List.getElem_append_left, *]
   · simp [packOut2Rows, List.getElem_append_right, show 64 ≤ i by omega]
 
-theorem getLsbD_packOut2 (s : In2) (i : Nat) (hi : i < 128) :
-    (packOut2 (Xoroshiro s)).getLsbD i =
+lemma getLsbD_packOut2 (s : SeedPair) (i : Nat) (hi : i < 128) :
+    (packOut2 (From2NextLongs s)).getLsbD i =
       xoroshiroSystem.evalRow (xoroshiroModel.basisOf s) (packOut2Rows.getD i 0) := by
   obtain ⟨s1, s2⟩ := s
-  rw [Xoroshiro_eq_reg, getD_packOut2Rows i hi]
+  rw [From2NextLongs_eq_reg, getD_packOut2Rows i hi]
   simp only [packOut2, BitVec.getLsbD_append]
   split_ifs with hlt
   · exact (evalRow_reg s1 s2 11 i hlt).symm
   · exact (evalRow_reg s1 s2 7 (i - 64) (by omega)).symm
 
-theorem getLsbD_witness_eq_evalRow {k : Nat} (circ : Circuit)
+lemma getLsbD_witness_eq_evalRow {k : Nat} (circ : Circuit)
     (h : circ.check xoroshiroSystem = true) (hk : circ.guesses.length = k)
-    (s : In2) (i : Nat) (hi : i < k) :
+    (s : SeedPair) (i : Nat) (hi : i < k) :
     ((hk ▸ mkXoroshiroSolution circ h).witness s).getLsbD i =
       xoroshiroSystem.evalRow (xoroshiroModel.basisOf s) (circ.guesses.getD i 0) := by
   subst hk
@@ -147,11 +124,11 @@ theorem getLsbD_witness_eq_evalRow {k : Nat} (circ : Circuit)
   rw [hw, getLsbD_packTrace _ _ i hi, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi]
   rfl
 
-theorem affineBit_eval_witness_eq_gf2Dot {k : Nat} (circ : Circuit)
+public lemma affineBit_eval_witness_eq_gf2Dot {k : Nat} (circ : Circuit)
     (h : circ.check xoroshiroSystem = true) (hk : circ.guesses.length = k)
-    (s : In2) (f : AffineBit k) (hf : f.const = false) :
-    f.eval (Xoroshiro s) ((hk ▸ mkXoroshiroSolution circ h).witness s) =
-      gf2Dot (affineToRowVec circ.guesses f) (xoroshiroModel.basisOf s) := by
+    (s : SeedPair) (f : AffineBit k) (hf : f.const = false) :
+    f.eval (From2NextLongs s) ((hk ▸ mkXoroshiroSolution circ h).witness s) =
+      gf2InnerProduct (affineToRowVec circ.guesses f) (xoroshiroModel.basisOf s) := by
   unfold AffineBit.eval affineToRowVec
   rw [hf, Bool.xor_false, gf2Dot_xor,
     bvDot_eq_gf2Dot_linCombRows (n := 128) f.obsMask _ packOut2Rows
@@ -159,56 +136,39 @@ theorem affineBit_eval_witness_eq_gf2Dot {k : Nat} (circ : Circuit)
     bvDot_eq_gf2Dot_linCombRows (n := k) f.guessMask _ circ.guesses
       (xoroshiroModel.basisOf s) (getLsbD_witness_eq_evalRow circ h hk s)]
 
-theorem carry2Val_eq_carry3Val (a b : Bool) : carry2Val a b = carry3Val a b false := by
-  cases a <;> cases b <;> rfl
-
-theorem inTetrahedron_of_carry3Val {a b c d : Bool} (h : d = carry3Val a b c) :
-    InTetrahedron (a ^^ d) (b ^^ d) (c ^^ d) := by
-  have hmaj : carry3Val a b c = ((a && b) || (a && c) || (b && c)) := by
+lemma inTetrahedron_of_carry3Val {a b c d : Bool} (h : d = majCarry a b c) :
+    inTetrahedron (a ^^ d) (b ^^ d) (c ^^ d) = true := by
+  have hmaj : majCarry a b c = ((a && b) || (a && c) || (b && c)) := by
     cases a <;> cases b <;> cases c <;> rfl
   subst h
   rw [hmaj]
   exact localAdderLaw a b c
 
-theorem carryShiftedRows_inTetrahedron (s : In2) (rel : CarryRel)
+public lemma carryShiftedRows_inTetrahedron (s : SeedPair) (rel : CarryRel)
     (hrel : rel ∈ xoroshiroSystem.carries) :
     let (r0, r1, r2) := carryShiftedRows rel
-    InTetrahedron
-      (gf2Dot r0 (xoroshiroModel.basisOf s))
-      (gf2Dot r1 (xoroshiroModel.basisOf s))
-      (gf2Dot r2 (xoroshiroModel.basisOf s)) := by
+    inTetrahedron
+      (gf2InnerProduct r0 (xoroshiroModel.basisOf s))
+      (gf2InnerProduct r1 (xoroshiroModel.basisOf s))
+      (gf2InnerProduct r2 (xoroshiroModel.basisOf s)) = true := by
   let t := xoroshiroSystem.evalRow (xoroshiroModel.basisOf s)
   cases rel with
   | carry2 dst x y =>
-    have hholds : t dst = carry2Val (t x) (t y) := xoroshiroModel.carries_ok s _ hrel
-    have h := inTetrahedron_of_carry3Val (hholds.trans (carry2Val_eq_carry3Val _ _))
-    dsimp only [carryShiftedRows]
-    rw [gf2Dot_xor, gf2Dot_xor]
-    simpa only [t, LinearCarrySystem.evalRow, Bool.false_xor] using h
+    have h := inTetrahedron_of_carry3Val
+      ((xoroshiroModel.carries_ok s _ hrel).trans
+        (by cases t x <;> cases t y <;> rfl : (t x && t y) = majCarry (t x) (t y) false))
+    simpa [carryShiftedRows, t, ArxGf2System.evalRow, gf2Dot_xor] using h
   | carry3 dst x y cin =>
-    have hholds : t dst = carry3Val (t x) (t y) (t cin) := xoroshiroModel.carries_ok s _ hrel
-    have h := inTetrahedron_of_carry3Val hholds
-    dsimp only [carryShiftedRows]
-    rw [gf2Dot_xor, gf2Dot_xor, gf2Dot_xor]
-    exact h
+    simpa [carryShiftedRows, t, ArxGf2System.evalRow, gf2Dot_xor] using
+      inTetrahedron_of_carry3Val (xoroshiroModel.carries_ok s _ hrel)
 
-theorem mem_of_hasCarry_local {cs : List CarryRel} {rel : CarryRel}
-    (h : hasCarry cs rel = true) : rel ∈ cs := by
-  induction cs with
-  | nil => simp [hasCarry] at h
-  | cons c rest ih =>
-    simp only [hasCarry] at h
-    split at h
-    · subst_vars; simp
-    · simp [ih h]
-
-theorem holds_of_cert {k : Nat} (circ : Circuit)
+lemma holds_of_cert {k : Nat} (circ : Circuit)
     (h : circ.check xoroshiroSystem = true) (hk : circ.guesses.length = k)
     (c : TetrahedronConstraint k) (rel : CarryRel)
     (hhas : hasCarry xoroshiroSystem.carries rel = true)
-    (hmatch : certMatchesConstraint circ.guesses c rel = true) (s : In2) :
-    c.holds (Xoroshiro s) ((hk ▸ mkXoroshiroSolution circ h).witness s) := by
-  have htet := carryShiftedRows_inTetrahedron s rel (mem_of_hasCarry_local hhas)
+    (hmatch : certMatchesConstraint circ.guesses c rel = true) (s : SeedPair) :
+    c.holds (From2NextLongs s) ((hk ▸ mkXoroshiroSolution circ h).witness s) = true := by
+  have htet := carryShiftedRows_inTetrahedron s rel (hasCarry_eq_true.mp hhas)
   cases c with
   | full f0 f1 f2 =>
     simp only [certMatchesConstraint, Bool.and_eq_true, beq_iff_eq] at hmatch
@@ -220,58 +180,54 @@ theorem holds_of_cert {k : Nat} (circ : Circuit)
       hv0, hv1, hv2]
     exact htet
   | proj f0 f1 =>
-    simp only [certMatchesConstraint, certMatchesProj, Bool.and_eq_true, Bool.or_eq_true] at hmatch
+    simp only [certMatchesConstraint, Bool.and_eq_true, Bool.or_eq_true,
+      beq_iff_eq] at hmatch
     rcases hmatch with ⟨⟨hf0, hf1⟩, hcases⟩
-    have hf0' : f0.const = false := eq_of_beq hf0
-    have hf1' : f1.const = false := eq_of_beq hf1
     simp only [TetrahedronConstraint.holds,
-      affineBit_eval_witness_eq_gf2Dot circ h hk s f0 hf0',
-      affineBit_eval_witness_eq_gf2Dot circ h hk s f1 hf1']
-    rcases hcases with (((((h1 | h2) | h3) | h4) | h5) | h6)
-    · rw [eq_of_beq h1.1, eq_of_beq h1.2]
-      exact inTriangle_of_inTetrahedron_01 htet
-    · rw [eq_of_beq h2.1, eq_of_beq h2.2]
-      exact inTriangle_of_inTetrahedron_02 htet
-    · rw [eq_of_beq h3.1, eq_of_beq h3.2]
-      exact inTriangle_of_inTetrahedron_12 htet
-    · rw [eq_of_beq h4.1, eq_of_beq h4.2, gf2Dot_xor]
-      exact inTriangle_of_inTetrahedron_0_12 htet
-    · rw [eq_of_beq h5.1, eq_of_beq h5.2, gf2Dot_xor]
-      exact inTriangle_of_inTetrahedron_1_02 htet
-    · rw [eq_of_beq h6.1, eq_of_beq h6.2, gf2Dot_xor]
-      exact inTriangle_of_inTetrahedron_2_01 htet
+      affineBit_eval_witness_eq_gf2Dot circ h hk s f0 hf0,
+      affineBit_eval_witness_eq_gf2Dot circ h hk s f1 hf1]
+    obtain ⟨p1, p2, p3, p4, p5, p6⟩ := inTetrahedron_projections htet
+    rcases hcases with (((((⟨h0, h1⟩ | ⟨h0, h1⟩) | ⟨h0, h1⟩) | ⟨h0, h1⟩) | ⟨h0, h1⟩) | ⟨h0, h1⟩)
+    · rw [h0, h1]; exact p1
+    · rw [h0, h1]; exact p2
+    · rw [h0, h1]; exact p3
+    · rw [h0, h1, gf2Dot_xor]; exact p4
+    · rw [h0, h1, gf2Dot_xor]; exact p5
+    · rw [h0, h1, gf2Dot_xor]; exact p6
 
-theorem satisfiesPolytope_of_cert {k : Nat} (circ : Circuit)
+lemma satisfiesPolytope_of_cert {k : Nat} (circ : Circuit)
     (h : circ.check xoroshiroSystem = true) (hk : circ.guesses.length = k)
     (certs : List (TetrahedronConstraint k × CarryRel))
     (hcerts : checkPolytopeCert circ.guesses certs = true) :
-    Conjecture3b_RelaxationSoundness circ h hk (certs.map Prod.fst) := by
-  intro s c hcMem
-  obtain ⟨⟨c', rel⟩, hpairMem, rfl⟩ := List.mem_map.mp hcMem
+    ∀ s : SeedPair,
+      satisfiesPolytope (certs.map Prod.fst) (From2NextLongs s)
+        ((hk ▸ mkXoroshiroSolution circ h).witness s) = true := by
+  intro s
+  simp only [satisfiesPolytope, List.all_eq_true, List.mem_map]
+  rintro _ ⟨⟨c', rel⟩, hpairMem, rfl⟩
   simp only [checkPolytopeCert, List.all_eq_true, Bool.and_eq_true] at hcerts
   obtain ⟨hhas, hmatch⟩ := hcerts (c', rel) hpairMem
   exact holds_of_cert circ h hk c' rel hhas hmatch s
 
-def tetraMask : Mask :=
-  0x00080000000a8002#64 ++  -- S1_lo
-  0x0000801000000002#64 ++  -- S1_hi
-  0x0006008300008000#64 ++  -- S2_lo
-  0x14000b0000054001#64 ++  -- S2_hi
-  0x0000400020007000#64 ++  -- S1_ca
-  0x0002800080004001#64 ++  -- S1_is
-  0x0000000000000000#64 ++  -- S1_cb
-  0xffffffffffffffff#64 ++  -- S1_out
-  0x0000000100004000#64 ++  -- S2_ca
-  0x0001000000040000#64 ++  -- S2_is
-  0x0002000080004000#64 ++  -- S2_cb
-  0xffffffffffffffff#64    -- S2_out
-
-def tetraCircOpt : Option Circuit :=
+@[expose] public def tetraCircOpt : Option Circuit :=
+  let tetraMask : Mask :=
+    0x00080000000a8002#64 ++  -- S1_lo
+    0x0000801000000002#64 ++  -- S1_hi
+    0x0006008300008000#64 ++  -- S2_lo
+    0x14000b0000054001#64 ++  -- S2_hi
+    0x0000400020007000#64 ++  -- S1_ca
+    0x0002800080004001#64 ++  -- S1_is
+    0x0000000000000000#64 ++  -- S1_cb
+    0xffffffffffffffff#64 ++  -- S1_out
+    0x0000000100004000#64 ++  -- S2_ca
+    0x0001000000040000#64 ++  -- S2_is
+    0x0002000080004000#64 ++  -- S2_cb
+    0xffffffffffffffff#64    -- S2_out
   (synthCircuitFromMask tetraMask).toOption
 
 /-- The three linearly independent projected-triangle certificates (`S1_ca[13]`, `S1_ca[14]`,
     `S2_cb[49]`) exposed by `tetraMask`, paired with their carry gates in `xoroshiroSystem`. -/
-def tetraCertList : List (TetrahedronConstraint 40 × CarryRel) :=
+@[expose] public def tetraCertList : List (TetrahedronConstraint 40 × CarryRel) :=
   [ (.proj
       { obsMask := 0x00000000000000000000000000000000#128
         guessMask := 0x0001800000#40
@@ -298,61 +254,45 @@ def tetraCertList : List (TetrahedronConstraint 40 × CarryRel) :=
      .carry3 689 608 177 688)
   ]
 
-def tetraConstraints : List (TetrahedronConstraint 40) :=
+@[expose] public def tetraConstraints : List (TetrahedronConstraint 40) :=
   tetraCertList.map Prod.fst
 
-theorem tetraCircOpt_valid :
+lemma tetraCircOpt_valid :
     (tetraCircOpt.any fun c =>
       c.check xoroshiroSystem && c.guesses.length == 40 &&
         checkPolytopeCert c.guesses tetraCertList) = true := by
   native_decide
 
-theorem exists_tetraCirc :
-    ∃ c, tetraCircOpt = some c ∧ c.check xoroshiroSystem = true ∧ c.guesses.length = 40 ∧
-      checkPolytopeCert c.guesses tetraCertList = true := by
-  have h := tetraCircOpt_valid
-  cases hopt : tetraCircOpt with
-  | none => simp [hopt] at h
-  | some c =>
-    simp only [hopt, Option.any_some, Bool.and_eq_true, beq_iff_eq] at h
-    exact ⟨c, rfl, h.1.1, h.1.2, h.2⟩
+public lemma tetraCircOpt_isSome : tetraCircOpt.isSome = true :=
+  option_isSome_of_any tetraCircOpt_valid
 
-theorem tetraCircOpt_isSome : tetraCircOpt.isSome = true := by
-  obtain ⟨c, hopt, _⟩ := exists_tetraCirc
-  simp [hopt]
-
-def tetraCirc : Circuit :=
+@[expose] public def tetraCirc : Circuit :=
   tetraCircOpt.get tetraCircOpt_isSome
 
-theorem tetraCirc_eq :
-    ∃ c, tetraCirc = c ∧ c.check xoroshiroSystem = true ∧ c.guesses.length = 40 ∧
-      checkPolytopeCert c.guesses tetraCertList = true := by
-  obtain ⟨c, hopt, hcheck, hlen, hcert⟩ := exists_tetraCirc
-  have hsome : some tetraCirc = some c :=
-    (Option.some_get tetraCircOpt_isSome).trans hopt
-  exact ⟨c, Option.some.inj hsome, hcheck, hlen, hcert⟩
+public lemma tetraCirc_check : tetraCirc.check xoroshiroSystem = true := by
+  have h := option_get_of_any tetraCircOpt_valid
+  simp_all [tetraCirc]
 
-theorem tetraCirc_check : tetraCirc.check xoroshiroSystem = true := by
-  obtain ⟨_, rfl, hcheck, _⟩ := tetraCirc_eq
-  exact hcheck
+public lemma tetraCirc_guesses_len : tetraCirc.guesses.length = 40 := by
+  have h := option_get_of_any tetraCircOpt_valid
+  simp_all [tetraCirc]
 
-theorem tetraCirc_guesses_len : tetraCirc.guesses.length = 40 := by
-  obtain ⟨_, rfl, _, hlen, _⟩ := tetraCirc_eq
-  exact hlen
+lemma tetraCert_valid : checkPolytopeCert tetraCirc.guesses tetraCertList = true := by
+  have h := option_get_of_any tetraCircOpt_valid
+  simp_all [tetraCirc]
 
-theorem tetraCert_valid : checkPolytopeCert tetraCirc.guesses tetraCertList = true := by
-  obtain ⟨_, rfl, _, _, hcert⟩ := tetraCirc_eq
-  exact hcert
-
-theorem tetraRelaxationSoundness :
-    Conjecture3b_RelaxationSoundness tetraCirc tetraCirc_check tetraCirc_guesses_len
-      tetraConstraints :=
+public lemma tetraRelaxationSoundness :
+    ∀ s : SeedPair,
+      satisfiesPolytope tetraConstraints (From2NextLongs s)
+        ((tetraCirc_guesses_len ▸ mkXoroshiroSolution tetraCirc tetraCirc_check).witness s) = true :=
   satisfiesPolytope_of_cert tetraCirc tetraCirc_check tetraCirc_guesses_len
     tetraCertList tetraCert_valid
 
 public theorem exists_relaxationSoundness :
     ∃ (k : Nat) (circ : Circuit) (h : circ.check xoroshiroSystem = true)
       (hk : circ.guesses.length = k) (cs : List (TetrahedronConstraint k)),
-      Conjecture3b_RelaxationSoundness circ h hk cs :=
+      ∀ s : SeedPair,
+        satisfiesPolytope cs (From2NextLongs s)
+          ((hk ▸ mkXoroshiroSolution circ h).witness s) = true :=
   ⟨40, tetraCirc, tetraCirc_check, tetraCirc_guesses_len, tetraConstraints,
     tetraRelaxationSoundness⟩
