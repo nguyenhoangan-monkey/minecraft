@@ -42,6 +42,7 @@ lemma not_secure_quadruple {Fast : DecoderXoro} {N : Nat} [NeZero N]
     (hε.trans_eq (by dsimp only [advantageGap]; rw [card_In2, card_Out4]; push_cast; norm_num))
 
 set_option exponentiation.threshold 1024 in
+
 /--
 An explicit 40-bit mask synthesizes a checked circuit of guess length 40,
 establishing the 40-bit baseline without exposing the concrete circuit as a `def`.
