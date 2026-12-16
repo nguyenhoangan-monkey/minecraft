@@ -38,12 +38,12 @@ jobs:
               - 'lake-manifest.json'
               - 'lean-toolchain'
 
-  # Fast path (~1-2 min): runs when only blueprint/ or non-Lean files changed
+  # Fast path (~1-2 min): runs when only blueprint/, home_page/, or non-Lean files changed
   blueprint_only:
     needs: changes
     if: ${{ github.event_name == 'push' && needs.changes.outputs.code_changed == 'false' }}
     runs-on: ubuntu-latest
-    name: Fast blueprint deploy (skip doc-gen4)
+    name: Fast blueprint and homepage deploy (skip doc-gen4)
     steps:
       - name: Checkout project
         uses: actions/checkout@v5
@@ -63,16 +63,28 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             texlive-latex-base texlive-latex-recommended texlive-latex-extra \
-            texlive-fonts-recommended texlive-science latexmk pdf2svg graphviz
+            texlive-xetex texlive-fonts-recommended texlive-science \
+            lmodern latexmk pdf2svg graphviz
           pip install leanblueprint
 
       - name: Build web and PDF blueprint
         run: leanblueprint all
 
+      - name: Setup Ruby and build Jekyll homepage
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.3'
+          bundler-cache: true
+          working-directory: home_page
+
+      - name: Build Jekyll site
+        working-directory: home_page
+        run: bundle exec jekyll build -d ../_site
+
       - name: Assemble GitHub Pages site
         run: |
-          mkdir -p _site
-          cp -r blueprint/web/* _site/
+          mkdir -p _site/blueprint
+          cp -r blueprint/web/* _site/blueprint/
           cp blueprint/print/print.pdf _site/blueprint.pdf
 
       - name: Setup Pages
@@ -119,3 +131,4 @@ jobs:
         uses: leanprover-community/docgen-action@deed0cdc44dd8e5de07a300773eb751d33e32fc8
         with:
           blueprint: true
+          homepage: home_page
