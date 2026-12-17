@@ -12,23 +12,6 @@ public import Minecraft.Reference
 public import Minecraft.Xoroshiro.StateRecovery.Model
 public import Minecraft.Xoroshiro.StateRecovery.Tetrahedron
 
-def fullAdderCarry (a b cin : Bool) : Bool :=
-  (a && b) || (a && cin) || (b && cin)
-
--- trivial
-theorem fullAdder_adaptive_linearization (a b cin : Bool) :
-    let cout := fullAdderCarry a b cin
-    let p := a ^^ b
-    (p = false → a = b ∧ cout = a) ∧
-    (p = true → b = !a ∧ cout = cin) := by
-  sorry
-
--- trivial
-theorem shiftedWire_asymmetric_branch {u0 u1 u2 : Bool} (h : inTetrahedron u0 u1 u2 = true) :
-    (u0 = true → u1 = false ∧ u2 = false) ∧
-    (u0 = false → inTriangle u1 u2 = true) := by
-  sorry
-
 abbrev TraceVec (sys : ArxGf2System) := Fin sys.nCols → ZMod 2
 abbrev WireSubspace (sys : ArxGf2System) := Submodule (ZMod 2) (TraceVec sys)
 
@@ -143,14 +126,6 @@ theorem exists_adaptive_xoroshiro_beats_static_polytope :
       t.leafCount < 3 ^ 3 * 2 ^ 34 := by
   sorry
 
--- trivial
-theorem inTetrahedron_iff_stanleyReisner (u0 u1 u2 : Bool) :
-    let x0 : ZMod 2 := if u0 then 1 else 0
-    let x1 : ZMod 2 := if u1 then 1 else 0
-    let x2 : ZMod 2 := if u2 then 1 else 0
-    inTetrahedron u0 u1 u2 = true ↔ x0 * x1 = 0 ∧ x0 * x2 = 0 ∧ x1 * x2 = 0 := by
-  sorry
-
 def constraintGuessVecs {k : Nat} : List (TetrahedronConstraint k) → List (Fin k → ZMod 2)
   | [] => []
   | .full f0 f1 f2 :: rest =>
@@ -207,14 +182,6 @@ theorem card_satisfiesPolytope_projChain_le_fib {k : Nat}
       Nat.fib (ys.length + 2) * 2 ^ (k - ys.length) := by
   sorry
 
--- trivial
-theorem rippleCarry2_propagate_tetrahedron (a0 b0 c0 a1 b1 : Bool) :
-    let c1 := fullAdderCarry a0 b0 c0
-    let c2 := fullAdderCarry a1 b1 c1
-    (a1 ^^ b1) = true →
-      inTetrahedron (a0 ^^ c2) (b0 ^^ c2) (c0 ^^ c2) = true := by
-  sorry
-
 -- clean induction/algebra
 theorem decorationSeed_mod_pow36_depends_only_on_low_next64
     (world chunkX chunkZ : u64) :
@@ -229,7 +196,7 @@ theorem decorationSeed_mod_pow36_depends_only_on_low_next64
       ((16 * chunkX * aLo + 16 * chunkZ * bLo) ^^^ world).setWidth 36 := by
   sorry
 
-def kMix2Inv   : u64 := 0x319642b2d24d8ec3
+def kMix2Inv : u64 := 0x319642b2d24d8ec3
 
 def mix64Ref (x : u64) : u64 :=
   let x := (x ^^^ (x >>> 30)) * kMix1
@@ -248,27 +215,11 @@ theorem kMix2_mul_inv : kMix2 * kMix2Inv = 1 := by
 theorem unxorshift31_xorshift31 (x : u64) : unxorshift31 (xorshift31 x) = x := by
   sorry
 
--- trivial
-theorem xorshift31_unxorshift31 (z : u64) : xorshift31 (unxorshift31 z) = z := by
-  sorry
-
--- trivial
-theorem xorshift31_upper31_eq (x2 : u64) :
-    (xorshift31 x2) >>> 33 = x2 >>> 33 := by
-  sorry
-
 -- clean induction/algebra
 theorem mix64_top27_collapse (x : u64) :
     let y1 := xorshift30 x
     let x2 := unxorshift31 (mix64Ref x)
     (x2 * kMix2Inv) >>> 37 = (y1 * kMix1) >>> 37 := by
-  sorry
-
--- clean induction/algebra
-theorem mix64_modular_proximity (x : u64) :
-    let y1 := xorshift30 x
-    let x2 := unxorshift31 (mix64Ref x)
-    Int.natAbs (((x2 * kMix2Inv).toNat : Int) - ((y1 * kMix1).toNat : Int)) < 2 ^ 37 := by
   sorry
 
 -- trivial
