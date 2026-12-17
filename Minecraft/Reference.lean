@@ -1,7 +1,5 @@
 module
 
-import Std.Tactic.BVDecide
-
 /-- Lean formulation of the WorldToDecoration
 https://github.com/pseudogravity/xoroshiro/blob/main/bounties/problem1-decorationwithcoords/worldtodecoration.cpp
 
