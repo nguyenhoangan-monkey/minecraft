@@ -216,7 +216,7 @@ by
 > [!WARNING]
 > **Why this node is back on the queue.** Read this before you do anything else:
 ```
-Ruled out a linear-plus-carry split of bit 33 and a column-slice decomposition. The next64 state update is GF(2)-linear, so the output bit is a linear form plus a carry, but no seed-column direction makes the row-difference derivative constant (mixed-second-derivative densities 108/256–147/256 on bits 44–62) and on a 16-bit column window both 8-bit halves have all 28 second differences nonzero. The cross term between the two 8-bit slices of a legal 9-bit column window is positive: at k=42, hBits=8, lBits=9, lowBits=0, Delta=128, E=145224 > E0+E1=140504 while E/(mn)=1.108 still meets the budget. Still open is an L2 estimate that uses the circuit and keeps the sum over rows outside the absolute value; the target was not refuted.
+Ruled out Weyl/column-difference triangle inequality, Parseval frequency averaging, row-halving reduction, and differential-bias refutation. Expanding E_Delta = m*n + sum_{delta!=0} F(delta) with |F(delta)| already fails at k=39, 256x4096 (o2[33], lowBits=0, Delta=1): 1 + sum|F|/(mn) = 7.3305 > 7 while signed E_Delta/(mn) = 1.0775, and the absolute sum scales as sqrt(n/m). Parseval over lBits gives average m*n across all frequencies but cannot isolate beta=0 without an affine phase symmetry; row-halving still leaves the hBits=8, lBits=51-k base case with 2^48 free lowBits. Adversarial scans (84,915 256x256 instances, max E/(mn)=1.7500; greedy 48-bit lowBits search, max 1.2876; 4M-seed differential biases on bits 56..63, all |mu|<=0.0011 within 2.2 sigma) and edge-case checks found no counterexample, and literature search confirms no provable discrepancy bound for SplitMix64/xoroshiro128++. Still open is a signed-sum cancellation theorem specific to the mix64-seeded xoroshiro128++ circuit that avoids taking absolute values over column differences or rows.
 ```
 
 ## 7. Established Findings
@@ -255,6 +255,9 @@ theorem linearForm_highBit_shift (chunkX chunkZ a b : u64) (k j : Nat)
     (hk : k ≤ 43) (hj : k + 4 < j) (hj64 : j < 64) :
     (16 * chunkX * a + 16 * chunkZ * b).getLsbD j =
       ((chunkX >>> k) * a + (chunkZ >>> k) * b).getLsbD (j - k - 4)
+theorem oddPair_bit1_eq_bit33 (w : u64) :
+    (decorationOddPair w).1.getLsbD 1 = (secondNext64 w).getLsbD 33 ∧
+      (decorationOddPair w).2.getLsbD 1 = (fourthNext64 w).getLsbD 33
 theorem reducedChunk_one_odd (chunkX chunkZ : u64) (k : Nat)
     (hk : k = min chunkX.ctz.toNat chunkZ.ctz.toNat) (hk_le : k ≤ 43) :
     k < 64 ∧ ((chunkX >>> k).toNat % 2 = 1 ∨ (chunkZ >>> k).toNat % 2 = 1)
@@ -305,8 +308,12 @@ theorem rowDiffEnergy_zero {p q : Nat}
     (S : Fin (2 ^ p) → Fin (2 ^ q) → ℝ)
     (hS : ∀ h l, S h l ^ 2 = 1) :
     rowDiffEnergy S 0 = ↑(2 ^ p) * ↑(2 ^ q) ^ 2
+theorem shiftLeft32_add_toNat_mod (u v : u64) :
+    ((u <<< 32) + v).toNat % 2 ^ 32 = v.toNat % 2 ^ 32
 theorem shiftLeft_mul {w : Nat} (x y : BitVec w) (n : Nat) :
     (x <<< n) * y = (x * y) <<< n
+theorem signExtend32_toNat_mod (x : BitVec 32) :
+    (x.signExtend 64).toNat % 2 ^ 32 = x.toNat
 theorem u64_lowMask_getLsbD_ge (n i : Nat) (x : BitVec 64) (hn : n < 64) (hi : n ≤ i) :
     (x &&& ((1#64 <<< n) - 1#64)).getLsbD i = false
 theorem u64_odd_of_shift_ctz (x : u64) (t : Nat)

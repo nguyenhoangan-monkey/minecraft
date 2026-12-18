@@ -520,3 +520,31 @@
   `2^32`, and the extra `BitVec` reduction modulo `2^64` does not change that
   residue. Route: `toNat_add`, `toNat_shiftLeft`, `mod_mod_of_dvd`. Not
   re-claimed. Nothing is held. The two energy bounds stay unclaimed.
+- [RESUME] Resumed work on `decorationSeedBitMatrix_columnGram_bound`. The request is to
+  prove the conjecture, and if a remaining subgoal stalls, to look for a concrete minimal
+  witness that the final rectangle inequality fails. A candidate must be checked against
+  `decorationSeedBitMatrix` before calling the statement false.
+- [DISPATCH] `1a4f9134-0032-4b0d-a59f-0b7d8c91d784` → `signExtend32_toNat_mod`, phase `formal`, role `lemma_proof_worker` (dispatch #2).
+- [DISPATCH] `18b35429-c4e2-4552-880d-8dc65bf9c0c2` → `shiftLeft32_add_toNat_mod`, phase `formal`, role `lemma_proof_worker` (dispatch #2).
+- [DISPATCH] `6c3bf078-1ae8-4fcd-834b-b00852126c63` → `bottomBit_rowEnergy`, phase `informal`, role `lemma_informal_prover` (dispatch #5).
+- [DISPATCH] `e86c6512-486f-4c44-b0da-7956eb831e60` → `higherBit_rowEnergy`, phase `informal`, role `lemma_informal_prover` (dispatch #3).
+- [RETURN] `18b35429-c4e2-4552-880d-8dc65bf9c0c2` recorded `submit` with an empty subgoal block on `shiftLeft32_add_toNat_mod`. Status `formal_proved` (axioms: `propext`).
+- [RETURN] `1a4f9134-0032-4b0d-a59f-0b7d8c91d784` recorded `submit` with an empty subgoal block on `signExtend32_toNat_mod`. Status `formal_proved` (axioms: `propext`, `Classical.choice`, `Quot.sound`). Parent `oddPair_bit1_eq_bit33` now has both children proved.
+- [RETURN] `6c3bf078-1ae8-4fcd-834b-b00852126c63` recorded `failed` on `bottomBit_rowEnergy` (claim released, returns to `informal`). Closed Weyl triangle-inequality expansion, column Walsh–Hadamard Parseval, and row-halving; adversarial/edge-case scan found no counterexample (max `E_Δ/(mn) = 1.7500` across 84,915 instances).
+- [RETURN] `e86c6512-486f-4c44-b0da-7956eb831e60` recorded `failed` on `higherBit_rowEnergy` (claim released, returns to `informal`). Closed row Walsh-Hadamard uniform bound (Route F) and column/2D Walsh triangle inequality (Route G); adversarial scans found no counterexample (`max E_Δ/(mn) = 1.5345`).
+- [DISPATCH] `9e4d6149-400d-43d9-a8dc-8014bb444285` → `bottomBit_rowEnergy`, phase `informal`, role `lemma_informal_prover` (dispatch #6).
+- [DISPATCH] `7a1fccfc-b53d-49a5-9d9f-f7165295d8c2` → `higherBit_rowEnergy`, phase `informal`, role `lemma_informal_prover` (dispatch #4).
+- [CRASH_RECOVERY: bottomBit_rowEnergy] Worker `9e4d6149-400d-43d9-a8dc-8014bb444285` terminated with `RESOURCE_EXHAUSTED (code 429): Individual quota reached`. Claim released.
+- [CRASH_RECOVERY: higherBit_rowEnergy] Worker `7a1fccfc-b53d-49a5-9d9f-f7165295d8c2` terminated with `RESOURCE_EXHAUSTED (code 429): Individual quota reached`. Claim released. Run paused cleanly with 0 stranded claims due to host subagent quota exhaustion (49h reset).
+- [LIBRARY] `signExtend32_toNat_mod`, `shiftLeft32_add_toNat_mod`, and the
+  `oddPair_bit1_eq_bit33` glue are in `Minecraft/Decoration/ColumnGram.lean`.
+  `nextLongJ` is `@[expose]`. `lake build Minecraft.Decoration.Conjectures` succeeds;
+  the only `sorry` is still `decorationSeedBitMatrix_columnGram_bound`.
+  `oddPair_bit1_eq_bit33` moved off `blocked` via `children_done`.
+- [SCAN] 408 legal windows, smallest first (`hBits = lBits = 8`, `k = 43`, `j = 48..63`,
+  five chunk pairs including `chunkZ = 0`, five low-bit patterns, plus `8×9` and `9×8`
+  at `k = 42`). No case has `T > 7mn(m+n)`. Worst ratio `T/bound = 0.144457`
+  (`T/random = 1.0112`) at `hBits = lBits = 8`, `k = 43`, `j = 61`,
+  `lowBits = 2^48 - 1`, `chunkX = 2^43`, `chunkZ = 2^44`, with 32849 ones out of 65536.
+  Lean `#eval` matches that window's world seed and bits `(h,l) = (0,0)`, `(0,2)`, `(12,7)`.
+  Not a counterexample. The two energy nodes stay unproved and unclaimed.

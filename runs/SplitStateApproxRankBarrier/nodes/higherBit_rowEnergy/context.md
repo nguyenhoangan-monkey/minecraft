@@ -218,7 +218,7 @@ by
 > [!WARNING]
 > **Why this node is back on the queue.** Read this before you do anything else:
 ```
-Per-row and column-block splits cannot reach the constant 7. A legal witness (k=43, hBits=lBits=8, j=49, lowBits=0, chunkX=2^43, chunkZ=2^44, Delta=236, h=12) has one column-sum square equal to 26.27 n, so a uniform bound of 7 n on every row is false, while the total energy on that Delta is still 1.31 mn. Cauchy-Schwarz across N column blocks multiplies the constant by N, and the diagonal term already forces each block constant to be at least 1. The odd-multiplier bit split and the addition-carry identity are true, but for both-odd chunks the carry ANF at r>=2 contains a1*b1, so the sign does not factor through signMatrix_rowColumn_invariant. Still open: a joint estimate of sum_h (sum_l D)^2 with the h-sum left outside the absolute value. Row-halving preserves 7 when the top bit of Delta is 0; the cross-half energy is numerically at most 1.7 mn, but the hBits=8 base with arbitrary columns is the same analytic problem, not a native_decide.
+Walsh-Hadamard routes in both row and column domains cannot reach constant 7. On the legal window k=43, hBits=lBits=8, j=49 (r=2), lowBits=0, chunkX=2^43, chunkZ=2^44: (F) by Parseval in h, E_Delta = (1/m) sum_{<alpha,Delta>=0} Chat(alpha)^2, but a uniform bound Chat(alpha)^2 <= 14 mn fails with max Chat(alpha)^2/(2mn) = 10.62 at Delta=236, alpha=84 and 17.72 at Delta=93, alpha=31; (G) in the column-Walsh basis, E_Delta = (1/n^2) sum_{beta,beta'} Psi(beta,beta'), whose absolute sum is 18.46 mn > 7 mn at Delta=236 (dual to Route D). Adversarial probes (zeroing low 48 bits of s or s+kGolden, 20 random lowBits across all 255 Delta, and high bits r in {32,33,59} with Delta=2^63,2^56) found no counterexample (all E_Delta <= 1.535 mn, biases <= 0.017). Still open is a circuit-level signed L2 quasi-randomness bound for mix64-seeded xoroshiro128++ on 16-bit affine windows, which is already required by the special case cX'=1, cZ'=0, r=2 (bit 34 of secondNext64).
 ```
 
 ## 7. Established Findings
@@ -237,6 +237,29 @@ Per-row and column-block splits cannot reach the constant 7. A legal witness (k=
 Already proved and callable as black-box signatures. Use them rather than re-proving or re-deriving:
 
 ```lean
+theorem decoration_energy_eq_linearForm (k : Nat) (lowBits chunkX chunkZ : u64)
+    (hk : k = min chunkX.ctz.toNat chunkZ.ctz.toNat)
+    (hBits lBits : Nat) (hsplit : hBits + lBits = 59 - k)
+    (hh : 8 ≤ hBits) (hl : 8 ≤ lBits)
+    (j : Nat) (hj_lo : 5 + k ≤ j) (hj_hi : j < 64)
+    (hworld : ∀ (h : Fin (2 ^ hBits)) (l : Fin (2 ^ lBits)),
+      (splitWorldSeed k hBits lBits lowBits h l).getLsbD j =
+        if j < 5 + k + lBits then l.val.testBit (j - 5 - k)
+        else h.val.testBit (j - 5 - k - lBits))
+    (hshift : ∀ a b : u64,
+      (16 * chunkX * a + 16 * chunkZ * b).getLsbD j =
+        ((chunkX >>> k) * a + (chunkZ >>> k) * b).getLsbD (j - k - 4))
+    (Δ : Fin (2 ^ hBits)) :
+    rowDiffEnergy (decorationSign k hBits lBits j lowBits chunkX chunkZ) Δ =
+      rowDiffEnergy (reducedLinearSign k hBits lBits j lowBits chunkX chunkZ) Δ
+theorem linearForm_highBit_shift (chunkX chunkZ a b : u64) (k j : Nat)
+    (hx : k ≤ chunkX.ctz.toNat) (hz : k ≤ chunkZ.ctz.toNat)
+    (hk : k ≤ 43) (hj : k + 4 < j) (hj64 : j < 64) :
+    (16 * chunkX * a + 16 * chunkZ * b).getLsbD j =
+      ((chunkX >>> k) * a + (chunkZ >>> k) * b).getLsbD (j - k - 4)
+theorem oddPair_bit1_eq_bit33 (w : u64) :
+    (decorationOddPair w).1.getLsbD 1 = (secondNext64 w).getLsbD 33 ∧
+      (decorationOddPair w).2.getLsbD 1 = (fourthNext64 w).getLsbD 33
 theorem reducedChunk_one_odd (chunkX chunkZ : u64) (k : Nat)
     (hk : k = min chunkX.ctz.toNat chunkZ.ctz.toNat) (hk_le : k ≤ 43) :
     k < 64 ∧ ((chunkX >>> k).toNat % 2 = 1 ∨ (chunkZ >>> k).toNat % 2 = 1)
@@ -244,6 +267,13 @@ theorem reducedSum_bit1_mod4 (cX' cZ' : u64)
     (hodd : cX'.toNat % 2 = 1 ∨ cZ'.toNat % 2 = 1) :
     ∃ σ : Bool, ∀ a b : u64, a.toNat % 2 = 1 → b.toNat % 2 = 1 →
       (cX' * a + cZ' * b).getLsbD 1 = (paritySelectBit cX' cZ' a b ^^ σ)
+theorem rowGram_xor_decomposition {p q : Nat}
+    (S : Fin (2 ^ p) → Fin (2 ^ q) → ℝ)
+    (hS : ∀ h l, S h l ^ 2 = 1) :
+    rowDiffEnergy S 0 = ↑(2 ^ p) * ↑(2 ^ q) ^ 2 ∧
+      (∑ Δ : Fin (2 ^ p), rowDiffEnergy S Δ) = rectangleForm S ∧
+      rectangleForm S = rowDiffEnergy S 0 +
+        ∑ Δ ∈ (Finset.univ : Finset (Fin (2 ^ p))).erase 0, rowDiffEnergy S Δ
 theorem signMatrix_rowColumn_invariant {p q : Nat}
     (S : Fin (2 ^ p) → Fin (2 ^ q) → ℝ)
     (hS : ∀ h l, S h l ^ 2 = 1)
@@ -258,13 +288,34 @@ theorem splitWorldSeed_bit_splits (k hBits lBits j : Nat) (lowBits : u64)
     (splitWorldSeed k hBits lBits lowBits h l).getLsbD j =
       if j < 5 + k + lBits then l.val.testBit (j - 5 - k)
       else h.val.testBit (j - 5 - k - lBits)
+theorem decorationSign_eq_neg_world_mul_linear (k hBits lBits j : Nat) (lowBits chunkX chunkZ : u64)
+    (hshift : ∀ a b : u64,
+      (16 * chunkX * a + 16 * chunkZ * b).getLsbD j =
+        ((chunkX >>> k) * a + (chunkZ >>> k) * b).getLsbD (j - k - 4))
+    (h : Fin (2 ^ hBits)) (l : Fin (2 ^ lBits)) :
+    decorationSign k hBits lBits j lowBits chunkX chunkZ h l =
+      - bitSign ((splitWorldSeed k hBits lBits lowBits h l).getLsbD j) *
+        reducedLinearSign k hBits lBits j lowBits chunkX chunkZ h l
 theorem rectangleForm_eq_rowInner {p q : Nat}
     (S : Fin (2 ^ p) → Fin (2 ^ q) → ℝ) :
     rectangleForm S =
       ∑ h : Fin (2 ^ p), ∑ h' : Fin (2 ^ p),
         (∑ l : Fin (2 ^ q), S h l * S h' l) ^ 2
+theorem rowDiffEnergy_sum_eq_rowInner {p q : Nat}
+    (S : Fin (2 ^ p) → Fin (2 ^ q) → ℝ) :
+    (∑ Δ : Fin (2 ^ p), rowDiffEnergy S Δ) =
+      ∑ h : Fin (2 ^ p), ∑ h' : Fin (2 ^ p),
+        (∑ l : Fin (2 ^ q), S h l * S h' l) ^ 2
+theorem rowDiffEnergy_zero {p q : Nat}
+    (S : Fin (2 ^ p) → Fin (2 ^ q) → ℝ)
+    (hS : ∀ h l, S h l ^ 2 = 1) :
+    rowDiffEnergy S 0 = ↑(2 ^ p) * ↑(2 ^ q) ^ 2
+theorem shiftLeft32_add_toNat_mod (u v : u64) :
+    ((u <<< 32) + v).toNat % 2 ^ 32 = v.toNat % 2 ^ 32
 theorem shiftLeft_mul {w : Nat} (x y : BitVec w) (n : Nat) :
     (x <<< n) * y = (x * y) <<< n
+theorem signExtend32_toNat_mod (x : BitVec 32) :
+    (x.signExtend 64).toNat % 2 ^ 32 = x.toNat
 theorem u64_lowMask_getLsbD_ge (n i : Nat) (x : BitVec 64) (hn : n < 64) (hi : n ≤ i) :
     (x &&& ((1#64 <<< n) - 1#64)).getLsbD i = false
 theorem u64_odd_of_shift_ctz (x : u64) (t : Nat)
@@ -273,6 +324,8 @@ theorem u64_odd_of_shift_ctz (x : u64) (t : Nat)
 theorem u64_shiftedField_getLsbD (shift width j v : Nat) (hv : v < 2 ^ width) (hj : j < 64) :
     (BitVec.ofNat 64 v <<< shift).getLsbD j =
       (decide (shift ≤ j) && decide (j < shift + width) && v.testBit (j - shift))
+theorem ushiftRight_shiftLeft_of_le_ctz {w : Nat} (x : BitVec w) (k : Nat)
+    (hk : k ≤ x.ctz.toNat) : (x >>> k) <<< k = x
 ```
 
 ## How To Submit

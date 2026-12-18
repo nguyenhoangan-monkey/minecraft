@@ -38,7 +38,7 @@ public def xSetSeed (s : u64) : u64 × u64 :=
   set (lo, hi)
   return result
 
-public def nextLongJ : StateM (u64 × u64) u64 := do
+@[expose] public def nextLongJ : StateM (u64 × u64) u64 := do
   let hi32 := (← next64) >>> 32 |>.truncate 32
   let lo32 := (← next64) >>> 32 |>.truncate 32
   return (hi32.signExtend 64 <<< 32) + lo32.signExtend 64

@@ -892,3 +892,105 @@ by
                 reducedLinearSign k hBits lBits j lowBits chunkX chunkZ h l := by
               rfl
 
+public theorem signExtend32_toNat_mod (x : BitVec 32) :
+    (x.signExtend 64).toNat % 2 ^ 32 = x.toNat :=
+by
+  rw [BitVec.toNat_signExtend, BitVec.toNat_setWidth_of_le (by decide : 32 ≤ 64)]
+  have hlt : x.toNat < 2 ^ 32 := x.isLt
+  cases x.msb
+  · simp only [Bool.false_eq_true, ↓reduceIte, Nat.add_zero]
+    exact Nat.mod_eq_of_lt hlt
+  · simp only [↓reduceIte]
+    have hdiff : 2 ^ 64 - 2 ^ 32 = 2 ^ 32 * (2 ^ 32 - 1) := by
+      have hpow : 2 ^ 64 = 2 ^ 32 * 2 ^ 32 := by
+        rw [← Nat.pow_add]
+      rw [Nat.mul_sub_left_distrib, Nat.mul_one, ← hpow]
+    rw [hdiff, Nat.add_mul_mod_self_left]
+    exact Nat.mod_eq_of_lt hlt
+
+public theorem shiftLeft32_add_toNat_mod (u v : u64) :
+    ((u <<< 32) + v).toNat % 2 ^ 32 = v.toNat % 2 ^ 32 :=
+by
+  have hdiv : 2 ^ 32 ∣ 2 ^ 64 := Nat.pow_dvd_pow 2 (by decide)
+  have hshift : (u <<< 32).toNat % 2 ^ 32 = 0 := by
+    rw [BitVec.toNat_shiftLeft, Nat.shiftLeft_eq, Nat.mod_mod_of_dvd _ hdiv, Nat.mul_mod_left]
+  rw [BitVec.toNat_add, Nat.mod_mod_of_dvd _ hdiv, Nat.add_mod, hshift, Nat.zero_add, Nat.mod_mod]
+
+public theorem oddPair_bit1_eq_bit33 (w : u64) :
+    (decorationOddPair w).1.getLsbD 1 = (secondNext64 w).getLsbD 33 ∧
+      (decorationOddPair w).2.getLsbD 1 = (fourthNext64 w).getLsbD 33 :=
+by
+  
+  have hhigh (o : u64) :
+      ((o >>> 32).truncate 32).getLsbD 1 = o.getLsbD 33 := by
+    rw [BitVec.truncate_eq_setWidth, BitVec.getLsbD_setWidth, BitVec.getLsbD_ushiftRight]
+    rw [decide_eq_true (by decide : (1 : Nat) < 32), Bool.true_and]
+  
+  have hor (x : u64) : (x ||| (1 : u64)).getLsbD 1 = x.getLsbD 1 := by
+    rw [BitVec.getLsbD_or]
+    have hone : (1 : u64).getLsbD 1 = false := by
+      rw [show (1 : u64) = 1#64 from rfl, BitVec.getLsbD_one]
+      rw [decide_eq_true (by decide : (0 : Nat) < 64)]
+      rw [decide_eq_false (by decide : ¬ (1 : Nat) = 0), Bool.and_false]
+    rw [hone, Bool.or_false]
+  
+  have hpack (a b : u64) :
+      ((((a >>> 32).truncate 32).signExtend 64 <<< 32) +
+          ((b >>> 32).truncate 32).signExtend 64).getLsbD 1 =
+        b.getLsbD 33 := by
+    have hmod :
+        ((((a >>> 32).truncate 32).signExtend 64 <<< 32) +
+            ((b >>> 32).truncate 32).signExtend 64).toNat % 2 ^ 32 =
+          ((b >>> 32).truncate 32).toNat := by
+      rw [shiftLeft32_add_toNat_mod, signExtend32_toNat_mod]
+    conv_lhs => rw [← BitVec.testBit_toNat]
+    have hbit :
+        ((((a >>> 32).truncate 32).signExtend 64 <<< 32) +
+            ((b >>> 32).truncate 32).signExtend 64).toNat.testBit 1 =
+          ((b >>> 32).truncate 32).getLsbD 1 := by
+      have hcong := congrArg (fun n => n.testBit 1) hmod
+      rw [Nat.testBit_mod_two_pow] at hcong
+      rw [decide_eq_true (by decide : (1 : Nat) < 32), Bool.true_and,
+        BitVec.testBit_toNat] at hcong
+      exact hcong
+    rw [hbit, hhigh b]
+  
+  
+  
+  
+  
+  let s0 : u64 × u64 := xSetSeed w
+  let o1 : u64 := (next64.run s0).1
+  let s1 : u64 × u64 := (next64.run s0).2
+  let o2 : u64 := (next64.run s1).1
+  let s2 : u64 × u64 := (next64.run s1).2
+  let o3 : u64 := (next64.run s2).1
+  let s3 : u64 × u64 := (next64.run s2).2
+  let o4 : u64 := (next64.run s3).1
+  let pack (a b : u64) : u64 :=
+    (((a >>> 32).truncate 32).signExtend 64 <<< 32) +
+      ((b >>> 32).truncate 32).signExtend 64
+  have hsecond : secondNext64 w = o2 := by
+    unfold secondNext64
+    rfl
+  have hfourth : fourthNext64 w = o4 := by
+    unfold fourthNext64
+    rfl
+  have hdec1 : (decorationOddPair w).1 = pack o1 o2 ||| (1 : u64) := by
+    unfold decorationOddPair nextLongJ
+    rfl
+  have hdec2 : (decorationOddPair w).2 = pack o3 o4 ||| (1 : u64) := by
+    unfold decorationOddPair nextLongJ
+    rfl
+  refine ⟨?_, ?_⟩
+  · calc (decorationOddPair w).1.getLsbD 1
+        = (pack o1 o2 ||| (1 : u64)).getLsbD 1 := by rw [hdec1]
+      _ = (pack o1 o2).getLsbD 1 := hor _
+      _ = o2.getLsbD 33 := hpack o1 o2
+      _ = (secondNext64 w).getLsbD 33 := by rw [← hsecond]
+  · calc (decorationOddPair w).2.getLsbD 1
+        = (pack o3 o4 ||| (1 : u64)).getLsbD 1 := by rw [hdec2]
+      _ = (pack o3 o4).getLsbD 1 := hor _
+      _ = o4.getLsbD 33 := hpack o3 o4
+      _ = (fourthNext64 w).getLsbD 33 := by rw [← hfourth]
+
