@@ -23,7 +23,7 @@ steps through an orthonormal frame of that space bound the correlation by `T`, s
 forces `rank B` to be large.
 -/
 
-public def splitWorldSeed (k hBits lBits : Nat) (lowBits : u64)
+@[expose] public def splitWorldSeed (k hBits lBits : Nat) (lowBits : u64)
     (h : Fin (2 ^ hBits)) (l : Fin (2 ^ lBits)) : u64 :=
   (lowBits &&& ((1#64 <<< (5 + k)) - 1#64)) |||
   (BitVec.ofNat 64 l.val <<< (5 + k)) |||

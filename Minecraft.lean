@@ -5,6 +5,8 @@ public import Minecraft.Decoration.CardPolytopeProjChain
 public import Minecraft.Decoration.PolytopeVolumeConservation
 public import Minecraft.Decoration.SeedSpace
 public import Minecraft.Decoration.SplitStateApproxRankBarrier
+public import Minecraft.Decoration.ColumnGram
+public import Minecraft.Decoration.Conjectures
 public import Minecraft.Reconstructor
 public import Minecraft.Reference
 public import Minecraft.Xoroshiro.Circuit.Codegen

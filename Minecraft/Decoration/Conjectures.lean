@@ -1,11 +1,14 @@
-import Minecraft.Decoration.SplitStateApproxRankBarrier
+module
+
+public import Minecraft.Decoration.SplitStateApproxRankBarrier
+public import Minecraft.Decoration.ColumnGram
 
 /-- **Rectangle quasi-randomness of a decoration-seed bit (open).** The sign matrix of bit `j`
 has at most `7 m n (m + n)` signed rectangles, about seven times the count for a uniformly random
 sign matrix. Computed instances give ratios between `0.99` and `1.02` of the random value, but no
 proof is known: a structural argument would need a quasi-randomness theorem for the mix64-seeded
 xoroshiro128++ output, and a computational one would have to visit all `2 ^ 64` world seeds. -/
-theorem decorationSeedBitMatrix_columnGram_bound
+public theorem decorationSeedBitMatrix_columnGram_bound
     (k : Nat) (lowBits chunkX chunkZ : u64)
     (hk : k = min chunkX.ctz.toNat chunkZ.ctz.toNat)
     (hBits lBits : Nat) (hsplit : hBits + lBits = 59 - k)
@@ -18,7 +21,7 @@ theorem decorationSeedBitMatrix_columnGram_bound
 
 /-- The split-state approximate-rank barrier, conditional on the rectangle bound above: every
 matrix within `1/3` of the bit-`j` matrix has rank at least `min(2^hBits, 2^lBits)^(1/4)`. -/
-theorem splitState_approxRank_barrier_conjecture
+public theorem splitState_approxRank_barrier_conjecture
     (k : Nat) (lowBits chunkX chunkZ : u64)
     (hk : k = min chunkX.ctz.toNat chunkZ.ctz.toNat)
     (hBits lBits : Nat) (hsplit : hBits + lBits = 59 - k)
