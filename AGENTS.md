@@ -4,7 +4,7 @@ Read [README.md](README.md) first, then [Minecraft.Decoration.SeedSpace](Minecra
 
 Shorter or faster code is not an improvement if it makes the proof harder to follow.
 
-The decoration rectangle-bound run is [runs/SplitStateApproxRankBarrier](runs/SplitStateApproxRankBarrier): `problem.lean` is the working statement, `orchestrator_log.md` is the dispatch log, and each `nodes/<id>/context.md` is that node's briefing. `higherBit_rowEnergy` and `bottomBit_rowEnergy` stay idle until explicitly resumed. Provers use [.claude/skills/lemma-mathlib-search](.claude/skills/lemma-mathlib-search/SKILL.md) and [.claude/skills/lemma-mathlib-tactics](.claude/skills/lemma-mathlib-tactics/SKILL.md). Role prompts are in [.claude/agents](.claude/agents) (`orchestrator-lemma`, `lemma-informal-prover`, `lemma-proof-worker`, `lemma-decomposition-reviewer`, `lemma-proof-verifier`).
+The decoration rectangle-bound run is [runs/SplitStateApproxRankBarrier](runs/SplitStateApproxRankBarrier): `problem.lean` is the working statement, `orchestrator_log.md` is the dispatch log, and each `nodes/<id>/context.md` is that node's briefing. `higherBit_rowEnergy` and `bottomBit_rowEnergy` stay idle until explicitly resumed. Provers use [.claude/skills/lemma-mathlib-search](.claude/skills/lemma-mathlib-search/SKILL.md) and [.claude/skills/lemma-mathlib-tactics](.claude/skills/lemma-mathlib-tactics/SKILL.md). A stalled rectangle bound is checked with [.claude/skills/decoration-rectangle-counterexample](.claude/skills/decoration-rectangle-counterexample/SKILL.md) before any Lean disproof. Role prompts are in [.claude/agents](.claude/agents) (`orchestrator-lemma`, `lemma-informal-prover`, `lemma-proof-worker`, `lemma-decomposition-reviewer`, `lemma-proof-verifier`).
 
 ## Proof Style
 
