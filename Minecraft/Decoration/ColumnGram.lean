@@ -630,3 +630,265 @@ by
   rw [hbit, hsum4, hφ, hσeq]
   exact hclose
 
+public theorem decorationSign_eq_neg_world_mul_linear (k hBits lBits j : Nat) (lowBits chunkX chunkZ : u64)
+    (hshift : ∀ a b : u64,
+      (16 * chunkX * a + 16 * chunkZ * b).getLsbD j =
+        ((chunkX >>> k) * a + (chunkZ >>> k) * b).getLsbD (j - k - 4))
+    (h : Fin (2 ^ hBits)) (l : Fin (2 ^ lBits)) :
+    decorationSign k hBits lBits j lowBits chunkX chunkZ h l =
+      - bitSign ((splitWorldSeed k hBits lBits lowBits h l).getLsbD j) *
+        reducedLinearSign k hBits lBits j lowBits chunkX chunkZ h l :=
+by
+  set w := splitWorldSeed k hBits lBits lowBits h l with hw
+  
+  have hsign :
+      decorationSign k hBits lBits j lowBits chunkX chunkZ h l =
+        bitSign ((decorationSeed w chunkX chunkZ).getLsbD j) := by
+    simp only [decorationSign, decorationSeedBitMatrix, bitSign, hw]
+  
+  
+  
+  let s0 := xSetSeed w
+  let a0 := (nextLongJ s0).1
+  let s1 := (nextLongJ s0).2
+  let b0 := (nextLongJ s1).1
+  have hpair : decorationOddPair w = (a0 ||| 1, b0 ||| 1) := rfl
+  have hseed :
+      decorationSeed w chunkX chunkZ =
+        (16 * chunkX * (a0 ||| 1) + 16 * chunkZ * (b0 ||| 1)) ^^^ w := rfl
+  
+  have hxor (b1 b2 : Bool) : bitSign (b1 ^^ b2) = -(bitSign b1 * bitSign b2) := by
+    cases b1 <;> cases b2 <;> simp only [bitSign, Bool.xor] <;> norm_num
+  
+  have hlin :
+      bitSign ((16 * chunkX * (decorationOddPair w).1 +
+          16 * chunkZ * (decorationOddPair w).2).getLsbD j) =
+        reducedLinearSign k hBits lBits j lowBits chunkX chunkZ h l := by
+    unfold reducedLinearSign
+    apply congrArg bitSign
+    rw [hshift (decorationOddPair w).1 (decorationOddPair w).2]
+    unfold reducedLinearBit
+    rw [hw]
+  calc
+    decorationSign k hBits lBits j lowBits chunkX chunkZ h l
+        = bitSign ((decorationSeed w chunkX chunkZ).getLsbD j) := hsign
+    _ = bitSign (((16 * chunkX * (decorationOddPair w).1 +
+          16 * chunkZ * (decorationOddPair w).2).getLsbD j) ^^ w.getLsbD j) := by
+          rw [hseed, BitVec.getLsbD_xor, hpair]
+    _ = - (bitSign ((16 * chunkX * (decorationOddPair w).1 +
+          16 * chunkZ * (decorationOddPair w).2).getLsbD j) *
+          bitSign (w.getLsbD j)) := hxor _ _
+    _ = - (reducedLinearSign k hBits lBits j lowBits chunkX chunkZ h l *
+          bitSign (w.getLsbD j)) := by rw [hlin]
+    _ = reducedLinearSign k hBits lBits j lowBits chunkX chunkZ h l *
+          (- bitSign (w.getLsbD j)) := by rw [← mul_neg]
+    _ = (- bitSign (w.getLsbD j)) *
+          reducedLinearSign k hBits lBits j lowBits chunkX chunkZ h l := by
+          rw [mul_comm]
+
+public theorem decoration_energy_eq_linearForm (k : Nat) (lowBits chunkX chunkZ : u64)
+    (hk : k = min chunkX.ctz.toNat chunkZ.ctz.toNat)
+    (hBits lBits : Nat) (hsplit : hBits + lBits = 59 - k)
+    (hh : 8 ≤ hBits) (hl : 8 ≤ lBits)
+    (j : Nat) (hj_lo : 5 + k ≤ j) (hj_hi : j < 64)
+    (hworld : ∀ (h : Fin (2 ^ hBits)) (l : Fin (2 ^ lBits)),
+      (splitWorldSeed k hBits lBits lowBits h l).getLsbD j =
+        if j < 5 + k + lBits then l.val.testBit (j - 5 - k)
+        else h.val.testBit (j - 5 - k - lBits))
+    (hshift : ∀ a b : u64,
+      (16 * chunkX * a + 16 * chunkZ * b).getLsbD j =
+        ((chunkX >>> k) * a + (chunkZ >>> k) * b).getLsbD (j - k - 4))
+    (Δ : Fin (2 ^ hBits)) :
+    rowDiffEnergy (decorationSign k hBits lBits j lowBits chunkX chunkZ) Δ =
+      rowDiffEnergy (reducedLinearSign k hBits lBits j lowBits chunkX chunkZ) Δ :=
+by
+  have _ := hk
+  have _ := hsplit
+  have _ := hh
+  have _ := hl
+  have _ := hj_lo
+  have _ := hj_hi
+  
+  have hbitSq (b : Bool) : bitSign b ^ 2 = 1 := by
+    cases b <;> simp only [bitSign] <;> norm_num
+  have hnegSq (b : Bool) : (-bitSign b) ^ 2 = 1 := by
+    rw [neg_sq]
+    exact hbitSq b
+  have hSlin :
+      ∀ h l, reducedLinearSign k hBits lBits j lowBits chunkX chunkZ h l ^ 2 = 1 := by
+    intro h l
+    simpa only [reducedLinearSign] using hbitSq _
+  
+  
+  
+  
+  have signMatrix_rowColumn_invariant {p q : Nat}
+      (S : Fin (2 ^ p) → Fin (2 ^ q) → ℝ)
+      (hS : ∀ h l, S h l ^ 2 = 1)
+      (σ : Fin (2 ^ p) → ℝ) (τ : Fin (2 ^ q) → ℝ)
+      (hσ : ∀ h, σ h ^ 2 = 1) (hτ : ∀ l, τ l ^ 2 = 1) :
+      (∀ Δ, rowDiffEnergy (fun h l => σ h * τ l * S h l) Δ = rowDiffEnergy S Δ) ∧
+        rectangleForm (fun h l => σ h * τ l * S h l) = rectangleForm S := by
+    have _ := hS
+    have row_inner_scale (h₁ h₂ : Fin (2 ^ p)) :
+        (∑ l : Fin (2 ^ q), (σ h₁ * τ l * S h₁ l) * (σ h₂ * τ l * S h₂ l)) =
+          (σ h₁ * σ h₂) * ∑ l : Fin (2 ^ q), S h₁ l * S h₂ l := by
+      have hpoint : ∀ l : Fin (2 ^ q),
+          (σ h₁ * τ l * S h₁ l) * (σ h₂ * τ l * S h₂ l) =
+            (σ h₁ * σ h₂) * (S h₁ l * S h₂ l) := by
+        intro l
+        have hτl : τ l * τ l = 1 := by
+          rw [← pow_two]
+          exact hτ l
+        calc
+          (σ h₁ * τ l * S h₁ l) * (σ h₂ * τ l * S h₂ l)
+              = (σ h₁ * σ h₂) * ((τ l * τ l) * (S h₁ l * S h₂ l)) := by ring
+          _ = (σ h₁ * σ h₂) * (1 * (S h₁ l * S h₂ l)) := by rw [hτl]
+          _ = (σ h₁ * σ h₂) * (S h₁ l * S h₂ l) := by rw [one_mul]
+      refine Eq.trans (Finset.sum_congr rfl fun l _ => hpoint l) ?_
+      rw [← Finset.mul_sum]
+    have column_inner_scale (l₁ l₂ : Fin (2 ^ q)) :
+        (∑ h : Fin (2 ^ p), (σ h * τ l₁ * S h l₁) * (σ h * τ l₂ * S h l₂)) =
+          (τ l₁ * τ l₂) * ∑ h : Fin (2 ^ p), S h l₁ * S h l₂ := by
+      have hpoint : ∀ h : Fin (2 ^ p),
+          (σ h * τ l₁ * S h l₁) * (σ h * τ l₂ * S h l₂) =
+            (τ l₁ * τ l₂) * (S h l₁ * S h l₂) := by
+        intro h
+        have hσh : σ h * σ h = 1 := by
+          rw [← pow_two]
+          exact hσ h
+        calc
+          (σ h * τ l₁ * S h l₁) * (σ h * τ l₂ * S h l₂)
+              = (σ h * σ h) * ((τ l₁ * τ l₂) * (S h l₁ * S h l₂)) := by ring
+          _ = 1 * ((τ l₁ * τ l₂) * (S h l₁ * S h l₂)) := by rw [hσh]
+          _ = (τ l₁ * τ l₂) * (S h l₁ * S h l₂) := by rw [one_mul]
+      refine Eq.trans (Finset.sum_congr rfl fun h _ => hpoint h) ?_
+      rw [← Finset.mul_sum]
+    refine And.intro ?_ ?_
+    · intro Δ
+      unfold rowDiffEnergy
+      apply Finset.sum_congr rfl
+      intro h _
+      rw [row_inner_scale h (finXor h Δ)]
+      calc
+        ((σ h * σ (finXor h Δ)) *
+            ∑ l : Fin (2 ^ q), S h l * S (finXor h Δ) l) ^ 2
+            = (σ h * σ (finXor h Δ)) ^ 2 *
+                (∑ l : Fin (2 ^ q), S h l * S (finXor h Δ) l) ^ 2 := by
+              rw [mul_pow]
+        _ = (σ h ^ 2 * σ (finXor h Δ) ^ 2) *
+                (∑ l : Fin (2 ^ q), S h l * S (finXor h Δ) l) ^ 2 := by
+              rw [mul_pow]
+        _ = (1 * 1) *
+                (∑ l : Fin (2 ^ q), S h l * S (finXor h Δ) l) ^ 2 := by
+              rw [hσ h, hσ (finXor h Δ)]
+        _ = 1 * (∑ l : Fin (2 ^ q), S h l * S (finXor h Δ) l) ^ 2 := by
+              rw [one_mul]
+        _ = (∑ l : Fin (2 ^ q), S h l * S (finXor h Δ) l) ^ 2 := by
+              rw [one_mul]
+    · unfold rectangleForm
+      apply Finset.sum_congr rfl
+      intro l _
+      apply Finset.sum_congr rfl
+      intro l' _
+      rw [column_inner_scale l l']
+      calc
+        ((τ l * τ l') * ∑ h : Fin (2 ^ p), S h l * S h l') ^ 2
+            = (τ l * τ l') ^ 2 * (∑ h : Fin (2 ^ p), S h l * S h l') ^ 2 := by
+              rw [mul_pow]
+        _ = (τ l ^ 2 * τ l' ^ 2) * (∑ h : Fin (2 ^ p), S h l * S h l') ^ 2 := by
+              rw [mul_pow]
+        _ = (1 * 1) * (∑ h : Fin (2 ^ p), S h l * S h l') ^ 2 := by
+              rw [hτ l, hτ l']
+        _ = 1 * (∑ h : Fin (2 ^ p), S h l * S h l') ^ 2 := by
+              rw [one_mul]
+        _ = (∑ h : Fin (2 ^ p), S h l * S h l') ^ 2 := by
+              rw [one_mul]
+  
+  suffices
+      ∃ (σ : Fin (2 ^ hBits) → ℝ) (τ : Fin (2 ^ lBits) → ℝ),
+        (∀ h, σ h ^ 2 = 1) ∧
+        (∀ l, τ l ^ 2 = 1) ∧
+          decorationSign k hBits lBits j lowBits chunkX chunkZ =
+            fun h l =>
+              σ h * τ l *
+                reducedLinearSign k hBits lBits j lowBits chunkX chunkZ h l by
+    obtain ⟨σ, τ, hσ, hτ, hfun⟩ := this
+    have hinv :=
+      (signMatrix_rowColumn_invariant
+        (reducedLinearSign k hBits lBits j lowBits chunkX chunkZ)
+        hSlin σ τ hσ hτ).1 Δ
+    rw [hfun]
+    exact hinv
+  by_cases hj : j < 5 + k + lBits
+  · 
+    refine ⟨fun _ => 1, fun l => - bitSign (l.val.testBit (j - 5 - k)), ?_, ?_, ?_⟩
+    · intro _
+      show (1 : ℝ) ^ 2 = 1
+      norm_num
+    · intro l
+      exact hnegSq (l.val.testBit (j - 5 - k))
+    · funext h l
+      have hpoint :=
+        decorationSign_eq_neg_world_mul_linear k hBits lBits j lowBits chunkX chunkZ
+          hshift h l
+      have hw : (splitWorldSeed k hBits lBits lowBits h l).getLsbD j =
+          l.val.testBit (j - 5 - k) := by
+        simpa [hj] using hworld h l
+      have hfactor :
+          - bitSign ((splitWorldSeed k hBits lBits lowBits h l).getLsbD j) =
+            (fun _ => (1 : ℝ)) h *
+              (fun l => - bitSign (l.val.testBit (j - 5 - k))) l := by
+        rw [hw]
+        show - bitSign (l.val.testBit (j - 5 - k)) =
+          1 * (- bitSign (l.val.testBit (j - 5 - k)))
+        rw [one_mul]
+      calc
+        decorationSign k hBits lBits j lowBits chunkX chunkZ h l
+            = - bitSign ((splitWorldSeed k hBits lBits lowBits h l).getLsbD j) *
+                reducedLinearSign k hBits lBits j lowBits chunkX chunkZ h l := by
+              exact hpoint
+          _ = ((fun _ => (1 : ℝ)) h *
+                (fun l => - bitSign (l.val.testBit (j - 5 - k))) l) *
+                reducedLinearSign k hBits lBits j lowBits chunkX chunkZ h l := by
+              rw [hfactor]
+          _ = (fun _ => (1 : ℝ)) h *
+                (fun l => - bitSign (l.val.testBit (j - 5 - k))) l *
+                reducedLinearSign k hBits lBits j lowBits chunkX chunkZ h l := by
+              rfl
+  · 
+    refine ⟨fun h => - bitSign (h.val.testBit (j - 5 - k - lBits)), fun _ => 1, ?_, ?_, ?_⟩
+    · intro h
+      exact hnegSq (h.val.testBit (j - 5 - k - lBits))
+    · intro _
+      show (1 : ℝ) ^ 2 = 1
+      norm_num
+    · funext h l
+      have hpoint :=
+        decorationSign_eq_neg_world_mul_linear k hBits lBits j lowBits chunkX chunkZ
+          hshift h l
+      have hw : (splitWorldSeed k hBits lBits lowBits h l).getLsbD j =
+          h.val.testBit (j - 5 - k - lBits) := by
+        simpa [hj] using hworld h l
+      have hfactor :
+          - bitSign ((splitWorldSeed k hBits lBits lowBits h l).getLsbD j) =
+            (fun h => - bitSign (h.val.testBit (j - 5 - k - lBits))) h *
+              (fun _ => (1 : ℝ)) l := by
+        rw [hw]
+        show - bitSign (h.val.testBit (j - 5 - k - lBits)) =
+          - bitSign (h.val.testBit (j - 5 - k - lBits)) * 1
+        rw [mul_one]
+      calc
+        decorationSign k hBits lBits j lowBits chunkX chunkZ h l
+            = - bitSign ((splitWorldSeed k hBits lBits lowBits h l).getLsbD j) *
+                reducedLinearSign k hBits lBits j lowBits chunkX chunkZ h l := by
+              exact hpoint
+          _ = ((fun h => - bitSign (h.val.testBit (j - 5 - k - lBits))) h *
+                (fun _ => (1 : ℝ)) l) *
+                reducedLinearSign k hBits lBits j lowBits chunkX chunkZ h l := by
+              rw [hfactor]
+          _ = (fun h => - bitSign (h.val.testBit (j - 5 - k - lBits))) h *
+                (fun _ => (1 : ℝ)) l *
+                reducedLinearSign k hBits lBits j lowBits chunkX chunkZ h l := by
+              rfl
+

@@ -29,7 +29,7 @@ forces `rank B` to be large.
   (BitVec.ofNat 64 l.val <<< (5 + k)) |||
   (BitVec.ofNat 64 h.val <<< (5 + k + lBits))
 
-public def decorationSeedBitMatrix (k hBits lBits j : Nat) (lowBits chunkX chunkZ : u64) :
+@[expose] public def decorationSeedBitMatrix (k hBits lBits j : Nat) (lowBits chunkX chunkZ : u64) :
     Matrix (Fin (2 ^ hBits)) (Fin (2 ^ lBits)) ℝ :=
   fun h l =>
     if (decorationSeed (splitWorldSeed k hBits lBits lowBits h l) chunkX chunkZ).getLsbD j
