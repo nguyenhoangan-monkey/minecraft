@@ -470,3 +470,53 @@
 - [PAUSE] Confirmed both energy nodes are unclaimed. `claim_next` will not
   be used while it only returns them. The odd-pair review remains the only
   held node; its children wait on that review.
+- [REVIEW] `bc-c90d70a2-f9cf-52ce-953c-7d14eab63561` recorded `approved` on
+  `oddPair_bit1_eq_bit33`. Node is `blocked`. Both children are strictly
+  easier: `signExtend32_toNat_mod` is one 32-bit word and one modulus, and
+  `shiftLeft32_add_toNat_mod` is a shift by 32 vanishing modulo `2^32`. The
+  glue uses each in the rewrite from bit 1 of `pack` to bit 33, then finishes
+  the OR and the four `next64` steps inline.
+- [DISPATCH] `bc-4017afe4-1755-5f28-aefa-a13f8c8ee355` → `decorationSeedBitMatrix_columnGram_bound`, phase
+  `review` (dispatch #7). Stall patrol. The scheduler held the subtree, so the
+  odd-pair children were not claimable. Reviewer is told the only stall is
+  the two paused energy nodes and not to retire the root split because of
+  them. `higherBit_rowEnergy` and `bottomBit_rowEnergy` were not claimed.
+- [RETURN] `bc-e55b26d7-47ff-5056-be59-61fd4ea02bf1` recorded `failed` on
+  `higherBit_rowEnergy` (2 dispatches / 2 actions). Phase is `informal` and
+  the claim is released. Target not refuted. On `k=43`, `hBits=lBits=8`,
+  `j=49`, `chunkX=2^43`, `chunkZ=2^44`, `Δ=236`, signed energy is `1.31 mn`
+  but `∑|Φ| = 18.88 mn`, and the largest off-diagonal `|Φ|` is `100`, above
+  both `√m = 16` and the triangle-inequality cap `6.02`. The eight weight-1
+  energies sum to `7.705 mn`. Still open: a signed bound on `∑ Φ` that keeps
+  the cancellation between column pairs. Not re-claimed. `bottomBit_rowEnergy`
+  stays idle too.
+- [PAUSE] Hard stop confirmed. Neither `higherBit_rowEnergy` nor
+  `bottomBit_rowEnergy` is held, and `claim_next` will not be used to pick
+  them. The only held node is the root stall review
+  `decorationSeedBitMatrix_columnGram_bound`. Odd-pair children wait on that
+  review.
+- [REVIEW] `bc-4017afe4-1755-5f28-aefa-a13f8c8ee355` recorded `approved` on
+  `decorationSeedBitMatrix_columnGram_bound` (dispatch #7). Node is `blocked`.
+  Stall patrol: the split matches the blueprint, the glue uses all ten
+  children, and eight are proved or carry the approved odd-pair split. The
+  only stalled children are the two paused energy bounds. Pausing them is not
+  a defect in the root split.
+- [DISPATCH] `bc-faf81d3f-ce09-595f-9117-2f0492e73eff` → `signExtend32_toNat_mod`, phase `informal` (dispatch #1).
+- [DISPATCH] `bc-b4599912-eb83-5d0a-9224-b98177b2179d` → `shiftLeft32_add_toNat_mod`, phase `informal`
+  (dispatch #1). No further claim: the next scheduler node would be a paused
+  energy bound.
+- [STOP] Dispatch loop stopped. No new claims. The two modulus planners are
+  still in informal with no action recorded, so nothing further could be
+  landed this turn. Their claims stay held.
+  `higherBit_rowEnergy` and `bottomBit_rowEnergy` stay unclaimed.
+- [RETURN] `bc-faf81d3f-ce09-595f-9117-2f0492e73eff` recorded `planned` on
+  `signExtend32_toNat_mod` (1 dispatch / 1 action). Phase is `formal`, no
+  child. `toNat_signExtend` adds `0` or `2^64 - 2^32`, both multiples of
+  `2^32`, so the residue is `x.toNat`. Not re-claimed: the dispatch loop is
+  stopped. `shiftLeft32_add_toNat_mod` is still held in informal.
+- [RETURN] `bc-b4599912-eb83-5d0a-9224-b98177b2179d` recorded `planned` on
+  `shiftLeft32_add_toNat_mod` (1 dispatch / 1 action). Phase is `formal`, no
+  child. A left shift by 32 is multiplication by `2^32`, so it is `0` modulo
+  `2^32`, and the extra `BitVec` reduction modulo `2^64` does not change that
+  residue. Route: `toNat_add`, `toNat_shiftLeft`, `mod_mod_of_dvd`. Not
+  re-claimed. Nothing is held. The two energy bounds stay unclaimed.

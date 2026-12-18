@@ -18,7 +18,7 @@ theorem decorationSeedBitMatrix_columnGram_bound
 ```
 
 > [!IMPORTANT]
-> **Why you were called: a prover just submitted this decomposition.** Nothing has been built on it — the children are held and none of them has run. Retiring it costs one planning pass and nothing else, so be demanding.
+> **Why you were called: this decomposition was approved before, and the branch under it has been re-planning itself since without closing anything — 4.0 planning attempts on its worst child branch, where a healthy branch is 1.** Work already exists below it. Retiring it now orphans that work, so default to `--action=approved` unless the split is actually wrong. Slowness is not wrongness; a hard problem taking a long time is the system working.
 
 ## 3. Parent Plan & Upstream Ancestry
 *This is a top-level root goal.*
@@ -26,6 +26,12 @@ theorem decorationSeedBitMatrix_columnGram_bound
 ## 5. Prior Attempt Diagnostics & History
 - **Proof Attempts**: 0
 - **Decomposition Attempts**: 1
+
+> [!WARNING]
+> **Why this node is back on the queue.** Read this before you do anything else:
+```
+The ten children match the blueprint, the glue applies each of them, and both analytic bounds are strictly easier than the rectangle estimate: one nonzero row-difference of a reduced circuit, with the world-seed xor, the shift, and the sum over differences removed. The algebraic children are bit or mod-4 identities, the crux stays in higherBit_rowEnergy, and the sign error in the xor homomorphism is a constant sign absorbed by signMatrix_rowColumn_invariant.
+```
 
 ## 8. Plan of Record
 - `nodes/decorationSeedBitMatrix_columnGram_bound/scratch/blueprint.md` holds the informal proof this node is being worked against.
@@ -267,20 +273,105 @@ by
 
 | Child | Status | Findings |
 |---|---|---|
-| `reducedChunk_one_odd` | formal_statement | `nodes/reducedChunk_one_odd/findings.md` |
-| `signMatrix_rowColumn_invariant` | formal_statement | `nodes/signMatrix_rowColumn_invariant/findings.md` |
-| `splitWorldSeed_bit_splits` | formal_statement | `nodes/splitWorldSeed_bit_splits/findings.md` |
-| `linearForm_highBit_shift` | formal_statement | `nodes/linearForm_highBit_shift/findings.md` |
-| `decoration_energy_eq_linearForm` | formal_statement | `nodes/decoration_energy_eq_linearForm/findings.md` |
-| `rowGram_xor_decomposition` | formal_statement | `nodes/rowGram_xor_decomposition/findings.md` |
-| `oddPair_bit1_eq_bit33` | formal_statement | `nodes/oddPair_bit1_eq_bit33/findings.md` |
-| `reducedSum_bit1_mod4` | formal_statement | `nodes/reducedSum_bit1_mod4/findings.md` |
+| `reducedChunk_one_odd` | formal_proved | `nodes/reducedChunk_one_odd/findings.md` |
+| `signMatrix_rowColumn_invariant` | formal_proved | `nodes/signMatrix_rowColumn_invariant/findings.md` |
+| `splitWorldSeed_bit_splits` | formal_proved | `nodes/splitWorldSeed_bit_splits/findings.md` |
+| `linearForm_highBit_shift` | formal_proved | `nodes/linearForm_highBit_shift/findings.md` |
+| `decoration_energy_eq_linearForm` | formal_proved | `nodes/decoration_energy_eq_linearForm/findings.md` |
+| `rowGram_xor_decomposition` | formal_proved | `nodes/rowGram_xor_decomposition/findings.md` |
+| `oddPair_bit1_eq_bit33` | formal_sketched | `nodes/oddPair_bit1_eq_bit33/findings.md` |
+| `reducedSum_bit1_mod4` | formal_proved | `nodes/reducedSum_bit1_mod4/findings.md` |
 | `bottomBit_rowEnergy` | formal_statement | `nodes/bottomBit_rowEnergy/findings.md` |
 | `higherBit_rowEnergy` | formal_statement | `nodes/higherBit_rowEnergy/findings.md` |
 
 ## 10. Reusable Proved Lemmas
 
-*Nothing proved elsewhere is in scope for this node yet.*
+Already proved and callable as black-box signatures. Use them rather than re-proving or re-deriving:
+
+```lean
+theorem decoration_energy_eq_linearForm (k : Nat) (lowBits chunkX chunkZ : u64)
+    (hk : k = min chunkX.ctz.toNat chunkZ.ctz.toNat)
+    (hBits lBits : Nat) (hsplit : hBits + lBits = 59 - k)
+    (hh : 8 ≤ hBits) (hl : 8 ≤ lBits)
+    (j : Nat) (hj_lo : 5 + k ≤ j) (hj_hi : j < 64)
+    (hworld : ∀ (h : Fin (2 ^ hBits)) (l : Fin (2 ^ lBits)),
+      (splitWorldSeed k hBits lBits lowBits h l).getLsbD j =
+        if j < 5 + k + lBits then l.val.testBit (j - 5 - k)
+        else h.val.testBit (j - 5 - k - lBits))
+    (hshift : ∀ a b : u64,
+      (16 * chunkX * a + 16 * chunkZ * b).getLsbD j =
+        ((chunkX >>> k) * a + (chunkZ >>> k) * b).getLsbD (j - k - 4))
+    (Δ : Fin (2 ^ hBits)) :
+    rowDiffEnergy (decorationSign k hBits lBits j lowBits chunkX chunkZ) Δ =
+      rowDiffEnergy (reducedLinearSign k hBits lBits j lowBits chunkX chunkZ) Δ
+theorem linearForm_highBit_shift (chunkX chunkZ a b : u64) (k j : Nat)
+    (hx : k ≤ chunkX.ctz.toNat) (hz : k ≤ chunkZ.ctz.toNat)
+    (hk : k ≤ 43) (hj : k + 4 < j) (hj64 : j < 64) :
+    (16 * chunkX * a + 16 * chunkZ * b).getLsbD j =
+      ((chunkX >>> k) * a + (chunkZ >>> k) * b).getLsbD (j - k - 4)
+theorem reducedChunk_one_odd (chunkX chunkZ : u64) (k : Nat)
+    (hk : k = min chunkX.ctz.toNat chunkZ.ctz.toNat) (hk_le : k ≤ 43) :
+    k < 64 ∧ ((chunkX >>> k).toNat % 2 = 1 ∨ (chunkZ >>> k).toNat % 2 = 1)
+theorem reducedSum_bit1_mod4 (cX' cZ' : u64)
+    (hodd : cX'.toNat % 2 = 1 ∨ cZ'.toNat % 2 = 1) :
+    ∃ σ : Bool, ∀ a b : u64, a.toNat % 2 = 1 → b.toNat % 2 = 1 →
+      (cX' * a + cZ' * b).getLsbD 1 = (paritySelectBit cX' cZ' a b ^^ σ)
+theorem rowGram_xor_decomposition {p q : Nat}
+    (S : Fin (2 ^ p) → Fin (2 ^ q) → ℝ)
+    (hS : ∀ h l, S h l ^ 2 = 1) :
+    rowDiffEnergy S 0 = ↑(2 ^ p) * ↑(2 ^ q) ^ 2 ∧
+      (∑ Δ : Fin (2 ^ p), rowDiffEnergy S Δ) = rectangleForm S ∧
+      rectangleForm S = rowDiffEnergy S 0 +
+        ∑ Δ ∈ (Finset.univ : Finset (Fin (2 ^ p))).erase 0, rowDiffEnergy S Δ
+theorem signMatrix_rowColumn_invariant {p q : Nat}
+    (S : Fin (2 ^ p) → Fin (2 ^ q) → ℝ)
+    (hS : ∀ h l, S h l ^ 2 = 1)
+    (σ : Fin (2 ^ p) → ℝ) (τ : Fin (2 ^ q) → ℝ)
+    (hσ : ∀ h, σ h ^ 2 = 1) (hτ : ∀ l, τ l ^ 2 = 1) :
+    (∀ Δ, rowDiffEnergy (fun h l => σ h * τ l * S h l) Δ = rowDiffEnergy S Δ) ∧
+      rectangleForm (fun h l => σ h * τ l * S h l) = rectangleForm S
+theorem splitWorldSeed_bit_splits (k hBits lBits j : Nat) (lowBits : u64)
+    (hsplit : hBits + lBits = 59 - k) (hh : 8 ≤ hBits) (hl : 8 ≤ lBits)
+    (hj_lo : 5 + k ≤ j) (hj_hi : j < 64)
+    (h : Fin (2 ^ hBits)) (l : Fin (2 ^ lBits)) :
+    (splitWorldSeed k hBits lBits lowBits h l).getLsbD j =
+      if j < 5 + k + lBits then l.val.testBit (j - 5 - k)
+      else h.val.testBit (j - 5 - k - lBits)
+theorem decorationSign_eq_neg_world_mul_linear (k hBits lBits j : Nat) (lowBits chunkX chunkZ : u64)
+    (hshift : ∀ a b : u64,
+      (16 * chunkX * a + 16 * chunkZ * b).getLsbD j =
+        ((chunkX >>> k) * a + (chunkZ >>> k) * b).getLsbD (j - k - 4))
+    (h : Fin (2 ^ hBits)) (l : Fin (2 ^ lBits)) :
+    decorationSign k hBits lBits j lowBits chunkX chunkZ h l =
+      - bitSign ((splitWorldSeed k hBits lBits lowBits h l).getLsbD j) *
+        reducedLinearSign k hBits lBits j lowBits chunkX chunkZ h l
+theorem rectangleForm_eq_rowInner {p q : Nat}
+    (S : Fin (2 ^ p) → Fin (2 ^ q) → ℝ) :
+    rectangleForm S =
+      ∑ h : Fin (2 ^ p), ∑ h' : Fin (2 ^ p),
+        (∑ l : Fin (2 ^ q), S h l * S h' l) ^ 2
+theorem rowDiffEnergy_sum_eq_rowInner {p q : Nat}
+    (S : Fin (2 ^ p) → Fin (2 ^ q) → ℝ) :
+    (∑ Δ : Fin (2 ^ p), rowDiffEnergy S Δ) =
+      ∑ h : Fin (2 ^ p), ∑ h' : Fin (2 ^ p),
+        (∑ l : Fin (2 ^ q), S h l * S h' l) ^ 2
+theorem rowDiffEnergy_zero {p q : Nat}
+    (S : Fin (2 ^ p) → Fin (2 ^ q) → ℝ)
+    (hS : ∀ h l, S h l ^ 2 = 1) :
+    rowDiffEnergy S 0 = ↑(2 ^ p) * ↑(2 ^ q) ^ 2
+theorem shiftLeft_mul {w : Nat} (x y : BitVec w) (n : Nat) :
+    (x <<< n) * y = (x * y) <<< n
+theorem u64_lowMask_getLsbD_ge (n i : Nat) (x : BitVec 64) (hn : n < 64) (hi : n ≤ i) :
+    (x &&& ((1#64 <<< n) - 1#64)).getLsbD i = false
+theorem u64_odd_of_shift_ctz (x : u64) (t : Nat)
+    (ht : t = x.ctz.toNat) (ht_lt : t < 64) :
+    (x >>> t).toNat % 2 = 1
+theorem u64_shiftedField_getLsbD (shift width j v : Nat) (hv : v < 2 ^ width) (hj : j < 64) :
+    (BitVec.ofNat 64 v <<< shift).getLsbD j =
+      (decide (shift ≤ j) && decide (j < shift + width) && v.testBit (j - shift))
+theorem ushiftRight_shiftLeft_of_le_ctz {w : Nat} (x : BitVec w) (k : Nat)
+    (hk : k ≤ x.ctz.toNat) : (x >>> k) <<< k = x
+```
 
 ## How To Submit
 
