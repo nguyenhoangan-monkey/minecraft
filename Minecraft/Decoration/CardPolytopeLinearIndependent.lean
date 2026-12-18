@@ -1,7 +1,7 @@
 module
 
 public import Mathlib.LinearAlgebra.LinearIndependent.Defs
-public import Minecraft.Xoroshiro.StateRecovery.Tetrahedron
+public import Minecraft.Xoroshiro.StateRecovery.Model
 
 import Mathlib.Data.BitVec
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas

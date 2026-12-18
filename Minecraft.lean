@@ -1,6 +1,10 @@
 module -- shake: keep-all -- deprecated_module: ignore
 
+public import Minecraft.Decoration.CardPolytopeLinearIndependent
+public import Minecraft.Decoration.CardPolytopeProjChain
+public import Minecraft.Decoration.PolytopeVolumeConservation
 public import Minecraft.Decoration.SeedSpace
+public import Minecraft.Decoration.SplitStateApproxRankBarrier
 public import Minecraft.Reconstructor
 public import Minecraft.Reference
 public import Minecraft.Xoroshiro.Circuit.Codegen

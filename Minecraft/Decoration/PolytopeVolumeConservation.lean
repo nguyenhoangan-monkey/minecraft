@@ -1,10 +1,8 @@
 module
 
-public import Mathlib.LinearAlgebra.Dimension.Finrank
 public import Minecraft.Xoroshiro.StateRecovery.Tetrahedron
 
 import Mathlib.FieldTheory.Finiteness
-import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 import Mathlib.LinearAlgebra.Matrix.Rank
 
 public abbrev TraceVec (sys : ArxGf2System) := Fin sys.nCols → ZMod 2

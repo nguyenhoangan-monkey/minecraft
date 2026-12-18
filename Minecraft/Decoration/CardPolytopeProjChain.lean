@@ -2,7 +2,7 @@ module
 
 public import Mathlib.Data.Nat.Fib.Basic
 public import Mathlib.LinearAlgebra.LinearIndependent.Defs
-public import Minecraft.Xoroshiro.StateRecovery.Tetrahedron
+public import Minecraft.Xoroshiro.StateRecovery.Model
 
 import Mathlib.FieldTheory.Finiteness
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas

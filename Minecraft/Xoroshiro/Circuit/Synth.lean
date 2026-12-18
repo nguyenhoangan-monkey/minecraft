@@ -1,6 +1,6 @@
 module
 
-public import Minecraft.Reconstructor
+public import Minecraft.Reference
 public import Minecraft.Xoroshiro.Circuit.IR
 
 

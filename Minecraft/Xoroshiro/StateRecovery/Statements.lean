@@ -1,8 +1,6 @@
 module
 
-public import Minecraft.Xoroshiro.StateRecovery.Definition
 public import Minecraft.Xoroshiro.StateRecovery.Model
-public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 
 open NNReal
 

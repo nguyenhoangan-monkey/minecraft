@@ -1,8 +1,8 @@
 module
 
-public import Mathlib.Data.Fintype.Card
 public import Mathlib.Data.FinEnum
-public import Cslib.Crypto.Primitives.PRG.Basic
+public import Cslib.Crypto.Primitives.PRG.Defs
+import Cslib.Crypto.Primitives.PRG.Basic
 
 public import Minecraft.Reference
 public import Minecraft.Reconstructor

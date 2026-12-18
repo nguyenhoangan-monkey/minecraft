@@ -18,14 +18,7 @@ Shorter or faster code is not an improvement if it makes the proof harder to fol
   - `dsimp only` dimension abbreviations before `Submodule.finrank_*` rewrites, and bind `have hstep : f (x :: xs) = ...` before rewriting inside `Module.finrank ↥(...)`.
   - Use `simp [..., hx]` instead of deprecated `if_pos` / `if_neg`.
   - Keep `private` definitions out of `public` signatures under `module`.
-
-## Difficulty Tiers & Open Problems
-
-- Work from `-- trivial` and `-- clean induction/algebra` up to `-- nontrivial`.
-- Skip `-- open problem` theorems unless explicitly instructed. When explicitly tasked with one:
-  1. Check for formal counterexamples or edge-case bugs in the statement first.
-  2. Otherwise, factor out and prove reusable Mathlib-level helper lemmas, then stop cleanly and report the exact remaining barrier instead of looping.
-
+  
 ## Documentation
 
 - Explain the mathematics in plain language: what a construction does, why a hypothesis matters, or the idea behind a non-obvious step. Document both directions of an `iff`. Do not restate the Lean signature or add "used by X" lists. Omit docstrings when there is nothing useful to add.
