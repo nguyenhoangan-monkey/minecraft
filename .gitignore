@@ -4,6 +4,27 @@
 **/.claude
 runs
 
+# Durable SplitState briefings and the LEAP skills/agents that read them.
+# Parent directories must be un-ignored before a nested file can be tracked.
+!runs/
+runs/*
+!runs/SplitStateApproxRankBarrier/
+runs/SplitStateApproxRankBarrier/*
+!runs/SplitStateApproxRankBarrier/problem.lean
+!runs/SplitStateApproxRankBarrier/orchestrator_log.md
+!runs/SplitStateApproxRankBarrier/nodes/
+runs/SplitStateApproxRankBarrier/nodes/*
+!runs/SplitStateApproxRankBarrier/nodes/*/
+runs/SplitStateApproxRankBarrier/nodes/*/*
+!runs/SplitStateApproxRankBarrier/nodes/*/context.md
+
+!.claude/
+.claude/*
+!.claude/skills/
+!.claude/skills/**
+!.claude/agents/
+!.claude/agents/**
+
 # Lake / Lean 4
 /.lake
 /build
