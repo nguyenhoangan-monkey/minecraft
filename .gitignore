@@ -1,11 +1,7 @@
 # macOS & AI tools
 .DS_Store
 .agents
-**/.claude/**
-!**/.claude/skills/
-!**/.claude/skills/**
-!**/.claude/agents/
-!**/.claude/agents/**
+.claude
 runs/*
 
 
