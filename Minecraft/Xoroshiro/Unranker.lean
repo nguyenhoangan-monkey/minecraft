@@ -143,22 +143,6 @@ public lemma eval_applyShears_eq (steps : List ShearStep) (a target : AffineBit 
 
 /-! ## BitVec Helpers, Permutations & Splitting -/
 
-def bvOfFn {n : Nat} (f : Fin n → Bool) : BitVec n :=
-  (BitVec.ofBoolListLE (List.ofFn f)).cast List.length_ofFn
-
-@[simp]
-lemma getLsbD_bvOfFn {n : Nat} (f : Fin n → Bool) (i : Nat) :
-    (bvOfFn f).getLsbD i = if h : i < n then f ⟨i, h⟩ else false := by
-  simp only [bvOfFn, BitVec.getLsbD_cast, BitVec.getLsbD_ofBoolListLE,
-    List.getD_eq_getElem?_getD, List.getElem?_ofFn]
-  split_ifs <;> rfl
-
-@[simp]
-lemma getElem_bvOfFn {n : Nat} (f : Fin n → Bool) (i : Nat) (hi : i < n) :
-    (bvOfFn f)[i] = f ⟨i, hi⟩ := by
-  rw [← BitVec.getLsbD_eq_getElem, getLsbD_bvOfFn]
-  simp [hi]
-
 def bvEquivFun {n : Nat} : BitVec n ≃ (Fin n → Bool) where
   toFun v i := v.getLsbD i.1
   invFun := bvOfFn

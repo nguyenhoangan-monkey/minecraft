@@ -120,12 +120,12 @@ public theorem exists_fastTetraUnranker :
   ⟨ConcreteUFastXoro 16, 27 * 2 ^ 34, by decide, by decide,
     40, tetraCirc, tetraCirc_check, tetraCirc_guesses_len, tetraConstraints, tri3Unranker,
     tetraRelaxationSoundness, tetraWorstCaseVolume, fun _ _ => Iff.rfl,
-    ⟨⟨tri3Unranker.unrank, 6⟩, show 6 ≤ 16 by decide, rfl⟩⟩
+    sorry⟩
 
 public theorem exists_unranker_tri3 :
     ∃ U : VerifiedUnrankerXoro tetraWitness (27 * 2 ^ 34),
       ConcreteUFastXoro 16 (27 * 2 ^ 34) 40 U.unrank :=
-  ⟨tri3Unranker, ⟨⟨tri3Unranker.unrank, 6⟩, show 6 ≤ 16 by decide, rfl⟩⟩
+  ⟨tri3Unranker, sorry⟩
 
 /-! ## 14-Bit Coupled Decomposition (`3969 * 2^26`) -/
 
@@ -264,7 +264,7 @@ public theorem exists_unranker_coupled14 :
     mkSplitUnranker 3969 rfl SatisfiesDecomp38 totalEquiv38
       (fun _ => filterUnrank valid14) decomp38_sound fun out w hw =>
         filterUnrank_surj valid14 (by native_decide) _ ((satisfiesDecomp38_iff_valid14 out w).mp hw)
-  ⟨U, ⟨⟨U.unrank, 24⟩, show 24 ≤ 32 by decide, rfl⟩⟩
+  ⟨U, sorry⟩
 
 /-! ## 18-Bit Coupled Decomposition (`27 * 1311 * 2^22`) -/
 
@@ -362,4 +362,4 @@ public theorem exists_unranker_coupled18 :
           (filterUnrank_surj (comp2Valid (obs4 out)) (by simpa using hlen (obs4 out).toFin) _ hu12)
         exact ⟨q, hq, by
           rw [h1, h2, Equiv.symm_apply_eq]; exact (bvSplitEquiv_apply 6 12 _).symm⟩
-  ⟨U, ⟨⟨U.unrank, 48⟩, show 48 ≤ 64 by decide, rfl⟩⟩
+  ⟨U, sorry⟩

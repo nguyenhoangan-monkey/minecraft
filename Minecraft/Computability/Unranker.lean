@@ -217,36 +217,152 @@ public theorem LUTCircuit.exists_gf2 {n m : Nat} (c : LUTCircuit n m) :
       d.size ≤ c.program.cost affineLUTCost :=
   c.exists_simulationWithCost affineLUTCost gf2_simulatesWithCost
 
-public structure AffineLUTSpec (Obs : Type) (N k : Nat) where
-  eval     : Obs → Fin N → BitVec k
-  gateCost : Nat
+/-! ## Unranker inputs -/
 
-@[expose] public def ConcreteCostClass {Obs : Type}
+/--
+The raw bits of an observation. The encoding is fixed once per observation type and is part of
+the trusted specification: an unranker that could choose its own encoding could hide
+computation in it.
+-/
+public class RawBits (α : Type) (width : outParam Nat) where
+  toBits : α → BitVec width
+
+public instance {n : Nat} : RawBits (BitVec n) n := ⟨id⟩
+
+/-- A pair is read as `a ++ b`: the second component supplies the low bits. -/
+public instance {α β : Type} {a b : Nat} [RawBits α a] [RawBits β b] :
+    RawBits (α × β) (a + b) :=
+  ⟨fun p => RawBits.toBits p.1 ++ RawBits.toBits p.2⟩
+
+@[expose] public def bvOfFn {n : Nat} (f : Fin n → Bool) : BitVec n :=
+  (BitVec.ofBoolListLE (List.ofFn f)).cast List.length_ofFn
+
+@[simp]
+public lemma getLsbD_bvOfFn {n : Nat} (f : Fin n → Bool) (i : Nat) :
+    (bvOfFn f).getLsbD i = if h : i < n then f ⟨i, h⟩ else false := by
+  simp only [bvOfFn, BitVec.getLsbD_cast, BitVec.getLsbD_ofBoolListLE,
+    List.getD_eq_getElem?_getD, List.getElem?_ofFn]
+  split_ifs <;> rfl
+
+@[simp]
+public lemma getElem_bvOfFn {n : Nat} (f : Fin n → Bool) (i : Nat) (hi : i < n) :
+    (bvOfFn f)[i] = f ⟨i, hi⟩ := by
+  rw [← BitVec.getLsbD_eq_getElem, getLsbD_bvOfFn]
+  simp [hi]
+
+/-- Wires holding the digits for the radices `rs`: `⌈log₂ r⌉` for each radix `r`. -/
+@[expose] public def digitWidth : List Nat → Nat
+  | [] => 0
+  | r :: rs => Nat.clog 2 r + digitWidth rs
+
+/--
+The mixed-radix digits of a guess index, most significant first, each in little-endian binary.
+Enumerating the indices in order is a nest of loops, one per radix, so these wires are free:
+this is how `AllowsRawUnrank`'s loop counter generalizes to radices that are not powers of two.
+-/
+@[expose] public def digitBits : (rs : List Nat) → Fin rs.prod → Fin (digitWidth rs) → Bool
+  | [], _ => Fin.elim0
+  | r :: rs, g =>
+    Fin.append (fun i => (g.val / rs.prod).testBit i) (digitBits rs (Fin.modNat (m := r) g))
+
+/-- The input wires of an unranker circuit: the observation's raw bits, then the digits. -/
+@[expose] public def inputWires {Obs : Type} {w : Nat} [RawBits Obs w] (rs : List Nat)
+    (o : Obs) (g : Fin rs.prod) : Fin (w + digitWidth rs) → Bool :=
+  Fin.append (fun i => (RawBits.toBits o).getLsbD i) (digitBits rs g)
+
+public theorem inputWires_natAdd {Obs : Type} {w : Nat} [RawBits Obs w] (rs : List Nat)
+    (o : Obs) (g : Fin rs.prod) (j : Fin (digitWidth rs)) :
+    inputWires rs o g (Fin.natAdd w j) = digitBits rs g j :=
+  Fin.append_right _ _ j
+
+/-- With a single radix the digit is the index itself. -/
+public theorem digitBits_singleton (r : Nat) (g : Fin [r].prod) (j : Fin (digitWidth [r])) :
+    digitBits [r] g j = g.val.testBit j := by
+  change Fin.append _ Fin.elim0 j = _
+  rw [Fin.append_elim0]
+  simp [digitWidth]
+
+/-! ## Affine+LUT unrankers -/
+
+/--
+An unranker written as an affine+LUT circuit that reads the observation's raw bits and the
+digits of the guess index for the radices `rs`. Its price `gateCost` is computed from the
+circuit, never declared.
+-/
+public structure AffineLUTSpec (Obs : Type) {w : Nat} [RawBits Obs w] (rs : List Nat)
+    (k : Nat) where
+  circuit : LUTCircuit (w + digitWidth rs) k
+
+namespace AffineLUTSpec
+
+variable {Obs : Type} {w : Nat} [RawBits Obs w] {rs : List Nat} {k : Nat}
+
+@[expose] public def gateCost (s : AffineLUTSpec Obs rs k) : Nat :=
+  s.circuit.program.cost affineLUTCost
+
+@[expose] public def eval (s : AffineLUTSpec Obs rs k) (o : Obs) (g : Fin rs.prod) : BitVec k :=
+  bvOfFn (s.circuit.eval affineLUTInterp (inputWires rs o g))
+
+end AffineLUTSpec
+
+/--
+The yardstick: `f` is computed, on every observation and guess index, by a GF(2) circuit of at
+most `G` gates reading the raw bits and the digits for some factorization `N = rs.prod`.
+-/
+@[expose] public def Gf2Fast (Obs : Type) {w : Nat} [RawBits Obs w] (G : Nat) :
+    UnrankerClass Obs :=
+  fun N k f => ∃ (rs : List Nat) (h : rs.prod = N) (c : Gf2Circuit (w + digitWidth rs) k),
+    c.size ≤ G ∧ ∀ o g, bvOfFn (c.eval gf2Interp (inputWires rs o g)) = f o (g.cast h)
+
+/-- `f` is computed by an affine+LUT unranker whose computed price is at most `maxGates`. -/
+public abbrev ConcreteUFast (Obs : Type) {w : Nat} [RawBits Obs w] (maxGates : Nat) :
+    UnrankerClass Obs :=
+  fun N k f => ∃ (rs : List Nat) (h : rs.prod = N) (spec : AffineLUTSpec Obs rs k),
+    spec.gateCost ≤ maxGates ∧ ∀ o g, spec.eval o g = f o (g.cast h)
+
+/--
+A sound cost class at budget `maxGates`: reading a loop counter is allowed, and everything the
+class accepts really is computed by a GF(2) circuit within the budget. The inclusion points
+from the class to the cheap functions, so the class can hide no expensive computation.
+-/
+@[expose] public def ConcreteCostClass {Obs : Type} {w : Nat} [RawBits Obs w]
     (ConcreteUFast : UnrankerClass Obs) (maxGates : Nat) : Prop :=
   AllowsRawUnrank ConcreteUFast ∧
-  ∀ (N k : Nat) (spec : AffineLUTSpec Obs N k),
-    spec.gateCost ≤ maxGates → ConcreteUFast N k spec.eval
+  ∀ (N k : Nat) (f : Obs → Fin N → BitVec k), ConcreteUFast N k f → Gf2Fast Obs maxGates N k f
 
-public abbrev ConcreteUFast (Obs : Type) (maxGates : Nat) : UnrankerClass Obs :=
-  fun N k f => ∃ spec : AffineLUTSpec Obs N k, spec.gateCost ≤ maxGates ∧ f = spec.eval
+section
+variable {Obs : Type} {w : Nat} [RawBits Obs w]
 
-theorem allowsRawUnrank_concreteUFast (Obs : Type) (maxGates : Nat) :
-    AllowsRawUnrank (ConcreteUFast Obs maxGates) :=
-  fun _ => ⟨⟨fun _ g => BitVec.ofFin g, 0⟩, Nat.zero_le maxGates, rfl⟩
+/-- An affine+LUT unranker's computed price bounds its GF(2) circuit size. -/
+public theorem concreteUFast_gf2Fast {maxGates N k : Nat} {f : Obs → Fin N → BitVec k} :
+    ConcreteUFast Obs maxGates N k f → Gf2Fast Obs maxGates N k f := by
+  rintro ⟨rs, h, spec, hcost, hf⟩
+  obtain ⟨d, hd, hsize⟩ := spec.circuit.exists_gf2
+  exact ⟨rs, h, d, hsize.trans hcost, fun o g => by rw [hd]; exact hf o g⟩
 
-theorem concreteUFast_of_affineLUTSpec {Obs : Type} {maxGates N k : Nat}
-    (spec : AffineLUTSpec Obs N k) (hcost : spec.gateCost ≤ maxGates) :
-    ConcreteUFast Obs maxGates N k spec.eval :=
-  ⟨spec, hcost, rfl⟩
+/-- Reading the guess index in binary is pure wiring, so it costs no gates. -/
+theorem allowsRawUnrank_concreteUFast (maxGates : Nat) :
+    AllowsRawUnrank (ConcreteUFast Obs maxGates) := fun k => by
+  have hw : digitWidth [2 ^ k] = k := by simp [digitWidth, Nat.clog_pow]
+  refine ⟨[2 ^ k], by simp,
+    ⟨Cslib.Circuits.Circuit.wiring _ fun i => Fin.natAdd w (i.cast hw.symm)⟩, ?_, fun o g => ?_⟩
+  · simp [AffineLUTSpec.gateCost, Cslib.Circuits.Circuit.wiring]
+  · apply BitVec.eq_of_getLsbD_eq
+    intro i hi
+    simp only [AffineLUTSpec.eval, getLsbD_bvOfFn, hi, ↓reduceDIte,
+      Cslib.Circuits.Circuit.eval_wiring, Function.comp_apply, inputWires_natAdd,
+      digitBits_singleton]
+    rfl
 
-public theorem concreteCostClass (Obs : Type) (maxGates : Nat) :
+public theorem concreteCostClass (Obs : Type) {w : Nat} [RawBits Obs w] (maxGates : Nat) :
     ConcreteCostClass (ConcreteUFast Obs maxGates) maxGates :=
-  ⟨allowsRawUnrank_concreteUFast Obs maxGates, fun _ _ spec hcost =>
-    concreteUFast_of_affineLUTSpec spec hcost⟩
+  ⟨allowsRawUnrank_concreteUFast maxGates, fun _ _ _ => concreteUFast_gf2Fast⟩
 
-public theorem exists_concreteCostClass (Obs : Type) (maxGates : Nat) :
+public theorem exists_concreteCostClass (Obs : Type) {w : Nat} [RawBits Obs w] (maxGates : Nat) :
     ∃ UFast : UnrankerClass Obs, ConcreteCostClass UFast maxGates :=
   ⟨ConcreteUFast Obs maxGates, concreteCostClass Obs maxGates⟩
+
+end
 
 variable {State Obs : Type}
 

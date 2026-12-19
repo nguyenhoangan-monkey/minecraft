@@ -29,7 +29,8 @@ public theorem JohnSeedTheorem.of_recoveryBound {f : State → Obs}
     JohnSeedTheorem State Obs f Cost maxGates B :=
   ⟨Fast, hcost, h⟩
 
-@[expose] public def CircuitCostClass (sys : ArxGf2System) {f : State → Obs}
+@[expose] public def CircuitCostClass {w : Nat} [RawBits Obs w] (sys : ArxGf2System)
+    {f : State → Obs}
     (model : prngToBitReconstructor sys f) :
     perGuessCostClass State Obs → Nat → Prop :=
   fun Fast maxGates => ∃ UFast : UnrankerClass Obs,
