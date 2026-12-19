@@ -1,10 +1,54 @@
 module
 
-public import Minecraft.Xoroshiro.Statements
-import Minecraft.Xoroshiro.StateRecovery.LinearCarry
+public import Minecraft.Xoroshiro.Definition
 
-meta import Minecraft.Xoroshiro.Circuit.IR
-meta import Minecraft.Xoroshiro.Circuit.Synth
+import Mathlib.Tactic.Lemma
+meta import Minecraft.Computability.CircuitIR
+meta import Minecraft.Xoroshiro.CircuitSynth
+meta import Minecraft.Xoroshiro.Definition
+
+/--
+A single GF(2)-affine linear bit over `(out : TwoOutputs, w : BitVec k)`:
+`eval out w = ⟨obsMask, out⟩ ⊕ ⟨guessMask, w⟩ ⊕ const`.
+-/
+public structure AffineBit (k : Nat) where
+  obsMask   : BitVec 128
+  guessMask : BitVec k
+  const     : Bool
+
+@[expose] public def packOut2 (out : TwoOutputs) : BitVec 128 := out.1 ++ out.2
+
+@[expose] public def AffineBit.eval {k : Nat} (f : AffineBit k) (out : TwoOutputs) (w : BitVec k) : Bool :=
+  gf2InnerProduct f.obsMask (packOut2 out) ^^ gf2InnerProduct f.guessMask w ^^ f.const
+
+
+/--
+Boolean tetrahedron `K = {000, 001, 010, 100}` (Hamming weight ≤ 1):
+exact reparameterization of `cout = MAJ(a, b, cin)` via
+`(a ⊕ cout, b ⊕ cout, cin ⊕ cout) ∈ K`.
+-/
+@[expose] public def inTetrahedron (u0 u1 u2 : Bool) : Bool :=
+  !(u0 && u1) && !(u0 && u2) && !(u1 && u2)
+
+/--
+Projected triangle `{00, 01, 10}` (forbidding `11`):
+2-coordinate projection of `K` when one adder input is unknown.
+-/
+@[expose] public def inTriangle (u0 u1 : Bool) : Bool :=
+  !(u0 && u1)
+
+public inductive TetrahedronConstraint (k : Nat) where
+  | full (u0 u1 u2 : AffineBit k)
+  | proj (u0 u1 : AffineBit k)
+
+@[expose] public def TetrahedronConstraint.holds {k : Nat} (out : TwoOutputs) (w : BitVec k) :
+    TetrahedronConstraint k → Bool
+  | .full u0 u1 u2 => inTetrahedron (u0.eval out w) (u1.eval out w) (u2.eval out w)
+  | .proj u0 u1    => inTriangle (u0.eval out w) (u1.eval out w)
+
+@[expose] public def satisfiesPolytope {k : Nat} (cs : List (TetrahedronConstraint k))
+    (out : TwoOutputs) (w : BitVec k) : Bool :=
+  cs.all (·.holds out w)
 
 public theorem localAdderLaw (a b cin : Bool) :
     let cout := (a && b) || (a && cin) || (b && cin)
@@ -264,21 +308,27 @@ lemma tetraCircOpt_valid :
   native_decide
 
 public lemma tetraCircOpt_isSome : tetraCircOpt.isSome = true :=
-  option_isSome_of_any tetraCircOpt_valid
+  Option.isSome_of_any tetraCircOpt_valid
 
 @[expose] public def tetraCirc : Circuit :=
   tetraCircOpt.get tetraCircOpt_isSome
 
+public lemma tetraCirc_guesses :
+    tetraCirc.guesses = [1, 15, 17, 19, 51, 65, 100, 111, 143, 160, 161, 167, 177, 178, 192, 206,
+      208, 210, 232, 233, 235, 250, 252, 268, 269, 270, 285, 302, 320, 334, 351, 367, 369, 526,
+      544, 594, 624, 654, 671, 689] := by
+  native_decide
+
 public lemma tetraCirc_check : tetraCirc.check xoroshiroSystem = true := by
-  have h := option_get_of_any tetraCircOpt_valid
+  have h := Option.get_of_any_eq_true _ _ tetraCircOpt_valid
   simp_all [tetraCirc]
 
 public lemma tetraCirc_guesses_len : tetraCirc.guesses.length = 40 := by
-  have h := option_get_of_any tetraCircOpt_valid
+  have h := Option.get_of_any_eq_true _ _ tetraCircOpt_valid
   simp_all [tetraCirc]
 
 lemma tetraCert_valid : checkPolytopeCert tetraCirc.guesses tetraCertList = true := by
-  have h := option_get_of_any tetraCircOpt_valid
+  have h := Option.get_of_any_eq_true _ _ tetraCircOpt_valid
   simp_all [tetraCirc]
 
 public lemma tetraRelaxationSoundness :

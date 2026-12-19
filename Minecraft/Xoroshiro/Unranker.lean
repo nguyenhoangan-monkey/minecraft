@@ -1,8 +1,8 @@
 module
 
-public import Minecraft.Xoroshiro.Statements
-import Minecraft.Xoroshiro.StateRecovery.LinearCarry
-public import Minecraft.Xoroshiro.StateRecovery.Tetrahedron
+public import Minecraft.Xoroshiro.Tetrahedron
+import Mathlib.Tactic.Lemma
+import Mathlib.Tactic.TypeStar
 
 local instance : Std.Associative xor := ⟨Bool.xor_assoc⟩
 local instance : Std.Commutative xor := ⟨Bool.xor_comm⟩
@@ -79,28 +79,18 @@ lemma gf2DotAux_comm {n : Nat} (k : Nat) (a b : BitVec n) :
   | zero => rfl
   | succ k ih => simp [gf2DotAux, ih, Bool.and_comm]
 
+attribute [simp] gf2Dot_zero
+
 lemma bvDot_comm {n : Nat} (a b : BitVec n) : gf2InnerProduct a b = gf2InnerProduct b a :=
   gf2DotAux_comm n a b
 
-@[simp]
-public lemma bvDot_zero_left {n : Nat} (v : BitVec n) : gf2InnerProduct 0#n v = false :=
-  gf2Dot_zero v
-
-lemma bvDot_xor_mask {n : Nat} (a b v : BitVec n) :
-    gf2InnerProduct (a ^^^ b) v = (gf2InnerProduct a v ^^ gf2InnerProduct b v) :=
-  gf2Dot_xor a b v
-
 lemma bvDot_xor_right {n : Nat} (m a b : BitVec n) :
     gf2InnerProduct m (a ^^^ b) = (gf2InnerProduct m a ^^ gf2InnerProduct m b) := by
-  rw [bvDot_comm, bvDot_xor_mask, bvDot_comm a, bvDot_comm b]
-
-lemma bvDot_one_shiftLeft {n : Nat} (i : Nat) (hi : i < n) (x : BitVec n) :
-    gf2InnerProduct (1#n <<< i) x = x.getLsbD i :=
-  gf2Dot_unit x i hi
+  rw [bvDot_comm, gf2Dot_xor, bvDot_comm a, bvDot_comm b]
 
 lemma bvDot_one_shiftLeft_right {n : Nat} (m : BitVec n) (i : Nat) (hi : i < n) :
     gf2InnerProduct m (1#n <<< i) = m.getLsbD i := by
-  rw [bvDot_comm, bvDot_one_shiftLeft i hi]
+  rw [bvDot_comm, gf2Dot_unit _ i hi]
 
 @[expose] public def mkBit (guessMask : BitVec 40) (obsMask : BitVec 128 := 0#128) : AffineBit 40 :=
   { obsMask, guessMask, const := false }
@@ -122,7 +112,7 @@ public lemma AffineBit.eq_of_fields {a b : AffineBit 40}
 public lemma AffineBit.eval_xor (a b : AffineBit 40) (out : TwoOutputs) (w : BitVec 40) :
     (a ^^^ b).eval out w = (a.eval out w ^^ b.eval out w) := by
   change (a.xor b).eval out w = _
-  simp only [AffineBit.eval, AffineBit.xor, bvDot_xor_mask]; ac_rfl
+  simp only [AffineBit.eval, AffineBit.xor, gf2Dot_xor]; ac_rfl
 
 @[expose] public def obsBit (i : Fin 128) : AffineBit 40 := mkBit 0#40 (1#128 <<< i.1)
 @[expose] public def guessBit (i : Fin 40) : AffineBit 40 := mkBit (1#40 <<< i.1)
@@ -131,12 +121,12 @@ public lemma AffineBit.eval_xor (a b : AffineBit 40) (out : TwoOutputs) (w : Bit
 @[simp]
 public lemma eval_obsBit (i : Fin 128) (out : TwoOutputs) (w : BitVec 40) :
     (obsBit i).eval out w = (packOut2 out).getLsbD i.1 := by
-  simp [obsBit, mkBit, AffineBit.eval, bvDot_one_shiftLeft i.1 i.2]
+  simp [obsBit, mkBit, AffineBit.eval, gf2Dot_unit _ i.1 i.2]
 
 @[simp]
 public lemma eval_guessBit (i : Fin 40) (out : TwoOutputs) (w : BitVec 40) :
     (guessBit i).eval out w = w.getLsbD i.1 := by
-  simp [guessBit, mkBit, AffineBit.eval, bvDot_one_shiftLeft i.1 i.2]
+  simp [guessBit, mkBit, AffineBit.eval, gf2Dot_unit _ i.1 i.2]
 
 public lemma eval_negBit (a : AffineBit 40) (out : TwoOutputs) (w : BitVec 40) :
     (negBit a).eval out w = !(a.eval out w) := by
@@ -152,7 +142,7 @@ lemma bvDot_shearBitFun (p : Fin 40) (mask m : BitVec 40) (c : Bool) (w : BitVec
       if m.getLsbD p.1 then gf2InnerProduct (m ^^^ mask) w ^^ c else gf2InnerProduct m w := by
   unfold shearBitFun
   cases hb : (gf2InnerProduct mask w ^^ c) <;> cases hm : m.getLsbD p.1 <;>
-    simp only [bvDot_xor_mask, bvDot_xor_right, bvDot_one_shiftLeft_right, p.2,
+    simp only [gf2Dot_xor, bvDot_xor_right, bvDot_one_shiftLeft_right, p.2,
       Bool.xor_assoc, hb, hm, Bool.false_eq_true, ↓reduceIte, Bool.xor_false]
 
 lemma shearBitFun_invol (p : Fin 40) (mask : BitVec 40) (c : Bool)
@@ -186,7 +176,7 @@ lemma ShearStep.eval_equiv (st : ShearStep) (a : AffineBit 40) (out : TwoOutputs
   split_ifs with hp
   · rw [AffineBit.eval_xor]
     simp only [AffineBit.eval, ShearStep.equiv, Equiv.coe_fn_mk,
-      bvDot_shearBitFun, hp, ↓reduceIte, bvDot_xor_mask]
+      bvDot_shearBitFun, hp, ↓reduceIte, gf2Dot_xor]
     ac_rfl
   · simp only [AffineBit.eval, ShearStep.equiv, Equiv.coe_fn_mk,
       bvDot_shearBitFun, hp, Bool.false_eq_true, ↓reduceIte]
@@ -229,7 +219,7 @@ public lemma prodUnrank_surj {α β : Type*} {A B : Nat}
     (decode : TwoOutputs → Nat → α)
     (witness_valid : ∀ s, valid (From2NextLongs s) (tetraWitness s))
     (decode_surj : ∀ out w, valid out w → ∃ q < Q, decode out q = (e out w).1) :
-    VerifiedUnranker From2NextLongs tetraWitness N where
+    VerifiedUnrankerXoro tetraWitness N where
   valid := valid
   unrank out g := (e out).symm (decode out (g.1 / 2 ^ b), BitVec.ofNat b (g.1 % 2 ^ b))
   witness_valid := witness_valid
@@ -242,10 +232,11 @@ public lemma prodUnrank_surj {α β : Type*} {A B : Nat}
 
 /-! ## Data-Driven Coupled Tetrahedron Certificates -/
 
-public lemma tetraCirc_of_opt (p : List Nat → Bool)
-    (h : (tetraCircOpt.any fun c => p c.guesses) = true) : p tetraCirc.guesses = true := by
-  have hopt : tetraCircOpt = some tetraCirc := (Option.some_get tetraCircOpt_isSome).symm
-  simpa [hopt] using h
+public lemma tetraCirc_of_guesses (p : List Nat → Bool)
+    (h : p [1, 15, 17, 19, 51, 65, 100, 111, 143, 160, 161, 167, 177, 178, 192, 206, 208, 210, 232,
+      233, 235, 250, 252, 268, 269, 270, 285, 302, 320, 334, 351, 367, 369, 526, 544, 594, 624,
+      654, 671, 689] = true) : p tetraCirc.guesses = true :=
+  tetraCirc_guesses ▸ h
 
 public def carryDots (rel : CarryRel) (x : BitVec xoroshiroSystem.nCols) : Bool × Bool × Bool :=
   let (r0, r1, r2) := carryShiftedRows rel

@@ -117,7 +117,7 @@ def dumpDot (env : Environment) (onlyTheorems : Bool := false)
 def main (args : List String) : IO Unit := do
   -- `run_cmd` / `#eval` also works, or run via `lake env lean --run DepGraph.lean [--theorems-only]`
   let onlyTheorems := args.contains "--theorems-only"
-  let env ← importModules #[{ module := `Minecraft.Xoroshiro.StateRecovery, importAll := true }] {}
+  let env ← importModules #[{ module := `Minecraft.Xoroshiro.Statements, importAll := true }] {}
   let (dot, nThms, nDefs, nThmEdges, nDefEdges) := dumpDot env (onlyTheorems := onlyTheorems)
   IO.FS.writeFile "deps.dot" dot
   IO.println s!"Wrote deps.dot ({nThms} theorems, {nDefs} defs, {nThmEdges} thm->thm edges, {nDefEdges} def edges)"

@@ -1,7 +1,7 @@
 module
 
-public import Minecraft.Recovery.CostClass
-public import Minecraft.Xoroshiro.Circuit.IR
+public import Minecraft.Computability.Anticheat
+public import Minecraft.Computability.CircuitIR
 
 variable {State Obs : Type}
 

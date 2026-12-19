@@ -1,6 +1,6 @@
 module
 
-public import Minecraft.Recovery.Statements
+public import Minecraft.Computability.Statements
 public import Minecraft.Reference
 
 @[expose] public def decorationObs (chunkX chunkZ : u64) : u64 → u64 :=
@@ -14,5 +14,5 @@ public import Minecraft.Reference
 
 @[expose] public def DecorationSeedTheorem (chunkX chunkZ : u64) (maxGates : Nat) (B : ℝ) :
     Prop :=
-  SeedRecoveryTheorem u64 u64 (decorationObs chunkX chunkZ)
+  JohnSeedTheorem u64 u64 (decorationObs chunkX chunkZ)
     (DecorationCostClass chunkX chunkZ) maxGates B

@@ -1,8 +1,8 @@
 # AGENTS.md
 
-Read [README.md](README.md) first, then read [Minecraft.Decoration.SeedSpace](Minecraft/Decoration/SeedSpace.lean) before making changes. Active proof work is focused on [Minecraft.Decoration](Minecraft/Decoration) — in particular [Minecraft/Decoration/Conjectures.lean](Minecraft/Decoration/Conjectures.lean), which is separate from `Minecraft.Xoroshiro`. Shorter or faster code is not an improvement if it makes the proof harder to follow.
+Read [README.md](README.md) first, then read [Minecraft.Decoration.SeedSpace](Minecraft/Decoration/SeedSpace.lean) before making changes. Active proof work is focused on [Minecraft.Decoration](Minecraft/Decoration). Shorter or faster code is not an improvement if it makes the proof harder to follow.
 
-For style reference on how human- and AI-authored proofs are written in this repository, read [Minecraft.Xoroshiro.StateRecovery.LinearCarry](Minecraft/Xoroshiro/StateRecovery/LinearCarry.lean).
+For style reference on how human- and AI-authored proofs are written in this repository, read [Minecraft.Xoroshiro.LinearCarry](Minecraft/Xoroshiro/LinearCarry.lean).
 
 ## Proof changes
 - **Reuse library results.** Check that the Mathlib or CSLib result matches, including its
@@ -19,7 +19,6 @@ For style reference on how human- and AI-authored proofs are written in this rep
   tactics into long rewrite lists or manual steps for a small speed or line-count gain. Add or
   widen a `seal` only when timing shows it is needed.
 - **Algebraic reduction before `bv_decide` on 64-bit arithmetic.** Never bit-blast raw 64-bit multiplications (e.g. `mix64`) directly into `bv_decide`; cancel constants and xorshift inverses algebraically first, then call `bv_decide` on the simplified bitvector goal.
-- **Respect difficulty markers in `Conjectures.lean`.** Work from `-- trivial` and `-- clean induction/algebra` up to `-- nontrivial`; do not spend cycles attempting `-- open problem` theorems unless explicitly asked.
 - **Keep `public` surfaces minimal and avoid unnecessary `Decidable`.** Only mark declarations `public` when required by external callers or `@[expose]` signatures, avoid blanket `@[expose] public section` over internal proof plumbing, and prefer `Bool` / `BEq` (or local `classical` in `noncomputable` / `Prop` contexts) over manual `Decidable` instances or `[DecidableEq]` parameters.
 - **Lean `v4.37.0-rc2` gotchas.** Mark any `Module.finrank` helper `noncomputable`; `dsimp only` dimension abbreviations before `Submodule.finrank_*` rewrites; bind `have hstep : f (x :: xs) = ...` before rewriting inside `Module.finrank ↥(...)`; use `simp [..., hx]` instead of deprecated `if_pos`/`if_neg`; and keep `private` definitions out of `public` signatures under `module`.
 
