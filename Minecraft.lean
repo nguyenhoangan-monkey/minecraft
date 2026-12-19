@@ -1,6 +1,5 @@
 module -- shake: keep-all -- deprecated_module: ignore
 
-public import Minecraft.Computability.Anticheat
 public import Minecraft.Computability.CircuitIR
 public import Minecraft.Computability.Reconstructor
 public import Minecraft.Computability.Statements

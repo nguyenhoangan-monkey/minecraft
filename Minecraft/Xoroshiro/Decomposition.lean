@@ -164,8 +164,10 @@ lemma decomp38_sound : ∀ s : SeedPair, SatisfiesDecomp38 (From2NextLongs s) (t
     (affineToRowVec gs c9e2 == combine6 0b010010#6 rel9a rel9b) &&
     (affineToRowVec gs c9e3 == combine6 0b000111#6 rel9a rel9b) &&
     cert3.check gs && cert5.check gs
-  have hlaw : ∀ u v : Bool × Bool × Bool,
-      inTetrahedron u.1 u.2.1 u.2.2 = true → inTetrahedron v.1 v.2.1 v.2.2 = true →
+  have hlaw : ∀ u0 u1 u2 v0 v1 v2 : Bool,
+      inTetrahedron u0 u1 u2 = true → inTetrahedron v0 v1 v2 = true →
+      let u : TetPoint := ⟨u0, u1, u2⟩
+      let v : TetPoint := ⟨v0, v1, v2⟩
       ((dot6 0b010010#6 u v ^^ (dot6 0b011000#6 u v && dot6 0b110000#6 u v)) &&
        !(dot6 0b000111#6 u v)) = false := by decide
   have hchk := tetraCirc_of_guesses checkCoupledDecomp38 (by native_decide)
@@ -175,7 +177,7 @@ lemma decomp38_sound : ∀ s : SeedPair, SatisfiesDecomp38 (From2NextLongs s) (t
   refine ⟨tetraRelaxationSoundness s, ?_, cert3.sound hc3 s, cert5.sound hc5 s⟩
   simp only [inTriangle, Bool.not_eq_true', tetraWitness_eval s c9e0, tetraWitness_eval s c9e1,
     tetraWitness_eval s c9e2, tetraWitness_eval s c9e3, he90, he91, he92, he93, gf2Dot_combine6]
-  exact hlaw _ _
+  exact hlaw _ _ _ _ _ _
     (carryDots_inTet s rel9a (hasCarry_eq_true.mp h9a))
     (carryDots_inTet s rel9b (hasCarry_eq_true.mp h9b))
 
