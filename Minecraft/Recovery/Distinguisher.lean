@@ -3,17 +3,6 @@ module
 public import Cslib.Crypto.Primitives.PRG.Basic
 public import Minecraft.Reconstructor
 
-/-!
-# From state recovery to PRG distinguishers
-
-A generator `G : Seed → Out` whose output projects onto an observation `f s` can be
-distinguished from uniform by anyone who recovers `s` from `f s`: guess once, decode,
-and check whether `G` of the decoded seed reproduces the output. This file proves that
-reduction for an arbitrary seed, observation and output type.
--/
-
-namespace Recovery
-
 open Cslib.Crypto.PRG
 open Cslib.Probability.PMF
 open scoped NNReal
@@ -196,5 +185,3 @@ public theorem notSecure_of_guessBound
     (fun s => ⟨decode.witness s, decode.complete s⟩)
   have hle := hsec _ ⟨N, inferInstance, decode.reconstruct, decode.complexity, rfl⟩
   exact (hε.trans_le hadv).not_ge hle
-
-end Recovery

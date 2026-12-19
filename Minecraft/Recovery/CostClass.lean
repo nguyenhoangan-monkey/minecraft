@@ -2,17 +2,6 @@ module
 
 public import Minecraft.Reconstructor
 
-/-!
-# Per-guess cost classes for unrankers
-
-A recovery algorithm enumerates guess indices `g : Fin N` and turns each one into a
-`k`-bit guess vector before handing it to a fixed decoder. The rulebook below limits
-how much work that conversion may do, independently of which generator is attacked:
-`Obs` is whatever the attacker observes.
--/
-
-namespace Recovery
-
 /--
 The anticheat bound, you can't smuggle complex calcs here as O(1).
 
@@ -35,17 +24,12 @@ public structure AffineLUTSpec (Obs : Type) (N k : Nat) where
   eval     : Obs → Fin N → BitVec k
   gateCost : Nat
 
-/--
-A concrete rulebook: raw unranking is free, and every lookup-table unranker whose
-gate cost is at most `maxGates` is admitted.
--/
 @[expose] public def ConcreteCostClass {Obs : Type}
     (ConcreteUFast : UnrankerClass Obs) (maxGates : Nat) : Prop :=
   AllowsRawUnrank ConcreteUFast ∧
   ∀ (N k : Nat) (spec : AffineLUTSpec Obs N k),
     spec.gateCost ≤ maxGates → ConcreteUFast N k spec.eval
 
-/-- The smallest rulebook meeting `ConcreteCostClass`: exactly the cheap lookup tables. -/
 public abbrev ConcreteUFast (Obs : Type) (maxGates : Nat) : UnrankerClass Obs :=
   fun N k f => ∃ spec : AffineLUTSpec Obs N k, spec.gateCost ≤ maxGates ∧ f = spec.eval
 
@@ -66,5 +50,3 @@ public theorem concreteCostClass (Obs : Type) (maxGates : Nat) :
 public theorem exists_concreteCostClass (Obs : Type) (maxGates : Nat) :
     ∃ UFast : UnrankerClass Obs, ConcreteCostClass UFast maxGates :=
   ⟨ConcreteUFast Obs maxGates, concreteCostClass Obs maxGates⟩
-
-end Recovery

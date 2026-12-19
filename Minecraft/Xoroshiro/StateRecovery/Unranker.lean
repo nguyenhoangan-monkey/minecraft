@@ -1,7 +1,6 @@
 module
 
-public import Minecraft.Xoroshiro.StateRecovery.Statements
-import Minecraft.Xoroshiro.StateRecovery.AntiCheat
+public import Minecraft.Xoroshiro.Statements
 import Minecraft.Xoroshiro.StateRecovery.LinearCarry
 public import Minecraft.Xoroshiro.StateRecovery.Tetrahedron
 
@@ -230,7 +229,7 @@ public lemma prodUnrank_surj {α β : Type*} {A B : Nat}
     (decode : TwoOutputs → Nat → α)
     (witness_valid : ∀ s, valid (From2NextLongs s) (tetraWitness s))
     (decode_surj : ∀ out w, valid out w → ∃ q < Q, decode out q = (e out w).1) :
-    VerifiedUnranker tetraWitness N where
+    VerifiedUnranker From2NextLongs tetraWitness N where
   valid := valid
   unrank out g := (e out).symm (decode out (g.1 / 2 ^ b), BitVec.ofNat b (g.1 % 2 ^ b))
   witness_valid := witness_valid

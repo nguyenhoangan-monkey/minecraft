@@ -1,6 +1,6 @@
 module
 
-public import Minecraft.Xoroshiro.StateRecovery.Statements
+public import Minecraft.Xoroshiro.Statements
 import Minecraft.Xoroshiro.StateRecovery.LinearCarry
 
 meta import Minecraft.Xoroshiro.Circuit.IR
