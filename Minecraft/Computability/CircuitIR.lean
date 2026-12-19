@@ -220,6 +220,44 @@ public theorem getLsbD_packTrace (trace : Nat → Bool) (rs : List Nat)
     (packTrace trace rs).getLsbD j = trace rs[j] := by
   simpa [packTrace, hj] using getLsbD_packTraceGo trace rs 0 j (0#rs.length) (by omega)
 
+public theorem size_loadBitsGo (getBit : Nat → Bool) (rs : List Nat) (i : Nat) (st : Array Bool) :
+    (loadBitsGo getBit rs i st).size = st.size := by
+  induction rs generalizing i st with
+  | nil => rfl
+  | cons r rs ih => simp [loadBitsGo, ih]
+
+/-- Loading bits leaves every row outside `rs` as it was. -/
+public theorem getD_loadBitsGo_of_not_mem (getBit : Nat → Bool) (rs : List Nat) (i : Nat)
+    (st : Array Bool) {r : Nat} (hr : r ∉ rs) :
+    (loadBitsGo getBit rs i st).getD r false = st.getD r false := by
+  induction rs generalizing i st with
+  | nil => rfl
+  | cons r' rs ih =>
+    simp only [List.mem_cons, not_or] at hr
+    rw [loadBitsGo, ih _ _ hr.2]
+    simp [Array.getD_eq_getD_getElem?, Ne.symm hr.1]
+
+/--
+Loading `getBit i, getBit (i + 1), …` into the distinct, in-range rows `rs` puts bit `i + j` in
+row `rs[j]`. Distinctness matters: a repeated row would keep only the last bit written to it.
+-/
+public theorem getD_loadBitsGo (getBit : Nat → Bool) (rs : List Nat) (hrs : rs.Nodup) (i : Nat)
+    (st : Array Bool) (hlt : ∀ r ∈ rs, r < st.size) (j : Nat) (hj : j < rs.length) :
+    (loadBitsGo getBit rs i st).getD rs[j] false = getBit (i + j) := by
+  induction rs generalizing i st j with
+  | nil => simp at hj
+  | cons r rs ih =>
+    obtain ⟨hr, hrs⟩ := List.nodup_cons.mp hrs
+    rw [loadBitsGo]
+    cases j with
+    | zero =>
+      rw [List.getElem_cons_zero, getD_loadBitsGo_of_not_mem _ _ _ _ hr]
+      simp [Array.getD_eq_getD_getElem?, hlt r (by simp)]
+    | succ j =>
+      rw [List.getElem_cons_succ, ih hrs _ _ (fun r' hr' => by simpa using hlt r' (by simp [hr']))
+        j (by simpa using hj)]
+      congr 1; omega
+
 
 @[expose] public def decideKnownBits (n : Nat) : List Nat → BitVec n → Option (BitVec n)
   | [], k => some k

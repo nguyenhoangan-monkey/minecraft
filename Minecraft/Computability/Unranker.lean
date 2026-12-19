@@ -331,6 +331,33 @@ public theorem cost_xorList (ts : List (Fin m)) (k : Fin m) :
     rw [Cslib.Circuits.Circuit.cost_comp, ih]
     rfl
 
+/-- Negate every wire of `ts`, two gates per wire. -/
+@[expose] public def notList (ts : List (Fin m)) : LUTCircuit m m :=
+  ts.foldr (fun i c => (notInto i).comp c) (Cslib.Circuits.Circuit.wiring _ id)
+
+/-- The wires of `ts` come out negated. They must be distinct, since negating twice undoes it. -/
+public theorem eval_notList (ts : List (Fin m)) (hts : ts.Nodup) (x : Fin m → Bool) :
+    (notList ts).eval affineLUTInterp x = fun j => if j ∈ ts then !x j else x j := by
+  induction ts with
+  | nil => simp [notList]
+  | cons i ts ih =>
+    obtain ⟨hi, hts⟩ := List.nodup_cons.mp hts
+    simp only [notList, List.foldr_cons, Cslib.Circuits.Circuit.eval_comp] at ih ⊢
+    rw [ih hts, eval_notInto]
+    funext j
+    by_cases hj : j = i
+    · subst hj; simp [hi]
+    · simp [hj]
+
+public theorem cost_notList (ts : List (Fin m)) :
+    (notList ts).program.cost affineLUTCost = 2 * ts.length := by
+  induction ts with
+  | nil => rfl
+  | cons i ts ih =>
+    simp only [notList, List.foldr_cons] at ih ⊢
+    rw [Cslib.Circuits.Circuit.cost_comp, ih]
+    rfl
+
 end
 
 /-- One lookup-table gate reading the wires `sel`. -/
@@ -626,6 +653,27 @@ public theorem ast_to_pruned (model : prngToBitReconstructor sys f) {UFast : Unr
   rintro ⟨rec, -⟩
   exact ⟨{ rec with complexity := hsub rec.complexity }, trivial⟩
 
+/--
+Unranking each guess and then running the checked circuit recovers every state in `N` guesses:
+the unranker reaches every valid guess vector, and the true state's vector is valid. Any cost
+class that accepts this decoder therefore gets the bound.
+-/
+public theorem haveToGuessXTimes_of_unrankedDecoder (model : prngToBitReconstructor sys f)
+    {Fast : perGuessCostClass State Obs} {N k : Nat}
+    (circ : Circuit) (h : circ.check sys = true)
+    (hk : circ.guesses.length = k)
+    (U : VerifiedUnranker f (hk ▸ model.mkReconstructor circ h).witness N)
+    (hfast : Fast N fun out g => (hk ▸ model.mkReconstructor circ h).reconstruct out (U.unrank out g)) :
+    HaveToGuessXTimes f Fast N :=
+  let sol := hk ▸ model.mkReconstructor circ h
+  have hex s := U.unrank_surj _ _ (U.witness_valid s)
+  ⟨{
+    reconstruct := fun out g => sol.reconstruct out (U.unrank out g)
+    witness     := fun s => (hex s).choose
+    complete    := fun s => by rw [(hex s).choose_spec]; exact sol.complete s
+    complexity  := hfast
+  }, trivial⟩
+
 public theorem haveToGuessXTimes_of_verifiedUnranker (model : prngToBitReconstructor sys f)
     {UFast : UnrankerClass Obs} {N k : Nat}
     (circ : Circuit) (h : circ.check sys = true)
@@ -633,11 +681,4 @@ public theorem haveToGuessXTimes_of_verifiedUnranker (model : prngToBitReconstru
     (U : VerifiedUnranker f (hk ▸ model.mkReconstructor circ h).witness N)
     (hfast : UFast N k U.unrank) :
     HaveToGuessXTimes f (PrunedCircuitIRFast sys model UFast) N :=
-  let sol := hk ▸ model.mkReconstructor circ h
-  have hex s := U.unrank_surj _ _ (U.witness_valid s)
-  ⟨{
-    reconstruct := fun out g => sol.reconstruct out (U.unrank out g)
-    witness     := fun s => (hex s).choose
-    complete    := fun s => by rw [(hex s).choose_spec]; exact sol.complete s
-    complexity  := ⟨k, circ, h, hk, U.unrank, hfast, rfl⟩
-  }, trivial⟩
+  haveToGuessXTimes_of_unrankedDecoder model circ h hk U ⟨k, circ, h, hk, U.unrank, hfast, rfl⟩
