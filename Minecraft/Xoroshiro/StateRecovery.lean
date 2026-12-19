@@ -1,13 +1,13 @@
 module
 
-public import Minecraft.Xoroshiro.StateRecovery.Model
+public import Minecraft.Xoroshiro.StateRecovery.Statements
 public import Minecraft.Xoroshiro.StateRecovery.LinearCarry
 public import Minecraft.Xoroshiro.StateRecovery.Pruning
+public import Minecraft.Xoroshiro.StateRecovery.AntiCheat
 public import Minecraft.Xoroshiro.StateRecovery.Tetrahedron
 public import Minecraft.Xoroshiro.StateRecovery.Unranker
 public import Minecraft.Xoroshiro.StateRecovery.Counterexamples
 public import Minecraft.Xoroshiro.StateRecovery.Bounds
-public import Minecraft.Xoroshiro.Proof
 
 
 open scoped NNReal
@@ -141,5 +141,23 @@ theorem fast_tetra_unranker_conjecture :
         (∀ out w, U.valid out w ↔ satisfiesPolytope cs out w = true) ∧
         UFast N k U.unrank :=
   exists_fastTetraUnranker
+
+theorem john_seed_2pow39_proof :
+    ∃ UFast : UnrankerClass,
+      ConcreteCostClass UFast 16 ∧
+      JohnSeedBound UFast (2 ^ 39) :=
+  john_seed_theorem (JohnSeedBound.tri3.mono (by positivity) (by norm_num))
+
+theorem john_seed_2pow38_proof :
+    ∃ UFast : UnrankerClass,
+      ConcreteCostClass UFast 32 ∧
+      JohnSeedBound UFast (2 ^ 38) :=
+  john_seed_theorem (JohnSeedBound.coupled14.mono (by positivity) (by norm_num))
+
+theorem john_seed_almost37_proof :
+    ∃ UFast : UnrankerClass,
+      ConcreteCostClass UFast 64 ∧
+      JohnSeedBound UFast ((2 : ℝ) ^ (37.11134 : ℝ)) :=
+  john_seed_theorem (JohnSeedBound.coupled18.mono (by positivity) JohnSeedBound.tetraN148_le_two_rpow)
 
 end

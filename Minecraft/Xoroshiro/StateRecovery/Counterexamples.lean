@@ -1,6 +1,7 @@
 module
 
-public import Minecraft.Xoroshiro.StateRecovery.Model
+public import Minecraft.Xoroshiro.StateRecovery.Statements
+public import Minecraft.Xoroshiro.StateRecovery.AntiCheat
 import Minecraft.Xoroshiro.StateRecovery.LinearCarry
 import Minecraft.Xoroshiro.StateRecovery.Tetrahedron
 public import Minecraft.Xoroshiro.StateRecovery.Unranker

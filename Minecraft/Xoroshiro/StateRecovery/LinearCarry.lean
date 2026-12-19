@@ -3,6 +3,7 @@ module
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 
 public import Minecraft.Xoroshiro.StateRecovery.Model
+public import Minecraft.Xoroshiro.StateRecovery.Statements
 
 -- If a 39-bit linear-carry solution exists at all,
 -- then a 39-bit `BitVec 768` mask exists too.
@@ -496,8 +497,14 @@ public theorem linearCarry_of_checkedCircuit
 
 public theorem circuit_check_gives_haveToGuess
     (circ : Circuit) (h : circ.check xoroshiroSystem = true) :
-    HaveToGuessXTimes From2NextLongs ast (2 ^ circ.guesses.length) :=
-  Recovery.haveToGuessXTimes_ast_of_check xoroshiroModel circ h
+    HaveToGuessXTimes From2NextLongs ast (2 ^ circ.guesses.length) := by
+  let sol := mkXoroshiroSolution circ h
+  exact ⟨{
+    reconstruct := fun y g => sol.reconstruct y (BitVec.ofFin g)
+    witness     := fun x => (sol.witness x).toFin
+    complete    := fun x => sol.complete x
+    complexity  := ⟨circ, h, rfl, rfl⟩
+  }, trivial⟩
 
 lemma xoroshiroSystem_wf : SystemWellFormed xoroshiroSystem := by
   refine ⟨fun r hr => ?_, fun r hr => ?_, ?_⟩
