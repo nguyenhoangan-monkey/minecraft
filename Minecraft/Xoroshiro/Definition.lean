@@ -135,6 +135,16 @@ theorem getLsbD_carry (x y : BitVec 64) (i : Nat) (hi : i < 64) :
              BitVec.getLsbD_add hi, carrySucc_eq_carry3, majCarry]
   cases x.getLsbD i <;> cases y.getLsbD i <;> cases BitVec.carry i x y false <;> rfl
 
+theorem getLsbD_carry_zero (x y : BitVec 64) :
+    (carry x y).getLsbD 0 = (x.getLsbD 0 && y.getLsbD 0) := by
+  rw [getLsbD_carry x y 0 (by decide), carrySucc_eq_carry3, BitVec.carry_zero]
+  simp [majCarry]
+
+theorem getLsbD_carry_succ (x y : BitVec 64) (k : Nat) (hk : k + 1 < 64) :
+    (carry x y).getLsbD (k + 1) =
+      majCarry (x.getLsbD (k + 1)) (y.getLsbD (k + 1)) ((carry x y).getLsbD k) := by
+  rw [getLsbD_carry x y (k + 1) hk, getLsbD_carry x y k (by omega), carrySucc_eq_carry3]
+
 theorem getLsbD_rotl (x : BitVec 64) (k i : Nat) (hi : i < 64) (hk : k < 64 := by decide) :
     (rotl x k).getLsbD i = x.getLsbD ((i + (64 - k)) % 64) := by
   have hrot : rotl x k = x.rotateLeft k := by
@@ -192,28 +202,24 @@ public theorem evalRow_reg (lo hi : BitVec 64) (r : Reg) (i : Nat) (hi64 : i < 6
   have hrep : Represents (packBasis lo hi) (xoroshiroWordRows r) (reg lo hi r) := by
     have hlo := represents_basis lo hi 0
     have hhi := represents_basis lo hi 1
-    have hc0 := represents_basis lo hi 2
-    have hc1 := represents_basis lo hi 3
-    have hc2 := represents_basis lo hi 4
-    have hc3 := represents_basis lo hi 5
     have ht  := hlo.xor hhi
     have hL  := ((hlo.rotl 49).xor ht).xor (ht.shl 21)
     have hH  := ht.rotl 28
-    have hs1 := hlo.add hhi hc0
-    have hs2 := hL.add hH hc2
-    cases r
-    case lo => exact hlo
-    case hi => exact hhi
-    case L  => exact hL
-    case H  => exact hH
-    case c0 => exact hc0
-    case s1 => exact hs1
-    case c1 => exact hc1
-    case o1 => exact (hs1.rotl 17).add hlo hc1
-    case c2 => exact hc2
-    case s2 => exact hs2
-    case c3 => exact hc3
-    case o2 => exact (hs2.rotl 17).add hL hc3
+    have hs1 := hlo.add hhi (represents_basis lo hi 2)
+    have hs2 := hL.add hH (represents_basis lo hi 4)
+    cases r with
+    | lo => exact hlo
+    | hi => exact hhi
+    | L  => exact hL
+    | H  => exact hH
+    | c0 => exact represents_basis lo hi 2
+    | s1 => exact hs1
+    | c1 => exact represents_basis lo hi 3
+    | o1 => exact (hs1.rotl 17).add hlo (represents_basis lo hi 3)
+    | c2 => exact represents_basis lo hi 4
+    | s2 => exact hs2
+    | c3 => exact represents_basis lo hi 5
+    | o2 => exact (hs2.rotl 17).add hL (represents_basis lo hi 5)
   have hlt : r.idx * 64 + i < 768 := by have := r.idx_lt; omega
   have hsize : xoroshiroSystem.rows.size = 768 := by
     simp only [xoroshiroSystem, Array.size_ofFn]
@@ -237,20 +243,20 @@ theorem carryChain_ok (lo hi : BitVec 64) (rc rx ry : Reg) (rotX : Bool)
         x.getLsbD i := by
     cases rotX
     · exact evalRow_reg lo hi rx i hi64
-    · rw [show x = rotl (reg lo hi rx) 17 from rfl, getLsbD_rotl _ 17 i hi64]
-      exact evalRow_reg lo hi rx _ (Nat.mod_lt _ (by decide))
+    · exact (evalRow_reg lo hi rx _ (Nat.mod_lt _ (by decide))).trans
+        (getLsbD_rotl _ 17 i hi64).symm
+  have hy (i : Nat) (hi64 : i < 64) :
+      xoroshiroSystem.evalRow (packBasis lo hi) (ry.idx * 64 + i) = y.getLsbD i :=
+    evalRow_reg lo hi ry i hi64
+  have hc (i : Nat) (hi64 : i < 64) :
+      xoroshiroSystem.evalRow (packBasis lo hi) (rc.idx * 64 + i) = (carry x y).getLsbD i := by
+    rw [evalRow_reg lo hi rc i hi64, hcarry]
   simp only [carryChain, List.mem_cons, List.mem_map, List.mem_range] at hrel
   rcases hrel with rfl | ⟨k, hk, rfl⟩
-  · simp only [CarryRel.holds]
-    rw [hx 0 (by decide), evalRow_reg lo hi ry 0 (by decide),
-        evalRow_reg lo hi rc 0 (by decide), hcarry,
-        getLsbD_carry x y 0 (by decide), carrySucc_eq_carry3, BitVec.carry_zero]
-    simp [majCarry, y]
-  · simp only [CarryRel.holds]
-    rw [hx (k + 1) (by omega), evalRow_reg lo hi ry (k + 1) (by omega),
-        evalRow_reg lo hi rc (k + 1) (by omega), evalRow_reg lo hi rc k (by omega),
-        hcarry, getLsbD_carry x y (k + 1) (by omega), getLsbD_carry x y k (by omega),
-        carrySucc_eq_carry3]
+  · rw [CarryRel.holds, hc 0 (by decide), hx 0 (by decide), hy 0 (by decide),
+      getLsbD_carry_zero]
+  · rw [CarryRel.holds, hc (k + 1) (by omega), hc k (by omega), hx (k + 1) (by omega),
+      hy (k + 1) (by omega), getLsbD_carry_succ x y k (by omega)]
 
 theorem packTrace_twoRegs (lo hi : BitVec 64) (a b : Reg) :
     packTrace (xoroshiroSystem.evalRow (packBasis lo hi)) (regIndices a ++ regIndices b) =
