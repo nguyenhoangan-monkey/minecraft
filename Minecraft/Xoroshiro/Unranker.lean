@@ -1,6 +1,7 @@
 module
 
 public import Minecraft.Xoroshiro.Tetrahedron
+import Mathlib.Logic.Equiv.Fin.Basic
 import Mathlib.Tactic.Lemma
 import Mathlib.Tactic.TypeStar
 
@@ -14,16 +15,14 @@ public abbrev tetraWitness :=
 
 /-! ## `gf2InnerProduct` & `AffineBit` Algebra -/
 
-lemma gf2DotAux_comm {n : Nat} (k : Nat) (a b : BitVec n) :
-    gf2DotAux k a b = gf2DotAux k b a := by
+attribute [simp] gf2Dot_zero
+
+lemma gf2Dot_comm {n : Nat} (a b : BitVec n) : gf2InnerProduct a b = gf2InnerProduct b a := by
+  suffices h : ∀ k, gf2DotAux k a b = gf2DotAux k b a from h n
+  intro k
   induction k with
   | zero => rfl
   | succ k ih => simp [gf2DotAux, ih, Bool.and_comm]
-
-attribute [simp] gf2Dot_zero
-
-lemma gf2Dot_comm {n : Nat} (a b : BitVec n) : gf2InnerProduct a b = gf2InnerProduct b a :=
-  gf2DotAux_comm n a b
 
 lemma gf2Dot_xor_right {n : Nat} (m a b : BitVec n) :
     gf2InnerProduct m (a ^^^ b) = (gf2InnerProduct m a ^^ gf2InnerProduct m b) := by
@@ -160,11 +159,27 @@ lemma getElem_bvOfFn {n : Nat} (f : Fin n → Bool) (i : Nat) (hi : i < n) :
   rw [← BitVec.getLsbD_eq_getElem, getLsbD_bvOfFn]
   simp [hi]
 
-public def bvPermEquiv {n : Nat} (σ : Fin n ≃ Fin n) : BitVec n ≃ BitVec n where
-  toFun v := bvOfFn fun i => v.getLsbD (σ i).1
-  invFun v := bvOfFn fun j => v.getLsbD (σ.symm j).1
-  left_inv _ := BitVec.eq_of_getLsbD_eq fun _ hj => by simp [hj]
-  right_inv _ := BitVec.eq_of_getLsbD_eq fun _ hi => by simp [hi]
+def bvEquivFun {n : Nat} : BitVec n ≃ (Fin n → Bool) where
+  toFun v i := v.getLsbD i.1
+  invFun := bvOfFn
+  left_inv _ := BitVec.eq_of_getLsbD_eq fun _ hi => by simp [hi]
+  right_inv _ := funext fun i => by simp
+
+@[simp]
+lemma bvEquivFun_apply {n : Nat} (v : BitVec n) (i : Fin n) : bvEquivFun v i = v.getLsbD i.1 := rfl
+
+@[simp]
+lemma getLsbD_bvEquivFun_symm {n : Nat} (f : Fin n → Bool) (i : Nat) :
+    (bvEquivFun.symm f).getLsbD i = if h : i < n then f ⟨i, h⟩ else false :=
+  getLsbD_bvOfFn f i
+
+@[simp]
+lemma getElem_bvEquivFun_symm {n : Nat} (f : Fin n → Bool) (i : Nat) (hi : i < n) :
+    (bvEquivFun.symm f)[i] = f ⟨i, hi⟩ :=
+  getElem_bvOfFn f i hi
+
+public def bvPermEquiv {n : Nat} (σ : Fin n ≃ Fin n) : BitVec n ≃ BitVec n :=
+  bvEquivFun.trans ((σ.symm.arrowCongr (Equiv.refl Bool)).trans bvEquivFun.symm)
 
 @[simp]
 public lemma getLsbD_bvPermEquiv {n : Nat} (σ : Fin n ≃ Fin n) (v : BitVec n) (i : Nat) (hi : i < n) :
@@ -184,19 +199,14 @@ public lemma getLsbD_bvPermEquiv {n : Nat} (σ : Fin n ≃ Fin n) (v : BitVec n)
   left_inv i := Fin.ext (h i).2.2.1
   right_inv j := Fin.ext (h j).2.2.2
 
-@[expose] public def bvSplitEquiv (a b : Nat) : BitVec (a + b) ≃ BitVec a × BitVec b where
-  toFun z := (z.extractLsb' 0 a, z.extractLsb' a b)
-  invFun p := (p.2 ++ p.1).cast (Nat.add_comm b a)
-  left_inv _ := BitVec.eq_of_getLsbD_eq fun i hi => by
-    simp only [BitVec.getLsbD_cast, BitVec.getLsbD_append, BitVec.getLsbD_extractLsb']
-    split_ifs with ha
-    · simp [ha]
-    · simp [show i - a < b by omega, show a + (i - a) = i by omega]
-  right_inv _ := Prod.ext
-    (BitVec.eq_of_getLsbD_eq fun i hi => by simp [hi, BitVec.getLsbD_append])
-    (BitVec.eq_of_getLsbD_eq fun i hi => by
-      rw [BitVec.getLsbD_extractLsb', BitVec.getLsbD_cast, BitVec.getLsbD_append]
-      simp [hi, show ¬(a + i < a) by omega])
+public def bvSplitEquiv (a b : Nat) : BitVec (a + b) ≃ BitVec a × BitVec b :=
+  bvEquivFun.trans <| (finSumFinEquiv.symm.arrowCongr (Equiv.refl Bool)).trans <|
+    (Equiv.sumArrowEquivProdArrow _ _ _).trans (bvEquivFun.symm.prodCongr bvEquivFun.symm)
+
+public lemma bvSplitEquiv_apply (a b : Nat) (z : BitVec (a + b)) :
+    bvSplitEquiv a b z = (z.extractLsb' 0 a, z.extractLsb' a b) :=
+  Prod.ext (BitVec.eq_of_getLsbD_eq fun i hi => by simp [bvSplitEquiv, hi])
+    (BitVec.eq_of_getLsbD_eq fun i hi => by simp [bvSplitEquiv, hi])
 
 @[simp]
 public lemma getLsbD_bvSplitEquiv_fst (a b : Nat) (z : BitVec (a + b)) (i : Nat) (hi : i < a) :
@@ -211,9 +221,9 @@ public lemma prodUnrank_surj {α β : Type*} {A B : Nat}
     ∃ z < A * B, f (z / B) = a ∧ g (z % B) = b := by
   obtain ⟨x, hx, rfl⟩ := ha
   obtain ⟨y, hy, rfl⟩ := hb
-  refine ⟨B * x + y, by nlinarith [Nat.mul_le_mul_right B hx], ?_, ?_⟩
-  · rw [Nat.mul_add_div (by omega : 0 < B), Nat.div_eq_of_lt hy, Nat.add_zero]
-  · rw [Nat.mul_add_mod, Nat.mod_eq_of_lt hy]
+  have h := finProdFinEquiv.symm_apply_apply ((⟨x, hx⟩, ⟨y, hy⟩) : Fin A × Fin B)
+  simp only [finProdFinEquiv_symm_apply, Prod.mk.injEq, Fin.ext_iff] at h
+  exact ⟨_, (finProdFinEquiv _).2, congrArg f h.1, congrArg g h.2⟩
 
 @[expose] public def mkSplitUnranker {α : Type*} {b N : Nat} (Q : Nat) (hN : N = Q * 2 ^ b := by rfl)
     (valid : TwoOutputs → GuessBits → Prop)

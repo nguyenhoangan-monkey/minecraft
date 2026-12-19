@@ -360,5 +360,6 @@ public theorem exists_unranker_coupled18 :
           (filterUnrank (comp2Valid (obs4 out)))
           (filterUnrank_surj (M := 27) valid6 (by native_decide) _ hu6)
           (filterUnrank_surj (comp2Valid (obs4 out)) (by simpa using hlen (obs4 out).toFin) _ hu12)
-        exact ⟨q, hq, by rw [h1, h2]; exact (bvSplitEquiv 6 12).left_inv _⟩
+        exact ⟨q, hq, by
+          rw [h1, h2, Equiv.symm_apply_eq]; exact (bvSplitEquiv_apply 6 12 _).symm⟩
   ⟨U, ⟨⟨U.unrank, 48⟩, show 48 ≤ 64 by decide, rfl⟩⟩

@@ -23,12 +23,12 @@ public theorem circuit_check_gives_haveToGuess
 
 lemma xoroshiroSystem_wf : SystemWellFormed xoroshiroSystem := by
   refine ⟨fun r hr => ?_, fun r hr => ?_, ?_⟩
-  · simp only [xoroshiroSystem, regIndices, List.mem_append, List.mem_range'] at hr ⊢; omega
-  · simp only [xoroshiroSystem, regIndices, List.mem_append, List.mem_range'_1] at hr ⊢; omega
+  · simp only [xoroshiroSystem, regIndices, Reg.idx, List.mem_append, List.mem_range'] at hr ⊢; omega
+  · simp only [xoroshiroSystem, regIndices, Reg.idx, List.mem_append, List.mem_range'_1] at hr ⊢; omega
   · simp only [xoroshiroSystem, List.mem_append, or_assoc]
     rintro rel (h | h | h | h) <;>
       (simp only [carryChain, List.mem_cons, List.mem_map, List.mem_range] at h
-       rcases h with rfl | ⟨k, hk, rfl⟩ <;> simp [carryWiresInRange]; omega)
+       rcases h with rfl | ⟨k, hk, rfl⟩ <;> simp [carryWiresInRange, Reg.idx]; omega)
 
 lemma solvesNamedIndices_of_obs_equiv (sys : ArxGf2System) {gs₁ gs₂ : List Nat}
     (hlt : ∀ r ∈ gs₁, r < sys.nRows)
@@ -87,7 +87,7 @@ lemma solvesLCS_to_mask (k : Nat) (G : Finset (TraceVec xoroshiroSystem))
       rintro (h | hr)
       · exact Or.inl h
       · by_cases hobs : r / 64 = 7 ∨ r / 64 = 11
-        · left; simp only [xoroshiroSystem, regIndices, List.mem_append, List.mem_range'_1]; omega
+        · left; simp only [xoroshiroSystem, regIndices, Reg.idx, List.mem_append, List.mem_range'_1]; omega
         · exact Or.inr ⟨hr, fun h => hobs (Or.inl h), fun h => hobs (Or.inr h)⟩)
     hnamed, ?_⟩
   have hcard_eq : (guessesFromMask (listToMask gs)).length =
@@ -111,7 +111,7 @@ lemma solvesLCS_of_checkedCircuit (sys : ArxGf2System) {k : Nat}
 lemma padNamedGuesses_xoroshiro {gs : List Nat} {k : Nat} (hlen : gs.length ≤ k)
     (hnamed : SolvesNamedIndices xoroshiroSystem gs) :
     ∃ gs' : List Nat, gs'.length = k ∧ SolvesNamedIndices xoroshiroSystem gs' := by
-  have h448 : 448 ∈ xoroshiroSystem.obs := by simp [xoroshiroSystem, regIndices, List.mem_range']
+  have h448 : 448 ∈ xoroshiroSystem.obs := by simp [xoroshiroSystem, regIndices, Reg.idx, List.mem_range']
   refine ⟨gs ++ List.replicate (k - gs.length) 448, by simp [Nat.add_sub_of_le hlen],
     solvesNamedIndices_of_obs_equiv xoroshiroSystem
       (fun r hr => by

@@ -154,8 +154,8 @@ lemma getLsbD_packOut2 (s : SeedPair) (i : Nat) (hi : i < 128) :
   rw [From2NextLongs_eq_reg, getD_packOut2Rows i hi]
   simp only [packOut2, BitVec.getLsbD_append]
   split_ifs with hlt
-  · exact (evalRow_reg s1 s2 11 i hlt).symm
-  · exact (evalRow_reg s1 s2 7 (i - 64) (by omega)).symm
+  · exact (evalRow_reg s1 s2 .o2 i hlt).symm
+  · exact (evalRow_reg s1 s2 .o1 (i - 64) (by omega)).symm
 
 lemma getLsbD_witness_eq_evalRow {k : Nat} (circ : Circuit)
     (h : circ.check xoroshiroSystem = true) (hk : circ.guesses.length = k)
