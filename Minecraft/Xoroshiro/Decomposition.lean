@@ -1,13 +1,10 @@
 module
 
-public import Minecraft.Xoroshiro.StateRecovery.Statements
-public import Minecraft.Xoroshiro.StateRecovery.AntiCheat
-import Minecraft.Xoroshiro.StateRecovery.LinearCarry
-import Minecraft.Xoroshiro.StateRecovery.Tetrahedron
-public import Minecraft.Xoroshiro.StateRecovery.Unranker
+public import Minecraft.Xoroshiro.Unranker
 
-meta import Minecraft.Xoroshiro.StateRecovery.Tetrahedron
-meta import Minecraft.Xoroshiro.StateRecovery.Unranker
+import Mathlib.Tactic.Lemma
+meta import Minecraft.Xoroshiro.Tetrahedron
+meta import Minecraft.Xoroshiro.Unranker
 
 /-! ## Generic Filter Unranker -/
 
@@ -101,13 +98,18 @@ public theorem exists_worstCaseVolume :
         (Finset.univ.filter fun w : BitVec k => satisfiesPolytope cs out w = true).card ≤ N :=
   ⟨40, tetraConstraints, 27 * 2 ^ 34, by decide, by decide, tetraWorstCaseVolume⟩
 
+def tri3Unranker : VerifiedUnrankerXoro tetraWitness (27 * 2 ^ 34) :=
+  mkSplitUnranker 27 rfl (fun out w => satisfiesPolytope tetraConstraints out w = true) totalEquiv
+    (fun _ => filterUnrank valid6) tetraRelaxationSoundness fun out w hw =>
+      filterUnrank_surj valid6 (by native_decide) _ ((satisfiesPolytope_iff_valid6 out w).mp hw)
+
 public theorem exists_fastTetraUnranker :
-    ∃ (UFast : UnrankerClass) (N : Nat),
+    ∃ (UFast : UnrankerXoro) (N : Nat),
       0 < N ∧ N < 2 ^ 40 ∧
       ∃ (k : Nat) (circ : Circuit) (h : circ.check xoroshiroSystem = true)
         (hk : circ.guesses.length = k)
         (cs : List (TetrahedronConstraint k))
-        (U : VerifiedUnranker (hk ▸ mkXoroshiroSolution circ h).witness N),
+        (U : VerifiedUnrankerXoro (hk ▸ mkXoroshiroSolution circ h).witness N),
         (∀ s : SeedPair,
           satisfiesPolytope cs (From2NextLongs s)
             ((hk ▸ mkXoroshiroSolution circ h).witness s) = true) ∧
@@ -115,23 +117,15 @@ public theorem exists_fastTetraUnranker :
           (Finset.univ.filter fun w : BitVec k => satisfiesPolytope cs out w = true).card ≤ N) ∧
         (∀ out w, U.valid out w ↔ satisfiesPolytope cs out w = true) ∧
         UFast N k U.unrank :=
-  let U : VerifiedUnranker tetraWitness (27 * 2 ^ 34) :=
-    mkSplitUnranker 27 rfl (fun out w => satisfiesPolytope tetraConstraints out w = true) totalEquiv
-      (fun _ => filterUnrank valid6) tetraRelaxationSoundness fun out w hw =>
-        filterUnrank_surj valid6 (by decide) _ ((satisfiesPolytope_iff_valid6 out w).mp hw)
-  ⟨ConcreteUFast 16, 27 * 2 ^ 34, by decide, by decide,
-    40, tetraCirc, tetraCirc_check, tetraCirc_guesses_len, tetraConstraints, U,
+  ⟨ConcreteUFastXoro 16, 27 * 2 ^ 34, by decide, by decide,
+    40, tetraCirc, tetraCirc_check, tetraCirc_guesses_len, tetraConstraints, tri3Unranker,
     tetraRelaxationSoundness, tetraWorstCaseVolume, fun _ _ => Iff.rfl,
-    ⟨⟨U.unrank, 6⟩, show 6 ≤ 16 by decide, rfl⟩⟩
+    ⟨⟨tri3Unranker.unrank, 6⟩, show 6 ≤ 16 by decide, rfl⟩⟩
 
 public theorem exists_unranker_tri3 :
-    ∃ U : VerifiedUnranker tetraWitness (27 * 2 ^ 34),
-      ConcreteUFast 16 (27 * 2 ^ 34) 40 U.unrank :=
-  let U : VerifiedUnranker tetraWitness (27 * 2 ^ 34) :=
-    mkSplitUnranker 27 rfl (fun out w => satisfiesPolytope tetraConstraints out w = true) totalEquiv
-      (fun _ => filterUnrank valid6) tetraRelaxationSoundness fun out w hw =>
-        filterUnrank_surj valid6 (by decide) _ ((satisfiesPolytope_iff_valid6 out w).mp hw)
-  ⟨U, ⟨⟨U.unrank, 6⟩, show 6 ≤ 16 by decide, rfl⟩⟩
+    ∃ U : VerifiedUnrankerXoro tetraWitness (27 * 2 ^ 34),
+      ConcreteUFastXoro 16 (27 * 2 ^ 34) 40 U.unrank :=
+  ⟨tri3Unranker, ⟨⟨tri3Unranker.unrank, 6⟩, show 6 ≤ 16 by decide, rfl⟩⟩
 
 /-! ## 14-Bit Coupled Decomposition (`3969 * 2^26`) -/
 
@@ -170,18 +164,20 @@ lemma decomp38_sound : ∀ s : SeedPair, SatisfiesDecomp38 (From2NextLongs s) (t
     (affineToRowVec gs c9e2 == combine6 0b010010#6 rel9a rel9b) &&
     (affineToRowVec gs c9e3 == combine6 0b000111#6 rel9a rel9b) &&
     cert3.check gs && cert5.check gs
-  have hlaw : ∀ u v : Bool × Bool × Bool,
-      inTetrahedron u.1 u.2.1 u.2.2 = true → inTetrahedron v.1 v.2.1 v.2.2 = true →
+  have hlaw : ∀ u0 u1 u2 v0 v1 v2 : Bool,
+      inTetrahedron u0 u1 u2 = true → inTetrahedron v0 v1 v2 = true →
+      let u : TetPoint := ⟨u0, u1, u2⟩
+      let v : TetPoint := ⟨v0, v1, v2⟩
       ((dot6 0b010010#6 u v ^^ (dot6 0b011000#6 u v && dot6 0b110000#6 u v)) &&
        !(dot6 0b000111#6 u v)) = false := by decide
-  have hchk := tetraCirc_of_opt checkCoupledDecomp38 (by native_decide)
+  have hchk := tetraCirc_of_guesses checkCoupledDecomp38 (by native_decide)
   simp only [checkCoupledDecomp38, Bool.and_eq_true, beq_iff_eq, and_assoc] at hchk
   rcases hchk with ⟨h9a, h9b, he90, he91, he92, he93, hc3, hc5⟩
   intro s
   refine ⟨tetraRelaxationSoundness s, ?_, cert3.sound hc3 s, cert5.sound hc5 s⟩
   simp only [inTriangle, Bool.not_eq_true', tetraWitness_eval s c9e0, tetraWitness_eval s c9e1,
     tetraWitness_eval s c9e2, tetraWitness_eval s c9e3, he90, he91, he92, he93, gf2Dot_combine6]
-  exact hlaw _ _
+  exact hlaw _ _ _ _ _ _
     (carryDots_inTet s rel9a (hasCarry_eq_true.mp h9a))
     (carryDots_inTet s rel9b (hasCarry_eq_true.mp h9b))
 
@@ -262,9 +258,9 @@ lemma satisfiesDecomp38_iff_valid14 (out : TwoOutputs) (w : BitVec 40) :
   rfl
 
 public theorem exists_unranker_coupled14 :
-    ∃ U : VerifiedUnranker tetraWitness (3969 * 2 ^ 26),
-      ConcreteUFast 32 (3969 * 2 ^ 26) 40 U.unrank :=
-  let U : VerifiedUnranker tetraWitness (3969 * 2 ^ 26) :=
+    ∃ U : VerifiedUnrankerXoro tetraWitness (3969 * 2 ^ 26),
+      ConcreteUFastXoro 32 (3969 * 2 ^ 26) 40 U.unrank :=
+  let U : VerifiedUnrankerXoro tetraWitness (3969 * 2 ^ 26) :=
     mkSplitUnranker 3969 rfl SatisfiesDecomp38 totalEquiv38
       (fun _ => filterUnrank valid14) decomp38_sound fun out w hw =>
         filterUnrank_surj valid14 (by native_decide) _ ((satisfiesDecomp38_iff_valid14 out w).mp hw)
@@ -299,7 +295,7 @@ lemma decomp148_sound :
     ∀ s : SeedPair,
       SatisfiesDecomp38 (From2NextLongs s) (tetraWitness s) ∧
       ∀ c ∈ certs148, c.holds (From2NextLongs s) (tetraWitness s) :=
-  have hvalid := tetraCirc_of_opt (fun gs => certs148.all (·.check gs)) (by native_decide)
+  have hvalid := tetraCirc_of_guesses (fun gs => certs148.all (·.check gs)) (by native_decide)
   fun s => ⟨decomp38_sound s, fun c hc => c.sound (List.all_eq_true.mp hvalid c hc) s⟩
 
 def obs4 (out : TwoOutputs) : BitVec 4 :=
@@ -349,11 +345,11 @@ lemma satisfiesDecomp148_iff (out : TwoOutputs) (w : BitVec 40) :
          fun ⟨h01, h45, h67, h23, rest⟩ => ⟨h01, h23, h45, h67, rest⟩⟩
 
 public theorem exists_unranker_coupled18 :
-    ∃ U : VerifiedUnranker tetraWitness (27 * 1311 * 2 ^ 22),
-      ConcreteUFast 64 (27 * 1311 * 2 ^ 22) 40 U.unrank :=
+    ∃ U : VerifiedUnrankerXoro tetraWitness (27 * 1311 * 2 ^ 22),
+      ConcreteUFastXoro 64 (27 * 1311 * 2 ^ 22) 40 U.unrank :=
   have hlen : ∀ i : Fin 16, (filterList (comp2Valid (BitVec.ofFin i))).length ≤ 1311 := by
     native_decide
-  let U : VerifiedUnranker tetraWitness (27 * 1311 * 2 ^ 22) :=
+  let U : VerifiedUnrankerXoro tetraWitness (27 * 1311 * 2 ^ 22) :=
     mkSplitUnranker (27 * 1311) rfl
       (fun out w => SatisfiesDecomp38 out w ∧ ∀ c ∈ certs148, c.holds out w) totalEquiv148
       (fun out q => (bvSplitEquiv 6 12).symm
@@ -362,7 +358,7 @@ public theorem exists_unranker_coupled18 :
         obtain ⟨hu6, hu12⟩ := (satisfiesDecomp148_iff out w).mp hw
         obtain ⟨q, hq, h1, h2⟩ := prodUnrank_surj (filterUnrank valid6)
           (filterUnrank (comp2Valid (obs4 out)))
-          (filterUnrank_surj (M := 27) valid6 (by decide) _ hu6)
+          (filterUnrank_surj (M := 27) valid6 (by native_decide) _ hu6)
           (filterUnrank_surj (comp2Valid (obs4 out)) (by simpa using hlen (obs4 out).toFin) _ hu12)
         exact ⟨q, hq, by rw [h1, h2]; exact (bvSplitEquiv 6 12).left_inv _⟩
   ⟨U, ⟨⟨U.unrank, 48⟩, show 48 ≤ 64 by decide, rfl⟩⟩

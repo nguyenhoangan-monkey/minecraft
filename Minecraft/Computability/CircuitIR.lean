@@ -1,6 +1,6 @@
 module
 
-public import Minecraft.Reconstructor
+public import Minecraft.Computability.Reconstructor
 
 
 @[expose] public def writeBit {n : Nat} (x : BitVec n) (i : Nat) (b : Bool) : BitVec n :=
@@ -49,6 +49,23 @@ theorem gf2DotAux_xor {m : Nat} (k : Nat) (u w v : BitVec m) :
 public theorem gf2Dot_xor {m : Nat} (u w v : BitVec m) :
     gf2InnerProduct (u ^^^ w) v = Bool.xor (gf2InnerProduct u v) (gf2InnerProduct w v) :=
   gf2DotAux_xor m u w v
+
+public theorem gf2Dot_unit {n : Nat} (v : BitVec n) (idx : Nat) (h : idx < n) :
+    gf2InnerProduct (1#n <<< idx) v = v.getLsbD idx := by
+  have haux : ∀ k ≤ n, gf2DotAux k (1#n <<< idx) v = if idx < k then v.getLsbD idx else false := by
+    intro k
+    induction k with
+    | zero => intro _; simp [gf2DotAux]
+    | succ k ih =>
+      intro hk
+      have hbit : (1#n <<< idx).getLsbD k = decide (idx = k) := by
+        change (BitVec.twoPow n idx).getLsbD k = _
+        rw [BitVec.getLsbD_twoPow]; grind
+      simp only [gf2DotAux, ih (by omega), hbit]
+      by_cases h' : idx = k
+      · subst h'; simp
+      · simp [h', show idx < k + 1 ↔ idx < k by omega]
+  rw [gf2InnerProduct, haux n (Nat.le_refl _), ite_eq_left h]
 
 
 @[expose] public def majCarry (x y cin : Bool) : Bool :=
@@ -190,14 +207,13 @@ theorem getLsbD_packTraceGo {n : Nat} (trace : Nat → Bool)
     rw [ih (i + 1) _ (by omega), getLsbD_setBit0 _ i k _ (by omega)]
     by_cases h1 : i = k
     · subst h1
-      simp [show ¬(i + 1 ≤ i ∧ i < i + 1 + rs.length) by omega,
-        show i < i + (rs.length + 1) by omega]
+      simp [show i < i + (rs.length + 1) by omega]
     · by_cases h2 : i + 1 ≤ k ∧ k < i + 1 + rs.length
       · have h3 : i ≤ k ∧ k < i + (rs.length + 1) := by omega
         simp [h1, h2, h3, List.getElem_cons, show k - i ≠ 0 by omega,
           show k - i - 1 = k - (i + 1) by omega]
       · have h3 : ¬ (i ≤ k ∧ k < i + (rs.length + 1)) := by omega
-        simp [h1, h2, h3]
+        simp only [h1, h2, h3, ↓reduceDIte, ↓reduceIte]
 
 public theorem getLsbD_packTrace (trace : Nat → Bool) (rs : List Nat)
     (j : Nat) (hj : j < rs.length) :

@@ -1,10 +1,9 @@
 module
 
 import Mathlib.Data.BitVec
-import Mathlib.Algebra.Ring.Parity
-import Mathlib.Tactic.Ring
 
 public import Minecraft.Reference
+import Mathlib.Tactic.Ring.RingNF
 
 -- same as `x | 1LL`: force the low bit on, so the multiplier is odd
 theorem odd_or_one (x : u64) : Odd (x ||| 1).toNat := by

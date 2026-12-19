@@ -1,19 +1,19 @@
 module -- shake: keep-all -- deprecated_module: ignore
 
+public import Minecraft.Computability.CircuitIR
+public import Minecraft.Computability.Reconstructor
+public import Minecraft.Computability.Statements
+public import Minecraft.Computability.Unranker
 public import Minecraft.Decoration.SeedSpace
-public import Minecraft.Reconstructor
+public import Minecraft.Decoration.Statements
 public import Minecraft.Reference
-public import Minecraft.Xoroshiro.Circuit.Codegen
-public import Minecraft.Xoroshiro.Circuit.IR
-public import Minecraft.Xoroshiro.Circuit.Synth
-public import Minecraft.Xoroshiro.StateRecovery
-public import Minecraft.Xoroshiro.StateRecovery.AntiCheat
-public import Minecraft.Xoroshiro.StateRecovery.Bounds
-public import Minecraft.Xoroshiro.StateRecovery.Counterexamples
-public import Minecraft.Xoroshiro.StateRecovery.Definition
-public import Minecraft.Xoroshiro.StateRecovery.LinearCarry
-public import Minecraft.Xoroshiro.StateRecovery.Model
-public import Minecraft.Xoroshiro.StateRecovery.Pruning
-public import Minecraft.Xoroshiro.StateRecovery.Statements
-public import Minecraft.Xoroshiro.StateRecovery.Tetrahedron
-public import Minecraft.Xoroshiro.StateRecovery.Unranker
+public import Minecraft.Xoroshiro.CarryCircuit
+public import Minecraft.Xoroshiro.CircuitSynth
+public import Minecraft.Xoroshiro.Decomposition
+public import Minecraft.Xoroshiro.Definition
+public import Minecraft.Xoroshiro.Grassmann
+public import Minecraft.Xoroshiro.LinearCarry
+public import Minecraft.Xoroshiro.MaskSufficiency
+public import Minecraft.Xoroshiro.Statements
+public import Minecraft.Xoroshiro.Tetrahedron
+public import Minecraft.Xoroshiro.Unranker
