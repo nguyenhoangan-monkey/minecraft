@@ -38,3 +38,5 @@ blueprint/src/web.bbl
 # Verso blueprint (if used)
 blueprint-verso/.lake
 blueprint-verso/_out
+deps.dot
+.gitignore
