@@ -1,44 +1,8 @@
 module
 
-public import Minecraft.Xoroshiro.StateRecovery.Statements
-public import Minecraft.Xoroshiro.StateRecovery.AntiCheat
-import Minecraft.Xoroshiro.StateRecovery.Pruning
-import Minecraft.Xoroshiro.StateRecovery.Unranker
-import Minecraft.Xoroshiro.StateRecovery.Counterexamples
-import Minecraft.Xoroshiro.StateRecovery.Tetrahedron
-
-open scoped NNReal
-
-
-public theorem john_seed_theorem {maxGates : Nat} {B : ℝ}
-    (h : JohnSeedBound (ConcreteUFast maxGates) B) :
-    ∃ UFast : UnrankerClass,
-      ConcreteCostClass UFast maxGates ∧ JohnSeedBound UFast B :=
-  ⟨ConcreteUFast maxGates, concreteCostClass maxGates, h⟩
+public import Minecraft.Xoroshiro.StateRecovery.Model
 
 namespace JohnSeedBound
-
-lemma of_unranker {maxGates N : Nat} [NeZero N]
-    (h : ∃ U : VerifiedUnranker tetraWitness N, ConcreteUFast maxGates N 40 U.unrank) :
-    JohnSeedBound (ConcreteUFast maxGates) (N : ℝ) :=
-  let ⟨U, hfast⟩ := h
-  let ⟨hGuess, hAdv3, hAdv4⟩ := generalPrunedHook (ConcreteUFast maxGates) N 40
-    tetraCirc tetraCirc_check tetraCirc_guesses_len U hfast
-  ⟨⟨N, Nat.pos_of_ne_zero (NeZero.ne N), le_rfl, hGuess⟩, hAdv3, hAdv4⟩
-
-/-! ## Certified `(maxGates, N)` Decompositions -/
-
-public lemma tri3 : JohnSeedBound (ConcreteUFast 16) ((27 * 2 ^ 34 : Nat) : ℝ) :=
-  have : NeZero (27 * 2 ^ 34) := ⟨by decide⟩
-  of_unranker exists_unranker_tri3
-
-public lemma coupled14 : JohnSeedBound (ConcreteUFast 32) ((3969 * 2 ^ 26 : Nat) : ℝ) :=
-  have : NeZero (3969 * 2 ^ 26) := ⟨by decide⟩
-  of_unranker exists_unranker_coupled14
-
-public lemma coupled18 : JohnSeedBound (ConcreteUFast 64) ((27 * 1311 * 2 ^ 22 : Nat) : ℝ) :=
-  have : NeZero (27 * 1311 * 2 ^ 22) := ⟨by decide⟩
-  of_unranker exists_unranker_coupled18
 
 set_option exponentiation.threshold 50000 in
 public lemma tetraN148_le_two_rpow : ((27 * 1311 * 2 ^ 22 : Nat) : ℝ) ≤ (2 : ℝ) ^ (37.11134 : ℝ) := by
