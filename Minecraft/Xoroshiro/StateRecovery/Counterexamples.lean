@@ -1,7 +1,6 @@
 module
 
 public import Minecraft.Xoroshiro.StateRecovery.Statements
-public import Minecraft.Xoroshiro.StateRecovery.AntiCheat
 import Minecraft.Xoroshiro.StateRecovery.LinearCarry
 import Minecraft.Xoroshiro.StateRecovery.Tetrahedron
 public import Minecraft.Xoroshiro.StateRecovery.Unranker
@@ -102,12 +101,12 @@ public theorem exists_worstCaseVolume :
   ⟨40, tetraConstraints, 27 * 2 ^ 34, by decide, by decide, tetraWorstCaseVolume⟩
 
 public theorem exists_fastTetraUnranker :
-    ∃ (UFast : UnrankerClass) (N : Nat),
+    ∃ (UFast : UnrankerClass TwoOutputs) (N : Nat),
       0 < N ∧ N < 2 ^ 40 ∧
       ∃ (k : Nat) (circ : Circuit) (h : circ.check xoroshiroSystem = true)
         (hk : circ.guesses.length = k)
         (cs : List (TetrahedronConstraint k))
-        (U : VerifiedUnranker (hk ▸ mkXoroshiroSolution circ h).witness N),
+        (U : VerifiedUnranker From2NextLongs (hk ▸ mkXoroshiroSolution circ h).witness N),
         (∀ s : SeedPair,
           satisfiesPolytope cs (From2NextLongs s)
             ((hk ▸ mkXoroshiroSolution circ h).witness s) = true) ∧
@@ -115,19 +114,19 @@ public theorem exists_fastTetraUnranker :
           (Finset.univ.filter fun w : BitVec k => satisfiesPolytope cs out w = true).card ≤ N) ∧
         (∀ out w, U.valid out w ↔ satisfiesPolytope cs out w = true) ∧
         UFast N k U.unrank :=
-  let U : VerifiedUnranker tetraWitness (27 * 2 ^ 34) :=
+  let U : VerifiedUnranker From2NextLongs tetraWitness (27 * 2 ^ 34) :=
     mkSplitUnranker 27 rfl (fun out w => satisfiesPolytope tetraConstraints out w = true) totalEquiv
       (fun _ => filterUnrank valid6) tetraRelaxationSoundness fun out w hw =>
         filterUnrank_surj valid6 (by decide) _ ((satisfiesPolytope_iff_valid6 out w).mp hw)
-  ⟨ConcreteUFast 16, 27 * 2 ^ 34, by decide, by decide,
+  ⟨ConcreteUFast TwoOutputs 16, 27 * 2 ^ 34, by decide, by decide,
     40, tetraCirc, tetraCirc_check, tetraCirc_guesses_len, tetraConstraints, U,
     tetraRelaxationSoundness, tetraWorstCaseVolume, fun _ _ => Iff.rfl,
     ⟨⟨U.unrank, 6⟩, show 6 ≤ 16 by decide, rfl⟩⟩
 
 public theorem exists_unranker_tri3 :
-    ∃ U : VerifiedUnranker tetraWitness (27 * 2 ^ 34),
-      ConcreteUFast 16 (27 * 2 ^ 34) 40 U.unrank :=
-  let U : VerifiedUnranker tetraWitness (27 * 2 ^ 34) :=
+    ∃ U : VerifiedUnranker From2NextLongs tetraWitness (27 * 2 ^ 34),
+      ConcreteUFast TwoOutputs 16 (27 * 2 ^ 34) 40 U.unrank :=
+  let U : VerifiedUnranker From2NextLongs tetraWitness (27 * 2 ^ 34) :=
     mkSplitUnranker 27 rfl (fun out w => satisfiesPolytope tetraConstraints out w = true) totalEquiv
       (fun _ => filterUnrank valid6) tetraRelaxationSoundness fun out w hw =>
         filterUnrank_surj valid6 (by decide) _ ((satisfiesPolytope_iff_valid6 out w).mp hw)
@@ -262,9 +261,9 @@ lemma satisfiesDecomp38_iff_valid14 (out : TwoOutputs) (w : BitVec 40) :
   rfl
 
 public theorem exists_unranker_coupled14 :
-    ∃ U : VerifiedUnranker tetraWitness (3969 * 2 ^ 26),
-      ConcreteUFast 32 (3969 * 2 ^ 26) 40 U.unrank :=
-  let U : VerifiedUnranker tetraWitness (3969 * 2 ^ 26) :=
+    ∃ U : VerifiedUnranker From2NextLongs tetraWitness (3969 * 2 ^ 26),
+      ConcreteUFast TwoOutputs 32 (3969 * 2 ^ 26) 40 U.unrank :=
+  let U : VerifiedUnranker From2NextLongs tetraWitness (3969 * 2 ^ 26) :=
     mkSplitUnranker 3969 rfl SatisfiesDecomp38 totalEquiv38
       (fun _ => filterUnrank valid14) decomp38_sound fun out w hw =>
         filterUnrank_surj valid14 (by native_decide) _ ((satisfiesDecomp38_iff_valid14 out w).mp hw)
@@ -349,11 +348,11 @@ lemma satisfiesDecomp148_iff (out : TwoOutputs) (w : BitVec 40) :
          fun ⟨h01, h45, h67, h23, rest⟩ => ⟨h01, h23, h45, h67, rest⟩⟩
 
 public theorem exists_unranker_coupled18 :
-    ∃ U : VerifiedUnranker tetraWitness (27 * 1311 * 2 ^ 22),
-      ConcreteUFast 64 (27 * 1311 * 2 ^ 22) 40 U.unrank :=
+    ∃ U : VerifiedUnranker From2NextLongs tetraWitness (27 * 1311 * 2 ^ 22),
+      ConcreteUFast TwoOutputs 64 (27 * 1311 * 2 ^ 22) 40 U.unrank :=
   have hlen : ∀ i : Fin 16, (filterList (comp2Valid (BitVec.ofFin i))).length ≤ 1311 := by
     native_decide
-  let U : VerifiedUnranker tetraWitness (27 * 1311 * 2 ^ 22) :=
+  let U : VerifiedUnranker From2NextLongs tetraWitness (27 * 1311 * 2 ^ 22) :=
     mkSplitUnranker (27 * 1311) rfl
       (fun out w => SatisfiesDecomp38 out w ∧ ∀ c ∈ certs148, c.holds out w) totalEquiv148
       (fun out q => (bvSplitEquiv 6 12).symm

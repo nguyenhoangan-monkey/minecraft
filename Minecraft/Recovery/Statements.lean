@@ -11,8 +11,6 @@ Every seed-recovery result in this repository has the same form: *some* decoder 
 generator, the budget and the bound vary; the shape does not.
 -/
 
-namespace Recovery
-
 variable {State Obs : Type}
 
 /--
@@ -48,5 +46,3 @@ public theorem SeedRecoveryTheorem.of_circuit {sys : ArxGf2System} {f : State �
     (h : RecoveryBound f (PrunedCircuitIRFast sys model UFast) B) :
     SeedRecoveryTheorem State Obs f (CircuitCostClass sys model) maxGates B :=
   .of_recoveryBound ⟨UFast, hcost, rfl⟩ h
-
-end Recovery

@@ -15,7 +15,6 @@ public import Minecraft.Xoroshiro.Circuit.IR
 public import Minecraft.Xoroshiro.Circuit.Synth
 public import Minecraft.Xoroshiro.Proof
 public import Minecraft.Xoroshiro.StateRecovery
-public import Minecraft.Xoroshiro.StateRecovery.AntiCheat
 public import Minecraft.Xoroshiro.StateRecovery.Bounds
 public import Minecraft.Xoroshiro.StateRecovery.Counterexamples
 public import Minecraft.Xoroshiro.StateRecovery.Definition

@@ -1,7 +1,6 @@
 module
 
 public import Minecraft.Xoroshiro.StateRecovery.Statements
-public import Minecraft.Xoroshiro.StateRecovery.AntiCheat
 import Minecraft.Xoroshiro.StateRecovery.Pruning
 import Minecraft.Xoroshiro.StateRecovery.Unranker
 import Minecraft.Xoroshiro.StateRecovery.Counterexamples
@@ -11,32 +10,32 @@ open scoped NNReal
 
 
 public theorem john_seed_theorem {maxGates : Nat} {B : ℝ}
-    (h : JohnSeedBound (ConcreteUFast maxGates) B) :
-    ∃ UFast : UnrankerClass,
+    (h : JohnSeedBound (ConcreteUFast TwoOutputs maxGates) B) :
+    ∃ UFast : UnrankerClass TwoOutputs,
       ConcreteCostClass UFast maxGates ∧ JohnSeedBound UFast B :=
-  ⟨ConcreteUFast maxGates, concreteCostClass maxGates, h⟩
+  ⟨ConcreteUFast TwoOutputs maxGates, concreteCostClass TwoOutputs maxGates, h⟩
 
 namespace JohnSeedBound
 
 lemma of_unranker {maxGates N : Nat} [NeZero N]
-    (h : ∃ U : VerifiedUnranker tetraWitness N, ConcreteUFast maxGates N 40 U.unrank) :
-    JohnSeedBound (ConcreteUFast maxGates) (N : ℝ) :=
+    (h : ∃ U : VerifiedUnranker From2NextLongs tetraWitness N, ConcreteUFast TwoOutputs maxGates N 40 U.unrank) :
+    JohnSeedBound (ConcreteUFast TwoOutputs maxGates) (N : ℝ) :=
   let ⟨U, hfast⟩ := h
-  let ⟨hGuess, hAdv3, hAdv4⟩ := generalPrunedHook (ConcreteUFast maxGates) N 40
+  let ⟨hGuess, hAdv3, hAdv4⟩ := generalPrunedHook (ConcreteUFast TwoOutputs maxGates) N 40
     tetraCirc tetraCirc_check tetraCirc_guesses_len U hfast
   ⟨.of_haveToGuessXTimes hGuess, hAdv3, hAdv4⟩
 
 /-! ## Certified `(maxGates, N)` Decompositions -/
 
-public lemma tri3 : JohnSeedBound (ConcreteUFast 16) ((27 * 2 ^ 34 : Nat) : ℝ) :=
+public lemma tri3 : JohnSeedBound (ConcreteUFast TwoOutputs 16) ((27 * 2 ^ 34 : Nat) : ℝ) :=
   have : NeZero (27 * 2 ^ 34) := ⟨by decide⟩
   of_unranker exists_unranker_tri3
 
-public lemma coupled14 : JohnSeedBound (ConcreteUFast 32) ((3969 * 2 ^ 26 : Nat) : ℝ) :=
+public lemma coupled14 : JohnSeedBound (ConcreteUFast TwoOutputs 32) ((3969 * 2 ^ 26 : Nat) : ℝ) :=
   have : NeZero (3969 * 2 ^ 26) := ⟨by decide⟩
   of_unranker exists_unranker_coupled14
 
-public lemma coupled18 : JohnSeedBound (ConcreteUFast 64) ((27 * 1311 * 2 ^ 22 : Nat) : ℝ) :=
+public lemma coupled18 : JohnSeedBound (ConcreteUFast TwoOutputs 64) ((27 * 1311 * 2 ^ 22 : Nat) : ℝ) :=
   have : NeZero (27 * 1311 * 2 ^ 22) := ⟨by decide⟩
   of_unranker exists_unranker_coupled18
 

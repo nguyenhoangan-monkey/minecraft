@@ -54,37 +54,6 @@ public abbrev DecoderXoro :=
 open Cslib.Crypto.PRG
 open scoped NNReal
 
-/-! The distinguisher reduction is generator-independent and lives in
-`Minecraft.Recovery.Distinguisher`; these are its xoroshiro instances. -/
-
-public abbrev SingleShotAdmissible
-    {Out : Type*}
-    (Fast : DecoderXoro)
-    (G : Generator SeedPair Out)
-    (proj2 : Out → TwoOutputs) : Adversary Out → Prop :=
-  Recovery.SingleShotAdmissible Fast G proj2
-
-public abbrev ProjectsTo {Out : Type*} (G : Generator SeedPair Out) (proj2 : Out → TwoOutputs) (f : SeedPair → TwoOutputs) : Prop :=
-  Recovery.ProjectsTo G proj2 f
-
-public noncomputable abbrev advantageGap (Out : Type*) [Fintype Out] (N : Nat) : ℝ :=
-  Recovery.advantageGap SeedPair Out N
-
-public theorem notSecure_of_guessBound
-    {Out : Type*} [Fintype Out] [Nonempty Out]
-    (From2NextLongs : SeedPair → TwoOutputs)
-    (Fast : DecoderXoro)
-    (G : Generator SeedPair Out)
-    (proj2 : Out → TwoOutputs)
-    (N : Nat) [NeZero N]
-    (hproj : ProjectsTo G proj2 From2NextLongs)
-    (hguess : HaveToGuessXTimes From2NextLongs Fast N)
-    (ε : ℝ≥0)
-    (hε : (ε : ℝ) < advantageGap Out N) :
-    ¬ G.Secure (SingleShotAdmissible Fast G proj2) ε :=
-  Recovery.notSecure_of_guessBound From2NextLongs Fast G proj2 N hproj hguess ε hε
-
-
 lemma fintypeCard_u64 : Fintype.card u64 = 2 ^ 64 := by
   rw [Fintype.card_congr ⟨BitVec.toFin, BitVec.ofFin, fun _ => rfl, fun _ => rfl⟩, Fintype.card_fin]
 

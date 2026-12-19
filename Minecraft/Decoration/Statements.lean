@@ -6,7 +6,7 @@ public import Minecraft.Reference
 /-!
 # Decoration seed-recovery statements
 
-The decoration instance of `Recovery.SeedRecoveryTheorem`: recover the 64-bit world seed
+The decoration instance of `SeedRecoveryTheorem`: recover the 64-bit world seed
 from the decoration seed of one known chunk.
 -/
 
@@ -27,10 +27,10 @@ replace the existential, exactly as `xoroshiroSystem` does for xoroshiro.
     perGuessCostClass u64 u64 → Nat → Prop :=
   fun Fast maxGates => ∃ (sys : ArxGf2System)
     (model : prngToBitReconstructor sys (decorationObs chunkX chunkZ)),
-    Recovery.CircuitCostClass sys model Fast maxGates
+    CircuitCostClass sys model Fast maxGates
 
 /-- Decoration world-seed recovery in at most `B` guesses within the gate budget `maxGates`. -/
 @[expose] public def DecorationSeedTheorem (chunkX chunkZ : u64) (maxGates : Nat) (B : ℝ) :
     Prop :=
-  Recovery.SeedRecoveryTheorem u64 u64 (decorationObs chunkX chunkZ)
+  SeedRecoveryTheorem u64 u64 (decorationObs chunkX chunkZ)
     (DecorationCostClass chunkX chunkZ) maxGates B

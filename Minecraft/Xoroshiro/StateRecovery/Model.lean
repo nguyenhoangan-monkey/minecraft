@@ -80,22 +80,6 @@ cracks the PRNG with at most 2^k guesses?" See why below
 @[expose] public def SolvesNamedMask (sys : ArxGf2System) (k : Nat) : Prop :=
   ∃ gs : List Nat, gs.length ≤ k ∧ SolvesNamedIndices sys gs
 
-/-! The circuit-decoder vocabulary is generator-independent and lives in
-`Minecraft.Recovery`; these abbreviations are its xoroshiro instances, under the
-names the xoroshiro proofs have always used. -/
-
-public abbrev ast : DecoderXoro := Recovery.ast xoroshiroSystem xoroshiroModel
-
-public abbrev VerifiedUnranker {k : Nat} (witness : SeedPair → BitVec k) (N : Nat) :=
-  Recovery.VerifiedUnranker From2NextLongs witness N
-
-public abbrev UnrankerClass := Recovery.UnrankerClass TwoOutputs
-
-public abbrev AllowsRawUnrank (UFast : UnrankerClass) : Prop := Recovery.AllowsRawUnrank UFast
-
-public abbrev PrunedCircuitIRFast (UFast : UnrankerClass) : DecoderXoro :=
-  Recovery.PrunedCircuitIRFast xoroshiroSystem xoroshiroModel UFast
-
 public theorem option_isSome_of_any {α : Type*} {o : Option α} {p : α → Bool}
     (h : o.any p = true) : o.isSome = true := by
   cases o <;> simp_all
@@ -103,8 +87,6 @@ public theorem option_isSome_of_any {α : Type*} {o : Option α} {p : α → Boo
 public theorem option_get_of_any {α : Type*} {o : Option α} {p : α → Bool}
     (h : o.any p = true) : p (o.get (option_isSome_of_any h)) = true := by
   cases o <;> simp at h ⊢; exact h
-
-public abbrev AffineLUTSpec (N k : Nat) := Recovery.AffineLUTSpec TwoOutputs N k
 
 /--
 A single GF(2)-affine linear bit over `(out : TwoOutputs, w : BitVec k)`:

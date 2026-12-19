@@ -17,7 +17,7 @@ public def static_wall_conjecture : Prop :=
   ∀ (G : Finset (Fin xoroshiroSystem.nCols → (ZMod 2))),
     G.card ≤ 39 → ¬ SolvesLCS xoroshiroSystem G
 
-public theorem JohnSeedBound.mono {UFast : UnrankerClass} {B₁ B₂ : ℝ}
+public theorem JohnSeedBound.mono {UFast : UnrankerClass TwoOutputs} {B₁ B₂ : ℝ}
     (h : JohnSeedBound UFast B₁) (hB₁ : 0 < B₁) (hle : B₁ ≤ B₂) :
     JohnSeedBound UFast B₂ where
   exists_guess := h.exists_guess.mono hle

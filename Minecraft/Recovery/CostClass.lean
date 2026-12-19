@@ -11,8 +11,6 @@ how much work that conversion may do, independently of which generator is attack
 `Obs` is whatever the attacker observes.
 -/
 
-namespace Recovery
-
 /--
 The anticheat bound, you can't smuggle complex calcs here as O(1).
 
@@ -66,5 +64,3 @@ public theorem concreteCostClass (Obs : Type) (maxGates : Nat) :
 public theorem exists_concreteCostClass (Obs : Type) (maxGates : Nat) :
     ∃ UFast : UnrankerClass Obs, ConcreteCostClass UFast maxGates :=
   ⟨ConcreteUFast Obs maxGates, concreteCostClass Obs maxGates⟩
-
-end Recovery

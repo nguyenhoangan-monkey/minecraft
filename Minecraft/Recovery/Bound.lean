@@ -3,8 +3,6 @@ module
 public import Minecraft.Reconstructor
 public import Mathlib.Basic.Real.Basic
 
-namespace Recovery
-
 variable {State Obs : Type}
 
 /--
@@ -26,5 +24,3 @@ public theorem RecoveryBound.of_haveToGuessXTimes {f : State → Obs}
     {Fast : perGuessCostClass State Obs} {N : Nat} [NeZero N]
     (h : HaveToGuessXTimes f Fast N) : RecoveryBound f Fast N :=
   ⟨N, Nat.pos_of_ne_zero (NeZero.ne N), le_rfl, h⟩
-
-end Recovery

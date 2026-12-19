@@ -12,8 +12,6 @@ and check whether `G` of the decoded seed reproduces the output. This file prove
 reduction for an arbitrary seed, observation and output type.
 -/
 
-namespace Recovery
-
 open Cslib.Crypto.PRG
 open Cslib.Probability.PMF
 open scoped NNReal
@@ -196,5 +194,3 @@ public theorem notSecure_of_guessBound
     (fun s => ⟨decode.witness s, decode.complete s⟩)
   have hle := hsec _ ⟨N, inferInstance, decode.reconstruct, decode.complexity, rfl⟩
   exact (hε.trans_le hadv).not_ge hle
-
-end Recovery

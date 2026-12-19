@@ -12,8 +12,6 @@ such decoders as per-guess cost classes and proves the generic ways of turning t
 a `HaveToGuessXTimes` bound. Nothing here depends on which generator `f` describes.
 -/
 
-namespace Recovery
-
 variable {State Obs : Type}
 
 /--
@@ -109,5 +107,3 @@ public theorem haveToGuessXTimes_of_verifiedUnranker (model : prngToBitReconstru
     complete    := fun s => by rw [(hex s).choose_spec]; exact sol.complete s
     complexity  := ⟨k, circ, h, hk, U.unrank, hfast, rfl⟩
   }, trivial⟩
-
-end Recovery

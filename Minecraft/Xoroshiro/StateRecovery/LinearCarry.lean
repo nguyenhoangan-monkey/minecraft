@@ -497,8 +497,8 @@ public theorem linearCarry_of_checkedCircuit
 
 public theorem circuit_check_gives_haveToGuess
     (circ : Circuit) (h : circ.check xoroshiroSystem = true) :
-    HaveToGuessXTimes From2NextLongs ast (2 ^ circ.guesses.length) :=
-  Recovery.haveToGuessXTimes_of_checkedCircuit xoroshiroModel circ h
+    HaveToGuessXTimes From2NextLongs (ast xoroshiroSystem xoroshiroModel) (2 ^ circ.guesses.length) :=
+  haveToGuessXTimes_of_checkedCircuit xoroshiroModel circ h
 
 lemma xoroshiroSystem_wf : SystemWellFormed xoroshiroSystem := by
   refine ⟨fun r hr => ?_, fun r hr => ?_, ?_⟩
@@ -621,7 +621,7 @@ public theorem xoroshiroMaskSufficiency (k : Nat) :
 public theorem haveToGuessXTimes_of_solvesLCS
     (k : Nat) (G : Finset (Fin xoroshiroSystem.nCols → (ZMod 2)))
     (hcard : G.card ≤ k) (hsol : SolvesLCS xoroshiroSystem G) :
-    HaveToGuessXTimes From2NextLongs ast (2 ^ k) := by
+    HaveToGuessXTimes From2NextLongs (ast xoroshiroSystem xoroshiroModel) (2 ^ k) := by
   obtain ⟨gs, hlen, hnamed⟩ :=
     named_mask_optimal_of_linear_guess xoroshiroSystem xoroshiroSystem_wf G hsol
   obtain ⟨gs', hlen', hsol'⟩ := padNamedGuesses_xoroshiro (hlen.trans hcard) hnamed
