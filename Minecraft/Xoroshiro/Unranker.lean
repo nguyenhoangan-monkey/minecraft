@@ -48,7 +48,6 @@ public lemma AffineBit.eq_of_fields {a b : AffineBit 40}
     (hc : a.const = b.const := by decide) : a = b := by
   cases a; cases b; simp_all
 
-@[simp]
 public lemma AffineBit.eval_xor (a b : AffineBit 40) (out : TwoOutputs) (w : GuessBits) :
     (a ^^^ b).eval out w = (a.eval out w ^^ b.eval out w) := by
   change (a.xor b).eval out w = _
@@ -58,12 +57,10 @@ public lemma AffineBit.eval_xor (a b : AffineBit 40) (out : TwoOutputs) (w : Gue
 @[expose] public def guessBit (i : Fin 40) : AffineBit 40 := mkBit (1#40 <<< i.1)
 @[expose] public def negBit (a : AffineBit 40) : AffineBit 40 := { a with const := !a.const }
 
-@[simp]
 public lemma eval_obsBit (i : Fin 128) (out : TwoOutputs) (w : GuessBits) :
     (obsBit i).eval out w = (packOut2 out).getLsbD i.1 := by
   simp [obsBit, mkBit, AffineBit.eval, gf2Dot_unit _ i.1 i.2]
 
-@[simp]
 public lemma eval_guessBit (i : Fin 40) (out : TwoOutputs) (w : GuessBits) :
     (guessBit i).eval out w = w.getLsbD i.1 := by
   simp [guessBit, mkBit, AffineBit.eval, gf2Dot_unit _ i.1 i.2]
@@ -74,7 +71,7 @@ public lemma eval_negBit (a : AffineBit 40) (out : TwoOutputs) (w : GuessBits) :
 
 /-! ## Elementary Shears & Pullback Reflection -/
 
-@[expose] public def shearBitFun (p : Fin 40) (mask : GuessBits) (c : Bool) (w : GuessBits) : GuessBits :=
+public def shearBitFun (p : Fin 40) (mask : GuessBits) (c : Bool) (w : GuessBits) : GuessBits :=
   if gf2InnerProduct mask w ^^ c then w ^^^ (1#40 <<< p.1) else w
 
 lemma gf2Dot_shearBitFun (p : Fin 40) (mask m : GuessBits) (c : Bool) (w : GuessBits) :
@@ -101,14 +98,14 @@ by the 40 guess bits. -/
 public abbrev obsWire (i : Fin 128) : Fin 168 := Fin.castAdd 40 i
 public abbrev guessWire (j : Fin 40) : Fin 168 := Fin.natAdd 128 j
 
-@[expose] public def stateWires (out : TwoOutputs) (v : GuessBits) : Fin 168 → Bool :=
+public def stateWires (out : TwoOutputs) (v : GuessBits) : Fin 168 → Bool :=
   Fin.append (fun i : Fin 128 => (packOut2 out).getLsbD i.1) (fun j : Fin 40 => v.getLsbD j.1)
 
-@[simp] public lemma stateWires_obs (out : TwoOutputs) (v : GuessBits) (i : Fin 128) :
+public lemma stateWires_obs (out : TwoOutputs) (v : GuessBits) (i : Fin 128) :
     stateWires out v (obsWire i) = (packOut2 out).getLsbD i.1 :=
   Fin.append_left _ _ i
 
-@[simp] public lemma stateWires_guess (out : TwoOutputs) (v : GuessBits) (j : Fin 40) :
+public lemma stateWires_guess (out : TwoOutputs) (v : GuessBits) (j : Fin 40) :
     stateWires out v (guessWire j) = v.getLsbD j.1 :=
   Fin.append_right _ _ j
 
@@ -186,6 +183,12 @@ lemma getLsbD_of_mem_maskTerms {n : Nat} {m : BitVec n} {i : Fin n} (hi : i ∈ 
       · simp at hk
     · exact ih _ hk
 
+lemma ne_of_mem_maskTerms {n : Nat} {m : BitVec n} {i j : Fin n} (hi : i ∈ maskTerms m)
+    (hj : m.getLsbD j.1 = false) : i ≠ j := by
+  rintro rfl
+  rw [getLsbD_of_mem_maskTerms hi] at hj
+  cases hj
+
 /-! ### Elementary shear steps -/
 
 /--
@@ -213,20 +216,24 @@ namespace ShearStep
   | some i => (packOut2 out).getLsbD i.1
 
 /-- The guess mask in effect for this observation. -/
-@[expose] public def effMask (st : ShearStep) (out : TwoOutputs) : GuessBits :=
+public def effMask (st : ShearStep) (out : TwoOutputs) : GuessBits :=
   st.mask ^^^ (if st.gate out then st.condMask else 0#40)
 
 /-- The observation's contribution to the flip. -/
-@[expose] public def offset (st : ShearStep) (out : TwoOutputs) : Bool :=
+public def offset (st : ShearStep) (out : TwoOutputs) : Bool :=
   gf2InnerProduct st.obsMask (packOut2 out) ^^ st.const
 
-lemma effMask_hzero (st : ShearStep) (out : TwoOutputs) :
-    (st.effMask out).getLsbD st.p.1 = false := by
-  unfold effMask
+/-- Neither the mask nor the gated mask touches bit `p`, whichever way the gate reads. -/
+public lemma getLsbD_mask_xor (st : ShearStep) (b : Bool) :
+    (st.mask ^^^ (if b then st.condMask else 0#40)).getLsbD st.p.1 = false := by
   rw [BitVec.getLsbD_xor, st.hzero]
-  split_ifs
-  · rw [st.hcond]; rfl
+  cases b
   · simp
+  · simpa using st.hcond
+
+lemma effMask_hzero (st : ShearStep) (out : TwoOutputs) :
+    (st.effMask out).getLsbD st.p.1 = false :=
+  st.getLsbD_mask_xor _
 
 lemma gf2Dot_effMask (st : ShearStep) (out : TwoOutputs) (v : GuessBits) :
     gf2InnerProduct (st.effMask out) v =
@@ -260,12 +267,9 @@ the result is and-ed with `obs[i]` into wire `p`.
 
 lemma guessWire_p_not_mem_terms (st : ShearStep) : guessWire st.p ∉ st.terms := by
   simp only [terms, List.mem_append, List.mem_map, not_or, not_exists, not_and]
-  refine ⟨fun i _ h => ?_, fun j hj h => ?_⟩
-  · simp [Fin.ext_iff] at h; omega
-  · have hjp : j = st.p := by simpa [Fin.ext_iff] using h
-    have := getLsbD_of_mem_maskTerms hj
-    rw [hjp, st.hzero] at this
-    exact Bool.false_ne_true this
+  refine ⟨fun i _ h => ?_, fun j hj h =>
+    ne_of_mem_maskTerms hj st.hzero (Fin.ext (by simpa [Fin.ext_iff] using h))⟩
+  simp [Fin.ext_iff] at h; omega
 
 lemma eval_affineCircuit (st : ShearStep) (out : TwoOutputs) (v : GuessBits) :
     st.affineCircuit.eval affineLUTInterp (stateWires out v) =
@@ -282,19 +286,14 @@ lemma eval_affineCircuit (st : ShearStep) (out : TwoOutputs) (v : GuessBits) :
   unfold affineCircuit offset
   split_ifs with hc
   · rw [Cslib.Circuits.Circuit.eval_comp, hx, eval_notInto]
-    simp only [Function.update_self, Function.update_idem, stateWires_guess, hpar, hc]
+    simp only [Function.update_self, Function.update_idem, stateWires_guess, hpar, hc,
+      ← Bool.xor_true]
     congr 1
-    generalize gf2InnerProduct st.obsMask (packOut2 out) = a
-    generalize gf2InnerProduct st.mask v = b
-    generalize v.getLsbD st.p.1 = c
-    revert a b c; decide
+    ac_rfl
   · rw [hx, hpar]
     simp only [stateWires_guess, hc, Bool.xor_false]
     congr 1
-    generalize gf2InnerProduct st.obsMask (packOut2 out) = a
-    generalize gf2InnerProduct st.mask v = b
-    generalize v.getLsbD st.p.1 = c
-    revert a b c; decide
+    ac_rfl
 
 /-- The step's circuit flips bit `p` of the guess exactly as `shearBitFun` describes. -/
 public lemma eval_circuit (st : ShearStep) (out : TwoOutputs) (v : GuessBits) :
@@ -304,10 +303,7 @@ public lemma eval_circuit (st : ShearStep) (out : TwoOutputs) (v : GuessBits) :
   unfold circuit
   split
   · rename_i i c cs hi hcs
-    have hne : ∀ j ∈ c :: cs, j ≠ st.p := fun j hj h => by
-      have := getLsbD_of_mem_maskTerms (hcs ▸ hj)
-      rw [h, st.hcond] at this
-      exact Bool.false_ne_true this
+    have hne : ∀ j ∈ c :: cs, j ≠ st.p := fun j hj => ne_of_mem_maskTerms (hcs ▸ hj) st.hcond
     have hgate : st.gate out = (packOut2 out).getLsbD i.1 := by simp [gate, hi]
     have hcond : gf2InnerProduct st.condMask v =
         (v.getLsbD c.1 ^^ parity (fun j => v.getLsbD j.1) cs) := by
@@ -342,12 +338,7 @@ public lemma eval_circuit (st : ShearStep) (out : TwoOutputs) (v : GuessBits) :
       simp only [Function.comp_apply, Fin.lastCases_castSucc, Fin.lastCases_last, id, hyo,
         hyg c (hne c List.mem_cons_self), hgate, hcond]
       rw [hy, Function.update_self]
-      generalize (packOut2 out).getLsbD i.1 = a
-      generalize v.getLsbD st.p.1 = b
-      generalize gf2InnerProduct st.mask v = d
-      generalize (v.getLsbD c.1 ^^ parity (fun j => v.getLsbD j.1) cs) = e
-      generalize st.offset out = f
-      revert a b d e f; decide
+      ac_rfl
     · rw [Function.update_of_ne (by simpa [Fin.ext_iff] using hj),
         Function.update_of_ne (by simp [Fin.ext_iff]; omega)]
       simp only [Function.comp_apply, Fin.lastCases_castSucc, id]
@@ -365,14 +356,14 @@ public lemma eval_circuit (st : ShearStep) (out : TwoOutputs) (v : GuessBits) :
       | cons c cs => exact absurd hcs (hno i c cs hi)
 
 /-- The step applied to a guess, read off its circuit. -/
-@[expose] public def apply (st : ShearStep) (out : TwoOutputs) (v : GuessBits) : GuessBits :=
+public def apply (st : ShearStep) (out : TwoOutputs) (v : GuessBits) : GuessBits :=
   bvOfFn fun j => st.circuit.eval affineLUTInterp (stateWires out v) (guessWire j)
 
 public lemma apply_eq (st : ShearStep) (out : TwoOutputs) (v : GuessBits) :
     st.apply out v = shearBitFun st.p (st.effMask out) (st.offset out) v := by
   apply BitVec.eq_of_getLsbD_eq
   intro j hj
-  simp [apply, eval_circuit, hj]
+  simp [apply, eval_circuit, hj, getElem_bvOfFn, stateWires_guess]
 
 public def equiv (st : ShearStep) (out : TwoOutputs) : GuessBits ≃ GuessBits :=
   ⟨st.apply out, st.apply out,
@@ -385,11 +376,7 @@ public def equiv (st : ShearStep) (out : TwoOutputs) : GuessBits ≃ GuessBits :
   mask := st.mask ^^^ (if b then st.condMask else 0#40)
   obsMask := st.obsMask
   const := st.const
-  hzero := by
-    rw [BitVec.getLsbD_xor, st.hzero]
-    split_ifs
-    · rw [st.hcond]; rfl
-    · simp
+  hzero := st.getLsbD_mask_xor b
   hcond := by simp
 
 lemma gate_specialize (st : ShearStep) (b : Bool) (out : TwoOutputs) :
@@ -503,29 +490,15 @@ public lemma cost_shearsInvCircuit (steps : List ShearStep) :
 def bvEquivFun {n : Nat} : BitVec n ≃ (Fin n → Bool) where
   toFun v i := v.getLsbD i.1
   invFun := bvOfFn
-  left_inv _ := BitVec.eq_of_getLsbD_eq fun _ hi => by simp [hi]
-  right_inv _ := funext fun i => by simp
-
-@[simp]
-lemma bvEquivFun_apply {n : Nat} (v : BitVec n) (i : Fin n) : bvEquivFun v i = v.getLsbD i.1 := rfl
-
-@[simp]
-lemma getLsbD_bvEquivFun_symm {n : Nat} (f : Fin n → Bool) (i : Nat) :
-    (bvEquivFun.symm f).getLsbD i = if h : i < n then f ⟨i, h⟩ else false :=
-  getLsbD_bvOfFn f i
-
-@[simp]
-lemma getElem_bvEquivFun_symm {n : Nat} (f : Fin n → Bool) (i : Nat) (hi : i < n) :
-    (bvEquivFun.symm f)[i] = f ⟨i, hi⟩ :=
-  getElem_bvOfFn f i hi
+  left_inv _ := BitVec.eq_of_getLsbD_eq fun _ hi => by simp [hi, getElem_bvOfFn]
+  right_inv _ := funext fun i => by simp [getElem_bvOfFn]
 
 public def bvPermEquiv {n : Nat} (σ : Fin n ≃ Fin n) : BitVec n ≃ BitVec n :=
   bvEquivFun.trans ((σ.symm.arrowCongr (Equiv.refl Bool)).trans bvEquivFun.symm)
 
-@[simp]
 public lemma getLsbD_bvPermEquiv {n : Nat} (σ : Fin n ≃ Fin n) (v : BitVec n) (i : Nat) (hi : i < n) :
     (bvPermEquiv σ v).getLsbD i = v.getLsbD (σ ⟨i, hi⟩).1 := by
-  simp [bvPermEquiv, hi]
+  simp [bvPermEquiv, bvEquivFun, hi, getElem_bvOfFn]
 
 @[expose] public def completePerm (n : Nat) (front : List Nat) : List Nat :=
   front ++ (List.range n).filter (· ∉ front)
@@ -546,18 +519,18 @@ public def bvSplitEquiv (a b : Nat) : BitVec (a + b) ≃ BitVec a × BitVec b :=
 
 public lemma bvSplitEquiv_apply (a b : Nat) (z : BitVec (a + b)) :
     bvSplitEquiv a b z = (z.extractLsb' 0 a, z.extractLsb' a b) :=
-  Prod.ext (BitVec.eq_of_getLsbD_eq fun i hi => by simp [bvSplitEquiv, hi])
-    (BitVec.eq_of_getLsbD_eq fun i hi => by simp [bvSplitEquiv, hi])
+  Prod.ext (BitVec.eq_of_getLsbD_eq fun i hi => by
+      simp [bvSplitEquiv, bvEquivFun, hi, getElem_bvOfFn, BitVec.getLsbD_eq_getElem (by omega : i < a + b)])
+    (BitVec.eq_of_getLsbD_eq fun i hi => by simp [bvSplitEquiv, bvEquivFun, hi, getElem_bvOfFn])
 
 /-! ## Splitting a guess -/
 
-@[simp]
 public lemma getLsbD_bvPermEquiv_symm {n : Nat} (σ : Fin n ≃ Fin n) (v : BitVec n) (i : Nat)
     (hi : i < n) : ((bvPermEquiv σ).symm v).getLsbD i = v.getLsbD (σ.symm ⟨i, hi⟩).1 := by
-  simp [bvPermEquiv, hi]
+  simp [bvPermEquiv, bvEquivFun, hi, getElem_bvOfFn]
 
 /-- A guess split into its low `a` bits and its high `b` bits. -/
-@[expose] public def guessSplit (a b : Nat) (hab : a + b = 40) :
+public def guessSplit (a b : Nat) (hab : a + b = 40) :
     GuessBits ≃ BitVec a × BitVec b :=
   (⟨fun v => v.cast hab.symm, fun v => v.cast hab, fun _ => by simp, fun _ => by simp⟩ :
     GuessBits ≃ BitVec (a + b)).trans (bvSplitEquiv a b)
@@ -608,7 +581,7 @@ public abbrev radices : List Nat := 2 ^ P.b :: P.qs
 public abbrev N : Nat := P.radices.prod
 
 /-- The bijection from guesses to (decoded part, raw part). -/
-@[expose] public def equiv (out : TwoOutputs) : GuessBits ≃ BitVec P.a × BitVec P.b :=
+public def equiv (out : TwoOutputs) : GuessBits ≃ BitVec P.a × BitVec P.b :=
   (applyShears P.steps out).trans ((bvPermEquiv P.perm).trans (guessSplit P.a P.b P.hab))
 
 /-- The decoded part is the permuted, sheared guess, cut at `a`. -/
@@ -619,10 +592,14 @@ public lemma getLsbD_equiv_fst (out : TwoOutputs) (w : GuessBits) (j : Nat) (hj 
   rw [getLsbD_guessSplit_fst _ _ _ _ j hj, getLsbD_bvPermEquiv]
 
 /-- The decoder's output, read off its circuit. -/
-@[expose] public def decodeFn (out : TwoOutputs) (q : Fin P.qs.prod) : BitVec P.a :=
+public def decodeFn (out : TwoOutputs) (q : Fin P.qs.prod) : BitVec P.a :=
   bvOfFn (P.decode.eval affineLUTInterp (inputWires P.qs out q))
 
-@[expose] public def unrank (out : TwoOutputs) (g : Fin P.N) : GuessBits :=
+public lemma getLsbD_decodeFn (out : TwoOutputs) (q : Fin P.qs.prod) (i : Nat) (hi : i < P.a) :
+    (P.decodeFn out q).getLsbD i = P.decode.eval affineLUTInterp (inputWires P.qs out q) ⟨i, hi⟩ := by
+  simp [decodeFn, hi, getElem_bvOfFn]
+
+public def unrank (out : TwoOutputs) (g : Fin P.N) : GuessBits :=
   (P.equiv out).symm (P.decodeFn out (Fin.modNat g), BitVec.ofFin (Fin.divNat g))
 
 /-- The price: the decoder plus the shears. -/
@@ -673,7 +650,7 @@ public lemma exists_decodeFn_wired (h : P.a = digitWidth P.qs) (hdec : P.decode 
 
 /-- Where the decoder's inputs sit among the plan's inputs: the `qs` digits follow the top
 digit. -/
-@[expose] public def decodeInputs : Fin (128 + digitWidth P.qs) → Fin (128 + digitWidth P.radices) :=
+public def decodeInputs : Fin (128 + digitWidth P.qs) → Fin (128 + digitWidth P.radices) :=
   Fin.addCases (Fin.castAdd _) fun l => Fin.natAdd 128 (Fin.natAdd (Nat.clog 2 (2 ^ P.b)) l)
 
 lemma inputWires_comp_decodeInputs (out : TwoOutputs) (g : Fin P.N) :
@@ -686,34 +663,30 @@ lemma inputWires_comp_decodeInputs (out : TwoOutputs) (g : Fin P.N) :
 
 lemma clog_two_pow : Nat.clog 2 (2 ^ P.b) = P.b := Nat.clog_pow 2 P.b (by decide)
 
-/-- Each state wire's source: an observation bit, a decoder output, or a top-digit bit. -/
-@[expose] public def frontSelect (x : Fin 168) : Fin ((128 + digitWidth P.radices) + P.a) :=
-  if hx : x.val < 128 then ⟨x.val, by omega⟩
-  else
-    let k := (P.perm.symm ⟨x.val - 128, by omega⟩).val
-    if hk : k < P.a then ⟨128 + digitWidth P.radices + k, by omega⟩
-    else ⟨128 + (k - P.a), by
-      have := P.clog_two_pow; have := P.hab
-      have : k < 40 := (P.perm.symm _).isLt
-      simp only [digitWidth] at *; omega⟩
+/-- The source of guess bit `k` before the permutation: decoder output `k` when `k < a`, and
+otherwise bit `k - a` of the top digit. -/
+def guessSource (k : Fin 40) : Fin ((128 + digitWidth P.radices) + P.a) :=
+  if hk : k.val < P.a then ⟨128 + digitWidth P.radices + k, by omega⟩
+  else ⟨128 + (k - P.a), by
+    have := P.clog_two_pow; have := P.hab; simp only [digitWidth] at *; omega⟩
 
-@[expose] public def front : LUTCircuit (128 + digitWidth P.radices) 168 :=
+/-- Each state wire's source: an observation bit, or the source of its permuted guess bit. -/
+public def frontSelect (x : Fin 168) : Fin ((128 + digitWidth P.radices) + P.a) :=
+  if hx : x.val < 128 then ⟨x.val, by omega⟩
+  else P.guessSource (P.perm.symm ⟨x.val - 128, by omega⟩)
+
+public def front : LUTCircuit (128 + digitWidth P.radices) 168 :=
   (Cslib.Circuits.Circuit.wiring _ P.frontSelect).comp
     ((Cslib.Circuits.Circuit.wiring _ id).append (P.decode.mapInputs P.decodeInputs))
 
-/-- Guess bit `k` (before the permutation) comes from the decoder when `k < a`, and otherwise
-from the top digit's bit `k - a`. -/
 lemma front_bit (out : TwoOutputs) (g : Fin P.N) (k : Fin 40) :
     Fin.append (inputWires P.radices out g)
-        (P.decode.eval affineLUTInterp (inputWires P.qs out (Fin.modNat g)))
-        (if hk : k.val < P.a then ⟨128 + digitWidth P.radices + k, by omega⟩
-          else ⟨128 + (k - P.a), by
-            have := P.clog_two_pow; have := P.hab; simp only [digitWidth] at *; omega⟩) =
+        (P.decode.eval affineLUTInterp (inputWires P.qs out (Fin.modNat g))) (P.guessSource k) =
       ((guessSplit P.a P.b P.hab).symm
         (P.decodeFn out (Fin.modNat g), BitVec.ofFin (Fin.divNat g))).getLsbD k := by
   have hb := P.clog_two_pow
   have hab := P.hab
-  rw [getLsbD_guessSplit_symm _ _ _ _ _ _ k.isLt]
+  rw [getLsbD_guessSplit_symm _ _ _ _ _ _ k.isLt, guessSource]
   by_cases hka : k.val < P.a
   · simp only [hka, ↓reduceDIte, ↓reduceIte]
     rw [append_val_ge _ _ _ _ (by omega)]
@@ -798,7 +771,7 @@ public lemma tetraWitness_eval (s : SeedPair) (a : AffineBit 40) (hc : a.const =
   (m.getLsbD 0 && u.u0) ^^ (m.getLsbD 1 && u.u1) ^^ (m.getLsbD 2 && u.u2) ^^
   (m.getLsbD 3 && v.u0) ^^ (m.getLsbD 4 && v.u1) ^^ (m.getLsbD 5 && v.u2)
 
-@[expose] public def combine6 (m : BitVec 6) (r1 r2 : CarryRel) : BitVec xoroshiroSystem.nCols :=
+public def combine6 (m : BitVec 6) (r1 r2 : CarryRel) : BitVec xoroshiroSystem.nCols :=
   let (u0, u1, u2) := carryShiftedRows r1
   let (v0, v1, v2) := carryShiftedRows r2
   (if m.getLsbD 0 then u0 else 0) ^^^ (if m.getLsbD 1 then u1 else 0) ^^^
@@ -824,7 +797,7 @@ public structure TripleCert where
   m2 : BitVec 6
   m3 : BitVec 6
 
-@[expose] public def TripleCert.check (gs : List Nat) (c : TripleCert) : Bool :=
+public def TripleCert.check (gs : List Nat) (c : TripleCert) : Bool :=
   hasCarry xoroshiroSystem.carries c.rel1 &&
   hasCarry xoroshiroSystem.carries c.rel2 &&
   decide (∀ u0 u1 u2 v0 v1 v2 : Bool,

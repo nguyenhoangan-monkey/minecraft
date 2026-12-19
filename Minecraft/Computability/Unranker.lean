@@ -56,7 +56,7 @@ public theorem Cslib.Circuits.Program.cost_mapInputs {σ : Signature} {n n' g : 
   | gate p l ih => simp only [Program.mapInputs_gate, Program.cost_gate, ih]; rfl
 
 /-- Pure wiring has no gates, so it is free. -/
-@[simp] public theorem Cslib.Circuits.Circuit.cost_wiring {σ : Signature} {n m : Nat}
+public theorem Cslib.Circuits.Circuit.cost_wiring {σ : Signature} {n m : Nat}
     (select : Fin m → Fin n) (w : σ.Op → Nat) :
     (Cslib.Circuits.Circuit.wiring σ select).program.cost w = 0 := rfl
 
@@ -78,13 +78,13 @@ public abbrev gf2Sig : Signature where
     | .const _ => 0
     | .xor | .and => 2
 
-@[expose] public def gf2Interp : Interpretation gf2Sig Bool
+public def gf2Interp : Interpretation gf2Sig Bool
   | .const b, _ => b
   | .xor, x => x 0 ^^ x 1
   | .and, x => x 0 && x 1
 
 /-- The number whose little-endian binary digits are `x`; the last input is the top bit. -/
-@[expose] public def bitsToNat : {w : Nat} → (Fin w → Bool) → Nat
+public def bitsToNat : {w : Nat} → (Fin w → Bool) → Nat
   | 0, _ => 0
   | w + 1, x => bitsToNat (Fin.init x) + 2 ^ w * (x (Fin.last w)).toNat
 
@@ -122,7 +122,7 @@ public abbrev affineLUTSig : Signature where
     | .gate op => gf2Sig.Arity op
     | .lut w _ => w
 
-@[expose] public def affineLUTInterp : Interpretation affineLUTSig Bool
+public def affineLUTInterp : Interpretation affineLUTSig Bool
   | .gate op, x => gf2Interp op x
   | .lut _ t, x => t.getLsbD (bitsToNat x)
 
@@ -132,11 +132,11 @@ public abbrev LUTCircuit (n m : Nat) := Cslib.Circuits.Circuit affineLUTSig n m
 /-! ### Pricing a lookup table -/
 
 /-- The rows of a table whose top input is `0`. -/
-@[expose] public def lutLo {w : Nat} (t : BitVec (2 ^ (w + 1))) : BitVec (2 ^ w) :=
+public def lutLo {w : Nat} (t : BitVec (2 ^ (w + 1))) : BitVec (2 ^ w) :=
   t.extractLsb' 0 (2 ^ w)
 
 /-- The rows of a table whose top input is `1`. -/
-@[expose] public def lutHi {w : Nat} (t : BitVec (2 ^ (w + 1))) : BitVec (2 ^ w) :=
+public def lutHi {w : Nat} (t : BitVec (2 ^ (w + 1))) : BitVec (2 ^ w) :=
   t.extractLsb' (2 ^ w) (2 ^ w)
 
 /--
@@ -145,7 +145,7 @@ The size of a GF(2) circuit computing a table, built by Shannon expansion on the
 halves are related: equal halves ignore `top`, complementary halves give `f₀ ⊕ top`, and a zero
 half gives `top ∧ f₁` or `f₀ ⊕ (top ∧ f₀)`. A table with no inputs is one constant gate.
 -/
-@[expose] public def lutCost : {w : Nat} → BitVec (2 ^ w) → Nat
+public def lutCost : {w : Nat} → BitVec (2 ^ w) → Nat
   | 0, _ => 1
   | _ + 1, t =>
     if lutLo t = lutHi t then lutCost (lutLo t)
@@ -282,10 +282,9 @@ variable {m : Nat}
 public theorem eval_xorInto (i k : Fin m) (x : Fin m → Bool) :
     (xorInto i k).eval affineLUTInterp x = Function.update x k (x i ^^ x k) := by
   funext j
-  by_cases hj : j = k
-  · subst hj; simp [xorInto, Cslib.Circuits.Circuit.eval, Program.trace, Program.eval, Line.eval,
-      affineLUTInterp, gf2Interp]; rfl
-  · simp [xorInto, Cslib.Circuits.Circuit.eval, Program.trace, hj]
+  by_cases hj : j = k <;> simp [xorInto, Cslib.Circuits.Circuit.eval, Program.trace, Program.eval,
+    Line.eval, affineLUTInterp, gf2Interp, hj]
+  rfl
 
 public theorem eval_notInto (k : Fin m) (x : Fin m → Bool) :
     (notInto k).eval affineLUTInterp x = Function.update x k (!x k) := by
@@ -300,10 +299,9 @@ public theorem eval_notInto (k : Fin m) (x : Fin m → Bool) :
 public theorem eval_andXorInto (i j k : Fin m) (x : Fin m → Bool) :
     (andXorInto i j k).eval affineLUTInterp x = Function.update x k ((x i && x j) ^^ x k) := by
   funext l
-  by_cases hl : l = k
-  · subst hl; simp [andXorInto, Cslib.Circuits.Circuit.eval, Program.trace, Program.eval,
-      Line.eval, affineLUTInterp, gf2Interp]; rfl
-  · simp [andXorInto, Cslib.Circuits.Circuit.eval, Program.trace, hl]
+  by_cases hl : l = k <;> simp [andXorInto, Cslib.Circuits.Circuit.eval, Program.trace,
+    Program.eval, Line.eval, affineLUTInterp, gf2Interp, hl]
+  rfl
 
 /-- The xor of `x` over the wires `ts`. -/
 @[expose] public def parity (x : Fin m → Bool) (ts : List (Fin m)) : Bool :=
@@ -336,12 +334,12 @@ public theorem cost_xorList (ts : List (Fin m)) (k : Fin m) :
 end
 
 /-- One lookup-table gate reading the wires `sel`. -/
-@[expose] public def lutGate {n w : Nat} (sel : Fin w → Fin n) (T : BitVec (2 ^ w)) :
+public def lutGate {n w : Nat} (sel : Fin w → Fin n) (T : BitVec (2 ^ w)) :
     LUTCircuit n 1 :=
   ⟨.gate .empty ⟨.lut w T, fun a => .input (sel a)⟩, fun _ => .gate 0⟩
 
 /-- `k` lookup-table gates side by side, all reading the wires `sel`. -/
-@[expose] public def lutLayer {n w : Nat} (sel : Fin w → Fin n) :
+public def lutLayer {n w : Nat} (sel : Fin w → Fin n) :
     (k : Nat) → (Fin k → BitVec (2 ^ w)) → LUTCircuit n k
   | 0, _ => Cslib.Circuits.Circuit.wiring _ Fin.elim0
   | k + 1, T => (lutLayer sel k fun j => T j.castSucc).append (lutGate sel (T (Fin.last k)))
@@ -370,17 +368,15 @@ public class RawBits (α : Type) (width : outParam Nat) where
 
 public instance {n : Nat} : RawBits (BitVec n) n := ⟨id⟩
 
-@[expose] public def bvOfFn {n : Nat} (f : Fin n → Bool) : BitVec n :=
+public def bvOfFn {n : Nat} (f : Fin n → Bool) : BitVec n :=
   (BitVec.ofBoolListLE (List.ofFn f)).cast List.length_ofFn
 
-@[simp]
 public lemma getLsbD_bvOfFn {n : Nat} (f : Fin n → Bool) (i : Nat) :
     (bvOfFn f).getLsbD i = if h : i < n then f ⟨i, h⟩ else false := by
   simp only [bvOfFn, BitVec.getLsbD_cast, BitVec.getLsbD_ofBoolListLE,
     List.getD_eq_getElem?_getD, List.getElem?_ofFn]
   split_ifs <;> rfl
 
-@[simp]
 public lemma getElem_bvOfFn {n : Nat} (f : Fin n → Bool) (i : Nat) (hi : i < n) :
     (bvOfFn f)[i] = f ⟨i, hi⟩ := by
   rw [← BitVec.getLsbD_eq_getElem, getLsbD_bvOfFn]
@@ -396,7 +392,7 @@ The mixed-radix digits of a guess index, most significant first, each in little-
 Enumerating the indices in order is a nest of loops, one per radix, so these wires are free:
 this is how `AllowsRawUnrank`'s loop counter generalizes to radices that are not powers of two.
 -/
-@[expose] public def digitBits : (rs : List Nat) → Fin rs.prod → Fin (digitWidth rs) → Bool
+public def digitBits : (rs : List Nat) → Fin rs.prod → Fin (digitWidth rs) → Bool
   | [], _ => Fin.elim0
   | r :: rs, g =>
     Fin.append (fun i => (g.val / rs.prod).testBit i) (digitBits rs (Fin.modNat (m := r) g))

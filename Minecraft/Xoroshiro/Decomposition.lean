@@ -262,7 +262,7 @@ lemma phiEquiv38_bit36 (out : TwoOutputs) (w : BitVec 40) :
   cases c9e0.eval out 0
   · simp [show pullbackShears (shears38At false) (guessBit 36) = c9e2 from AffineBit.eq_of_fields]
   · simp [show pullbackShears (shears38At true) (guessBit 36) = c9e2 ^^^ c9e1 from
-      AffineBit.eq_of_fields]
+      AffineBit.eq_of_fields, AffineBit.eval_xor]
 
 def perm14 : Fin 40 ≃ Fin 40 :=
   permOfList (completePerm 40 [24, 19, 25, 29, 39, 12, 36, 28, 18, 8, 23, 13, 31, 26])
@@ -502,7 +502,7 @@ lemma decode18_surj (hlen : ∀ o : BitVec 4, (filterList (comp2Valid o)).length
     rw [hq]; simp [t, show ¬l.val < 6 by omega]
   refine ⟨q, BitVec.eq_of_getLsbD_eq fun i hi => ?_⟩
   have hi18 : i < 18 := hi
-  simp only [SplitPlan.decodeFn, getLsbD_bvOfFn, hi, ↓reduceDIte]
+  refine (SplitPlan.getLsbD_decodeFn _ _ _ _ hi).trans ?_
   simp only [coupled18Plan, decode18, Cslib.Circuits.Circuit.eval_append,
     Cslib.Circuits.Circuit.eval_wiring]
   by_cases hi6 : i < 6
