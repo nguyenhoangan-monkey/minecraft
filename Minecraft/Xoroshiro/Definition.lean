@@ -9,6 +9,9 @@ import Minecraft.Xoroshiro.CircuitSynth
 
 public abbrev SeedPair  := u64 × u64
 public abbrev TwoOutputs := u64 × u64
+
+/-- Two outputs are read as `first ++ second`: the second output supplies the low 64 bits. -/
+public instance : RawBits TwoOutputs 128 := ⟨fun out => out.1 ++ out.2⟩
 public abbrev ThreeOutputs := u64 × u64 × u64
 public abbrev FourOutputs := u64 × u64 × u64 × u64
 

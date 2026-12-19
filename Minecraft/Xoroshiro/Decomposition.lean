@@ -43,16 +43,31 @@ def shears6 : List ShearStep :=
 
 def perm6 : Fin 40 ≃ Fin 40 := permOfList (completePerm 40 [23, 19, 25, 29, 39, 12])
 
-def totalEquiv (out : TwoOutputs) : BitVec 40 ≃ BitVec 6 × BitVec 34 :=
-  (applyShears shears6 out).trans ((bvPermEquiv perm6).trans (bvSplitEquiv 6 34))
-
 def valid6 (u : BitVec 6) : Bool :=
   !(u.getLsbD 0 && u.getLsbD 1) && !(u.getLsbD 2 && u.getLsbD 3) && !(u.getLsbD 4 && u.getLsbD 5)
 
+/-- Each pair of bits `valid6` constrains is one base-3 digit, so the decoder is pure wiring. -/
+lemma valid6_digitsFit (u : BitVec 6) (hu : valid6 u = true) :
+    DigitsFit [3, 3, 3] fun l => u.getLsbD l := by
+  simp only [valid6, Bool.and_eq_true] at hu
+  exact ⟨digitFit_three _ hu.1.1, digitFit_three _ hu.1.2, digitFit_three _ hu.2, trivial⟩
+
+/-- The tri3 unranker: three base-3 digits wired onto the six constrained bits, 34 raw bits, and
+the five shears of `shears6`. -/
+def tri3Plan : SplitPlan where
+  a := 6
+  b := 34
+  hab := rfl
+  qs := [3, 3, 3]
+  steps := shears6
+  perm := perm6
+  decode := SplitPlan.wiredDecode [3, 3, 3] (by decide)
+
+def totalEquiv (out : TwoOutputs) : BitVec 40 ≃ BitVec 6 × BitVec 34 := tri3Plan.equiv out
+
 lemma totalEquiv_coord (out : TwoOutputs) (w : BitVec 40) (j : Nat) (hj : j < 6) :
-    (totalEquiv out w).1.getLsbD j = (applyShears shears6 out w).getLsbD (perm6 ⟨j, by omega⟩).1 := by
-  simp only [totalEquiv, Equiv.trans_apply]
-  rw [getLsbD_bvSplitEquiv_fst 6 34 _ j hj, getLsbD_bvPermEquiv perm6 _ j (by omega)]
+    (totalEquiv out w).1.getLsbD j = (applyShears shears6 out w).getLsbD (perm6 ⟨j, by omega⟩).1 :=
+  tri3Plan.getLsbD_equiv_fst out w j hj
 
 lemma satisfiesPolytope_iff_valid6 (out : TwoOutputs) (w : BitVec 40) :
     satisfiesPolytope tetraConstraints out w = true ↔ valid6 (totalEquiv out w).1 = true := by
@@ -99,9 +114,17 @@ public theorem exists_worstCaseVolume :
   ⟨40, tetraConstraints, 27 * 2 ^ 34, by decide, by decide, tetraWorstCaseVolume⟩
 
 def tri3Unranker : VerifiedUnrankerXoro tetraWitness (27 * 2 ^ 34) :=
-  mkSplitUnranker 27 rfl (fun out w => satisfiesPolytope tetraConstraints out w = true) totalEquiv
-    (fun _ => filterUnrank valid6) tetraRelaxationSoundness fun out w hw =>
-      filterUnrank_surj valid6 (by native_decide) _ ((satisfiesPolytope_iff_valid6 out w).mp hw)
+  tri3Plan.toVerified (fun out w => satisfiesPolytope tetraConstraints out w = true)
+    tetraRelaxationSoundness fun out w hw =>
+      tri3Plan.exists_decodeFn_wired (by decide) rfl out _
+        (valid6_digitsFit _ ((satisfiesPolytope_iff_valid6 out w).mp hw))
+
+set_option maxRecDepth 100000 in
+/-- The tri3 unranker costs 5 gates: one XOR per shear, and nothing for the wired digits. -/
+lemma tri3Plan_cost : tri3Plan.cost = 5 := by decide
+
+lemma tri3Unranker_fast : ConcreteUFastXoro 16 (27 * 2 ^ 34) 40 tri3Unranker.unrank :=
+  ConcreteUFast.mono (by rw [tri3Plan_cost]; decide) tri3Plan.fast
 
 public theorem exists_fastTetraUnranker :
     ∃ (UFast : UnrankerXoro) (N : Nat),
@@ -120,12 +143,12 @@ public theorem exists_fastTetraUnranker :
   ⟨ConcreteUFastXoro 16, 27 * 2 ^ 34, by decide, by decide,
     40, tetraCirc, tetraCirc_check, tetraCirc_guesses_len, tetraConstraints, tri3Unranker,
     tetraRelaxationSoundness, tetraWorstCaseVolume, fun _ _ => Iff.rfl,
-    sorry⟩
+    tri3Unranker_fast⟩
 
 public theorem exists_unranker_tri3 :
     ∃ U : VerifiedUnrankerXoro tetraWitness (27 * 2 ^ 34),
       ConcreteUFastXoro 16 (27 * 2 ^ 34) 40 U.unrank :=
-  ⟨tri3Unranker, sorry⟩
+  ⟨tri3Unranker, tri3Unranker_fast⟩
 
 /-! ## 14-Bit Coupled Decomposition (`3969 * 2^26`) -/
 
@@ -181,16 +204,16 @@ lemma decomp38_sound : ∀ s : SeedPair, SatisfiesDecomp38 (From2NextLongs s) (t
     (carryDots_inTet s rel9a (hasCarry_eq_true.mp h9a))
     (carryDots_inTet s rel9b (hasCarry_eq_true.mp h9b))
 
-def shears38 (b : Bool) : List ShearStep :=
+/-- The coupled shears. The `p := 36` step is gated by observation bit 0 (the value of `c9e0`):
+when that bit is set, the step also adds guess bits 1 and 28. -/
+def shears38 : List ShearStep :=
   -- phi5
   [ { p := 31, mask := 0x000820a081#40, obsMask := cert5.a2.obsMask }
   , { p := 26, mask := 0x000000a001#40, obsMask := cert5.a3.obsMask }
   , { p := 13, mask := 0x0000008001#40 }
   -- phi9
-  , { p := 36
-      mask := if b then 0x0010000025#40 else 0x0000000027#40
-      obsMask := c9e2.obsMask
-      hzero := by cases b <;> decide }
+  , { p := 36, mask := 0x0000000027#40, obsMask := c9e2.obsMask
+      condObs := some 0, condMask := 0x0010000002#40 }
   , { p := 28, mask := 0x0000000004#40, obsMask := c9e3.obsMask, const := true }
   -- phi3
   , { p := 8,  mask := 0x00001c0000#40, obsMask := cert3.a2.obsMask }
@@ -202,32 +225,60 @@ def shears38 (b : Bool) : List ShearStep :=
   , { p := 39, mask := 0x0000001000#40 }
   , { p := 12, mask := 0x0#40, obsMask := 0x00000000000000000002000000000000#128 } ]
 
+/-- The coupled shears with the gate fixed to `b`: purely affine steps. -/
+def shears38At (b : Bool) : List ShearStep := shears38.map (·.specialize b)
+
 def phiEquiv38 (out : TwoOutputs) : BitVec 40 ≃ BitVec 40 :=
-  applyShears (shears38 (c9e0.eval out 0)) out
+  applyShears shears38 out
+
+lemma c9e0_eval (out : TwoOutputs) (w : BitVec 40) : c9e0.eval out w = (packOut2 out).getLsbD 0 := by
+  rw [show c9e0 = obsBit 0 from AffineBit.eq_of_fields, eval_obsBit]
+  rfl
+
+/-- Fixing the gate to its actual value, `c9e0`, does not change the shears. -/
+lemma phiEquiv38_eq (out : TwoOutputs) :
+    phiEquiv38 out = applyShears (shears38At (c9e0.eval out 0)) out := by
+  refine applyShears_specialize _ _ _ fun s hs => ?_
+  simp only [shears38, List.mem_cons, List.not_mem_nil, or_false] at hs
+  rcases hs with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  all_goals first
+    | exact .inr rfl
+    | exact .inl (by rw [c9e0_eval]; rfl)
 
 lemma phiEquiv38_lin (a target : AffineBit 40)
-    (h : ∀ b : Bool, pullbackShears (shears38 b) a = target := by
+    (h : ∀ b : Bool, pullbackShears (shears38At b) a = target := by
       rintro (_ | _) <;> exact AffineBit.eq_of_fields)
     (out : TwoOutputs) (w : BitVec 40) :
     target.eval out w = a.eval out (phiEquiv38 out w) := by
-  rw [phiEquiv38, eval_applyShears, h]
+  rw [phiEquiv38_eq, eval_applyShears (shears38At _) (condMask_specialize shears38 _), h]
 
 lemma phiEquiv38_bit36 (out : TwoOutputs) (w : BitVec 40) :
     (phiEquiv38 out w).getLsbD 36 =
       (c9e2.eval out w ^^ (c9e0.eval out w && c9e1.eval out w)) := by
   have h36 : (phiEquiv38 out w).getLsbD 36 = (guessBit 36).eval out (phiEquiv38 out w) :=
     (eval_guessBit 36 out _).symm
-  rw [h36, phiEquiv38, eval_applyShears,
-    show c9e0.eval out w = c9e0.eval out 0 by simp [c9e0, mkBit, AffineBit.eval]]
+  rw [h36, phiEquiv38_eq, eval_applyShears (shears38At _) (condMask_specialize shears38 _),
+    show c9e0.eval out w = c9e0.eval out 0 by rw [c9e0_eval, c9e0_eval]]
   cases c9e0.eval out 0
-  · simp [show pullbackShears (shears38 false) (guessBit 36) = c9e2 from AffineBit.eq_of_fields]
-  · simp [show pullbackShears (shears38 true) (guessBit 36) = c9e2 ^^^ c9e1 from AffineBit.eq_of_fields]
+  · simp [show pullbackShears (shears38At false) (guessBit 36) = c9e2 from AffineBit.eq_of_fields]
+  · simp [show pullbackShears (shears38At true) (guessBit 36) = c9e2 ^^^ c9e1 from
+      AffineBit.eq_of_fields]
 
 def perm14 : Fin 40 ≃ Fin 40 :=
   permOfList (completePerm 40 [24, 19, 25, 29, 39, 12, 36, 28, 18, 8, 23, 13, 31, 26])
 
-def totalEquiv38 (out : TwoOutputs) : BitVec 40 ≃ BitVec 14 × BitVec 26 :=
-  (phiEquiv38 out).trans ((bvPermEquiv perm14).trans (bvSplitEquiv 14 26))
+/-- The coupled14 unranker: four base-3 and two base-7 digits wired onto the fourteen
+constrained bits, 26 raw bits, and the gated shears. -/
+def coupled14Plan : SplitPlan where
+  a := 14
+  b := 26
+  hab := rfl
+  qs := [3, 3, 3, 3, 7, 7]
+  steps := shears38
+  perm := perm14
+  decode := SplitPlan.wiredDecode [3, 3, 3, 3, 7, 7] (by decide)
+
+def totalEquiv38 (out : TwoOutputs) : BitVec 40 ≃ BitVec 14 × BitVec 26 := coupled14Plan.equiv out
 
 def valid14 (u : BitVec 14) : Bool :=
   !(u.getLsbD 0 && u.getLsbD 1) && !(u.getLsbD 2 && u.getLsbD 3) &&
@@ -235,9 +286,8 @@ def valid14 (u : BitVec 14) : Bool :=
   !(u.getLsbD 8 && u.getLsbD 9 && u.getLsbD 10) && !(u.getLsbD 11 && u.getLsbD 12 && u.getLsbD 13)
 
 lemma totalEquiv38_coord (out : TwoOutputs) (w : BitVec 40) (j : Nat) (hj : j < 14) :
-    (totalEquiv38 out w).1.getLsbD j = (phiEquiv38 out w).getLsbD (perm14 ⟨j, by omega⟩).1 := by
-  simp only [totalEquiv38, Equiv.trans_apply]
-  rw [getLsbD_bvSplitEquiv_fst 14 26 _ j hj, getLsbD_bvPermEquiv perm14 _ j (by omega)]
+    (totalEquiv38 out w).1.getLsbD j = (phiEquiv38 out w).getLsbD (perm14 ⟨j, by omega⟩).1 :=
+  coupled14Plan.getLsbD_equiv_fst out w j hj
 
 lemma satisfiesDecomp38_iff_valid14 (out : TwoOutputs) (w : BitVec 40) :
     SatisfiesDecomp38 out w ↔ valid14 (totalEquiv38 out w).1 = true := by
@@ -257,21 +307,32 @@ lemma satisfiesDecomp38_iff_valid14 (out : TwoOutputs) (w : BitVec 40) :
   simp only [eval_guessBit, cert3, cert5, Bool.xor_false]
   rfl
 
+/-- Each block `valid14` constrains is one digit: four pairs in base 3, two triples in base 7. -/
+lemma valid14_digitsFit (u : BitVec 14) (hu : valid14 u = true) :
+    DigitsFit [3, 3, 3, 3, 7, 7] fun l => u.getLsbD l := by
+  simp only [valid14, Bool.and_eq_true] at hu
+  obtain ⟨⟨⟨⟨⟨h0, h1⟩, h2⟩, h3⟩, h4⟩, h5⟩ := hu
+  exact ⟨digitFit_three _ h0, digitFit_three _ h1, digitFit_three _ h2, digitFit_three _ h3,
+    digitFit_seven _ h4, digitFit_seven _ h5, trivial⟩
+
+set_option maxRecDepth 100000 in
+/-- The coupled14 unranker's price: the gated shears, and nothing for the wired digits. -/
+lemma coupled14Plan_cost : coupled14Plan.cost = 38 := by decide
+
 public theorem exists_unranker_coupled14 :
     ∃ U : VerifiedUnrankerXoro tetraWitness (3969 * 2 ^ 26),
-      ConcreteUFastXoro 32 (3969 * 2 ^ 26) 40 U.unrank :=
-  let U : VerifiedUnrankerXoro tetraWitness (3969 * 2 ^ 26) :=
-    mkSplitUnranker 3969 rfl SatisfiesDecomp38 totalEquiv38
-      (fun _ => filterUnrank valid14) decomp38_sound fun out w hw =>
-        filterUnrank_surj valid14 (by native_decide) _ ((satisfiesDecomp38_iff_valid14 out w).mp hw)
-  ⟨U, sorry⟩
+      ConcreteUFastXoro 38 (3969 * 2 ^ 26) 40 U.unrank :=
+  ⟨coupled14Plan.toVerified SatisfiesDecomp38 decomp38_sound fun out w hw =>
+      coupled14Plan.exists_decodeFn_wired (by decide) rfl out _
+        (valid14_digitsFit _ ((satisfiesDecomp38_iff_valid14 out w).mp hw)),
+    coupled14Plan_cost ▸ coupled14Plan.fast⟩
 
 /-! ## 18-Bit Coupled Decomposition (`27 * 1311 * 2^22`) -/
 
-def pb38 (a : AffineBit 40) : AffineBit 40 := pullbackShears (shears38 false) a
+def pb38 (a : AffineBit 40) : AffineBit 40 := pullbackShears (shears38At false) a
 
 lemma pb38_eval (a : AffineBit 40)
-    (h : pullbackShears (shears38 true) a = pullbackShears (shears38 false) a)
+    (h : pullbackShears (shears38At true) a = pullbackShears (shears38At false) a)
     (out : TwoOutputs) (w : BitVec 40) :
     (pb38 a).eval out w = a.eval out (phiEquiv38 out w) :=
   phiEquiv38_lin a (pb38 a) (fun | false => rfl | true => h) out w
@@ -306,13 +367,6 @@ def perm18 : Fin 40 ≃ Fin 40 :=
   permOfList (completePerm 40
     [24, 19, 39, 12, 36, 28, 25, 29, 18, 8, 23, 13, 31, 26, 15, 33, 37, 38])
 
-def totalEquiv148 (out : TwoOutputs) : BitVec 40 ≃ BitVec 18 × BitVec 22 :=
-  (phiEquiv38 out).trans ((bvPermEquiv perm18).trans (bvSplitEquiv 18 22))
-
-lemma totalEquiv148_coord (out : TwoOutputs) (w : BitVec 40) (j : Nat) (hj : j < 18) :
-    (totalEquiv148 out w).1.getLsbD j = (phiEquiv38 out w).getLsbD (perm18 ⟨j, by omega⟩).1 := by
-  simp only [totalEquiv148, Equiv.trans_apply]
-  rw [getLsbD_bvSplitEquiv_fst 18 22 _ j hj, getLsbD_bvPermEquiv perm18 _ j (by omega)]
 
 def comp2Valid (o : BitVec 4) (u : BitVec 12) : Bool :=
   let v25 := u.getLsbD 0;  let v29 := u.getLsbD 1;  let v18 := u.getLsbD 2;  let v8  := u.getLsbD 3
@@ -330,6 +384,55 @@ def comp2Valid (o : BitVec 4) (u : BitVec 12) : Bool :=
   !((v15 ^^ v33) && (v33 ^^ v37) && (v33 ^^ o14)) &&
   !((v15 ^^ v33) && !(v38 ^^ o31) && (v15 ^^ v38))
 
+/-! ### The coupled18 decoder
+
+The first six decoded bits are three base-3 digits, wired as in tri3. The other twelve depend on
+four observation bits, so they come from lookup tables: row `o + 16 d` of table `j` holds bit `j`
+of the `d`-th completion valid for observation bits `o`. -/
+
+/-- The valid completions for each value of the four observation bits, computed once. -/
+def comp2Lists : List (List (BitVec 12)) :=
+  (List.range 16).map fun o => filterList (comp2Valid (BitVec.ofNat 4 o))
+
+lemma comp2Lists_getD (o : BitVec 4) (d : Nat) :
+    (comp2Lists.getD o.toNat []).getD d 0 = filterUnrank (comp2Valid o) d := by
+  simp [comp2Lists, filterUnrank, List.getD_eq_getElem?_getD, o.isLt]
+
+def comp2Table (j : Fin 12) : BitVec (2 ^ 15) :=
+  bvOfFn fun idx => ((comp2Lists.getD (idx.val % 16) []).getD (idx.val / 16) 0).getLsbD j
+
+lemma digitWidth18 : digitWidth [3, 3, 3, 1311] = 17 := by decide
+
+/-- The observation bits `obs4` reads. -/
+def obs4Wire (i : Fin 4) : Fin 128 := ⟨[93, 110, 14, 31].getD i.val 0, by revert i; decide⟩
+
+/-- The table inputs: the four observation bits, then the eleven bits of the base-1311 digit. -/
+def sel18 (i : Fin 15) : Fin (128 + digitWidth [3, 3, 3, 1311]) :=
+  if h : i.val < 4 then Fin.castAdd _ (obs4Wire ⟨i, h⟩)
+  else Fin.natAdd 128 ⟨6 + (i.val - 4), by rw [digitWidth18]; omega⟩
+
+def decode18 : LUTCircuit (128 + digitWidth [3, 3, 3, 1311]) (6 + 12) :=
+  (Cslib.Circuits.Circuit.wiring _ fun j : Fin 6 =>
+      Fin.natAdd 128 ⟨j, by rw [digitWidth18]; omega⟩).append
+    (lutLayer sel18 12 comp2Table)
+
+/-- The coupled18 unranker: digits `[3, 3, 3, 1311]` decoded by `decode18`, 22 raw bits, and the
+gated shears. -/
+def coupled18Plan : SplitPlan where
+  a := 18
+  b := 22
+  hab := rfl
+  qs := [3, 3, 3, 1311]
+  steps := shears38
+  perm := perm18
+  decode := decode18
+
+def totalEquiv148 (out : TwoOutputs) : BitVec 40 ≃ BitVec 18 × BitVec 22 := coupled18Plan.equiv out
+
+lemma totalEquiv148_coord (out : TwoOutputs) (w : BitVec 40) (j : Nat) (hj : j < 18) :
+    (totalEquiv148 out w).1.getLsbD j = (phiEquiv38 out w).getLsbD (perm18 ⟨j, by omega⟩).1 :=
+  coupled18Plan.getLsbD_equiv_fst out w j hj
+
 lemma satisfiesDecomp148_iff (out : TwoOutputs) (w : BitVec 40) :
     (SatisfiesDecomp38 out w ∧ ∀ c ∈ certs148, c.holds out w) ↔
       valid6 ((totalEquiv148 out w).1.extractLsb' 0 6) = true ∧
@@ -344,22 +447,90 @@ lemma satisfiesDecomp148_iff (out : TwoOutputs) (w : BitVec 40) :
   exact ⟨fun ⟨h01, h23, h45, h67, rest⟩ => ⟨h01, h45, h67, h23, rest⟩,
          fun ⟨h01, h45, h67, h23, rest⟩ => ⟨h01, h23, h45, h67, rest⟩⟩
 
+/-- Bit `k` of the table row read for an index is observation bit `k` for `k < 4`, then bit
+`k - 4` of the base-1311 digit. -/
+lemma bitsToNat_sel18 (out : TwoOutputs) (q : Fin [3, 3, 3, 1311].prod) (d : Nat) (hd : d < 2 ^ 11)
+    (hq : ∀ l : Fin (digitWidth [3, 3, 3, 1311]), 6 ≤ l.val →
+      digitBits [3, 3, 3, 1311] q l = d.testBit (l.val - 6)) :
+    bitsToNat (inputWires [3, 3, 3, 1311] out q ∘ sel18) = (obs4 out).toNat + 16 * d := by
+  refine Nat.eq_of_testBit_eq fun k => ?_
+  rw [testBit_bitsToNat, show (obs4 out).toNat + 16 * d = 2 ^ 4 * d + (obs4 out).toNat by omega,
+    Nat.testBit_two_pow_mul_add _ (obs4 out).isLt]
+  by_cases hk4 : k < 4
+  · simp only [show k < 15 by omega, ↓reduceDIte, hk4, ↓reduceIte, Function.comp_apply, sel18]
+    unfold inputWires
+    rw [Fin.append_left, BitVec.testBit_toNat]
+    change (packOut2 out).getLsbD (obs4Wire ⟨k, hk4⟩).val = (obs4 out).getLsbD k
+    simp only [obs4, BitVec.getLsbD_ofBoolListLE]
+    interval_cases k <;> rfl
+  · by_cases hk : k < 15
+    · simp only [hk, ↓reduceDIte, hk4, ↓reduceIte, Function.comp_apply, sel18, inputWires_natAdd]
+      rw [hq _ (by simp)]
+      congr 1
+      show 6 + (k - 4) - 6 = k - 4
+      omega
+    · simp only [hk, ↓reduceDIte, hk4, ↓reduceIte]
+      exact (Nat.testBit_lt_two_pow (Nat.lt_of_lt_of_le hd
+        (Nat.pow_le_pow_right (by decide) (by omega)))).symm
+
+/-- Every bit pattern the coupled18 polytope allows is decoded from some index. -/
+lemma decode18_surj (hlen : ∀ o : BitVec 4, (filterList (comp2Valid o)).length ≤ 1311)
+    (out : TwoOutputs) (u : BitVec 18) (h6 : valid6 (u.extractLsb' 0 6) = true)
+    (h12 : comp2Valid (obs4 out) (u.extractLsb' 6 12) = true) :
+    ∃ q, coupled18Plan.decodeFn out q = u := by
+  obtain ⟨d, hd, hdu⟩ := filterUnrank_surj _ (hlen (obs4 out)) _ h12
+  set v := u.extractLsb' 0 6 with hv
+  let t : Fin (digitWidth [3, 3, 3, 1311]) → Bool := fun l =>
+    if l.val < 6 then v.getLsbD l else d.testBit (l.val - 6)
+  have hlast : (bvOfFn fun i : Fin (Nat.clog 2 1311) =>
+      t (Fin.natAdd _ (Fin.natAdd _ (Fin.natAdd _ (Fin.castAdd _ i))))).toNat = d := by
+    have h11 : Nat.clog 2 1311 = 11 := by decide
+    have hc3 : Nat.clog 2 3 = 2 := by decide
+    have hbits : (bvOfFn fun i : Fin (Nat.clog 2 1311) =>
+        t (Fin.natAdd _ (Fin.natAdd _ (Fin.natAdd _ (Fin.castAdd _ i))))) = BitVec.ofNat _ d :=
+      BitVec.eq_of_getLsbD_eq fun i hi => by
+        simp only [getLsbD_bvOfFn, hi, ↓reduceDIte, t, BitVec.getLsbD_ofNat, decide_true,
+          Bool.true_and, Fin.natAdd, Fin.castAdd, Fin.castLE, hc3]
+        rw [ite_eq_right_of_eq_false _ _ (eq_false (by omega)), show 2 + (2 + (2 + i)) - 6 = i by omega]
+    rw [hbits, BitVec.toNat_ofNat, h11, Nat.mod_eq_of_lt (by omega)]
+  simp only [valid6, Bool.and_eq_true] at h6
+  have ht : DigitsFit [3, 3, 3, 1311] t :=
+    ⟨digitFit_three _ h6.1.1, digitFit_three _ h6.1.2, digitFit_three _ h6.2,
+      by rw [hlast]; exact hd, trivial⟩
+  obtain ⟨q, hq⟩ := exists_digitBits_eq _ t ht
+  have hidx := bitsToNat_sel18 out q d (by omega) fun l hl => by
+    rw [hq]; simp [t, show ¬l.val < 6 by omega]
+  refine ⟨q, BitVec.eq_of_getLsbD_eq fun i hi => ?_⟩
+  have hi18 : i < 18 := hi
+  simp only [SplitPlan.decodeFn, getLsbD_bvOfFn, hi, ↓reduceDIte]
+  simp only [coupled18Plan, decode18, Cslib.Circuits.Circuit.eval_append,
+    Cslib.Circuits.Circuit.eval_wiring]
+  by_cases hi6 : i < 6
+  · refine (append_val_lt _ _ i (by omega) hi6).trans ?_
+    simp only [Function.comp_apply, inputWires_natAdd, hq, t, hi6, ↓reduceIte, hv,
+      BitVec.getLsbD_extractLsb']
+    simp
+  · refine (append_val_ge _ _ i (by omega) (by omega)).trans ?_
+    rw [eval_lutLayer, hidx]
+    simp only [comp2Table, getLsbD_bvOfFn,
+      show (obs4 out).toNat + 16 * d < 2 ^ 15 by have := (obs4 out).isLt; omega, ↓reduceDIte]
+    rw [show ((obs4 out).toNat + 16 * d) % 16 = (obs4 out).toNat by omega,
+      show ((obs4 out).toNat + 16 * d) / 16 = d by omega, comp2Lists_getD, hdu,
+      BitVec.getLsbD_extractLsb']
+    simp [show i - 6 < 12 by omega, show 6 + (i - 6) = i by omega]
+
+/-- The coupled18 unranker's price: the 38-gate shears plus the twelve lookup tables, each priced
+by its mux expansion. -/
+lemma coupled18Plan_cost : coupled18Plan.cost = 142855 := by native_decide
+
 public theorem exists_unranker_coupled18 :
     ∃ U : VerifiedUnrankerXoro tetraWitness (27 * 1311 * 2 ^ 22),
-      ConcreteUFastXoro 64 (27 * 1311 * 2 ^ 22) 40 U.unrank :=
+      ConcreteUFastXoro 142855 (27 * 1311 * 2 ^ 22) 40 U.unrank :=
   have hlen : ∀ i : Fin 16, (filterList (comp2Valid (BitVec.ofFin i))).length ≤ 1311 := by
     native_decide
-  let U : VerifiedUnrankerXoro tetraWitness (27 * 1311 * 2 ^ 22) :=
-    mkSplitUnranker (27 * 1311) rfl
-      (fun out w => SatisfiesDecomp38 out w ∧ ∀ c ∈ certs148, c.holds out w) totalEquiv148
-      (fun out q => (bvSplitEquiv 6 12).symm
-        (filterUnrank valid6 (q / 1311), filterUnrank (comp2Valid (obs4 out)) (q % 1311)))
+  ⟨coupled18Plan.toVerified
+      (fun out w => SatisfiesDecomp38 out w ∧ ∀ c ∈ certs148, c.holds out w)
       decomp148_sound fun out w hw => by
         obtain ⟨hu6, hu12⟩ := (satisfiesDecomp148_iff out w).mp hw
-        obtain ⟨q, hq, h1, h2⟩ := prodUnrank_surj (filterUnrank valid6)
-          (filterUnrank (comp2Valid (obs4 out)))
-          (filterUnrank_surj (M := 27) valid6 (by native_decide) _ hu6)
-          (filterUnrank_surj (comp2Valid (obs4 out)) (by simpa using hlen (obs4 out).toFin) _ hu12)
-        exact ⟨q, hq, by
-          rw [h1, h2, Equiv.symm_apply_eq]; exact (bvSplitEquiv_apply 6 12 _).symm⟩
-  ⟨U, sorry⟩
+        exact decode18_surj (fun o => by simpa using hlen o.toFin) out _ hu6 hu12,
+    coupled18Plan_cost ▸ coupled18Plan.fast⟩

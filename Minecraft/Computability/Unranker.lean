@@ -5,7 +5,7 @@ public import Cslib.Computability.Circuit.Simulation
 public import Cslib.Computability.Circuit.Composition
 public import Cslib.Computability.Circuit.Synthesis
 
-open Cslib.Circuits (Signature Interpretation Program Synthesis Wire)
+open Cslib.Circuits (Signature Interpretation Program Synthesis Wire Line)
 
 /--
 The anticheat bound, you can't smuggle complex calcs here as O(1).
@@ -47,6 +47,25 @@ public theorem Cslib.Circuits.Circuit.cost_comp {σ : Signature} {n m p : Nat}
     (d.comp c).program.cost w = c.program.cost w + d.program.cost w :=
   Program.cost_append c.program c.outputs d.program w
 
+/-- Relabeling a program's inputs keeps its gates, so it keeps its cost. -/
+public theorem Cslib.Circuits.Program.cost_mapInputs {σ : Signature} {n n' g : Nat}
+    (f : Fin n → Fin n') (p : Program σ n g) (c : σ.Op → Nat) :
+    (p.mapInputs f).cost c = p.cost c := by
+  induction p with
+  | empty => rfl
+  | gate p l ih => simp only [Program.mapInputs_gate, Program.cost_gate, ih]; rfl
+
+/-- Pure wiring has no gates, so it is free. -/
+@[simp] public theorem Cslib.Circuits.Circuit.cost_wiring {σ : Signature} {n m : Nat}
+    (select : Fin m → Fin n) (w : σ.Op → Nat) :
+    (Cslib.Circuits.Circuit.wiring σ select).program.cost w = 0 := rfl
+
+/-- Running two circuits side by side costs the sum of their costs. -/
+public theorem Cslib.Circuits.Circuit.cost_append {σ : Signature} {n m p : Nat}
+    (c : Cslib.Circuits.Circuit σ n m) (d : Cslib.Circuits.Circuit σ n p) (w : σ.Op → Nat) :
+    (c.append d).program.cost w = c.program.cost w + d.program.cost w :=
+  Program.cost_append c.program _ d.program w
+
 public inductive Gf2Op where
   | const (b : Bool)
   | xor
@@ -74,6 +93,23 @@ theorem bitsToNat_lt : ∀ {w : Nat} (x : Fin w → Bool), bitsToNat x < 2 ^ w
   | w + 1, x => by
     have := bitsToNat_lt (Fin.init x)
     cases hx : x (Fin.last w) <;> simp [bitsToNat, hx, Nat.pow_succ] <;> omega
+
+/-- Bit `i` of the row index is input `i`. -/
+public theorem testBit_bitsToNat : ∀ {w : Nat} (x : Fin w → Bool) (i : Nat),
+    (bitsToNat x).testBit i = if h : i < w then x ⟨i, h⟩ else false
+  | 0, _, i => by simp [bitsToNat]
+  | w + 1, x, i => by
+    rw [bitsToNat, Nat.add_comm, Nat.testBit_two_pow_mul_add _ (bitsToNat_lt _), testBit_bitsToNat]
+    by_cases hi : i < w
+    · simp [hi, show i < w + 1 by omega, Fin.init]
+    · by_cases hiw : i = w
+      · subst hiw
+        simp only [hi, ↓reduceIte, Nat.sub_self, show i < i + 1 by omega, ↓reduceDIte]
+        change (x (Fin.last i)).toNat.testBit 0 = x (Fin.last i)
+        cases x (Fin.last i) <;> rfl
+      · simp only [hi, ↓reduceIte, show ¬i < w + 1 by omega, ↓reduceDIte]
+        cases x (Fin.last w) <;>
+          simp [Nat.testBit_lt_two_pow (Nat.one_lt_two_pow (show i - w ≠ 0 by omega))]
 
 public inductive AffineLUTOp where
   | gate (op : Gf2Op)
@@ -217,6 +253,111 @@ public theorem LUTCircuit.exists_gf2 {n m : Nat} (c : LUTCircuit n m) :
       d.size ≤ c.program.cost affineLUTCost :=
   c.exists_simulationWithCost affineLUTCost gf2_simulatesWithCost
 
+/-! ### Circuit building blocks
+
+Unranker circuits are assembled from in-place updates of a wire vector. Each block below
+changes one wire and passes the others through, so blocks compose with `Circuit.comp` and their
+costs add (`Circuit.cost_comp`). -/
+
+section
+variable {m : Nat}
+
+/-- `x k ← x i ⊕ x k`, one gate. -/
+@[expose] public def xorInto (i k : Fin m) : LUTCircuit m m :=
+  ⟨.gate .empty ⟨.gate .xor, fun a => .input (if a.val = 0 then i else k)⟩,
+    fun j => if j = k then .gate 0 else .input j⟩
+
+/-- `x k ← ¬x k`, a constant gate and an xor. -/
+@[expose] public def notInto (k : Fin m) : LUTCircuit m m :=
+  ⟨.gate (.gate .empty ⟨.gate (.const true), Fin.elim0⟩)
+      ⟨.gate .xor, fun a => if a.val = 0 then .gate 0 else .input k⟩,
+    fun j => if j = k then .gate 1 else .input j⟩
+
+/-- `x k ← (x i ∧ x j) ⊕ x k`, two gates. -/
+@[expose] public def andXorInto (i j k : Fin m) : LUTCircuit m m :=
+  ⟨.gate (.gate .empty ⟨.gate .and, fun a => .input (if a.val = 0 then i else j)⟩)
+      ⟨.gate .xor, fun a => if a.val = 0 then .gate 0 else .input k⟩,
+    fun l => if l = k then .gate 1 else .input l⟩
+
+public theorem eval_xorInto (i k : Fin m) (x : Fin m → Bool) :
+    (xorInto i k).eval affineLUTInterp x = Function.update x k (x i ^^ x k) := by
+  funext j
+  by_cases hj : j = k
+  · subst hj; simp [xorInto, Cslib.Circuits.Circuit.eval, Program.trace, Program.eval, Line.eval,
+      affineLUTInterp, gf2Interp]; rfl
+  · simp [xorInto, Cslib.Circuits.Circuit.eval, Program.trace, hj]
+
+public theorem eval_notInto (k : Fin m) (x : Fin m → Bool) :
+    (notInto k).eval affineLUTInterp x = Function.update x k (!x k) := by
+  funext j
+  by_cases hj : j = k
+  · subst hj; simp [notInto, Cslib.Circuits.Circuit.eval, Program.trace, Program.eval, Line.eval,
+      affineLUTInterp, gf2Interp]
+    show (true ^^ x j) = !x j
+    simp
+  · simp [notInto, Cslib.Circuits.Circuit.eval, Program.trace, hj]
+
+public theorem eval_andXorInto (i j k : Fin m) (x : Fin m → Bool) :
+    (andXorInto i j k).eval affineLUTInterp x = Function.update x k ((x i && x j) ^^ x k) := by
+  funext l
+  by_cases hl : l = k
+  · subst hl; simp [andXorInto, Cslib.Circuits.Circuit.eval, Program.trace, Program.eval,
+      Line.eval, affineLUTInterp, gf2Interp]; rfl
+  · simp [andXorInto, Cslib.Circuits.Circuit.eval, Program.trace, hl]
+
+/-- The xor of `x` over the wires `ts`. -/
+@[expose] public def parity (x : Fin m → Bool) (ts : List (Fin m)) : Bool :=
+  ts.foldr (fun i acc => x i ^^ acc) false
+
+/-- Xor every wire of `ts` into wire `k`, one gate per wire. -/
+@[expose] public def xorList (ts : List (Fin m)) (k : Fin m) : LUTCircuit m m :=
+  ts.foldr (fun i c => (xorInto i k).comp c) (Cslib.Circuits.Circuit.wiring _ id)
+
+public theorem eval_xorList (ts : List (Fin m)) (k : Fin m) (hk : k ∉ ts) (x : Fin m → Bool) :
+    (xorList ts k).eval affineLUTInterp x = Function.update x k (x k ^^ parity x ts) := by
+  induction ts with
+  | nil => simp [xorList, parity]
+  | cons i ts ih =>
+    have hik : i ≠ k := fun h => hk (h ▸ List.mem_cons_self)
+    simp only [List.mem_cons, not_or] at hk
+    simp only [xorList, List.foldr_cons, Cslib.Circuits.Circuit.eval_comp] at ih ⊢
+    rw [ih hk.2, eval_xorInto]
+    simp [Function.update_of_ne hik, parity, Bool.xor_left_comm]
+
+public theorem cost_xorList (ts : List (Fin m)) (k : Fin m) :
+    (xorList ts k).program.cost affineLUTCost = ts.length := by
+  induction ts with
+  | nil => rfl
+  | cons i ts ih =>
+    simp only [xorList, List.foldr_cons] at ih ⊢
+    rw [Cslib.Circuits.Circuit.cost_comp, ih]
+    rfl
+
+end
+
+/-- One lookup-table gate reading the wires `sel`. -/
+@[expose] public def lutGate {n w : Nat} (sel : Fin w → Fin n) (T : BitVec (2 ^ w)) :
+    LUTCircuit n 1 :=
+  ⟨.gate .empty ⟨.lut w T, fun a => .input (sel a)⟩, fun _ => .gate 0⟩
+
+/-- `k` lookup-table gates side by side, all reading the wires `sel`. -/
+@[expose] public def lutLayer {n w : Nat} (sel : Fin w → Fin n) :
+    (k : Nat) → (Fin k → BitVec (2 ^ w)) → LUTCircuit n k
+  | 0, _ => Cslib.Circuits.Circuit.wiring _ Fin.elim0
+  | k + 1, T => (lutLayer sel k fun j => T j.castSucc).append (lutGate sel (T (Fin.last k)))
+
+/-- Output `j` of the layer looks up the selected wires in table `j`. -/
+public theorem eval_lutLayer {n w : Nat} (sel : Fin w → Fin n) :
+    ∀ (k : Nat) (T : Fin k → BitVec (2 ^ w)) (x : Fin n → Bool) (j : Fin k),
+      (lutLayer sel k T).eval affineLUTInterp x j = (T j).getLsbD (bitsToNat (x ∘ sel))
+  | 0, _, _, j => j.elim0
+  | k + 1, T, x, j => by
+    rw [lutLayer, Cslib.Circuits.Circuit.eval_append]
+    refine Fin.lastCases ?_ (fun i => ?_) j
+    · exact Fin.append_right _ _ (0 : Fin 1)
+    · refine (Fin.append_left _ _ i).trans ?_
+      exact eval_lutLayer sel k _ x i
+
 /-! ## Unranker inputs -/
 
 /--
@@ -228,11 +369,6 @@ public class RawBits (α : Type) (width : outParam Nat) where
   toBits : α → BitVec width
 
 public instance {n : Nat} : RawBits (BitVec n) n := ⟨id⟩
-
-/-- A pair is read as `a ++ b`: the second component supplies the low bits. -/
-public instance {α β : Type} {a b : Nat} [RawBits α a] [RawBits β b] :
-    RawBits (α × β) (a + b) :=
-  ⟨fun p => RawBits.toBits p.1 ++ RawBits.toBits p.2⟩
 
 @[expose] public def bvOfFn {n : Nat} (f : Fin n → Bool) : BitVec n :=
   (BitVec.ofBoolListLE (List.ofFn f)).cast List.length_ofFn
@@ -264,6 +400,69 @@ this is how `AllowsRawUnrank`'s loop counter generalizes to radices that are not
   | [], _ => Fin.elim0
   | r :: rs, g =>
     Fin.append (fun i => (g.val / rs.prod).testBit i) (digitBits rs (Fin.modNat (m := r) g))
+
+/-- The first bits are the binary digits of the top digit `g / rs.prod`. -/
+public theorem digitBits_cons_castAdd (r : Nat) (rs : List Nat) (g : Fin (r :: rs).prod)
+    (i : Fin (Nat.clog 2 r)) :
+    digitBits (r :: rs) g (Fin.castAdd (digitWidth rs) i) = (g.val / rs.prod).testBit i :=
+  Fin.append_left _ _ i
+
+/-- Past the top digit's bits, the digits of `g` are those of `g mod (r :: rs).tail.prod`. -/
+public theorem digitBits_cons_natAdd (r : Nat) (rs : List Nat) (g : Fin (r :: rs).prod)
+    (j : Fin (digitWidth rs)) :
+    digitBits (r :: rs) g (Fin.natAdd (Nat.clog 2 r) j) = digitBits rs (Fin.modNat (m := r) g) j :=
+  Fin.append_right _ _ j
+
+/-- Reading `Fin.append` at a raw index below the split gives the left part. -/
+public theorem append_val_lt {m n : Nat} {α : Type} (u : Fin m → α) (v : Fin n → α) (i : Nat)
+    (h : i < m + n) (hi : i < m) : Fin.append u v ⟨i, h⟩ = u ⟨i, hi⟩ :=
+  Fin.append_left u v ⟨i, hi⟩
+
+/-- Reading `Fin.append` at a raw index past the split gives the right part, shifted. -/
+public theorem append_val_ge {m n : Nat} {α : Type} (u : Fin m → α) (v : Fin n → α) (i : Nat)
+    (h : i < m + n) (hi : m ≤ i) : Fin.append u v ⟨i, h⟩ = v ⟨i - m, by omega⟩ := by
+  have := Fin.append_right u v ⟨i - m, by omega⟩
+  simp only [Fin.natAdd_mk, Nat.add_sub_cancel' hi] at this
+  exact this
+
+/-- A bit pattern on the digit wires that some index produces: each block of bits, read in
+binary, is below its radix. -/
+@[expose] public def DigitsFit : (rs : List Nat) → (Fin (digitWidth rs) → Bool) → Prop
+  | [], _ => True
+  | r :: rs, t => (bvOfFn fun i : Fin (Nat.clog 2 r) => t (Fin.castAdd _ i)).toNat < r ∧
+      DigitsFit rs fun j => t (Fin.natAdd _ j)
+
+/-- Every pattern that fits the radices is the digit pattern of some index: take the blocks'
+values as the digits. -/
+public theorem exists_digitBits_eq :
+    ∀ (rs : List Nat) (t : Fin (digitWidth rs) → Bool), DigitsFit rs t → ∃ g, digitBits rs g = t
+  | [], t, _ => ⟨⟨0, Nat.one_pos⟩, funext fun l => l.elim0⟩
+  | r :: rs, t, ⟨hx, hrest⟩ => by
+    obtain ⟨g', hg'⟩ := exists_digitBits_eq rs _ hrest
+    set x := (bvOfFn fun i : Fin (Nat.clog 2 r) => t (Fin.castAdd _ i)).toNat with hxdef
+    let g : Fin (r * rs.prod) := finProdFinEquiv (⟨x, hx⟩, g')
+    have h1 : g.val / rs.prod = x :=
+      congrArg (fun p : Fin r × Fin rs.prod => p.1.val) (finProdFinEquiv.symm_apply_apply (⟨x, hx⟩, g'))
+    have h2 : Fin.modNat (m := r) g = g' :=
+      congrArg Prod.snd (finProdFinEquiv.symm_apply_apply (⟨x, hx⟩, g'))
+    refine ⟨g, funext fun l => ?_⟩
+    refine Fin.addCases (fun i => ?_) (fun j => ?_) l
+    · refine (digitBits_cons_castAdd r rs g i).trans ?_
+      rw [h1, hxdef, BitVec.testBit_toNat, getLsbD_bvOfFn]
+      simp
+    · refine (digitBits_cons_natAdd r rs g j).trans ?_
+      rw [h2, hg']
+
+/-- A base-3 digit on two wires takes every bit pair except `11`. -/
+public theorem digitFit_three (f : Fin (Nat.clog 2 3) → Bool)
+    (h : (!(f ⟨0, by decide⟩ && f ⟨1, by decide⟩)) = true) : (bvOfFn f).toNat < 3 := by
+  revert f; decide
+
+/-- A base-7 digit on three wires takes every bit triple except `111`. -/
+public theorem digitFit_seven (f : Fin (Nat.clog 2 7) → Bool)
+    (h : (!(f ⟨0, by decide⟩ && f ⟨1, by decide⟩ && f ⟨2, by decide⟩)) = true) :
+    (bvOfFn f).toNat < 7 := by
+  revert f; decide
 
 /-- The input wires of an unranker circuit: the observation's raw bits, then the digits. -/
 @[expose] public def inputWires {Obs : Type} {w : Nat} [RawBits Obs w] (rs : List Nat)
@@ -319,6 +518,12 @@ public abbrev ConcreteUFast (Obs : Type) {w : Nat} [RawBits Obs w] (maxGates : N
     UnrankerClass Obs :=
   fun N k f => ∃ (rs : List Nat) (h : rs.prod = N) (spec : AffineLUTSpec Obs rs k),
     spec.gateCost ≤ maxGates ∧ ∀ o g, spec.eval o g = f o (g.cast h)
+
+/-- A larger budget accepts more. -/
+public theorem ConcreteUFast.mono {Obs : Type} {w : Nat} [RawBits Obs w] {G G' N k : Nat}
+    {f : Obs → Fin N → BitVec k} (hG : G ≤ G') :
+    ConcreteUFast Obs G N k f → ConcreteUFast Obs G' N k f
+  | ⟨rs, h, spec, hc, he⟩ => ⟨rs, h, spec, hc.trans hG, he⟩
 
 /--
 A sound cost class at budget `maxGates`: reading a loop counter is allowed, and everything the

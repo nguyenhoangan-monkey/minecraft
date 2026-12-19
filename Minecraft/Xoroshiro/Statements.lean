@@ -236,11 +236,11 @@ lemma tri3 : JohnSeedBound (ConcreteUFastXoro 16) ((27 * 2 ^ 34 : Nat) : ℝ) :=
   have : NeZero (27 * 2 ^ 34) := ⟨by decide⟩
   of_unranker exists_unranker_tri3
 
-lemma coupled14 : JohnSeedBound (ConcreteUFastXoro 32) ((3969 * 2 ^ 26 : Nat) : ℝ) :=
+lemma coupled14 : JohnSeedBound (ConcreteUFastXoro 38) ((3969 * 2 ^ 26 : Nat) : ℝ) :=
   have : NeZero (3969 * 2 ^ 26) := ⟨by decide⟩
   of_unranker exists_unranker_coupled14
 
-lemma coupled18 : JohnSeedBound (ConcreteUFastXoro 64) ((27 * 1311 * 2 ^ 22 : Nat) : ℝ) :=
+lemma coupled18 : JohnSeedBound (ConcreteUFastXoro 142855) ((27 * 1311 * 2 ^ 22 : Nat) : ℝ) :=
   have : NeZero (27 * 1311 * 2 ^ 22) := ⟨by decide⟩
   of_unranker exists_unranker_coupled18
 
@@ -265,12 +265,12 @@ public theorem john_seed_2pow39_proof :
 
 public theorem john_seed_2pow38_proof :
     ∃ UFast : UnrankerXoro,
-      ConcreteCostClass UFast 32 ∧
+      ConcreteCostClass UFast 38 ∧
       JohnSeedBound UFast (2 ^ 38) :=
   john_seed_theorem (coupled14.mono (by positivity) (by norm_num))
 
 public theorem john_seed_almost37_proof :
     ∃ UFast : UnrankerXoro,
-      ConcreteCostClass UFast 64 ∧
+      ConcreteCostClass UFast 142855 ∧
       JohnSeedBound UFast ((2 : ℝ) ^ (37.11134 : ℝ)) :=
   john_seed_theorem (coupled18.mono (by positivity) tetraN148_le_two_rpow)
