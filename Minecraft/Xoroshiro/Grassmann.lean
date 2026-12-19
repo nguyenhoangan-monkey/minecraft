@@ -1,6 +1,6 @@
 module
 
-import all Minecraft.Xoroshiro.LinearCarry
+public import Minecraft.Xoroshiro.LinearCarry
 import Mathlib.Tactic.Lemma
 import Mathlib.Tactic.TypeStar
 
@@ -50,8 +50,6 @@ this basis can be extended to a basis of V. Then I_1 = {1, 2, ..., k, k+1,
 ..., k+n} and I_2 = {1, 2, ..., k, k+n+1, ..., k+n+m}.
 
 -/
-section Grassmann
-
 variable {V : Type*} [AddCommGroup V] [Module (ZMod 2) V]
 
 noncomputable def codimGap (U W : Submodule (ZMod 2) V) : Nat := dim2 W - dim2 U
@@ -98,7 +96,6 @@ lemma codimGap_obs_add_redundancy (O S : Submodule (ZMod 2) V) {n : Nat}
   have hOverlap := codimGap_obs_add_overlap O S
   omega
 
-end Grassmann
 
 lemma validCarryTrace_cons_append {sys : ArxGf2System} {rel : CarryRel}
     {rest : List CarryRel} {U U_end : WireSubspace sys} {add gs : List Nat}
@@ -197,7 +194,7 @@ information than guessing k individual wires
 > by contrapositive, ruling out all k-wire masks (via the 2^40 check)
 rules out every k-bit linear guessing strategy (k<40)
 -/
-theorem named_mask_optimal_of_linear_guess
+public theorem named_mask_optimal_of_linear_guess
     (sys : ArxGf2System) (hwf : SystemWellFormed sys)
     (G : Finset (TraceVec sys)) (hsol : SolvesLCS sys G) :
     SolvesNamedMask sys G.card := by

@@ -2,9 +2,8 @@ module
 
 public import Minecraft.Xoroshiro.LinearCarry
 public import Minecraft.Xoroshiro.Definition
-import all Minecraft.Xoroshiro.LinearCarry
-import all Minecraft.Xoroshiro.SlackConservation
-import all Minecraft.Xoroshiro.CarryCircuit
+import Minecraft.Xoroshiro.Grassmann
+import Minecraft.Xoroshiro.CarryCircuit
 import Mathlib.Tactic.Lemma
 
 -- If a 39-bit linear-carry solution exists at all,

@@ -76,14 +76,14 @@ cracks the PRNG with at most 2^k guesses?" See why below
 @[expose] public def SolvesNamedMask (sys : ArxGf2System) (k : Nat) : Prop :=
   ∃ gs : List Nat, gs.length ≤ k ∧ SolvesNamedIndices sys gs
 
-abbrev TraceVec (sys : ArxGf2System) := Fin sys.nCols → ZMod 2
-abbrev WireSubspace (sys : ArxGf2System) := Submodule (ZMod 2) (TraceVec sys)
+public abbrev TraceVec (sys : ArxGf2System) := Fin sys.nCols → ZMod 2
+public abbrev WireSubspace (sys : ArxGf2System) := Submodule (ZMod 2) (TraceVec sys)
 
-noncomputable abbrev dim2 {V : Type*} [AddCommGroup V] [Module (ZMod 2) V]
+public noncomputable abbrev dim2 {V : Type*} [AddCommGroup V] [Module (ZMod 2) V]
     (M : Submodule (ZMod 2) V) : Nat :=
   Module.finrank (ZMod 2) ↥M
 
-def carryWiresInRange (nRows : Nat) : CarryRel → Prop
+@[expose] public def carryWiresInRange (nRows : Nat) : CarryRel → Prop
   | .carry2 dst x y     => dst < nRows ∧ x < nRows ∧ y < nRows
   | .carry3 dst x y cin => dst < nRows ∧ x < nRows ∧ y < nRows ∧ cin < nRows
 
@@ -92,7 +92,7 @@ Observed wires, target wires, and carry gates all lie inside the GF(2) trace.
 That is the hypothesis for matching the abstract carry system with a concrete
 Xoroshiro circuit.
 -/
-structure SystemWellFormed (sys : ArxGf2System) : Prop where
+public structure SystemWellFormed (sys : ArxGf2System) : Prop where
   obs_lt          : ∀ r ∈ sys.obs, r < sys.nRows
   targets_lt      : ∀ r ∈ sys.targets, r < sys.nRows
   carries_inRange : ∀ rel ∈ sys.carries, carryWiresInRange sys.nRows rel
@@ -107,28 +107,28 @@ so that's why our proof is just an existential proof.
 > is essentially the whole point why we go through the pain of
 > GF(2)
 -/
-def determinedWireSpan (sys : ArxGf2System) (rs : List Nat) : WireSubspace sys :=
+@[expose] public def determinedWireSpan (sys : ArxGf2System) (rs : List Nat) : WireSubspace sys :=
   Submodule.span (ZMod 2) ((rs.toFinset.image (seedCarryVector sys) : Finset _))
 
-abbrev obsSpan (sys : ArxGf2System) : WireSubspace sys :=
+public abbrev obsSpan (sys : ArxGf2System) : WireSubspace sys :=
   determinedWireSpan sys sys.obs
 
-abbrev targetSpan (sys : ArxGf2System) : WireSubspace sys :=
+public abbrev targetSpan (sys : ArxGf2System) : WireSubspace sys :=
   determinedWireSpan sys sys.targets
 
-abbrev finsetSpan (sys : ArxGf2System) (G : Finset (TraceVec sys)) : WireSubspace sys :=
+public abbrev finsetSpan (sys : ArxGf2System) (G : Finset (TraceVec sys)) : WireSubspace sys :=
   Submodule.span (ZMod 2) (G : Set (TraceVec sys))
 
-@[simp] lemma rowSpan_nil (sys : ArxGf2System) : determinedWireSpan sys [] = ⊥ := by
+@[simp] public lemma rowSpan_nil (sys : ArxGf2System) : determinedWireSpan sys [] = ⊥ := by
   simp [determinedWireSpan]
 
-@[simp] lemma rowSpan_cons (sys : ArxGf2System) (r : Nat) (rs : List Nat) :
+@[simp] public lemma rowSpan_cons (sys : ArxGf2System) (r : Nat) (rs : List Nat) :
     determinedWireSpan sys (r :: rs) =
       Submodule.span (ZMod 2) {seedCarryVector sys r} ⊔ determinedWireSpan sys rs := by
   simp only [determinedWireSpan, List.toFinset_cons, Finset.image_insert, Finset.coe_insert,
     Set.insert_eq, Submodule.span_union]
 
-@[simp] lemma rowSpan_append (sys : ArxGf2System) (rs₁ rs₂ : List Nat) :
+@[simp] public lemma rowSpan_append (sys : ArxGf2System) (rs₁ rs₂ : List Nat) :
     determinedWireSpan sys (rs₁ ++ rs₂) =
       determinedWireSpan sys rs₁ ⊔ determinedWireSpan sys rs₂ := by
   simp only [determinedWireSpan, List.toFinset_append, Finset.image_union, Finset.coe_union,
@@ -140,10 +140,10 @@ determined by some smaller subspace of seed/carry bits, and unable to recover
 all 128 seed bits, you only need to verify membership in seed bits + carry bits
 row by row
 -/
-lemma rowSpan_le_iff {sys : ArxGf2System} {rs : List Nat} {M : WireSubspace sys} :
+public lemma rowSpan_le_iff {sys : ArxGf2System} {rs : List Nat} {M : WireSubspace sys} :
     determinedWireSpan sys rs ≤ M ↔ ∀ r ∈ rs, seedCarryVector sys r ∈ M := by
   simp [determinedWireSpan, Submodule.span_le, Set.subset_def]
 
-lemma carryInputs_below_nRows {n : Nat} {rel : CarryRel} (h : carryWiresInRange n rel) :
+public lemma carryInputs_below_nRows {n : Nat} {rel : CarryRel} (h : carryWiresInRange n rel) :
     ∀ r ∈ carryPreIndices rel, r < n := by
   cases rel <;> simp_all [carryPreIndices, carryWiresInRange]

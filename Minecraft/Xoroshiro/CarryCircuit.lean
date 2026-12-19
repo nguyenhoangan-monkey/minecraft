@@ -1,7 +1,6 @@
 module
 
 public import Minecraft.Xoroshiro.LinearCarry
-import all Minecraft.Xoroshiro.LinearCarry
 import Mathlib.Tactic.Lemma
 
 -- bitVecAsZMod2
@@ -155,7 +154,7 @@ lemma decideObsAndGuesses_subspace (sys : ArxGf2System) (gs : List Nat)
   refine ⟨hs2.1, ?_⟩
   simp [hs2.2, hs1.2, knownSubspace_zero, determinedWireSpan, Submodule.span_union]
 
-theorem checkedCircuit_of_linearCarry
+public theorem checkedCircuit_of_linearCarry
     (sys : ArxGf2System) (hwf : SystemWellFormed sys)
     (gs : List Nat) (hsol : SolvesNamedIndices sys gs) :
     ∃ circ : Circuit, circ.guesses = gs ∧ circ.check sys = true := by
