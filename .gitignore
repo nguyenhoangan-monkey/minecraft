@@ -1,7 +1,7 @@
 # macOS & AI tools
 .DS_Store
 .agents
-.claude
+.claude/
 runs/*
 
 
