@@ -6,6 +6,7 @@ public import Mathlib.LinearAlgebra.Span.Basic
 public import Minecraft.Xoroshiro.StateRecovery.Definition
 public import Minecraft.Xoroshiro.Circuit.IR
 public import Minecraft.Xoroshiro.Circuit.Synth
+public import Minecraft.Recovery.CircuitDecoder
 
 public abbrev Mask := BitVec 768
 -- GF(2): two elements, addition is XOR and multiplication is AND.
@@ -79,56 +80,21 @@ cracks the PRNG with at most 2^k guesses?" See why below
 @[expose] public def SolvesNamedMask (sys : ArxGf2System) (k : Nat) : Prop :=
   ∃ gs : List Nat, gs.length ≤ k ∧ SolvesNamedIndices sys gs
 
-/--
-Characterization of what we mean by "cost". Very useful for later proofs that
-invokes CSlib's cost constraints for RNG.
+/-! The circuit-decoder vocabulary is generator-independent and lives in
+`Minecraft.Recovery`; these abbreviations are its xoroshiro instances, under the
+names the xoroshiro proofs have always used. -/
 
-A decoder of search size  N belongs to ast if there is a verified circuit
-circ with k guessed bits.
--/
-@[expose] public def ast : DecoderXoro :=
-  fun N decode =>
-    ∃ (circ : Circuit) (h : circ.check xoroshiroSystem = true)
-      (hN : 2 ^ circ.guesses.length = N),
-      decode = fun out g =>
-        (mkXoroshiroSolution circ h).reconstruct out (BitVec.ofFin (g.cast hN.symm))
+public abbrev ast : DecoderXoro := Recovery.ast xoroshiroSystem xoroshiroModel
 
-public structure VerifiedUnranker {k : Nat} (witness : SeedPair → BitVec k) (N : Nat) where
-  valid         : TwoOutputs → BitVec k → Prop
-  unrank        : TwoOutputs → Fin N → BitVec k
-  witness_valid : ∀ s : SeedPair, valid (From2NextLongs s) (witness s)
-  unrank_surj   : ∀ (out : TwoOutputs) (w : BitVec k),
-                    valid out w → ∃ g : Fin N, unrank out g = w
+public abbrev VerifiedUnranker {k : Nat} (witness : SeedPair → BitVec k) (N : Nat) :=
+  Recovery.VerifiedUnranker From2NextLongs witness N
 
-/--
-The anticheat bound, you can't smuggle complex calcs here as O(1).
+public abbrev UnrankerClass := Recovery.UnrankerClass TwoOutputs
 
-You are not allowed to fuck around with calc, you are only allowed to
-convert guess index to k-bit guess vector for an external algo to evaluate
--/
-public abbrev UnrankerClass := ∀ (N k : Nat), (TwoOutputs → Fin N → BitVec k) → Prop
+public abbrev AllowsRawUnrank (UFast : UnrankerClass) : Prop := Recovery.AllowsRawUnrank UFast
 
-/--
-Whatever 'fast' means in your rulebook, reading a loop counter in binary
-has to count as free and O(1)
-
-> Note: Without a sanity check of what is sticked to UFast, someone could
-plug in a bogus rulebook where literally nothing is allowed
--/
-@[expose] public def AllowsRawUnrank (UFast : UnrankerClass) : Prop :=
-  ∀ (k : Nat), UFast (2 ^ k) k (fun _ g => BitVec.ofFin g)
-
-
-@[expose] public def PrunedCircuitIRFast (UFast : UnrankerClass) : DecoderXoro :=
-  fun N decode =>
-    ∃ (k : Nat) (circ : Circuit) (h : circ.check xoroshiroSystem = true)
-      (hk : circ.guesses.length = k)
-      (unrank : TwoOutputs → Fin N → BitVec k),
-      UFast N k unrank ∧
-      decode = fun out g =>
-        (hk ▸ mkXoroshiroSolution circ h).reconstruct out (unrank out g)
-
-
+public abbrev PrunedCircuitIRFast (UFast : UnrankerClass) : DecoderXoro :=
+  Recovery.PrunedCircuitIRFast xoroshiroSystem xoroshiroModel UFast
 
 public theorem option_isSome_of_any {α : Type*} {o : Option α} {p : α → Bool}
     (h : o.any p = true) : o.isSome = true := by
@@ -138,9 +104,7 @@ public theorem option_get_of_any {α : Type*} {o : Option α} {p : α → Bool}
     (h : o.any p = true) : p (o.get (option_isSome_of_any h)) = true := by
   cases o <;> simp at h ⊢; exact h
 
-public structure AffineLUTSpec (N k : Nat) where
-  eval     : TwoOutputs → Fin N → BitVec k
-  gateCost : Nat
+public abbrev AffineLUTSpec (N k : Nat) := Recovery.AffineLUTSpec TwoOutputs N k
 
 /--
 A single GF(2)-affine linear bit over `(out : TwoOutputs, w : BitVec k)`:

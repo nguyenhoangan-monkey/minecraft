@@ -24,7 +24,7 @@ lemma of_unranker {maxGates N : Nat} [NeZero N]
   let ⟨U, hfast⟩ := h
   let ⟨hGuess, hAdv3, hAdv4⟩ := generalPrunedHook (ConcreteUFast maxGates) N 40
     tetraCirc tetraCirc_check tetraCirc_guesses_len U hfast
-  ⟨⟨N, Nat.pos_of_ne_zero (NeZero.ne N), le_rfl, hGuess⟩, hAdv3, hAdv4⟩
+  ⟨.of_haveToGuessXTimes hGuess, hAdv3, hAdv4⟩
 
 /-! ## Certified `(maxGates, N)` Decompositions -/
 

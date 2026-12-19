@@ -497,14 +497,8 @@ public theorem linearCarry_of_checkedCircuit
 
 public theorem circuit_check_gives_haveToGuess
     (circ : Circuit) (h : circ.check xoroshiroSystem = true) :
-    HaveToGuessXTimes From2NextLongs ast (2 ^ circ.guesses.length) := by
-  let sol := mkXoroshiroSolution circ h
-  exact ⟨{
-    reconstruct := fun y g => sol.reconstruct y (BitVec.ofFin g)
-    witness     := fun x => (sol.witness x).toFin
-    complete    := fun x => sol.complete x
-    complexity  := ⟨circ, h, rfl, rfl⟩
-  }, trivial⟩
+    HaveToGuessXTimes From2NextLongs ast (2 ^ circ.guesses.length) :=
+  Recovery.haveToGuessXTimes_of_checkedCircuit xoroshiroModel circ h
 
 lemma xoroshiroSystem_wf : SystemWellFormed xoroshiroSystem := by
   refine ⟨fun r hr => ?_, fun r hr => ?_, ?_⟩

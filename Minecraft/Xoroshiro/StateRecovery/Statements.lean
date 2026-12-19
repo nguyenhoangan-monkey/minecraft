@@ -2,6 +2,7 @@ module
 
 public import Minecraft.Xoroshiro.StateRecovery.Definition
 public import Minecraft.Xoroshiro.StateRecovery.Model
+public import Minecraft.Xoroshiro.Statements
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 
 open NNReal
@@ -16,33 +17,10 @@ public def static_wall_conjecture : Prop :=
   ∀ (G : Finset (Fin xoroshiroSystem.nCols → (ZMod 2))),
     G.card ≤ 39 → ¬ SolvesLCS xoroshiroSystem G
 
-@[expose] public def ConcreteCostClass
-    (ConcreteUFast : UnrankerClass) (maxGates : Nat) : Prop :=
-  AllowsRawUnrank ConcreteUFast ∧
-  ∀ (N k : Nat) (spec : AffineLUTSpec N k),
-    spec.gateCost ≤ maxGates → ConcreteUFast N k spec.eval
-
-/--
-A certified state-recovery bound of at most `B` guesses (real-valued, so exact volumes,
-powers of two `2^39` / `2^38`, and fractional exponents `2^37.11134` share one
-statement), together with the implied 3-output and 4-output PRG distinguishing bounds.
--/
-public structure JohnSeedBound (UFast : UnrankerClass) (B : ℝ) : Prop where
-  exists_guess : ∃ N : Nat, 0 < N ∧ (N : ℝ) ≤ B ∧
-    HaveToGuessXTimes From2NextLongs (PrunedCircuitIRFast UFast) N
-  not_secure_triple :
-    ∀ ε : ℝ≥0, (ε : ℝ) < B⁻¹ - ((2 ^ 64 : Nat) : ℝ)⁻¹ →
-      ¬ next64TripleGen.Secure
-          (SingleShotAdmissible (PrunedCircuitIRFast UFast) next64TripleGen firstTwoOfThree) ε
-  not_secure_quadruple :
-    ∀ ε : ℝ≥0, (ε : ℝ) < B⁻¹ - ((2 ^ 128 : Nat) : ℝ)⁻¹ →
-      ¬ next64QuadrupleGen.Secure
-          (SingleShotAdmissible (PrunedCircuitIRFast UFast) next64QuadrupleGen firstTwoOfFour) ε
-
 public theorem JohnSeedBound.mono {UFast : UnrankerClass} {B₁ B₂ : ℝ}
     (h : JohnSeedBound UFast B₁) (hB₁ : 0 < B₁) (hle : B₁ ≤ B₂) :
     JohnSeedBound UFast B₂ where
-  exists_guess := let ⟨N, hpos, hN, hg⟩ := h.exists_guess; ⟨N, hpos, hN.trans hle, hg⟩
+  exists_guess := h.exists_guess.mono hle
   not_secure_triple ε hε :=
     h.not_secure_triple ε (lt_of_lt_of_le hε (sub_le_sub_right (inv_anti₀ hB₁ hle) _))
   not_secure_quadruple ε hε :=
