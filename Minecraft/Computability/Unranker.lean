@@ -597,7 +597,7 @@ end
 
 `Circuit.check_sound` says a checked circuit recovers the target bits from the observed and
 guessed bits. Packaging that with a model of how a concrete PRNG maps onto an `ArxGf2System`
-gives a verified `bitVecReconstructor` for that PRNG. -/
+gives a verified `GuessInversion` over `BitVec` guesses for that PRNG. -/
 
 /-- Proof obligation tying a concrete function `f : In → Out` to a `ArxGf2System`.
     Proved once per PRNG family (or observation layout), then reused across all circuits. -/
@@ -612,7 +612,7 @@ public structure prngToBitReconstructor (sys : ArxGf2System) {In Out : Type} (f 
 @[expose] public def prngToBitReconstructor.mkReconstructor
     {sys : ArxGf2System} {In Out : Type} {f : In → Out}
     (model : prngToBitReconstructor sys f) (c : Circuit) (h : c.check sys = true) :
-    bitVecReconstructor f c.guesses.length where
+    GuessInversion f (BitVec c.guesses.length) where
   reconstruct y g := model.packTarget (c.evalBool sys (model.extractObs y) g)
   witness x       := packTrace (sys.evalRow (model.basisOf x)) c.guesses
   complete x      := by
@@ -665,8 +665,7 @@ public theorem haveToGuessXTimes_of_checkedCircuit (model : prngToBitReconstruct
     reconstruct := fun y g => sol.reconstruct y (BitVec.ofFin g)
     witness     := fun x => (sol.witness x).toFin
     complete    := fun x => sol.complete x
-    complexity  := ⟨circ, h, rfl, rfl⟩
-  }, trivial⟩
+  }, ⟨circ, h, rfl, rfl⟩⟩
 
 public theorem ast_to_pruned (model : prngToBitReconstructor sys f) {UFast : UnrankerClass Obs}
     (hraw : AllowsRawUnrank UFast) {N : Nat} :
@@ -677,8 +676,8 @@ public theorem ast_to_pruned (model : prngToBitReconstructor sys f) {UFast : Unr
     rintro _ _ ⟨circ, hcheck, hN, rfl⟩
     subst hN
     exact ⟨circ.guesses.length, circ, hcheck, rfl, fun _ => BitVec.ofFin, hraw _, rfl⟩
-  rintro ⟨rec, -⟩
-  exact ⟨{ rec with complexity := hsub rec.complexity }, trivial⟩
+  rintro ⟨R, hR⟩
+  exact ⟨R, hsub hR⟩
 
 /--
 Unranking each guess and then running the checked circuit recovers every state in `N` guesses:
@@ -698,8 +697,7 @@ public theorem haveToGuessXTimes_of_unrankedDecoder (model : prngToBitReconstruc
     reconstruct := fun out g => sol.reconstruct out (U.unrank out g)
     witness     := fun s => (hex s).choose
     complete    := fun s => by rw [(hex s).choose_spec]; exact sol.complete s
-    complexity  := hfast
-  }, trivial⟩
+  }, hfast⟩
 
 public theorem haveToGuessXTimes_of_verifiedUnranker (model : prngToBitReconstructor sys f)
     {UFast : UnrankerClass Obs} {N k : Nat}

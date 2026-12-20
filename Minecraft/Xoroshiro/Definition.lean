@@ -21,7 +21,7 @@ public abbrev FourOutputs := u64 × u64 × u64 × u64
 -- 2^39 from 2^40 - 1. A fourth output resolves that to one case, probability 1/2^64.
 
 
-public def next64DoubleThenOne (s : SeedPair) : ThreeOutputs :=
+@[expose] public def next64DoubleThenOne (s : SeedPair) : ThreeOutputs :=
   (do
     let out1 ← next64
     let out2 ← next64
@@ -29,7 +29,7 @@ public def next64DoubleThenOne (s : SeedPair) : ThreeOutputs :=
     return (out1, out2, out3)
   ).run' s
 
-public def next64DoubleThenTwo (s : SeedPair) : FourOutputs :=
+@[expose] public def next64DoubleThenTwo (s : SeedPair) : FourOutputs :=
   (do
     let out1 ← next64
     let out2 ← next64
@@ -40,12 +40,6 @@ public def next64DoubleThenTwo (s : SeedPair) : FourOutputs :=
 
 public abbrev firstTwoOfThree (o : ThreeOutputs) : TwoOutputs := (o.1, o.2.1)
 public abbrev firstTwoOfFour (o : FourOutputs) : TwoOutputs := (o.1, o.2.1)
-
-public theorem next64Triple_proj (s : SeedPair) :
-    firstTwoOfThree (next64DoubleThenOne s) = From2NextLongs s := by rfl
-
-public theorem next64Quadruple_proj (s : SeedPair) :
-    firstTwoOfFour (next64DoubleThenTwo s) = From2NextLongs s := by rfl
 
 
 public inductive Reg
@@ -311,7 +305,7 @@ public theorem From2NextLongs_eq_reg (lo hi : BitVec 64) :
 
 public abbrev mkXoroshiroSolution (circ : Circuit)
     (h : circ.check xoroshiroSystem = true) :
-    bitVecReconstructor From2NextLongs circ.guesses.length :=
+    GuessInversion From2NextLongs (BitVec circ.guesses.length) :=
   xoroshiroModel.mkReconstructor circ h
 
 

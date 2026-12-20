@@ -15,23 +15,33 @@ meta import Minecraft.Xoroshiro.Definition
 open scoped NNReal
 
 /--
+The 3-output generator is not `ε`-secure against `Fast` single-shot distinguishers for any `ε`
+below `1/B − 2⁻⁶⁴`. A recovery bound of `B` guesses supplies this: one guess finds the seed with
+probability `1/B`, while a random 192-bit string lies in the generator's range of `2¹²⁸` outputs
+with probability only `2⁻⁶⁴`.
+-/
+@[expose] public def next64TripleChallenge (Fast : DecoderXoro) (B : ℝ) : Prop :=
+  ∀ ε : ℝ≥0, (ε : ℝ) < B⁻¹ - ((2 ^ 64 : Nat) : ℝ)⁻¹ →
+    ¬ next64TripleGen.Secure (SingleShotAdmissible Fast next64TripleGen firstTwoOfThree) ε
+
+/--
+The 4-output version of `next64TripleChallenge`: a random 256-bit string lies in the range with
+probability only `2⁻¹²⁸`, so the threshold is `1/B − 2⁻¹²⁸`.
+-/
+@[expose] public def next64QuadrupleChallenge (Fast : DecoderXoro) (B : ℝ) : Prop :=
+  ∀ ε : ℝ≥0, (ε : ℝ) < B⁻¹ - ((2 ^ 128 : Nat) : ℝ)⁻¹ →
+    ¬ next64QuadrupleGen.Secure (SingleShotAdmissible Fast next64QuadrupleGen firstTwoOfFour) ε
+
+/--
 A certified state-recovery bound of at most `B` guesses (real-valued, so exact volumes,
-powers of two `2^39` / `2^38`, and fractional exponents `2^37.11134` share one
+powers of two `2^39` / `2^38`, and stretched powers like `2^37 · (35397 / 32768)` share one
 statement), together with the implied 3-output and 4-output PRG distinguishing bounds.
 -/
 public structure JohnSeedBound (UFast : UnrankerXoro) (B : ℝ) : Prop where
   exists_guess : RecoveryBound From2NextLongs
       (PrunedXoro UFast) B
-  not_secure_triple :
-    ∀ ε : ℝ≥0, (ε : ℝ) < B⁻¹ - ((2 ^ 64 : Nat) : ℝ)⁻¹ →
-      ¬ next64TripleGen.Secure
-          (SingleShotAdmissible (PrunedXoro UFast)
-            next64TripleGen firstTwoOfThree) ε
-  not_secure_quadruple :
-    ∀ ε : ℝ≥0, (ε : ℝ) < B⁻¹ - ((2 ^ 128 : Nat) : ℝ)⁻¹ →
-      ¬ next64QuadrupleGen.Secure
-          (SingleShotAdmissible (PrunedXoro UFast)
-            next64QuadrupleGen firstTwoOfFour) ε
+  not_secure_triple : next64TripleChallenge (PrunedXoro UFast) B
+  not_secure_quadruple : next64QuadrupleChallenge (PrunedXoro UFast) B
 
 public theorem JohnSeedBound.mono {UFast : UnrankerXoro} {B₁ B₂ : ℝ}
     (h : JohnSeedBound UFast B₁) (hB₁ : 0 < B₁) (hle : B₁ ≤ B₂) :
@@ -42,18 +52,35 @@ public theorem JohnSeedBound.mono {UFast : UnrankerXoro} {B₁ B₂ : ℝ}
   not_secure_quadruple ε hε :=
     h.not_secure_quadruple ε (lt_of_lt_of_le hε (sub_le_sub_right (inv_anti₀ hB₁ hle) _))
 
-lemma probabilistic_more_output {Fast : DecoderXoro} {N : Nat} [NeZero N]
-    (hguess : HaveToGuessXTimes From2NextLongs Fast N) :
-    (∀ ε : ℝ≥0, (ε : ℝ) < (N : ℝ)⁻¹ - ((2 ^ 64 : Nat) : ℝ)⁻¹ →
-      ¬ next64TripleGen.Secure (SingleShotAdmissible Fast next64TripleGen firstTwoOfThree) ε) ∧
-    (∀ ε : ℝ≥0, (ε : ℝ) < (N : ℝ)⁻¹ - ((2 ^ 128 : Nat) : ℝ)⁻¹ →
-      ¬ next64QuadrupleGen.Secure (SingleShotAdmissible Fast next64QuadrupleGen firstTwoOfFour) ε) :=
-  ⟨fun ε hε => notSecure_of_guessBound From2NextLongs Fast next64TripleGen firstTwoOfThree N
-    next64Triple_proj hguess ε
-    (hε.trans_eq (by dsimp only [advantageGap]; rw [card_In2, card_Out3]; push_cast; norm_num)),
-  fun ε hε => notSecure_of_guessBound From2NextLongs Fast next64QuadrupleGen firstTwoOfFour N
-    next64Quadruple_proj hguess ε
-    (hε.trans_eq (by dsimp only [advantageGap]; rw [card_In2, card_Out4]; push_cast; norm_num))⟩
+/-- With 128 seed bits and 192 output bits, the gap is `1/N − 2⁻⁶⁴`. -/
+lemma advantageGap_triple (N : Nat) :
+    advantageGap SeedPair ThreeOutputs N = (N : ℝ)⁻¹ - ((2 ^ 64 : Nat) : ℝ)⁻¹ := by
+  dsimp only [advantageGap]; rw [card_In2, card_Out3]; push_cast; norm_num
+
+/-- With 128 seed bits and 256 output bits, the gap is `1/N − 2⁻¹²⁸`. -/
+lemma advantageGap_quadruple (N : Nat) :
+    advantageGap SeedPair FourOutputs N = (N : ℝ)⁻¹ - ((2 ^ 128 : Nat) : ℝ)⁻¹ := by
+  dsimp only [advantageGap]; rw [card_In2, card_Out4]; push_cast; norm_num
+
+section GuessBound
+
+variable {Fast : DecoderXoro} {N : Nat} [NeZero N]
+
+lemma next64TripleChallenge_of_guessBound (hguess : HaveToGuessXTimes From2NextLongs Fast N) :
+    next64TripleChallenge Fast N :=
+  fun ε hε => notSecure_of_guessBound (G := next64TripleGen) (proj := firstTwoOfThree) rfl hguess ε
+    (hε.trans_eq (advantageGap_triple N).symm)
+
+lemma next64QuadrupleChallenge_of_guessBound (hguess : HaveToGuessXTimes From2NextLongs Fast N) :
+    next64QuadrupleChallenge Fast N :=
+  fun ε hε => notSecure_of_guessBound (G := next64QuadrupleGen) (proj := firstTwoOfFour) rfl hguess ε
+    (hε.trans_eq (advantageGap_quadruple N).symm)
+
+lemma probabilistic_more_output (hguess : HaveToGuessXTimes From2NextLongs Fast N) :
+    next64TripleChallenge Fast N ∧ next64QuadrupleChallenge Fast N :=
+  ⟨next64TripleChallenge_of_guessBound hguess, next64QuadrupleChallenge_of_guessBound hguess⟩
+
+end GuessBound
 
 /--
 An explicit 40-bit mask synthesizes a checked circuit of guess length 40,
@@ -107,15 +134,13 @@ public theorem calibration_40_conjecture (UFast : UnrankerXoro) (hraw : AllowsRa
     SolvesNamedMask xoroshiroSystem 40 ∧
     HaveToGuessXTimes From2NextLongs (AstXoro) (2 ^ 40) ∧
     HaveToGuessXTimes From2NextLongs (PrunedXoro UFast) (2 ^ 40) ∧
-    (∀ ε : ℝ≥0, (ε : ℝ) < ((2 ^ 40 : Nat) : ℝ)⁻¹ - ((2 ^ 64 : Nat) : ℝ)⁻¹ →
-      ¬ next64TripleGen.Secure
-          (SingleShotAdmissible (PrunedXoro UFast) next64TripleGen firstTwoOfThree) ε) :=
+    next64TripleChallenge (PrunedXoro UFast) (2 ^ 40 : Nat) :=
   let ⟨circ, hcheck, hlen⟩ := exists_40bit_circuit
   have hast : HaveToGuessXTimes From2NextLongs (AstXoro) (2 ^ 40) :=
     hlen ▸ circuit_check_gives_haveToGuess circ hcheck
   have hpruned := ast_to_pruned xoroshiroModel hraw hast
   ⟨⟨circ.guesses, hlen.le, linearCarry_of_checkedCircuit xoroshiroSystem circ hcheck⟩,
-    hast, hpruned, (probabilistic_more_output hpruned).1⟩
+    hast, hpruned, next64TripleChallenge_of_guessBound hpruned⟩
 
 /--
 All three representations are equivalent:
@@ -149,11 +174,9 @@ public theorem pruned_sub40_hook_conjecture (UFast : UnrankerXoro)
     (U : VerifiedUnrankerXoro (hk ▸ mkXoroshiroSolution circ h).witness (2 ^ 39))
     (hfast : UFast (2 ^ 39) 40 U.unrank) :
     HaveToGuessXTimes From2NextLongs (PrunedXoro UFast) (2 ^ 39) ∧
-    (∀ ε : ℝ≥0, (ε : ℝ) < ((2 ^ 39 : Nat) : ℝ)⁻¹ - ((2 ^ 64 : Nat) : ℝ)⁻¹ →
-      ¬ next64TripleGen.Secure
-          (SingleShotAdmissible (PrunedXoro UFast) next64TripleGen firstTwoOfThree) ε) :=
+    next64TripleChallenge (PrunedXoro UFast) (2 ^ 39 : Nat) :=
   let hguess := haveToGuessXTimes_of_verifiedUnranker xoroshiroModel circ h hk U hfast
-  ⟨hguess, (probabilistic_more_output hguess).1⟩
+  ⟨hguess, next64TripleChallenge_of_guessBound hguess⟩
 
 public theorem pruned_hook_any_volume_conjecture (UFast : UnrankerXoro)
     (N k : Nat) [NeZero N]
@@ -162,12 +185,7 @@ public theorem pruned_hook_any_volume_conjecture (UFast : UnrankerXoro)
     (U : VerifiedUnrankerXoro (hk ▸ mkXoroshiroSolution circ h).witness N)
     (hfast : UFast N k U.unrank) :
     HaveToGuessXTimes From2NextLongs (PrunedXoro UFast) N ∧
-    (∀ ε : ℝ≥0, (ε : ℝ) < (N : ℝ)⁻¹ - ((2 ^ 64 : Nat) : ℝ)⁻¹ →
-      ¬ next64TripleGen.Secure
-          (SingleShotAdmissible (PrunedXoro UFast) next64TripleGen firstTwoOfThree) ε) ∧
-    (∀ ε : ℝ≥0, (ε : ℝ) < (N : ℝ)⁻¹ - ((2 ^ 128 : Nat) : ℝ)⁻¹ →
-      ¬ next64QuadrupleGen.Secure
-          (SingleShotAdmissible (PrunedXoro UFast) next64QuadrupleGen firstTwoOfFour) ε) :=
+    next64TripleChallenge (PrunedXoro UFast) N ∧ next64QuadrupleChallenge (PrunedXoro UFast) N :=
   let hguess := haveToGuessXTimes_of_verifiedUnranker xoroshiroModel circ h hk U hfast
   ⟨hguess, probabilistic_more_output hguess⟩
 
@@ -244,19 +262,6 @@ lemma coupled18 : JohnSeedBound (ConcreteUFastXoro 142855) ((27 * 1311 * 2 ^ 22 
   have : NeZero (27 * 1311 * 2 ^ 22) := ⟨by decide⟩
   of_unranker exists_unranker_coupled18
 
-set_option exponentiation.threshold 50000 in
-lemma tetraN148_le_two_rpow : ((27 * 1311 * 2 ^ 22 : Nat) : ℝ) ≤ (2 : ℝ) ^ (37.11134 : ℝ) := by
-  have h1 : (35397 : ℝ) ^ (2919 : ℝ) ≤ ((2 : ℝ) ^ ((44110 : ℝ) / 2919)) ^ (2919 : ℝ) := by
-    rw [← Real.rpow_mul (by positivity), div_mul_cancel₀ _ (by norm_num)]
-    exact_mod_cast (by decide : 35397 ^ 2919 ≤ 2 ^ 44110)
-  have h2 : (35397 : ℝ) ≤ (2 : ℝ) ^ (15.11134 : ℝ) :=
-    ((Real.rpow_le_rpow_iff (by positivity) (by positivity) (by norm_num)).mp h1).trans
-      (Real.rpow_le_rpow_of_exponent_le (by norm_num) (by norm_num))
-  calc ((27 * 1311 * 2 ^ 22 : Nat) : ℝ)
-      = (35397 : ℝ) * (2 : ℝ) ^ (22 : ℝ) := by norm_num
-    _ ≤ (2 : ℝ) ^ (15.11134 : ℝ) * (2 : ℝ) ^ (22 : ℝ) := by gcongr
-    _ = (2 : ℝ) ^ (37.11134 : ℝ) := by rw [← Real.rpow_add (by positivity)]; norm_num
-
 public theorem john_seed_2pow39_proof :
     ∃ UFast : UnrankerXoro,
       ConcreteCostClass UFast 16 ∧
@@ -272,5 +277,5 @@ public theorem john_seed_2pow38_proof :
 public theorem john_seed_almost37_proof :
     ∃ UFast : UnrankerXoro,
       ConcreteCostClass UFast 142855 ∧
-      JohnSeedBound UFast ((2 : ℝ) ^ (37.11134 : ℝ)) :=
-  john_seed_theorem (coupled18.mono (by positivity) tetraN148_le_two_rpow)
+      JohnSeedBound UFast (2 ^ 37 * (35397 / 32768)) :=
+  john_seed_theorem (coupled18.mono (by positivity) (by norm_num))
