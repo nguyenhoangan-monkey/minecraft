@@ -6,7 +6,21 @@ public import Minecraft.Decoration.Definition
 lemma odd_or_one (x : u64) : Odd (x ||| 1).toNat := by
   simp [Nat.odd_iff, BitVec.toNat_or]
 
-/-- drop the decorationSeed wrapper; only the odd pair `a, b` matters -/
+/--
+**isolate the RNG**
+
+prng.xSetSeed(worldSeed);
+int64_t a = prng.nextLongJ() | 1LL;
+int64_t b = prng.nextLongJ() | 1LL;
+int64_t decorationSeed = (16 * chunkX * a + 16 * chunkZ * b) ^ worldSeed;
+
+you can see that the rng values are a and b, which is forced to be an odd number.
+Minecraft compute decorationSeed -> worldSeed, however, here we are trying to
+do worldSeed -> decorationSeed. The must beautiful thing about this proof is
+that *literally any rng here doesn't matter*, and instead we can derive the
+bound reduction purely from how this decorationseed is transformed. so, study the
+function above carefully.
+-/
 lemma remove_rng (world chunkX chunkZ : u64) :
     ∃ a b : u64, Odd a.toNat ∧ Odd b.toNat ∧
       decorationSeed world chunkX chunkZ = (16 * chunkX * a + 16 * chunkZ * b) ^^^ world := by
@@ -167,7 +181,10 @@ theorem two_adic_bit_recovery (world chunkX chunkZ : u64) {k : Nat}
     Nat.shiftRight_eq_div_pow, Nat.pow_add, Nat.mod_mul_left_div_self] using hdiv.symm
 
 /--
-**2-adic theorem to reduce seed space (informally)**
+> If chunkX and chunkZ share a factor of 2^k, then we can reduce
+> the search space by 2^k. As an example, if the two coordinates are even, then we
+> can reduce the search space by a factor of 2, bringing it down to 2^58.
+> However, if only one of them are even, it doesn't count.
 
 If I can represent chunk x-coordinate as 2^x and y-coordinate as 2^y,
 there is min(x, y) bits of information that is leaked from the world seed
