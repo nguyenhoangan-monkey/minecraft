@@ -3,9 +3,8 @@ module
 public import Minecraft.Xoroshiro.Unranker
 
 import Mathlib.Tactic.Lemma
-meta import Minecraft.Xoroshiro.Tetrahedron
-meta import Minecraft.Xoroshiro.Unranker
-
+import Mathlib.Tactic.Linter.Style
+meta import Minecraft.Xoroshiro.Unranker  -- shake: keep
 /-! ## Generic Filter Unranker -/
 
 def filterList {n : Nat} (p : BitVec n → Bool) : List (BitVec n) :=

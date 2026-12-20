@@ -1,9 +1,8 @@
 module
 
 public import Minecraft.Xoroshiro.Tetrahedron
-import Mathlib.Logic.Equiv.Fin.Basic
 import Mathlib.Tactic.Lemma
-import Mathlib.Tactic.TypeStar
+import Mathlib.Tactic.Linter.Style
 
 local instance : Std.Associative xor := ⟨Bool.xor_assoc⟩
 local instance : Std.Commutative xor := ⟨Bool.xor_comm⟩

@@ -1,6 +1,9 @@
 module
 
-public import Minecraft.Decoration.Definition
+public import Minecraft.Reference
+public import Mathlib.Algebra.Group.Nat.Defs
+import Mathlib.MeasureTheory.Integral.Bochner.Basic
+import Mathlib.Tactic.Lemma
 
 /-- same as `x | 1LL`: force the low bit on, so the multiplier is odd -/
 lemma odd_or_one (x : u64) : Odd (x ||| 1).toNat := by

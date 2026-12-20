@@ -3,10 +3,8 @@ module
 public import Minecraft.Xoroshiro.Definition
 
 import Mathlib.Tactic.Lemma
-meta import Minecraft.Computability.CircuitIR
-meta import Minecraft.Xoroshiro.CircuitSynth
-meta import Minecraft.Xoroshiro.Definition
-
+meta import Minecraft.Xoroshiro.CircuitSynth  -- shake: keep
+meta import Minecraft.Xoroshiro.Definition  -- shake: keep
 /--
 A single GF(2)-affine linear bit over `(out : TwoOutputs, w : BitVec k)`:
 `eval out w = ⟨obsMask, out⟩ ⊕ ⟨guessMask, w⟩ ⊕ const`.

@@ -7,11 +7,8 @@ import Mathlib.Tactic.Lemma
 import Minecraft.Xoroshiro.Decomposition
 import Minecraft.Xoroshiro.MaskSufficiency
 import Minecraft.Xoroshiro.CarryCircuit
-meta import Minecraft.Computability.CircuitIR
-meta import Minecraft.Xoroshiro.CircuitSynth
-meta import Minecraft.Xoroshiro.Definition
-
-
+meta import Minecraft.Xoroshiro.CircuitSynth  -- shake: keep
+meta import Minecraft.Xoroshiro.Definition  -- shake: keep
 open scoped NNReal
 
 /--

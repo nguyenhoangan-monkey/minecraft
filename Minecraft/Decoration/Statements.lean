@@ -1,7 +1,6 @@
 module
 
 public import Minecraft.Decoration.Definition
-public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 
 /-
 **How many bits can we reduce?**
