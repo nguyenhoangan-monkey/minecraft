@@ -1,7 +1,12 @@
 module
 
-public import Minecraft.Computability.Reconstructor
+/-!
+## 1. Bit & GF(2) Utilities
 
+Low-level bit-setting helpers and the GF(2) inner product (`gf2InnerProduct`),
+along with the linearity lemmas (`gf2Dot_zero`, `gf2Dot_xor`, `gf2Dot_unit`)
+needed to justify XOR gates algebraically.
+-/
 
 @[expose] public def writeBit {n : Nat} (x : BitVec n) (i : Nat) (b : Bool) : BitVec n :=
   if b then x ||| (1#n <<< i) else x
@@ -26,18 +31,18 @@ theorem getLsbD_setBit0 {n : Nat} (x : BitVec n) (i j : Nat) (b : Bool) (hi : i 
 @[expose] public def gf2InnerProduct {m : Nat} (u v : BitVec m) : Bool :=
   gf2DotAux m u v
 
-theorem gf2DotAux_zero {m : Nat} (k : Nat) (v : BitVec m) :
-    gf2DotAux k (0#m) v = false := by
+public theorem gf2Dot_zero {m : Nat} (v : BitVec m) :
+    gf2InnerProduct (0#m) v = false := by
+  suffices ∀ k, gf2DotAux k (0#m) v = false from this m
+  intro k
   induction k with
   | zero => rfl
   | succ k ih => simp [gf2DotAux, ih]
 
-public theorem gf2Dot_zero {m : Nat} (v : BitVec m) :
-    gf2InnerProduct (0#m) v = false :=
-  gf2DotAux_zero m v
-
-theorem gf2DotAux_xor {m : Nat} (k : Nat) (u w v : BitVec m) :
-    gf2DotAux k (u ^^^ w) v = Bool.xor (gf2DotAux k u v) (gf2DotAux k w v) := by
+public theorem gf2Dot_xor {m : Nat} (u w v : BitVec m) :
+    gf2InnerProduct (u ^^^ w) v = Bool.xor (gf2InnerProduct u v) (gf2InnerProduct w v) := by
+  suffices ∀ k, gf2DotAux k (u ^^^ w) v = Bool.xor (gf2DotAux k u v) (gf2DotAux k w v) from this m
+  intro k
   induction k with
   | zero => rfl
   | succ k ih =>
@@ -46,27 +51,31 @@ theorem gf2DotAux_xor {m : Nat} (k : Nat) (u w v : BitVec m) :
       Bool.xor (Bool.xor a b) (Bool.xor c d && e) =
         Bool.xor (Bool.xor a (c && e)) (Bool.xor b (d && e))) _ _ _ _ _
 
-public theorem gf2Dot_xor {m : Nat} (u w v : BitVec m) :
-    gf2InnerProduct (u ^^^ w) v = Bool.xor (gf2InnerProduct u v) (gf2InnerProduct w v) :=
-  gf2DotAux_xor m u w v
-
 public theorem gf2Dot_unit {n : Nat} (v : BitVec n) (idx : Nat) (h : idx < n) :
     gf2InnerProduct (1#n <<< idx) v = v.getLsbD idx := by
-  have haux : ∀ k ≤ n, gf2DotAux k (1#n <<< idx) v = if idx < k then v.getLsbD idx else false := by
-    intro k
-    induction k with
-    | zero => intro _; simp [gf2DotAux]
-    | succ k ih =>
-      intro hk
-      have hbit : (1#n <<< idx).getLsbD k = decide (idx = k) := by
-        change (BitVec.twoPow n idx).getLsbD k = _
-        rw [BitVec.getLsbD_twoPow]; grind
-      simp only [gf2DotAux, ih (by omega), hbit]
-      by_cases h' : idx = k
-      · subst h'; simp
-      · simp [h', show idx < k + 1 ↔ idx < k by omega]
-  rw [gf2InnerProduct, haux n (Nat.le_refl _), ite_eq_left h]
+  suffices ∀ k ≤ n, gf2DotAux k (1#n <<< idx) v = if idx < k then v.getLsbD idx else false by
+    exact (this n (Nat.le_refl n)).trans (ite_eq_left h)
+  intro k
+  induction k with
+  | zero => intro _; simp [gf2DotAux]
+  | succ k ih =>
+    intro hk
+    have hbit : (1#n <<< idx).getLsbD k = decide (idx = k) := by
+      change (BitVec.twoPow n idx).getLsbD k = _
+      rw [BitVec.getLsbD_twoPow]; grind
+    simp only [gf2DotAux, ih (by omega), hbit]
+    by_cases h' : idx = k
+    · subst h'; simp
+    · simp [h', show idx < k + 1 ↔ idx < k by omega]
 
+
+/-!
+## 2. ARX / GF(2) Constraint System
+
+Defines the mathematical model (`ArxGf2System`): each trace bit is a GF(2)
+linear combination of `basis` bits, linked by nonlinear 2- and 3-input carry
+relations (`CarryRel`).
+-/
 
 @[expose] public def majCarry (x y cin : Bool) : Bool :=
   (x && y) || (cin && Bool.xor x y)
@@ -121,6 +130,15 @@ deriving Repr
     (basis : BitVec sys.nCols) (r : Nat) : Bool :=
   gf2InnerProduct (sys.row r) basis
 
+
+/-!
+## 3. Circuit VM & Static Checker
+
+Defines the executable reconstruction circuit (`Circuit`, `CircuitStep`), its
+concrete bit evaluator (`Circuit.evalBool`) with packing/loading lemmas, and
+the decidable static verifier (`Circuit.check`) that tracks known row indices
+via a `BitVec sys.nRows` bitmask.
+-/
 
 public inductive CircuitStep where
   | xor    (dst : Nat) (srcs : List Nat)
@@ -207,7 +225,7 @@ theorem getLsbD_packTraceGo {n : Nat} (trace : Nat → Bool)
     rw [ih (i + 1) _ (by omega), getLsbD_setBit0 _ i k _ (by omega)]
     by_cases h1 : i = k
     · subst h1
-      simp [show i < i + (rs.length + 1) by omega]
+      simp [show i < i + (rs.length + 1) by omega, show ¬ i + 1 ≤ i by omega]
     · by_cases h2 : i + 1 ≤ k ∧ k < i + 1 + rs.length
       · have h3 : i ≤ k ∧ k < i + (rs.length + 1) := by omega
         simp [h1, h2, h3, List.getElem_cons, show k - i ≠ 0 by omega,
@@ -291,6 +309,13 @@ public theorem getD_loadBitsGo (getBit : Nat → Bool) (rs : List Nat) (hrs : rs
       | none => false
       | some k3 => sys.targets.all (fun r => k3.getLsbD r)
 
+
+/-!
+## 4. Soundness
+
+Proves that `Circuit.check sys = true` implies `Circuit.evalBool` agrees with
+the true trace on all `sys.targets` (via `traceAgreesOnKnown`).
+-/
 
 def traceAgreesOnKnown (n : Nat) (trace : Nat → Bool) (st : Array Bool) (known : BitVec n) : Prop :=
   st.size = n ∧ ∀ r, known.getLsbD r = true → st.getD r false = trace r
@@ -389,7 +414,7 @@ public theorem Circuit.check_eq_true_iff {sys : ArxGf2System} {c : Circuit} :
         ∀ t ∈ sys.targets, k3.getLsbD t = true := by
   simp only [Circuit.check]; repeat (split <;> simp [*])
 
-theorem Circuit.check_sound (sys : ArxGf2System) (c : Circuit)
+public theorem Circuit.check_sound (sys : ArxGf2System) (c : Circuit)
     (hcheck : c.check sys = true)
     (basis : BitVec sys.nCols)
     (hcarries : ∀ rel ∈ sys.carries, rel.holds (sys.evalRow basis)) :
@@ -407,23 +432,3 @@ theorem Circuit.check_sound (sys : ArxGf2System) (c : Circuit)
   have ha3 := checkSteps_agrees sys basis hcarries c.steps _ k2 k3 ha2 h3
   exact packTrace_agree _ trace sys.targets 0 _
     fun r hr => ha3.2 r (hcheck r hr)
-
-/-- Proof obligation tying a concrete function `f : In → Out` to a `ArxGf2System`.
-    Proved once per PRNG family (or observation layout), then reused across all circuits. -/
-public structure prngToBitReconstructor (sys : ArxGf2System) {In Out : Type} (f : In → Out) where
-  basisOf    : In → BitVec sys.nCols
-  extractObs : Out → BitVec sys.obs.length
-  packTarget : BitVec sys.targets.length → In
-  carries_ok : ∀ x, ∀ rel ∈ sys.carries, rel.holds (sys.evalRow (basisOf x))
-  obs_ok     : ∀ x, extractObs (f x) = packTrace (sys.evalRow (basisOf x)) sys.obs
-  target_ok  : ∀ x, packTarget (packTrace (sys.evalRow (basisOf x)) sys.targets) = x
-
-@[expose] public def prngToBitReconstructor.mkReconstructor
-    {sys : ArxGf2System} {In Out : Type} {f : In → Out}
-    (model : prngToBitReconstructor sys f) (c : Circuit) (h : c.check sys = true) :
-    bitVecReconstructor f c.guesses.length where
-  reconstruct y g := model.packTarget (c.evalBool sys (model.extractObs y) g)
-  witness x       := packTrace (sys.evalRow (model.basisOf x)) c.guesses
-  complete x      := by
-    rw [model.obs_ok x, c.check_sound sys h (model.basisOf x) (model.carries_ok x),
-      model.target_ok x]

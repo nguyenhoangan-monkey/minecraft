@@ -1,5 +1,6 @@
 module
 
+public import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 public import Minecraft.Xoroshiro.LinearCarry
 import Mathlib.Tactic.Lemma
 import Mathlib.Tactic.TypeStar

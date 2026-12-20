@@ -1,6 +1,5 @@
 module
 
-
 public import Cslib.Crypto.Primitives.PRG.Defs
 import Cslib.Crypto.Primitives.PRG.Basic
 import Mathlib.Tactic.Lemma

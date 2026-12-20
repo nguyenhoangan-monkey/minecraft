@@ -1,6 +1,8 @@
 module
 
 public import Mathlib.Algebra.Field.ZMod
+public import Mathlib.LinearAlgebra.Dimension.Finrank
+public import Mathlib.LinearAlgebra.Span.Defs
 public import Minecraft.Computability.CircuitIR
 import Mathlib.Tactic.Lemma
 import Mathlib.Tactic.TypeStar

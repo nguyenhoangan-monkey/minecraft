@@ -1,6 +1,7 @@
 module
 
 public import Minecraft.Computability.CircuitIR
+public import Minecraft.Computability.Reconstructor
 public import Cslib.Computability.Circuit.Simulation
 public import Cslib.Computability.Circuit.Composition
 public import Cslib.Computability.Circuit.Synthesis
@@ -591,6 +592,32 @@ public theorem exists_concreteCostClass (Obs : Type) {w : Nat} [RawBits Obs w] (
   ⟨ConcreteUFast Obs maxGates, concreteCostClass Obs maxGates⟩
 
 end
+
+/-! ## PRNG reconstructor bridge
+
+`Circuit.check_sound` says a checked circuit recovers the target bits from the observed and
+guessed bits. Packaging that with a model of how a concrete PRNG maps onto an `ArxGf2System`
+gives a verified `bitVecReconstructor` for that PRNG. -/
+
+/-- Proof obligation tying a concrete function `f : In → Out` to a `ArxGf2System`.
+    Proved once per PRNG family (or observation layout), then reused across all circuits. -/
+public structure prngToBitReconstructor (sys : ArxGf2System) {In Out : Type} (f : In → Out) where
+  basisOf    : In → BitVec sys.nCols
+  extractObs : Out → BitVec sys.obs.length
+  packTarget : BitVec sys.targets.length → In
+  carries_ok : ∀ x, ∀ rel ∈ sys.carries, rel.holds (sys.evalRow (basisOf x))
+  obs_ok     : ∀ x, extractObs (f x) = packTrace (sys.evalRow (basisOf x)) sys.obs
+  target_ok  : ∀ x, packTarget (packTrace (sys.evalRow (basisOf x)) sys.targets) = x
+
+@[expose] public def prngToBitReconstructor.mkReconstructor
+    {sys : ArxGf2System} {In Out : Type} {f : In → Out}
+    (model : prngToBitReconstructor sys f) (c : Circuit) (h : c.check sys = true) :
+    bitVecReconstructor f c.guesses.length where
+  reconstruct y g := model.packTarget (c.evalBool sys (model.extractObs y) g)
+  witness x       := packTrace (sys.evalRow (model.basisOf x)) c.guesses
+  complete x      := by
+    rw [model.obs_ok x, c.check_sound sys h (model.basisOf x) (model.carries_ok x),
+      model.target_ok x]
 
 variable {State Obs : Type}
 
