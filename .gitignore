@@ -41,3 +41,5 @@ blueprint-verso/.lake
 blueprint-verso/_out
 deps.dot
 .gitignore
+deps.html
+.gitignore
