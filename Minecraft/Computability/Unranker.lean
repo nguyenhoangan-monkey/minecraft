@@ -499,7 +499,7 @@ public theorem inputWires_natAdd {Obs : Type} {w : Nat} [RawBits Obs w] (rs : Li
   Fin.append_right _ _ j
 
 /-- With a single radix the digit is the index itself. -/
-theorem digitBits_singleton (r : Nat) (g : Fin [r].prod) (j : Fin (digitWidth [r])) :
+public theorem digitBits_singleton (r : Nat) (g : Fin [r].prod) (j : Fin (digitWidth [r])) :
     digitBits [r] g j = g.val.testBit j := by
   change Fin.append _ Fin.elim0 j = _
   rw [Fin.append_elim0]

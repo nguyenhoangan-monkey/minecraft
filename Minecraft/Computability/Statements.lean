@@ -1,6 +1,6 @@
 module
 
-public import Minecraft.Computability.Unranker
+public import Minecraft.Computability.Reconstructor
 
 variable {State Obs : Type}
 
@@ -28,24 +28,3 @@ public theorem JohnSeedTheorem.of_recoveryBound {f : State → Obs}
     (hcost : Cost Fast maxGates) (h : RecoveryBound f Fast B) :
     JohnSeedTheorem State Obs f Cost maxGates B :=
   ⟨Fast, hcost, h⟩
-
-/--
-The decoders built from a checked system `sys` and its `model`, priced as a whole. Each decoder
-has the pruned-circuit shape: unrank the guess, run a checked circuit, read off the targets. On
-top of that, the entire per-guess computation must be one affine+LUT circuit, priced at most
-`maxGates`. That circuit reads the observation's raw bits and the guess digits and writes the
-state's raw bits, which determine the state when the encoding is injective (as for `BitVec`).
-
-Pricing only the unranker would leave three places to compute for free. The model's
-`extractObs` and `packTarget` are arbitrary functions. The checked circuit's XOR and carry steps
-cost nothing, and `sys` may have any number of rows. Because `basisOf` is unconstrained, any
-Boolean circuit fits in a checked system: give every wire a basis column and every AND gate a
-carry relation. Pricing the whole decoder closes all three. The unranker gets no separate price
-because its gates are already part of the decoder's circuit.
--/
-@[expose] public def CircuitCostClass {w v : Nat} [RawBits Obs w] [RawBits State v]
-    (sys : ArxGf2System) {f : State → Obs} (model : prngToBitReconstructor sys f) :
-    perGuessCostClass State Obs → Nat → Prop :=
-  fun Fast maxGates => Fast = fun N decode =>
-    PrunedCircuitIRFast sys model (fun _ _ _ => True) N decode ∧
-      ConcreteUFast Obs maxGates N v fun o g => RawBits.toBits (decode o g)

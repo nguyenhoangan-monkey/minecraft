@@ -123,6 +123,51 @@ lemma dvd_16_mul {x : u64} {k : Nat} (hx : 2 ^ k ∣ x.toNat) :
   exact mul_dvd_mul (by decide) hx
 
 /--
+Whenever chunkX and chunkZ are both divisible by 2^k, the low k + 5 bits of
+decorationSeed ^^^ mask (mask = 16 * chunkX + 16 * chunkZ) are exactly the low
+k + 5 bits of world
+-/
+public theorem decorationSeed_xor_mask_setWidth (world chunkX chunkZ : u64) {k : Nat}
+    (hx : 2 ^ k ∣ chunkX.toNat) (hz : 2 ^ k ∣ chunkZ.toNat) :
+    (decorationSeed world chunkX chunkZ ^^^ (16 * chunkX + 16 * chunkZ)).setWidth (k + 5) =
+      world.setWidth (k + 5) := by
+  obtain ⟨a, b, ha, hb, hD⟩ := remove_rng world chunkX chunkZ
+
+  -- confirmation of our truncation by k + 5 works
+  have htruncate :
+      (16 * chunkX * a + 16 * chunkZ * b).setWidth (k + 5) =
+        (16 * chunkX + 16 * chunkZ).setWidth (k + 5) := by
+    have hx' := dvd_16_mul hx
+    have hz' := dvd_16_mul hz
+    by_cases hn : k + 5 ≤ 64
+    · rw [BitVec.setWidth_add _ _ hn, BitVec.setWidth_add _ _ hn,
+        strip_odd _ a hn hx' ha, strip_odd _ b hn hz' hb]
+    · rw [eq_zero_of_pow_dvd hx', eq_zero_of_pow_dvd hz']
+      simp
+
+  -- Linearize `decorationSeed` on the low `k + 5` bits
+  have hlinearize :
+      (decorationSeed world chunkX chunkZ).setWidth (k + 5) =
+        (16 * chunkX + 16 * chunkZ).setWidth (k + 5) ^^^ world.setWidth (k + 5) := by
+    simp only [hD, BitVec.setWidth_xor, htruncate]
+
+  -- Cancel `mask` via XOR self-inverse on the low `k + 5` bits
+  rw [BitVec.setWidth_xor, hlinearize,
+    BitVec.xor_comm ((16 * chunkX + 16 * chunkZ).setWidth (k + 5)) (world.setWidth (k + 5)),
+    BitVec.xor_assoc, BitVec.xor_self, BitVec.xor_zero]
+
+/--
+The same fact read as numbers: keeping the low `k + 5` bits is reducing mod `2 ^ (k + 5)`, so
+`decorationSeed ^^^ mask` and `world` agree mod `2 ^ (k + 5)`.
+-/
+public theorem decorationSeed_xor_mask_toNat_mod (world chunkX chunkZ : u64) {k : Nat}
+    (hx : 2 ^ k ∣ chunkX.toNat) (hz : 2 ^ k ∣ chunkZ.toNat) :
+    (decorationSeed world chunkX chunkZ ^^^ (16 * chunkX + 16 * chunkZ)).toNat % 2 ^ (k + 5) =
+      world.toNat % 2 ^ (k + 5) := by
+  simpa only [BitVec.toNat_setWidth] using
+    congrArg BitVec.toNat (decorationSeed_xor_mask_setWidth world chunkX chunkZ hx hz)
+
+/--
 Whenever chunkX and chunkZ are both divisible by 2^k, you can directly recover
 k bits of world (bits 5 through k + 4) from the public decorationSeed (D) and
 mask = 16 * chunkX + 16 * chunkZ.
@@ -151,36 +196,12 @@ theorem two_adic_bit_recovery (world chunkX chunkZ : u64) {k : Nat}
     let mask := 16 * chunkX + 16 * chunkZ
     (world >>> 5).toNat % 2 ^ k = ((D ^^^ mask) >>> 5).toNat % 2 ^ k := by
   intro D mask
-  obtain ⟨a, b, ha, hb, hD⟩ := remove_rng world chunkX chunkZ
-
-  -- confirmation of our truncation by k + 5 works
-  have htruncate :
-      (16 * chunkX * a + 16 * chunkZ * b).setWidth (k + 5) =
-        mask.setWidth (k + 5) := by
-    dsimp only [mask]
-    have hx' := dvd_16_mul hx
-    have hz' := dvd_16_mul hz
-    by_cases hn : k + 5 ≤ 64
-    · rw [BitVec.setWidth_add _ _ hn, BitVec.setWidth_add _ _ hn,
-        strip_odd _ a hn hx' ha, strip_odd _ b hn hz' hb]
-    · rw [eq_zero_of_pow_dvd hx', eq_zero_of_pow_dvd hz']
-      simp
-
-  -- Linearize `decorationSeed` on the low `k + 5` bits
-  have hlinearize :
-      D.setWidth (k + 5) = mask.setWidth (k + 5) ^^^ world.setWidth (k + 5) := by
-    simp only [D, hD, BitVec.setWidth_xor, htruncate]
-
-  -- Cancel `mask` via XOR self-inverse on the low `k + 5` bits
-  have hlow :
-      (D ^^^ mask).setWidth (k + 5) = world.setWidth (k + 5) := by
-    rw [BitVec.setWidth_xor, hlinearize,
-      BitVec.xor_comm (mask.setWidth (k + 5)) (world.setWidth (k + 5)),
-      BitVec.xor_assoc, BitVec.xor_self, BitVec.xor_zero]
+  -- The low `k + 5` bits of `D ^^^ mask` are the low `k + 5` bits of `world`
+  have hlow := decorationSeed_xor_mask_toNat_mod world chunkX chunkZ hx hz
 
   -- Drop the bottom 5 bits via `>>> 5` to recover `(world >>> 5).toNat % 2 ^ k`
-  have hdiv := congrArg (fun v => v.toNat / 2 ^ 5) hlow
-  simpa only [D, mask, BitVec.toNat_setWidth, BitVec.toNat_ushiftRight,
+  have hdiv := congrArg (· / 2 ^ 5) hlow
+  simpa only [D, mask, BitVec.toNat_ushiftRight,
     Nat.shiftRight_eq_div_pow, Nat.pow_add, Nat.mod_mul_left_div_self] using hdiv.symm
 
 /--
