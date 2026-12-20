@@ -5,6 +5,7 @@ public import Minecraft.Computability.Reconstructor
 public import Minecraft.Computability.Statements
 public import Minecraft.Computability.Unranker
 public import Minecraft.Decoration.Definition
+public import Minecraft.Decoration.Epsilon
 public import Minecraft.Decoration.SeedSpace
 public import Minecraft.Decoration.Statements
 public import Minecraft.Reference

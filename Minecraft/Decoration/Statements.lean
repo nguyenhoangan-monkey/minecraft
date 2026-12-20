@@ -2,6 +2,7 @@ module
 
 public import Minecraft.Decoration.Definition
 import Minecraft.Decoration.Naive
+import Minecraft.Decoration.Epsilon
 
 /-
 **How many bits can we reduce?**
@@ -21,4 +22,9 @@ public theorem decoration_seed_almost59_proof :
     ∃ ε : ℝ, 0 < ε ∧
       ∀ chunkX chunkZ : u64,
         DecorationSeedTheorem chunkX chunkZ 65536 ((2 : ℝ) ^ ((59 : ℝ) - ε)) := by
-  sorry
+  obtain ⟨ε, hε, hN⟩ :=
+    exists_eps_of_lt_rpow (x := ((2 ^ 59 - 1 : ℕ) : ℝ)) (t := 59) (by norm_num) (by norm_num)
+  refine ⟨ε, hε, fun chunkX chunkZ => ?_⟩
+  exact ⟨fun N d => ConcreteUFast u64 65536 N 64 d, rfl, 2 ^ 59 - 1, by norm_num, hN.le,
+    decorationAlmostInversion chunkX chunkZ,
+    decorationAlmostInversion_concreteUFast chunkX chunkZ⟩
