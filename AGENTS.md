@@ -2,7 +2,7 @@
 
 Read [README.md](README.md) first, then read [Minecraft.Decoration.SeedSpace](Minecraft/Decoration/SeedSpace.lean) before making changes. Active proof work is focused on [Minecraft.Decoration](Minecraft/Decoration). Shorter or faster code is not an improvement if it makes the proof harder to follow.
 
-For style reference on how human- and AI-authored proofs are written in this repository, read [Minecraft.Xoroshiro.LinearCarry](Minecraft/Xoroshiro/LinearCarry.lean).
+For style reference on how human- and AI-authored proofs are written in this repository, read [Minecraft.Xoroshiro.LinearAlgebra](Minecraft/Xoroshiro/LinearAlgebra.lean).
 
 ## Proof changes
 - **Reuse library results.** Check that the Mathlib or CSLib result matches, including its

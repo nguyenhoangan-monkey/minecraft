@@ -1,12 +1,10 @@
 module
 
 public import Minecraft.Computability.Statements
-public import Minecraft.Xoroshiro.LinearCarry
+public import Minecraft.Xoroshiro.LinearAlgebra
 public import Minecraft.Xoroshiro.Tetrahedron
 import Mathlib.Tactic.Lemma
 import Minecraft.Xoroshiro.Decomposition
-import Minecraft.Xoroshiro.MaskSufficiency
-import Minecraft.Xoroshiro.CarryCircuit
 meta import Minecraft.Xoroshiro.CircuitSynth  -- shake: keep
 meta import Minecraft.Xoroshiro.Definition  -- shake: keep
 open scoped NNReal

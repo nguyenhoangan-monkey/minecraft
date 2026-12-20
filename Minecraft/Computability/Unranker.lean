@@ -133,11 +133,11 @@ public abbrev LUTCircuit (n m : Nat) := Cslib.Circuits.Circuit affineLUTSig n m
 /-! ### Pricing a lookup table -/
 
 /-- The rows of a table whose top input is `0`. -/
-public def lutLo {w : Nat} (t : BitVec (2 ^ (w + 1))) : BitVec (2 ^ w) :=
+def lutLo {w : Nat} (t : BitVec (2 ^ (w + 1))) : BitVec (2 ^ w) :=
   t.extractLsb' 0 (2 ^ w)
 
 /-- The rows of a table whose top input is `1`. -/
-public def lutHi {w : Nat} (t : BitVec (2 ^ (w + 1))) : BitVec (2 ^ w) :=
+def lutHi {w : Nat} (t : BitVec (2 ^ (w + 1))) : BitVec (2 ^ w) :=
   t.extractLsb' (2 ^ w) (2 ^ w)
 
 /--
@@ -243,13 +243,13 @@ theorem synthesis_lut : ∀ {w n : Nat} (t : BitVec (2 ^ w)) (select : Fin w →
   | .lut _ t => lutCost t
 
 /-- Every affine+LUT gate can be replaced by GF(2) gates within its price. -/
-public theorem gf2_simulatesWithCost :
+theorem gf2_simulatesWithCost :
     gf2Interp.SimulatesWithCost affineLUTInterp affineLUTCost
   | .gate op => ⟨⟨.gate .empty ⟨op, Wire.input⟩, fun _ => .gate 0⟩, fun _ => rfl, le_rfl⟩
   | .lut _ t => (synthesis_lut t id).exists_circuit
 
 /-- An affine+LUT circuit has an equivalent GF(2) circuit no larger than its weighted cost. -/
-public theorem LUTCircuit.exists_gf2 {n m : Nat} (c : LUTCircuit n m) :
+theorem LUTCircuit.exists_gf2 {n m : Nat} (c : LUTCircuit n m) :
     ∃ d : Gf2Circuit n m, d.eval gf2Interp = c.eval affineLUTInterp ∧
       d.size ≤ c.program.cost affineLUTCost :=
   c.exists_simulationWithCost affineLUTCost gf2_simulatesWithCost
@@ -280,7 +280,7 @@ variable {m : Nat}
       ⟨.gate .xor, fun a => if a.val = 0 then .gate 0 else .input k⟩,
     fun l => if l = k then .gate 1 else .input l⟩
 
-public theorem eval_xorInto (i k : Fin m) (x : Fin m → Bool) :
+theorem eval_xorInto (i k : Fin m) (x : Fin m → Bool) :
     (xorInto i k).eval affineLUTInterp x = Function.update x k (x i ^^ x k) := by
   funext j
   by_cases hj : j = k <;> simp [xorInto, Cslib.Circuits.Circuit.eval, Program.trace, Program.eval,
@@ -323,7 +323,7 @@ public theorem eval_xorList (ts : List (Fin m)) (k : Fin m) (hk : k ∉ ts) (x :
     rw [ih hk.2, eval_xorInto]
     simp [Function.update_of_ne hik, parity, Bool.xor_left_comm]
 
-public theorem cost_xorList (ts : List (Fin m)) (k : Fin m) :
+theorem cost_xorList (ts : List (Fin m)) (k : Fin m) :
     (xorList ts k).program.cost affineLUTCost = ts.length := by
   induction ts with
   | nil => rfl
@@ -333,11 +333,11 @@ public theorem cost_xorList (ts : List (Fin m)) (k : Fin m) :
     rfl
 
 /-- Negate every wire of `ts`, two gates per wire. -/
-@[expose] public def notList (ts : List (Fin m)) : LUTCircuit m m :=
+def notList (ts : List (Fin m)) : LUTCircuit m m :=
   ts.foldr (fun i c => (notInto i).comp c) (Cslib.Circuits.Circuit.wiring _ id)
 
 /-- The wires of `ts` come out negated. They must be distinct, since negating twice undoes it. -/
-public theorem eval_notList (ts : List (Fin m)) (hts : ts.Nodup) (x : Fin m → Bool) :
+theorem eval_notList (ts : List (Fin m)) (hts : ts.Nodup) (x : Fin m → Bool) :
     (notList ts).eval affineLUTInterp x = fun j => if j ∈ ts then !x j else x j := by
   induction ts with
   | nil => simp [notList]
@@ -350,7 +350,7 @@ public theorem eval_notList (ts : List (Fin m)) (hts : ts.Nodup) (x : Fin m → 
     · subst hj; simp [hi]
     · simp [hj]
 
-public theorem cost_notList (ts : List (Fin m)) :
+theorem cost_notList (ts : List (Fin m)) :
     (notList ts).program.cost affineLUTCost = 2 * ts.length := by
   induction ts with
   | nil => rfl
@@ -362,7 +362,7 @@ public theorem cost_notList (ts : List (Fin m)) :
 end
 
 /-- One lookup-table gate reading the wires `sel`. -/
-public def lutGate {n w : Nat} (sel : Fin w → Fin n) (T : BitVec (2 ^ w)) :
+def lutGate {n w : Nat} (sel : Fin w → Fin n) (T : BitVec (2 ^ w)) :
     LUTCircuit n 1 :=
   ⟨.gate .empty ⟨.lut w T, fun a => .input (sel a)⟩, fun _ => .gate 0⟩
 
@@ -499,7 +499,7 @@ public theorem inputWires_natAdd {Obs : Type} {w : Nat} [RawBits Obs w] (rs : Li
   Fin.append_right _ _ j
 
 /-- With a single radix the digit is the index itself. -/
-public theorem digitBits_singleton (r : Nat) (g : Fin [r].prod) (j : Fin (digitWidth [r])) :
+theorem digitBits_singleton (r : Nat) (g : Fin [r].prod) (j : Fin (digitWidth [r])) :
     digitBits [r] g j = g.val.testBit j := by
   change Fin.append _ Fin.elim0 j = _
   rw [Fin.append_elim0]
@@ -563,7 +563,7 @@ section
 variable {Obs : Type} {w : Nat} [RawBits Obs w]
 
 /-- An affine+LUT unranker's computed price bounds its GF(2) circuit size. -/
-public theorem concreteUFast_gf2Fast {maxGates N k : Nat} {f : Obs → Fin N → BitVec k} :
+theorem concreteUFast_gf2Fast {maxGates N k : Nat} {f : Obs → Fin N → BitVec k} :
     ConcreteUFast Obs maxGates N k f → Gf2Fast Obs maxGates N k f := by
   rintro ⟨rs, h, spec, hcost, hf⟩
   obtain ⟨d, hd, hsize⟩ := spec.circuit.exists_gf2
@@ -684,7 +684,7 @@ Unranking each guess and then running the checked circuit recovers every state i
 the unranker reaches every valid guess vector, and the true state's vector is valid. Any cost
 class that accepts this decoder therefore gets the bound.
 -/
-public theorem haveToGuessXTimes_of_unrankedDecoder (model : prngToBitReconstructor sys f)
+theorem haveToGuessXTimes_of_unrankedDecoder (model : prngToBitReconstructor sys f)
     {Fast : perGuessCostClass State Obs} {N k : Nat}
     (circ : Circuit) (h : circ.check sys = true)
     (hk : circ.guesses.length = k)

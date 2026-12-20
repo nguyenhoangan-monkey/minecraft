@@ -8,13 +8,9 @@ public import Minecraft.Decoration.Definition
 public import Minecraft.Decoration.SeedSpace
 public import Minecraft.Decoration.Statements
 public import Minecraft.Reference
-public import Minecraft.Xoroshiro.CarryCircuit
 public import Minecraft.Xoroshiro.CircuitSynth
 public import Minecraft.Xoroshiro.Decomposition
 public import Minecraft.Xoroshiro.Definition
-public import Minecraft.Xoroshiro.Grassmann
-public import Minecraft.Xoroshiro.LinearCarry
-public import Minecraft.Xoroshiro.MaskSufficiency
+public import Minecraft.Xoroshiro.LinearAlgebra
 public import Minecraft.Xoroshiro.Statements
 public import Minecraft.Xoroshiro.Tetrahedron
-public import Minecraft.Xoroshiro.Unranker
