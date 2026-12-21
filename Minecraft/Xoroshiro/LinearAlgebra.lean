@@ -119,16 +119,16 @@ abbrev targetSpan (sys : ArxGf2System) : WireSubspace sys :=
 abbrev finsetSpan (sys : ArxGf2System) (G : Finset (TraceVec sys)) : WireSubspace sys :=
   Submodule.span (ZMod 2) (G : Set (TraceVec sys))
 
-@[simp] lemma rowSpan_nil (sys : ArxGf2System) : determinedWireSpan sys [] = ⊥ := by
+lemma rowSpan_nil (sys : ArxGf2System) : determinedWireSpan sys [] = ⊥ := by
   simp [determinedWireSpan]
 
-@[simp] lemma rowSpan_cons (sys : ArxGf2System) (r : Nat) (rs : List Nat) :
+lemma rowSpan_cons (sys : ArxGf2System) (r : Nat) (rs : List Nat) :
     determinedWireSpan sys (r :: rs) =
       Submodule.span (ZMod 2) {seedCarryVector sys r} ⊔ determinedWireSpan sys rs := by
   simp only [determinedWireSpan, List.toFinset_cons, Finset.image_insert, Finset.coe_insert,
     Set.insert_eq, Submodule.span_union]
 
-@[simp] lemma rowSpan_append (sys : ArxGf2System) (rs₁ rs₂ : List Nat) :
+lemma rowSpan_append (sys : ArxGf2System) (rs₁ rs₂ : List Nat) :
     determinedWireSpan sys (rs₁ ++ rs₂) =
       determinedWireSpan sys rs₁ ⊔ determinedWireSpan sys rs₂ := by
   simp only [determinedWireSpan, List.toFinset_append, Finset.image_union, Finset.coe_union,
@@ -262,7 +262,7 @@ lemma greedyAdd_spec (sys : ArxGf2System) (rs : List Nat) (U : WireSubspace sys)
       U ⊔ determinedWireSpan sys add = U ⊔ determinedWireSpan sys rs ∧
       dim2 (U ⊔ determinedWireSpan sys rs) = dim2 U + add.length := by
   induction rs generalizing U with
-  | nil => exact ⟨[], by simp, rfl, by simp⟩
+  | nil => exact ⟨[], by simp, rfl, by simp [rowSpan_nil]⟩
   | cons x xs ih =>
     obtain ⟨add, hsub, heq, hdim⟩ := ih (U ⊔ Submodule.span (ZMod 2) {seedCarryVector sys x})
     simp only [rowSpan_cons, ← sup_assoc]
@@ -351,10 +351,10 @@ end Grassmann
 
 -- bitVecAsZMod2
 
-@[simp] lemma bvToVec_zero {n : Nat} : bvToVec (0#n) = 0 := by
+lemma bvToVec_zero {n : Nat} : bvToVec (0#n) = 0 := by
   funext i; simp [bvToVec]
 
-@[simp] lemma bvToVec_xor {n : Nat} (u v : BitVec n) :
+lemma bvToVec_xor {n : Nat} (u v : BitVec n) :
     bvToVec (u ^^^ v) = bvToVec u + bvToVec v := by
   funext i; simp [bvToVec]; grind
 
@@ -367,7 +367,7 @@ lemma bvToVec_foldl_xor (sys : ArxGf2System) (srcs : List Nat) (acc : BitVec sys
       bvToVec acc + (srcs.map (seedCarryVector sys)).sum := by
   induction srcs generalizing acc with
   | nil => simp
-  | cons r rs ih => simp [ih, seedCarryVector, add_assoc]
+  | cons r rs ih => simp [ih, seedCarryVector, add_assoc, bvToVec_xor]
 
 def knownSubspace (sys : ArxGf2System) (k : BitVec sys.nRows) : WireSubspace sys :=
   Submodule.span (ZMod 2) (seedCarryVector sys '' {r | k.getLsbD r = true})
@@ -376,7 +376,7 @@ lemma known_mem_subspace (sys : ArxGf2System) {k : BitVec sys.nRows} {r : Nat}
     (hr : k.getLsbD r = true) : seedCarryVector sys r ∈ knownSubspace sys k :=
   Submodule.subset_span ⟨r, hr, rfl⟩
 
-@[simp] lemma knownSubspace_zero (sys : ArxGf2System) : knownSubspace sys (0#sys.nRows) = ⊥ := by
+lemma knownSubspace_zero (sys : ArxGf2System) : knownSubspace sys (0#sys.nRows) = ⊥ := by
   simp [knownSubspace]
 
 lemma knownSubspace_or_one_shiftLeft (sys : ArxGf2System)
@@ -399,7 +399,7 @@ lemma decideKnownBits_spec (sys : ArxGf2System) (rs : List Nat) (k : BitVec sys.
       knownSubspace sys k' = knownSubspace sys k ⊔ determinedWireSpan sys rs) ∧
     ((∀ r ∈ rs, r < sys.nRows) → ∃ k', decideKnownBits sys.nRows rs k = some k') := by
   induction rs generalizing k with
-  | nil => simp [decideKnownBits]
+  | nil => simp [decideKnownBits, rowSpan_nil]
   | cons r rest ih =>
     by_cases hlt : r < sys.nRows
     · simpa only [decideKnownBits, hlt, ↓reduceIte, List.forall_mem_cons, true_and,
@@ -448,7 +448,7 @@ lemma synth_rows_steps (sys : ArxGf2System) (rs : List Nat) (k : BitVec sys.nRow
     rw [List.forall_mem_cons] at hrs hmem
     obtain ⟨srcs, hsrcs, hsum⟩ := exists_xor_srcs_of_mem_known sys k hmem.1
     have hfold : srcs.foldl (fun acc r => acc ^^^ sys.row r) (0#sys.nCols) = sys.row r :=
-      bvToVec_injective (by simpa [bvToVec_foldl_xor, seedCarryVector] using hsum)
+      bvToVec_injective (by simpa [bvToVec_foldl_xor, seedCarryVector, bvToVec_zero] using hsum)
     have hstep : checkStep sys k (.xor r srcs) = some (k ||| (1#sys.nRows <<< r)) :=
       checkStep_eq_some_iff.mpr ⟨hrs.1, hsrcs, by simp [CircuitStep.justified, hfold], rfl⟩
     have hsub1 := knownSubspace_or_of_mem sys hrs.1 hmem.1

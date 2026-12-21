@@ -4,15 +4,11 @@ public import Minecraft.Decoration.Definition
 import Minecraft.Decoration.SeedSpace
 import Mathlib.Tactic.Linter.Style
 
+import Std.Tactic.BVDecide
+
 --
 @[expose] public def decorationCandidate (chunkX chunkZ : u64) (o : u64) (g : Nat) : u64 :=
   ((o ^^^ ((16 : u64) * chunkX + (16 : u64) * chunkZ)) &&& 31#64) ||| (BitVec.ofNat 64 g <<< 5)
-
-def FromDecorationSeed (chunkX chunkZ : u64) (worldSeed : u64) (g : Nat) : u64 :=
-  (((16 * chunkX + 16 * chunkZ) ^^^ worldSeed) &&& 31#64) ||| (BitVec.ofNat 64 g <<< 5)
-
-theorem test_iff : decorationCandidate = FromDecorationSeed := by sorry
-
 
 public theorem decorationCandidate_world (world chunkX chunkZ : u64) :
     decorationCandidate chunkX chunkZ (decorationSeed world chunkX chunkZ) (world.toNat / 32) =
