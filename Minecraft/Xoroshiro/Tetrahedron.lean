@@ -58,20 +58,24 @@ lemma inTetrahedron_projections {u0 u1 u2 : Bool} (h : inTetrahedron u0 u1 u2 = 
     inTriangle u0 (u1 ^^ u2) = true ∧ inTriangle u1 (u0 ^^ u2) = true ∧ inTriangle u2 (u0 ^^ u1) = true := by
   cases u0 <;> cases u1 <;> cases u2 <;> simp_all [inTetrahedron, inTriangle]
 
+public def rowsOfList {n : Nat} (rs : List (Fin 768)) (h : rs.length = n) : Vector (Fin 768) n :=
+  ⟨rs.toArray, by simp [h]⟩
+
 /-- Row-index layout matching `packOut2 (o1, o2) = o1 ++ o2`: LSB bits `0..63` come from
     `S2_out` (`704..767`) and MSB bits `64..127` come from `S1_out` (`448..511`). -/
-@[expose] public def packOut2Rows : List (Fin 768) :=
-  regIndices .o2 ++ regIndices .o1
+@[expose] public def packOut2Rows : Vector (Fin 768) 128 :=
+  rowsOfList (regIndices .o2 ++ regIndices .o1) (by simp [regIndices])
 
-@[expose] public def linCombRows {n : Nat} (mask : BitVec n) (rs : List (Fin 768)) :
+/-- XOR of the rows whose bits are set in `mask`. -/
+@[expose] public def linCombRows {n : Nat} (mask : BitVec n) (rs : Vector (Fin 768) n) :
     BitVec 384 :=
-  (List.range n).foldl
-    (fun acc i => if mask.getLsbD i then acc ^^^ xoroshiroSystem.row (rs.getD i 0) else acc)
-    (0#384)
+  Fin.foldl n (fun acc i =>
+    if mask.getLsbD i.val then acc ^^^ xoroshiroSystem.row rs[i] else acc) (0#384)
 
 @[expose] public def affineToRowVec {k : Nat} (guesses : List (Fin 768)) (f : AffineBit k) :
     BitVec 384 :=
-  linCombRows f.obsMask packOut2Rows ^^^ linCombRows f.guessMask guesses
+  linCombRows f.obsMask packOut2Rows ^^^
+    if h : guesses.length = k then linCombRows f.guessMask (rowsOfList guesses h) else 0#384
 
 @[expose] public def carryShiftedRows : CarryRel 768 →
     BitVec 384 × BitVec 384 × BitVec 384
@@ -109,62 +113,79 @@ def checkPolytopeCert {k : Nat} (guesses : List (Fin 768))
   certs.all fun (c, rel) =>
     hasCarry xoroshiroSystem.carries rel && certMatchesConstraint guesses c rel
 
-lemma gf2DotAux_foldl_xor {n : Nat} (mask v : BitVec n) (rs : List (Fin 768))
+lemma gf2DotAux_foldl_xor {n : Nat} (mask v : BitVec n) (rs : Vector (Fin 768) n)
     (basis rowAcc : BitVec 384) (m : Nat) (hm : m ≤ n)
-    (hl : ∀ i < m, v.getLsbD i = xoroshiroSystem.evalRow basis (rs.getD i 0)) :
+    (hl : ∀ i : Fin n, i.val < m → v.getLsbD i.val = xoroshiroSystem.evalRow basis rs[i]) :
     Bool.xor (gf2DotAux m mask v) (gf2InnerProduct rowAcc basis) =
-      gf2InnerProduct ((List.range m).foldl (fun r i =>
-        if mask.getLsbD i then r ^^^ xoroshiroSystem.row (rs.getD i 0) else r) rowAcc) basis := by
+      gf2InnerProduct (Fin.foldl m (fun acc (i : Fin m) =>
+        let j : Fin n := ⟨i.val, Nat.lt_of_lt_of_le i.isLt hm⟩
+        if mask.getLsbD j.val then acc ^^^ xoroshiroSystem.row rs[j] else acc) rowAcc) basis := by
   induction m generalizing rowAcc with
   | zero => simp [gf2DotAux]
   | succ k ih =>
-    rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil]
-    have hk : v.getLsbD k = xoroshiroSystem.evalRow basis (rs.getD k 0) := hl k (by omega)
-    have hrest : ∀ i < k, v.getLsbD i = xoroshiroSystem.evalRow basis (rs.getD i 0) :=
-      fun i hi => hl i (by omega)
+    have hk : k < n := Nat.lt_of_succ_le hm
+    have hm' : k ≤ n := Nat.le_of_succ_le hm
+    rw [Fin.foldl_succ_last, gf2DotAux]
+    have hfold :
+        Fin.foldl k (fun acc (i : Fin k) =>
+          let j : Fin n := ⟨i.castSucc.val, Nat.lt_of_lt_of_le i.castSucc.isLt hm⟩
+          if mask.getLsbD j.val then acc ^^^ xoroshiroSystem.row rs[j] else acc) rowAcc =
+        Fin.foldl k (fun acc (i : Fin k) =>
+          let j : Fin n := ⟨i.val, Nat.lt_of_lt_of_le i.isLt hm'⟩
+          if mask.getLsbD j.val then acc ^^^ xoroshiroSystem.row rs[j] else acc) rowAcc := by
+      rfl
+    rw [hfold]
+    have hlast : v.getLsbD k = xoroshiroSystem.evalRow basis rs[k] :=
+      hl ⟨k, hk⟩ (Nat.lt_succ_self k)
+    have hrest : ∀ i : Fin n, i.val < k →
+        v.getLsbD i.val = xoroshiroSystem.evalRow basis rs[i] :=
+      fun i hi => hl i (Nat.lt_succ_of_lt hi)
+    have ih' := ih rowAcc hm' hrest
     by_cases hmk : mask.getLsbD k
-    · simp only [hmk, ↓reduceIte, gf2Dot_xor, ← ih rowAcc (by omega) hrest, gf2DotAux,
-        hk, ArxGf2System.evalRow]
+    · simp only [Fin.val_last, hmk, ↓reduceIte, gf2Dot_xor, ← ih', hlast, ArxGf2System.evalRow]
       exact Bool.xor_right_comm _ _ _
-    · simp only [hmk, Bool.false_eq_true, ↓reduceIte, ← ih rowAcc (by omega) hrest,
-        gf2DotAux, Bool.false_and, Bool.xor_false]
+    · simp only [Fin.val_last, hmk, Bool.false_eq_true, ↓reduceIte, ← ih',
+        Bool.false_and, Bool.xor_false]
 
-lemma bvDot_eq_gf2Dot_linCombRows {n : Nat} (mask v : BitVec n) (rs : List (Fin 768))
+lemma bvDot_eq_gf2Dot_linCombRows {n : Nat} (mask v : BitVec n) (rs : Vector (Fin 768) n)
     (basis : BitVec 384)
-    (hv : ∀ i, i < n → v.getLsbD i = xoroshiroSystem.evalRow basis (rs.getD i 0)) :
+    (hv : ∀ i : Fin n, v.getLsbD i.val = xoroshiroSystem.evalRow basis rs[i]) :
     gf2InnerProduct mask v = gf2InnerProduct (linCombRows mask rs) basis := by
-  have h := gf2DotAux_foldl_xor mask v rs basis (0#384) n (Nat.le_refl _) hv
+  have h := gf2DotAux_foldl_xor mask v rs basis (0#384) n (Nat.le_refl _)
+    (fun i _ => hv i)
   rw [gf2Dot_zero, Bool.xor_false] at h
-  exact h
+  simpa [gf2InnerProduct, linCombRows] using h
+
+lemma getElem_rowsOfList {n : Nat} (rs : List (Fin 768)) (h : rs.length = n)
+    (i : Nat) (hi : i < n) :
+    (rowsOfList rs h)[i] = rs[i]'(h ▸ hi) :=
+  rfl
 
 lemma getLsbD_packOut2 (s : SeedPair) (i : Nat) (hi : i < 128) :
     (packOut2 (From2NextLongs s)).getLsbD i =
-      xoroshiroSystem.evalRow (xoroshiroModel.basisOf s) (packOut2Rows.getD i 0) := by
+      xoroshiroSystem.evalRow (xoroshiroModel.basisOf s) packOut2Rows[i] := by
   obtain ⟨s1, s2⟩ := s
-  have hlen : i < packOut2Rows.length := by
-    simp [packOut2Rows, regIndices]; omega
-  rw [From2NextLongs_eq_reg, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlen]
-  simp only [Option.getD_some, packOut2, BitVec.getLsbD_append]
+  rw [From2NextLongs_eq_reg, packOut2Rows, getElem_rowsOfList _ _ i hi]
+  simp only [packOut2, BitVec.getLsbD_append]
   by_cases hlt : i < 64
   · simp only [hlt, ite_true]
-    rw [show packOut2Rows[i] = Reg.o2.wire ⟨i, hlt⟩ by
-      simp [packOut2Rows, regIndices, List.getElem_append_left, hlt]]
+    rw [show (regIndices .o2 ++ regIndices .o1)[i] = Reg.o2.wire ⟨i, hlt⟩ by
+      simp [regIndices, List.getElem_append_left, hlt]]
     exact (evalRow_reg s1 s2 .o2 ⟨i, hlt⟩).symm
   · simp only [hlt, ite_false]
-    rw [show packOut2Rows[i] = Reg.o1.wire ⟨i - 64, by omega⟩ by
-      simp [packOut2Rows, regIndices, List.getElem_append_right, show 64 ≤ i by omega]]
+    rw [show (regIndices .o2 ++ regIndices .o1)[i] = Reg.o1.wire ⟨i - 64, by omega⟩ by
+      simp [regIndices, List.getElem_append_right, show 64 ≤ i by omega]]
     exact (evalRow_reg s1 s2 .o1 ⟨i - 64, by omega⟩).symm
 
 lemma getLsbD_witness_eq_evalRow {k : Nat} (circ : Circuit 768)
     (h : circ.check xoroshiroSystem = true) (hk : circ.guesses.length = k)
     (s : SeedPair) (i : Nat) (hi : i < k) :
     ((hk ▸ makeXoroSolution circ h).witness s).getLsbD i =
-      xoroshiroSystem.evalRow (xoroshiroModel.basisOf s) (circ.guesses.getD i 0) := by
+      xoroshiroSystem.evalRow (xoroshiroModel.basisOf s) (rowsOfList circ.guesses hk)[i] := by
   subst hk
-  exact (getLsbD_packTrace (xoroshiroSystem.evalRow (xoroshiroModel.basisOf s) : Fin 768 → Bool)
-    circ.guesses i hi).trans
-    (congrArg (xoroshiroSystem.evalRow (xoroshiroModel.basisOf s) : Fin 768 → Bool)
-      (by rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi]; rfl))
+  rw [getElem_rowsOfList]
+  exact getLsbD_packTrace (xoroshiroSystem.evalRow (xoroshiroModel.basisOf s))
+    circ.guesses i hi
 
 public lemma affineBit_eval_witness_eq_gf2Dot {k : Nat} (circ : Circuit 768)
     (h : circ.check xoroshiroSystem = true) (hk : circ.guesses.length = k)
@@ -172,11 +193,11 @@ public lemma affineBit_eval_witness_eq_gf2Dot {k : Nat} (circ : Circuit 768)
     f.eval (From2NextLongs s) ((hk ▸ makeXoroSolution circ h).witness s) =
       gf2InnerProduct (affineToRowVec circ.guesses f) (xoroshiroModel.basisOf s) := by
   unfold AffineBit.eval affineToRowVec
-  rw [hf, Bool.xor_false, gf2Dot_xor,
+  rw [hf, Bool.xor_false, dite_eq_left hk, gf2Dot_xor,
     bvDot_eq_gf2Dot_linCombRows (n := 128) f.obsMask _ packOut2Rows
-      (xoroshiroModel.basisOf s) (getLsbD_packOut2 s),
-    bvDot_eq_gf2Dot_linCombRows (n := k) f.guessMask _ circ.guesses
-      (xoroshiroModel.basisOf s) (getLsbD_witness_eq_evalRow circ h hk s)]
+      (xoroshiroModel.basisOf s) (fun i => getLsbD_packOut2 s i.val i.isLt),
+    bvDot_eq_gf2Dot_linCombRows (n := k) f.guessMask _ (rowsOfList circ.guesses hk)
+      (xoroshiroModel.basisOf s) (fun i => getLsbD_witness_eq_evalRow circ h hk s i.val i.isLt)]
 
 lemma inTetrahedron_of_carry3Val {a b c d : Bool} (h : d = majCarry a b c) :
     inTetrahedron (a ^^ d) (b ^^ d) (c ^^ d) = true := by

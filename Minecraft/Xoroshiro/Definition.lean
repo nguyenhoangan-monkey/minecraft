@@ -7,6 +7,8 @@ public import Minecraft.Reference
 import Mathlib.Tactic.Lemma
 import Minecraft.Xoroshiro.CircuitSynth
 
+variable {nRows nCols : Nat}
+
 public abbrev SeedPair  := u64 × u64
 public abbrev TwoOutputs := u64 × u64
 
@@ -197,7 +199,9 @@ theorem Represents.add {B : BitVec 384} {fx fy fc : Nat → BitVec 384} {x y : B
 theorem represents_basis (lo hi : BitVec 64) (b : Fin 6) :
     Represents (packBasis lo hi) (basisRow b) (reg lo hi (basisReg b)) := by
   intro j hj
-  rw [basisRow, gf2Dot_unit _ _ (by omega)]
+  rw [basisRow]
+  change gf2InnerProduct (BitVec.twoPow 384 (b.val * 64 + j)) _ = _
+  rw [gf2Dot_unit _ ⟨b.val * 64 + j, by omega⟩]
   match b with
   | 0 | 1 | 2 | 3 | 4 | 5 =>
     simp only [packBasis, basisReg, BitVec.getLsbD_append]
@@ -270,6 +274,14 @@ theorem carryChain_ok (lo hi : BitVec 64) (rc rx ry : Reg) (rotX : Bool)
       hx ⟨k.val + 1, by omega⟩, hy ⟨k.val + 1, by omega⟩]
     exact getLsbD_carry_succ x y k.val (by omega)
 
+public theorem length_xoroshiro_obs : xoroshiroSystem.obs.length = 128 := by
+  change (regIndices .o1 ++ regIndices .o2).length = 128
+  simp [length_regIndices]
+
+public theorem length_xoroshiro_targets : xoroshiroSystem.targets.length = 128 := by
+  change (regIndices .lo ++ regIndices .hi).length = 128
+  simp [length_regIndices]
+
 theorem packTrace_twoRegs (lo hi : BitVec 64) (a b : Reg) :
     packTrace (xoroshiroSystem.evalRow (packBasis lo hi)) (regIndices a ++ regIndices b) =
       (reg lo hi b ++ reg lo hi a).cast
@@ -297,11 +309,10 @@ public theorem From2NextLongs_eq_reg (lo hi : BitVec 64) :
 @[expose] public def xoroshiroModel : prngToBitReconstructor xoroshiroSystem From2NextLongs where
   basisOf    := fun (lo, hi) => packBasis lo hi
   extractObs := fun y =>
-    BitVec.cast (by dsimp only [xoroshiroSystem]; rw [List.length_append, length_regIndices, length_regIndices])
-      (y.2 ++ y.1)
+    BitVec.cast (Eq.symm length_xoroshiro_obs) (y.2 ++ y.1)
   packTarget := fun v => (BitVec.extractLsb' 0 64 v, BitVec.extractLsb' 64 64 v)
   carries_ok := by
-    intro ⟨lo, hi⟩ (rel : CarryRel 768) hrel
+    intro ⟨lo, hi⟩ rel hrel
     change rel ∈ carryChain .c0 .lo .hi ++ carryChain .c1 .s1 .lo true ++
       carryChain .c2 .L .H ++ carryChain .c3 .s2 .L true at hrel
     rw [List.mem_append, List.mem_append, List.mem_append] at hrel
@@ -319,8 +330,7 @@ public theorem From2NextLongs_eq_reg (lo hi : BitVec 64) :
     intro ⟨lo, hi⟩
     dsimp only
     have htargets : packTrace (xoroshiroSystem.evalRow (packBasis lo hi)) xoroshiroSystem.targets =
-        (reg lo hi .hi ++ reg lo hi .lo).cast
-          (by dsimp only [xoroshiroSystem]; rw [List.length_append, length_regIndices, length_regIndices]) :=
+        (reg lo hi .hi ++ reg lo hi .lo).cast (Eq.symm length_xoroshiro_targets) :=
       packTrace_twoRegs lo hi .lo .hi
     rw [htargets, BitVec.extractLsb'_cast, BitVec.extractLsb'_cast,
       BitVec.extractLsb'_append_eq_right, BitVec.extractLsb'_append_eq_left]

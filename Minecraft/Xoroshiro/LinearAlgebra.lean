@@ -5,6 +5,8 @@ public import Minecraft.Xoroshiro.Definition
 import Mathlib.Tactic.Lemma
 import Mathlib.Tactic.TypeStar
 
+variable {nRows nCols : Nat}
+
 /--
 GF(2): two elements, addition is XOR and multiplication is AND.
 Every wire in the 2-round trace is a single vector in GF(2)^384
@@ -23,8 +25,7 @@ noncomputable abbrev dim2 {V : Type*} [AddCommGroup V] [Module (ZMod 2) V]
 @[expose] public def bvToVec {n : Nat} (v : BitVec n) : Fin n → ZMod 2 :=
   fun i => if v.getLsbD i.val then 1 else 0
 
-@[expose] public def seedCarryVector {nRows nCols : Nat}
-    (sys : ArxGf2System nRows nCols) (r : Fin nRows) : TraceVec nCols :=
+@[expose] public def seedCarryVector (sys : ArxGf2System nRows nCols) (r : Fin nRows) : TraceVec nCols :=
   bvToVec (sys.row r)
 
 public abbrev finsetSpan {nCols : Nat} (G : Finset (TraceVec nCols)) : WireSubspace nCols :=
@@ -39,21 +40,19 @@ so that's why our proof is just an existential proof.
 > is essentially the whole point why we go through the pain of
 > GF(2)
 -/
-@[expose] public def determinedWireSpan {nRows nCols : Nat}
-    (sys : ArxGf2System nRows nCols) (rs : List (Fin nRows)) :
+@[expose] public def determinedWireSpan (sys : ArxGf2System nRows nCols) (rs : List (Fin nRows)) :
     WireSubspace nCols :=
   finsetSpan (rs.toFinset.image (seedCarryVector sys))
 
-public abbrev obsSpan {nRows nCols : Nat} (sys : ArxGf2System nRows nCols) :
+public abbrev obsSpan (sys : ArxGf2System nRows nCols) :
     WireSubspace nCols :=
   determinedWireSpan sys sys.obs
 
-public abbrev targetSpan {nRows nCols : Nat} (sys : ArxGf2System nRows nCols) :
+public abbrev targetSpan (sys : ArxGf2System nRows nCols) :
     WireSubspace nCols :=
   determinedWireSpan sys sys.targets
 
-@[expose] public def carryOutputSpan {nRows nCols : Nat}
-    (sys : ArxGf2System nRows nCols) : CarryRel nRows → WireSubspace nCols
+@[expose] public def carryOutputSpan (sys : ArxGf2System nRows nCols) : CarryRel nRows → WireSubspace nCols
   | .carry2 dst _ _ | .carry3 dst _ _ _ =>
     Submodule.span (ZMod 2) {seedCarryVector sys dst}
 
@@ -68,12 +67,11 @@ does make us understand infinitely more than the actual proposition:
 > no carry operations left (nil) :Nothing else is added to your known subspace,
 and thus, every gate you fired along the way was legal
 -/
-@[expose] public def carryPreIndices {nRows : Nat} : CarryRel nRows → List (Fin nRows)
+@[expose] public def carryPreIndices : CarryRel nRows → List (Fin nRows)
   | .carry2 _ x y     => [x, y]
   | .carry3 _ x y cin => [x, y, cin]
 
-@[expose] public def ValidCarryTrace {nRows nCols : Nat}
-    (sys : ArxGf2System nRows nCols) :
+@[expose] public def ValidCarryTrace (sys : ArxGf2System nRows nCols) :
     WireSubspace nCols → List (CarryRel nRows) → WireSubspace nCols → Prop
   | W, [], W_end => W = W_end
   | W, rel :: rest, W_end =>
@@ -86,8 +84,7 @@ and thus, every gate you fired along the way was legal
 Does this specific guess set G suffice to fire carries and linearly
 recover all 128 seed bits?
 -/
-@[expose] public def SolvesLCS {nRows nCols : Nat}
-    (sys : ArxGf2System nRows nCols) (G : Finset (TraceVec nCols)) : Prop :=
+@[expose] public def SolvesLCS (sys : ArxGf2System nRows nCols) (G : Finset (TraceVec nCols)) : Prop :=
   ∃ rels W,
     ValidCarryTrace sys (obsSpan sys ⊔ finsetSpan G) rels W ∧
     targetSpan sys ≤ W
@@ -96,30 +93,28 @@ recover all 128 seed bits?
 Restricts my guesses from arbitrary math equations (∀ r ∈ gs) to
 actual named rows in the 768-row circuit trace in the carry system
 -/
-@[expose] public def SolvesNamedIndices {nRows nCols : Nat}
-    (sys : ArxGf2System nRows nCols) (gs : List (Fin nRows)) : Prop :=
+@[expose] public def SolvesNamedIndices (sys : ArxGf2System nRows nCols) (gs : List (Fin nRows)) : Prop :=
   SolvesLCS sys (gs.toFinset.image (seedCarryVector sys))
 
 /--
 Does a k-bit mask (an element of GF(2)^k) exist on the 768-row trace that
 cracks the PRNG with at most 2^k guesses?" See why below
 -/
-@[expose] public def SolvesNamedMask {nRows nCols : Nat}
-    (sys : ArxGf2System nRows nCols) (k : Nat) : Prop :=
+@[expose] public def SolvesNamedMask (sys : ArxGf2System nRows nCols) (k : Nat) : Prop :=
   ∃ gs : List (Fin nRows), gs.length ≤ k ∧ SolvesNamedIndices sys gs
 
-lemma rowSpan_nil {nRows nCols : Nat} (sys : ArxGf2System nRows nCols) :
+lemma rowSpan_nil (sys : ArxGf2System nRows nCols) :
     determinedWireSpan sys [] = ⊥ := by
   simp [determinedWireSpan, finsetSpan]
 
-lemma rowSpan_cons {nRows nCols : Nat} (sys : ArxGf2System nRows nCols)
+lemma rowSpan_cons (sys : ArxGf2System nRows nCols)
     (r : Fin nRows) (rs : List (Fin nRows)) :
     determinedWireSpan sys (r :: rs) =
       Submodule.span (ZMod 2) {seedCarryVector sys r} ⊔ determinedWireSpan sys rs := by
   simp only [determinedWireSpan, finsetSpan, List.toFinset_cons, Finset.image_insert,
     Finset.coe_insert, Set.insert_eq, Submodule.span_union]
 
-lemma rowSpan_append {nRows nCols : Nat} (sys : ArxGf2System nRows nCols)
+lemma rowSpan_append (sys : ArxGf2System nRows nCols)
     (rs₁ rs₂ : List (Fin nRows)) :
     determinedWireSpan sys (rs₁ ++ rs₂) =
       determinedWireSpan sys rs₁ ⊔ determinedWireSpan sys rs₂ := by
@@ -133,7 +128,7 @@ determined by some smaller subspace of seed/carry bits, and unable to recover
 all 128 seed bits, you only need to verify membership in seed bits + carry bits
 row by row
 -/
-lemma rowSpan_le_iff {nRows nCols : Nat} {sys : ArxGf2System nRows nCols}
+lemma rowSpan_le_iff {sys : ArxGf2System nRows nCols}
     {rs : List (Fin nRows)} {M : WireSubspace nCols} :
     determinedWireSpan sys rs ≤ M ↔ ∀ r ∈ rs, seedCarryVector sys r ∈ M := by
   simp [determinedWireSpan, finsetSpan, Submodule.span_le, Set.subset_def]
@@ -187,8 +182,7 @@ lemma codimGap_obs_add_redundancy (O S : Submodule (ZMod 2) V) {n : Nat}
   omega
 
 
-lemma validCarryTrace_cons_append {nRows nCols : Nat}
-    {sys : ArxGf2System nRows nCols} {rel : CarryRel nRows}
+lemma validCarryTrace_cons_append {sys : ArxGf2System nRows nCols} {rel : CarryRel nRows}
     {rest : List (CarryRel nRows)} {U U_end : WireSubspace nCols}
     {add gs : List (Fin nRows)}
     (hmem : rel ∈ sys.carries)
@@ -202,7 +196,7 @@ lemma validCarryTrace_cons_append {nRows nCols : Nat}
   · exact rowSpan_le_iff.mp (le_sup_right.trans le_sup_left)
   · rwa [sup_right_comm]
 
-lemma greedyAdd_spec {nRows nCols : Nat} (sys : ArxGf2System nRows nCols)
+lemma greedyAdd_spec (sys : ArxGf2System nRows nCols)
     (rs : List (Fin nRows)) (U : WireSubspace nCols) :
     ∃ add : List (Fin nRows),
       U ⊔ determinedWireSpan sys add = U ⊔ determinedWireSpan sys rs ∧
@@ -221,7 +215,7 @@ lemma greedyAdd_spec {nRows nCols : Nat} (sys : ArxGf2System nRows nCols)
         rw [hdim, Submodule.finrank_sup_span_singleton hx, List.length_cons,
           Nat.add_assoc, Nat.add_comm 1]
 
-lemma greedyTrace_spec {nRows nCols : Nat} (sys : ArxGf2System nRows nCols)
+lemma greedyTrace_spec (sys : ArxGf2System nRows nCols)
     {W_end : WireSubspace nCols} (htarg : targetSpan sys ≤ W_end)
     (rels : List (CarryRel nRows)) (U W : WireSubspace nCols)
     (hUW : U ≤ W) (htrace : ValidCarryTrace sys W rels W_end) :
@@ -249,8 +243,7 @@ lemma greedyTrace_spec {nRows nCols : Nat} (sys : ArxGf2System nRows nCols)
     rw [← codimGap_step hU'W D hdim, ← hcons, List.length_append]
     ac_rfl
 
-theorem linear_guess_slack_conservation {nRows nCols : Nat}
-    (sys : ArxGf2System nRows nCols) (G : Finset (TraceVec nCols)) (hsol : SolvesLCS sys G) :
+theorem linear_guess_slack_conservation (sys : ArxGf2System nRows nCols) (G : Finset (TraceVec nCols)) (hsol : SolvesLCS sys G) :
     ∃ gs slack, ∃ U_end W : WireSubspace nCols,
       SolvesNamedIndices sys gs ∧
       gs.length + (G.card - dim2 (finsetSpan G)) +
@@ -273,8 +266,7 @@ information than guessing k individual wires
 > by contrapositive, ruling out all k-wire masks (via the 2^40 check)
 rules out every k-bit linear guessing strategy (k<40)
 -/
-theorem named_mask_optimal_of_linear_guess {nRows nCols : Nat}
-    (sys : ArxGf2System nRows nCols) (G : Finset (TraceVec nCols)) (hsol : SolvesLCS sys G) :
+theorem named_mask_optimal_of_linear_guess (sys : ArxGf2System nRows nCols) (G : Finset (TraceVec nCols)) (hsol : SolvesLCS sys G) :
     SolvesNamedMask sys G.card := by
   obtain ⟨gs, _, _, _, hnamed, hbudget⟩ := linear_guess_slack_conservation sys G hsol
   exact ⟨gs, by omega, hnamed⟩
@@ -294,7 +286,7 @@ lemma bvToVec_injective {n : Nat} : Function.Injective (@bvToVec n) := fun _ _ h
   BitVec.eq_of_getLsbD_eq fun i hi => by
     have := congrFun h ⟨i, hi⟩; simp only [bvToVec] at this; grind
 
-lemma bvToVec_foldl_xor {nRows nCols : Nat} (sys : ArxGf2System nRows nCols)
+lemma bvToVec_foldl_xor (sys : ArxGf2System nRows nCols)
     (srcs : List (Fin nRows)) (acc : BitVec nCols) :
     bvToVec (srcs.foldl (fun a r => a ^^^ sys.row r) acc) =
       bvToVec acc + (srcs.map (seedCarryVector sys)).sum := by
@@ -302,20 +294,20 @@ lemma bvToVec_foldl_xor {nRows nCols : Nat} (sys : ArxGf2System nRows nCols)
   | nil => simp
   | cons r rs ih => simp [ih, seedCarryVector, add_assoc, bvToVec_xor]
 
-def knownSubspace {nRows nCols : Nat} (sys : ArxGf2System nRows nCols)
+def knownSubspace (sys : ArxGf2System nRows nCols)
     (k : BitVec nRows) : WireSubspace nCols :=
   Submodule.span (ZMod 2) (seedCarryVector sys '' {r : Fin nRows | k.getLsbD r.val = true})
 
-lemma known_mem_subspace {nRows nCols : Nat} (sys : ArxGf2System nRows nCols)
+lemma known_mem_subspace (sys : ArxGf2System nRows nCols)
     {k : BitVec nRows} {r : Fin nRows}
     (hr : k.getLsbD r.val = true) : seedCarryVector sys r ∈ knownSubspace sys k :=
   Submodule.subset_span ⟨r, hr, rfl⟩
 
-lemma knownSubspace_zero {nRows nCols : Nat} (sys : ArxGf2System nRows nCols) :
+lemma knownSubspace_zero (sys : ArxGf2System nRows nCols) :
     knownSubspace sys (0#nRows) = ⊥ := by
   simp [knownSubspace]
 
-lemma knownSubspace_or {nRows nCols : Nat} (sys : ArxGf2System nRows nCols)
+lemma knownSubspace_or (sys : ArxGf2System nRows nCols)
     (k₁ k₂ : BitVec nRows) :
     knownSubspace sys (k₁ ||| k₂) = knownSubspace sys k₁ ⊔ knownSubspace sys k₂ := by
   have hset : {r : Fin nRows | (k₁ ||| k₂).getLsbD r.val = true} =
@@ -325,37 +317,37 @@ lemma knownSubspace_or {nRows nCols : Nat} (sys : ArxGf2System nRows nCols)
   rw [knownSubspace, hset, Set.image_union, Submodule.span_union]
   rfl
 
-lemma knownSubspace_or_one_shiftLeft {nRows nCols : Nat} (sys : ArxGf2System nRows nCols)
+lemma knownSubspace_or_twoPow (sys : ArxGf2System nRows nCols)
     (k : BitVec nRows) (r : Fin nRows) :
-    knownSubspace sys (k ||| (1#nRows <<< r.val)) =
+    knownSubspace sys (k ||| BitVec.twoPow nRows r.val) =
       knownSubspace sys k ⊔ Submodule.span (ZMod 2) {seedCarryVector sys r} := by
-  have hset : {j : Fin nRows | (k ||| (1#nRows <<< r.val)).getLsbD j.val = true} =
+  have hset : {j : Fin nRows | (k ||| BitVec.twoPow nRows r.val).getLsbD j.val = true} =
       insert r {j : Fin nRows | k.getLsbD j.val = true} := by
-    ext j; have := r.isLt; have := j.isLt; simp [Fin.ext_iff]; grind
+    ext j; simp [Fin.ext_iff, or_comm]
   rw [knownSubspace, hset, Set.image_insert_eq, Set.insert_eq, Submodule.span_union, sup_comm]
   rfl
 
-lemma knownSubspace_or_of_mem {nRows nCols : Nat} (sys : ArxGf2System nRows nCols)
+lemma knownSubspace_or_of_mem (sys : ArxGf2System nRows nCols)
     {k : BitVec nRows} {r : Fin nRows}
     (hmem : seedCarryVector sys r ∈ knownSubspace sys k) :
-    knownSubspace sys (k ||| (1#nRows <<< r.val)) = knownSubspace sys k := by
-  rw [knownSubspace_or_one_shiftLeft sys k r, sup_eq_left, Submodule.span_le]; simpa using hmem
+    knownSubspace sys (k ||| BitVec.twoPow nRows r.val) = knownSubspace sys k := by
+  rw [knownSubspace_or_twoPow sys k r, sup_eq_left, Submodule.span_le]; simpa using hmem
 
-lemma knownSubspace_maskOfList {nRows nCols : Nat} (sys : ArxGf2System nRows nCols)
+lemma knownSubspace_maskOfList (sys : ArxGf2System nRows nCols)
     (rs : List (Fin nRows)) :
     knownSubspace sys (maskOfList nRows rs) = determinedWireSpan sys rs := by
   induction rs with
   | nil => simp [maskOfList, knownSubspace_zero, rowSpan_nil]
   | cons r rest ih =>
-    rw [maskOfList, knownSubspace_or_one_shiftLeft, ih, rowSpan_cons, sup_comm]
+    rw [maskOfList, knownSubspace_or_twoPow, ih, rowSpan_cons, sup_comm]
 
-lemma knownSubspace_obs_or_guesses {nRows nCols : Nat} (sys : ArxGf2System nRows nCols)
+lemma knownSubspace_obs_or_guesses (sys : ArxGf2System nRows nCols)
     (gs : List (Fin nRows)) :
     knownSubspace sys (maskOfList nRows sys.obs ||| maskOfList nRows gs) =
       obsSpan sys ⊔ determinedWireSpan sys gs := by
   rw [knownSubspace_or, knownSubspace_maskOfList, knownSubspace_maskOfList]
 
-lemma checkSteps_append {nRows nCols : Nat} (sys : ArxGf2System nRows nCols)
+lemma checkSteps_append (sys : ArxGf2System nRows nCols)
     (s1 s2 : List (CircuitStep nRows)) {k k1 k2 : BitVec nRows}
     (h1 : checkSteps sys k s1 = some k1) (h2 : checkSteps sys k1 s2 = some k2) :
     checkSteps sys k (s1 ++ s2) = some k2 := by
@@ -365,11 +357,11 @@ lemma checkSteps_append {nRows nCols : Nat} (sys : ArxGf2System nRows nCols)
     simp only [List.cons_append, checkSteps] at h1 ⊢
     cases hstep : checkStep sys k s <;> simp_all
 
-def CarryRel.toStep {nRows : Nat} : CarryRel nRows → CircuitStep nRows
+def CarryRel.toStep : CarryRel nRows → CircuitStep nRows
   | .carry2 dst x y     => .carry2 dst x y
   | .carry3 dst x y cin => .carry3 dst x y cin
 
-lemma exists_xor_srcs_of_mem_known {nRows nCols : Nat} (sys : ArxGf2System nRows nCols)
+lemma exists_xor_srcs_of_mem_known (sys : ArxGf2System nRows nCols)
     (k : BitVec nRows) {v : TraceVec nCols} (hv : v ∈ knownSubspace sys k) :
     ∃ srcs : List (Fin nRows),
       (∀ r ∈ srcs, k.getLsbD r.val = true) ∧ (srcs.map (seedCarryVector sys)).sum = v := by
@@ -383,7 +375,7 @@ lemma exists_xor_srcs_of_mem_known {nRows nCols : Nat} (sys : ArxGf2System nRows
     (by decide : ∀ x : ZMod 2, x ≠ 0 → x = 1) _ (Finsupp.mem_support_iff.mp hr)
   simp [h1]
 
-lemma synth_rows_steps {nRows nCols : Nat} (sys : ArxGf2System nRows nCols)
+lemma synth_rows_steps (sys : ArxGf2System nRows nCols)
     (rs : List (Fin nRows)) (k : BitVec nRows)
     (hmem : ∀ r ∈ rs, seedCarryVector sys r ∈ knownSubspace sys k) :
     ∃ steps k', checkSteps sys k steps = some k' ∧
@@ -397,15 +389,15 @@ lemma synth_rows_steps {nRows nCols : Nat} (sys : ArxGf2System nRows nCols)
     obtain ⟨srcs, hsrcs, hsum⟩ := exists_xor_srcs_of_mem_known sys k hmem.1
     have hfold : srcs.foldl (fun acc r => acc ^^^ sys.row r) (0#nCols) = sys.row r :=
       bvToVec_injective (by simpa [bvToVec_foldl_xor, seedCarryVector, bvToVec_zero] using hsum)
-    have hstep : checkStep sys k (.xor r srcs) = some (k ||| (1#nRows <<< r.val)) :=
+    have hstep : checkStep sys k (.xor r srcs) = some (k ||| BitVec.twoPow nRows r.val) :=
       checkStep_eq_some_iff.mpr ⟨hsrcs, by simp [CircuitStep.justified, hfold], rfl⟩
     have hsub1 := knownSubspace_or_of_mem sys hmem.1
     obtain ⟨steps', k', hcheck', hsub', hmono', hrest'⟩ := ih _ (hsub1.symm ▸ hmem.2)
     exact ⟨.xor r srcs :: steps', k', by simpa [checkSteps, hstep] using hcheck',
       hsub'.trans hsub1, fun j hj => hmono' j (by simp [hj]),
-      List.forall_mem_cons.mpr ⟨hmono' r (by simp [r.isLt]), hrest'⟩⟩
+      List.forall_mem_cons.mpr ⟨hmono' r (by simp), hrest'⟩⟩
 
-lemma synth_trace_to_targets {nRows nCols : Nat} (sys : ArxGf2System nRows nCols)
+lemma synth_trace_to_targets (sys : ArxGf2System nRows nCols)
     (rels : List (CarryRel nRows)) {k : BitVec nRows} {W : WireSubspace nCols}
     (htrace : ValidCarryTrace sys (knownSubspace sys k) rels W)
     (htarg : targetSpan sys ≤ W) :
@@ -421,34 +413,33 @@ lemma synth_trace_to_targets {nRows nCols : Nat} (sys : ArxGf2System nRows nCols
     obtain ⟨stepsPre, kPre, hcheckPre, hsubPre, _, hbitsPre⟩ :=
       synth_rows_steps sys (carryPreIndices rel) k hpre
     have hstep : checkStep sys kPre rel.toStep =
-        some (kPre ||| (1#nRows <<< rel.toStep.dst.val)) :=
+        some (kPre ||| BitVec.twoPow nRows rel.toStep.dst.val) :=
       checkStep_eq_some_iff.mpr ⟨
         by cases rel <;> simpa [CarryRel.toStep, CircuitStep.inputs, carryPreIndices] using hbitsPre,
         by cases rel <;> simp [CarryRel.toStep, CircuitStep.justified, hmem], rfl⟩
-    have hkNext : knownSubspace sys (kPre ||| (1#nRows <<< rel.toStep.dst.val)) =
+    have hkNext : knownSubspace sys (kPre ||| BitVec.twoPow nRows rel.toStep.dst.val) =
         knownSubspace sys k ⊔ carryOutputSpan sys rel := by
-      rw [knownSubspace_or_one_shiftLeft sys kPre rel.toStep.dst, hsubPre]
+      rw [knownSubspace_or_twoPow sys kPre rel.toStep.dst, hsubPre]
       cases rel <;> rfl
     obtain ⟨stepsRest, kEnd, hcheckRest, hbits⟩ := ih (hkNext.symm ▸ htail)
     exact ⟨stepsPre ++ rel.toStep :: stepsRest, kEnd,
       checkSteps_append sys stepsPre (rel.toStep :: stepsRest) hcheckPre
         (by simpa [checkSteps, hstep] using hcheckRest), hbits⟩
 
-theorem checkedCircuit_of_linearCarry {nRows nCols : Nat}
-    (sys : ArxGf2System nRows nCols) (gs : List (Fin nRows)) (hsol : SolvesNamedIndices sys gs) :
+theorem checkedCircuit_of_linearCarry (sys : ArxGf2System nRows nCols) (gs : List (Fin nRows)) (hsol : SolvesNamedIndices sys gs) :
     ∃ circ : Circuit nRows, circ.guesses = gs ∧ circ.check sys = true := by
   obtain ⟨rels, W, htrace, htarg⟩ := hsol
   obtain ⟨steps, k3, hcheck, hbits⟩ :=
     synth_trace_to_targets sys rels ((knownSubspace_obs_or_guesses sys gs).symm ▸ htrace) htarg
   exact ⟨{ guesses := gs, steps }, rfl, Circuit.check_eq_true_iff.mpr ⟨k3, hcheck, hbits⟩⟩
 
-def extractCarries {nRows : Nat} : List (CircuitStep nRows) → List (CarryRel nRows)
+def extractCarries : List (CircuitStep nRows) → List (CarryRel nRows)
   | [] => []
   | .xor _ _ :: ss => extractCarries ss
   | .carry2 dst x y :: ss => .carry2 dst x y :: extractCarries ss
   | .carry3 dst x y cin :: ss => .carry3 dst x y cin :: extractCarries ss
 
-lemma checkSteps_toValidCarryTrace {nRows nCols : Nat} (sys : ArxGf2System nRows nCols)
+lemma checkSteps_toValidCarryTrace (sys : ArxGf2System nRows nCols)
     (steps : List (CircuitStep nRows)) {k k' : BitVec nRows}
     (hcheck : checkSteps sys k steps = some k') :
     ValidCarryTrace sys (knownSubspace sys k) (extractCarries steps) (knownSubspace sys k') := by
@@ -473,12 +464,11 @@ lemma checkSteps_toValidCarryTrace {nRows nCols : Nat} (sys : ArxGf2System nRows
         rwa [knownSubspace_or_of_mem sys hmem] at htail
       | carry2 dst x y | carry3 dst x y cin =>
         simp only [CircuitStep.dst] at htail
-        rw [knownSubspace_or_one_shiftLeft sys k dst] at htail
+        rw [knownSubspace_or_twoPow sys k dst] at htail
         exact ⟨by simpa [CircuitStep.justified] using hjust,
           fun r hr => known_mem_subspace sys (hinputs r hr), htail⟩
 
-public theorem linearCarry_of_checkedCircuit {nRows nCols : Nat}
-    (sys : ArxGf2System nRows nCols) (circ : Circuit nRows) (hcheck : circ.check sys = true) :
+public theorem linearCarry_of_checkedCircuit (sys : ArxGf2System nRows nCols) (circ : Circuit nRows) (hcheck : circ.check sys = true) :
     SolvesNamedIndices sys circ.guesses := by
   obtain ⟨k3, h3, htargets⟩ := Circuit.check_eq_true_iff.mp hcheck
   exact ⟨extractCarries circ.steps, knownSubspace sys k3,
@@ -501,7 +491,7 @@ public theorem circuit_check_gives_haveToGuess
     HaveToGuessXTimes From2NextLongs (AstXoro) (2 ^ circ.guesses.length) :=
   haveToGuessXTimes_of_checkedCircuit xoroshiroModel circ h
 
-lemma solvesNamedIndices_of_obs_equiv {nRows nCols : Nat} (sys : ArxGf2System nRows nCols)
+lemma solvesNamedIndices_of_obs_equiv (sys : ArxGf2System nRows nCols)
     {gs₁ gs₂ : List (Fin nRows)}
     (heq : ∀ r : Fin nRows, (r ∈ sys.obs ∨ r ∈ gs₁) ↔ (r ∈ sys.obs ∨ r ∈ gs₂))
     (hsol : SolvesNamedIndices sys gs₂) :
@@ -555,13 +545,13 @@ lemma solvesLCS_to_mask (k : Nat) (G : Finset (TraceVec 384))
   have hmem := mem_maskGuessIndices_listToMask gs
   refine ⟨listToMask gs, solvesNamedIndices_of_obs_equiv xoroshiroSystem
     (fun r => by
-      dsimp only [xoroshiroSystem]
       rw [hmem r]
       refine ⟨Or.imp_right And.left, ?_⟩
       rintro (h | hr)
       · exact Or.inl h
       · by_cases hobs : r.val / 64 = 7 ∨ r.val / 64 = 11
         · left
+          change r ∈ regIndices .o1 ++ regIndices .o2
           rw [List.mem_append]
           rcases hobs with h7 | h11
           · left; exact List.mem_map.mpr ⟨⟨r.val % 64, by omega⟩, List.mem_finRange _,
@@ -581,8 +571,7 @@ lemma iff_and_iff_of_cycle {P Q R : Prop} (h1 : P → Q) (h2 : Q → R) (h3 : R 
     (P ↔ Q) ∧ (Q ↔ R) :=
   ⟨⟨h1, h3 ∘ h2⟩, ⟨h2, h1 ∘ h3⟩⟩
 
-lemma solvesLCS_of_checkedCircuit {nRows nCols : Nat}
-    (sys : ArxGf2System nRows nCols) {k : Nat}
+lemma solvesLCS_of_checkedCircuit (sys : ArxGf2System nRows nCols) {k : Nat}
     (circ : Circuit nRows) (hcheck : circ.check sys = true)
     (hlen : circ.guesses.length ≤ k) :
     ∃ G : Finset (TraceVec nCols), G.card ≤ k ∧ SolvesLCS sys G :=

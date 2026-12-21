@@ -1,5 +1,7 @@
 module
 
+variable {nRows nCols : Nat}
+
 /-!
 ## 1. Bit & GF(2) Utilities
 
@@ -8,20 +10,19 @@ along with the linearity lemmas (`gf2Dot_zero`, `gf2Dot_xor`, `gf2Dot_unit`)
 needed to justify XOR gates algebraically.
 -/
 
-@[expose] public def writeBit {n : Nat} (x : BitVec n) (i : Nat) (b : Bool) : BitVec n :=
-  if b then x ||| (1#n <<< i) else x
+/-- Assemble a bitvector from a function giving each bit, least-significant first. -/
+@[expose] public def BitVec.ofFn {n : Nat} (f : Fin n → Bool) : BitVec n :=
+  (BitVec.ofBoolListLE (List.ofFn f)).cast List.length_ofFn
 
-theorem getLsbD_or_one_shiftLeft {n : Nat} (m : BitVec n) (r j : Nat) (hr : r < n) :
-    (m ||| (1#n <<< r)).getLsbD j = (m.getLsbD j || decide (r = j)) := by
-  change (m ||| BitVec.twoPow n r).getLsbD j = _
-  simp [BitVec.getLsbD_or, BitVec.getLsbD_twoPow, hr]
+@[simp] public theorem BitVec.getLsbD_ofFn {n : Nat} (f : Fin n → Bool) (i : Nat) :
+    (BitVec.ofFn f).getLsbD i = if h : i < n then f ⟨i, h⟩ else false := by
+  simp only [BitVec.ofFn, BitVec.getLsbD_cast, BitVec.getLsbD_ofBoolListLE,
+    List.getD_eq_getElem?_getD, List.getElem?_ofFn]
+  by_cases h : i < n <;> simp [h]
 
-theorem getLsbD_setBit0 {n : Nat} (x : BitVec n) (i j : Nat) (b : Bool) (hi : i < n) :
-    (writeBit x i b).getLsbD j = if i = j then (x.getLsbD j || b) else x.getLsbD j := by
-  cases b
-  · simp [writeBit]
-  · simp only [writeBit, ↓reduceIte, getLsbD_or_one_shiftLeft x i j hi]
-    by_cases h : i = j <;> simp [h]
+theorem getLsbD_or_twoPow {n : Nat} (m : BitVec n) (r : Fin n) (j : Nat) :
+    (m ||| BitVec.twoPow n r.val).getLsbD j = (m.getLsbD j || decide (r.val = j)) := by
+  simp [BitVec.getLsbD_or, BitVec.getLsbD_twoPow, r.isLt]
 
 
 @[expose] public def gf2DotAux {m : Nat} : Nat → BitVec m → BitVec m → Bool
@@ -51,22 +52,23 @@ public theorem gf2Dot_xor {m : Nat} (u w v : BitVec m) :
       Bool.xor (Bool.xor a b) (Bool.xor c d && e) =
         Bool.xor (Bool.xor a (c && e)) (Bool.xor b (d && e))) _ _ _ _ _
 
-public theorem gf2Dot_unit {n : Nat} (v : BitVec n) (idx : Nat) (h : idx < n) :
-    gf2InnerProduct (1#n <<< idx) v = v.getLsbD idx := by
-  suffices ∀ k ≤ n, gf2DotAux k (1#n <<< idx) v = if idx < k then v.getLsbD idx else false by
-    exact (this n (Nat.le_refl n)).trans (ite_eq_left h)
+public theorem gf2Dot_unit {n : Nat} (v : BitVec n) (idx : Fin n) :
+    gf2InnerProduct (BitVec.twoPow n idx.val) v = v.getLsbD idx.val := by
+  suffices ∀ k ≤ n, gf2DotAux k (BitVec.twoPow n idx.val) v =
+      if idx.val < k then v.getLsbD idx.val else false by
+    exact (this n (Nat.le_refl n)).trans (ite_eq_left idx.isLt)
   intro k
   induction k with
   | zero => intro _; simp [gf2DotAux]
   | succ k ih =>
     intro hk
-    have hbit : (1#n <<< idx).getLsbD k = decide (idx = k) := by
-      change (BitVec.twoPow n idx).getLsbD k = _
-      rw [BitVec.getLsbD_twoPow]; grind
+    have hbit : (BitVec.twoPow n idx.val).getLsbD k = decide (idx.val = k) := by
+      simp [show k < n by omega]
+      exact eq_comm
     simp only [gf2DotAux, ih (by omega), hbit]
-    by_cases h' : idx = k
-    · subst h'; simp
-    · simp [h', show idx < k + 1 ↔ idx < k by omega]
+    by_cases h' : idx.val = k
+    · rw [h']; simp
+    · simp [h', show idx.val < k + 1 ↔ idx.val < k by omega]
 
 
 /-!
@@ -85,16 +87,16 @@ public inductive CarryRel (nRows : Nat) where
   | carry3 (dst x y cin : Fin nRows)
 deriving Repr, DecidableEq
 
-@[expose] public def CarryRel.holds {nRows : Nat} (trace : Fin nRows → Bool) :
+@[expose] public def CarryRel.holds (trace : Fin nRows → Bool) :
     CarryRel nRows → Prop
   | .carry2 dst x y     => trace dst = (trace x && trace y)
   | .carry3 dst x y cin => trace dst = majCarry (trace x) (trace y) (trace cin)
 
-@[expose] public def hasCarry {nRows : Nat} (cs : List (CarryRel nRows))
+@[expose] public def hasCarry (cs : List (CarryRel nRows))
     (rel : CarryRel nRows) : Bool :=
   cs.contains rel
 
-@[simp] public theorem hasCarry_eq_true {nRows : Nat} {cs : List (CarryRel nRows)}
+@[simp] public theorem hasCarry_eq_true {cs : List (CarryRel nRows)}
     {rel : CarryRel nRows} :
     hasCarry cs rel = true ↔ rel ∈ cs :=
   List.contains_iff_mem
@@ -106,11 +108,11 @@ public structure ArxGf2System (nRows nCols : Nat) where
   targets : List (Fin nRows)
 deriving Repr
 
-@[expose] public def ArxGf2System.row {nRows nCols : Nat}
+@[expose] public def ArxGf2System.row
     (sys : ArxGf2System nRows nCols) (r : Fin nRows) : BitVec nCols :=
   sys.rows[r]
 
-@[expose] public def ArxGf2System.evalRow {nRows nCols : Nat}
+@[expose] public def ArxGf2System.evalRow
     (sys : ArxGf2System nRows nCols) (basis : BitVec nCols) (r : Fin nRows) : Bool :=
   gf2InnerProduct (sys.row r) basis
 
@@ -135,36 +137,36 @@ public structure Circuit (nRows : Nat) where
   steps   : List (CircuitStep nRows)
 deriving Repr
 
-@[expose] public def loadBitsGo {nRows : Nat} {α : Type} (getBit : Nat → α) :
+@[expose] public def loadBitsGo {α : Type} (getBit : Nat → α) :
     List (Fin nRows) → Nat → Vector α nRows → Vector α nRows
   | [], _, st => st
   | r :: rs, i, st => loadBitsGo getBit rs (i + 1) (st.set r.val (getBit i) r.isLt)
 
-@[expose] public def CircuitStep.dst {nRows : Nat} : CircuitStep nRows → Fin nRows
+@[expose] public def CircuitStep.dst : CircuitStep nRows → Fin nRows
   | .xor dst _ | .carry2 dst _ _ | .carry3 dst _ _ _ => dst
 
-@[expose] public def CircuitStep.inputs {nRows : Nat} : CircuitStep nRows → List (Fin nRows)
+@[expose] public def CircuitStep.inputs : CircuitStep nRows → List (Fin nRows)
   | .xor _ srcs => srcs
   | .carry2 _ x y => [x, y]
   | .carry3 _ x y cin => [x, y, cin]
 
-@[expose] public def CircuitStep.value {nRows : Nat} (get : Fin nRows → Bool) :
+@[expose] public def CircuitStep.value (get : Fin nRows → Bool) :
     CircuitStep nRows → Bool
   | .xor _ srcs => srcs.foldl (fun acc r => Bool.xor acc (get r)) false
   | .carry2 _ x y => get x && get y
   | .carry3 _ x y cin => majCarry (get x) (get y) (get cin)
 
-@[expose] public def CircuitStep.justified {nRows nCols : Nat}
+@[expose] public def CircuitStep.justified
     (sys : ArxGf2System nRows nCols) : CircuitStep nRows → Bool
   | .xor dst srcs       => srcs.foldl (fun acc r => acc ^^^ sys.row r) (0#nCols) == sys.row dst
   | .carry2 dst x y     => hasCarry sys.carries (.carry2 dst x y)
   | .carry3 dst x y cin => hasCarry sys.carries (.carry3 dst x y cin)
 
-@[expose] public def evalStep {nRows : Nat} (st : Vector Bool nRows)
+@[expose] public def evalStep (st : Vector Bool nRows)
     (s : CircuitStep nRows) : Vector Bool nRows :=
   st.set s.dst.val (s.value fun r => st[r]) s.dst.isLt
 
-@[expose] public def Circuit.evalState {nRows nCols : Nat}
+@[expose] public def Circuit.evalState
     (sys : ArxGf2System nRows nCols) (c : Circuit nRows)
     (obsBit : Nat → Bool) (guessBit : Nat → Bool) : Vector Bool nRows :=
   let st0 := Vector.replicate nRows false
@@ -172,109 +174,42 @@ deriving Repr
   let st2 := loadBitsGo guessBit c.guesses 0 st1
   c.steps.foldl evalStep st2
 
-@[expose] public def packTraceGo {nRows n : Nat} (trace : Fin nRows → Bool) :
-    List (Fin nRows) → Nat → BitVec n → BitVec n
-  | [], _, acc => acc
-  | r :: rs, i, acc => packTraceGo trace rs (i + 1) (writeBit acc i (trace r))
-
-@[expose] public def packTrace {nRows : Nat} (trace : Fin nRows → Bool)
+/-- Pack the listed trace bits into a bitvector, least-significant bit first. -/
+@[expose] public def packTrace (trace : Fin nRows → Bool)
     (rs : List (Fin nRows)) : BitVec rs.length :=
-  packTraceGo trace rs 0 (0#rs.length)
+  BitVec.ofFn fun i => trace rs[i]
 
-@[expose] public def Circuit.evalBool {nRows nCols : Nat}
+@[expose] public def Circuit.evalBool
     (sys : ArxGf2System nRows nCols) (c : Circuit nRows)
     (obs : BitVec sys.obs.length) (g : BitVec c.guesses.length) :
     BitVec sys.targets.length :=
   let st := c.evalState sys obs.getLsbD g.getLsbD
   packTrace (fun r => st[r]) sys.targets
 
-theorem packTrace_agree {nRows n : Nat} (f g : Fin nRows → Bool)
-    (rs : List (Fin nRows)) (i : Nat) (acc : BitVec n)
+theorem packTrace_agree (f g : Fin nRows → Bool) (rs : List (Fin nRows))
     (h : ∀ r ∈ rs, f r = g r) :
-    packTraceGo f rs i acc = packTraceGo g rs i acc := by
-  induction rs generalizing i acc with
-  | nil => rfl
-  | cons r rs ih =>
-    simp [packTraceGo, h r (by simp), ih (i + 1) _ fun r' hr' => h r' (by simp [hr'])]
+    packTrace f rs = packTrace g rs :=
+  congrArg BitVec.ofFn (funext fun i => h _ (List.getElem_mem i.isLt))
 
-theorem getLsbD_packTraceGo {nRows n : Nat} (trace : Fin nRows → Bool)
-    (rs : List (Fin nRows)) (i k : Nat) (acc : BitVec n)
-    (hbound : i + rs.length ≤ n) :
-    (packTraceGo trace rs i acc).getLsbD k =
-      if h : i ≤ k ∧ k < i + rs.length then
-        acc.getLsbD k || trace (rs[k - i]'(by omega))
-      else
-        acc.getLsbD k := by
-  induction rs generalizing i acc with
-  | nil =>
-    simp only [packTraceGo, List.length_nil, Nat.add_zero]
-    simp [show ¬(i ≤ k ∧ k < i) by omega]
-  | cons r rs ih =>
-    simp only [packTraceGo, List.length_cons] at hbound ⊢
-    rw [ih (i + 1) _ (by omega), getLsbD_setBit0 _ i k _ (by omega)]
-    by_cases h1 : i = k
-    · subst h1
-      simp [show i < i + (rs.length + 1) by omega, show ¬ i + 1 ≤ i by omega]
-    · by_cases h2 : i + 1 ≤ k ∧ k < i + 1 + rs.length
-      · have h3 : i ≤ k ∧ k < i + (rs.length + 1) := by omega
-        simp [h1, h2, h3, List.getElem_cons, show k - i ≠ 0 by omega,
-          show k - i - 1 = k - (i + 1) by omega]
-      · have h3 : ¬ (i ≤ k ∧ k < i + (rs.length + 1)) := by omega
-        simp only [h1, h2, h3, ↓reduceDIte, ↓reduceIte]
-
-public theorem getLsbD_packTrace {nRows : Nat} (trace : Fin nRows → Bool)
+public theorem getLsbD_packTrace (trace : Fin nRows → Bool)
     (rs : List (Fin nRows)) (j : Nat) (hj : j < rs.length) :
     (packTrace trace rs).getLsbD j = trace rs[j] := by
-  simpa [packTrace, hj] using getLsbD_packTraceGo trace rs 0 j (0#rs.length) (by omega)
-
-/-- Loading bits leaves every row outside `rs` as it was. -/
-theorem getElem_loadBitsGo_of_not_mem {nRows : Nat} {α : Type} (getBit : Nat → α)
-    (rs : List (Fin nRows)) (i : Nat) (st : Vector α nRows)
-    {r : Fin nRows} (hr : r ∉ rs) :
-    (loadBitsGo getBit rs i st)[r] = st[r] := by
-  induction rs generalizing i st with
-  | nil => rfl
-  | cons r' rs ih =>
-    simp only [List.mem_cons, not_or] at hr
-    rw [loadBitsGo, ih _ _ hr.2]
-    simp [Fin.val_inj, Ne.symm hr.1]
-
-/--
-Loading `getBit i, getBit (i + 1), …` into the distinct, in-range rows `rs` puts bit `i + j` in
-row `rs[j]`. Distinctness matters: a repeated row would keep only the last bit written to it.
--/
-theorem getElem_loadBitsGo {nRows : Nat} {α : Type} (getBit : Nat → α)
-    (rs : List (Fin nRows)) (hrs : rs.Nodup) (i : Nat)
-    (st : Vector α nRows) (j : Nat) (hj : j < rs.length) :
-    (loadBitsGo getBit rs i st)[rs[j]] = getBit (i + j) := by
-  induction rs generalizing i st j with
-  | nil => simp at hj
-  | cons r rs ih =>
-    obtain ⟨hr, hrs⟩ := List.nodup_cons.mp hrs
-    rw [loadBitsGo]
-    cases j with
-    | zero =>
-      simp only [List.getElem_cons_zero]
-      rw [getElem_loadBitsGo_of_not_mem _ _ _ _ hr]
-      simp
-    | succ j =>
-      simp only [List.getElem_cons_succ]
-      rw [ih hrs _ _ j (by simpa using hj)]
-      congr 1; omega
+  rw [packTrace, BitVec.getLsbD_ofFn]
+  simp [hj]
 
 @[expose] public def maskOfList (n : Nat) : List (Fin n) → BitVec n
   | []      => 0#n
-  | r :: rs => maskOfList n rs ||| (1#n <<< r.val)
+  | r :: rs => maskOfList n rs ||| BitVec.twoPow n r.val
 
-@[expose] public def checkStep {nRows nCols : Nat}
+@[expose] public def checkStep
     (sys : ArxGf2System nRows nCols) (k : BitVec nRows)
     (s : CircuitStep nRows) : Option (BitVec nRows) :=
   if s.inputs.all (fun r => k.getLsbD r.val) && s.justified sys then
-    some (k ||| (1#nRows <<< s.dst.val))
+    some (k ||| BitVec.twoPow nRows s.dst.val)
   else
     none
 
-@[expose] public def checkSteps {nRows nCols : Nat}
+@[expose] public def checkSteps
     (sys : ArxGf2System nRows nCols) (k : BitVec nRows) :
     List (CircuitStep nRows) → Option (BitVec nRows)
   | []      => some k
@@ -283,7 +218,7 @@ theorem getElem_loadBitsGo {nRows : Nat} {α : Type} (getBit : Nat → α)
     | none    => none
     | some k' => checkSteps sys k' ss
 
-@[expose] public def Circuit.check {nRows nCols : Nat}
+@[expose] public def Circuit.check
     (sys : ArxGf2System nRows nCols) (c : Circuit nRows) : Bool :=
   let init := maskOfList nRows sys.obs ||| maskOfList nRows c.guesses
   match checkSteps sys init c.steps with
@@ -303,9 +238,9 @@ def traceAgreesOnKnown {n : Nat} (trace : Fin n → Bool) (st : Vector Bool n)
 theorem agrees_setAt {n : Nat} {trace : Fin n → Bool} {st : Vector Bool n}
     {k : BitVec n} {r : Fin n} {v : Bool}
     (hagree : traceAgreesOnKnown trace st k) (hval : v = trace r) :
-    traceAgreesOnKnown trace (st.set r.val v r.isLt) (k ||| (1#n <<< r.val)) := by
+    traceAgreesOnKnown trace (st.set r.val v r.isLt) (k ||| BitVec.twoPow n r.val) := by
   intro j hj
-  rw [getLsbD_or_one_shiftLeft k r.val j.val r.isLt] at hj
+  rw [getLsbD_or_twoPow k r j.val] at hj
   by_cases h : r = j
   · subst h; simp [hval]
   · have hne : r.val ≠ j.val := fun heq => h (Fin.ext heq)
@@ -328,14 +263,14 @@ theorem loadBitsGo_agrees {n : Nat} (trace : Fin n → Bool) (getBit : Nat → B
     have hj' : getBit (i + (j + 1)) = trace rs[j] := hsrc (j + 1) (by simp; omega)
     rwa [show i + (j + 1) = i + 1 + j by omega] at hj'
 
-theorem CircuitStep.value_congr {nRows : Nat} (s : CircuitStep nRows)
+theorem CircuitStep.value_congr (s : CircuitStep nRows)
     {get₁ get₂ : Fin nRows → Bool}
     (h : ∀ r ∈ s.inputs, get₁ r = get₂ r) : s.value get₁ = s.value get₂ := by
   cases s with
   | xor _ srcs => exact List.foldl_rel (r := Eq) rfl fun r hr _ _ hacc => by rw [hacc, h r hr]
   | carry2 _ _ _ | carry3 _ _ _ _ => simp_all [CircuitStep.inputs, CircuitStep.value]
 
-theorem CircuitStep.value_trace {nRows nCols : Nat}
+theorem CircuitStep.value_trace
     (sys : ArxGf2System nRows nCols) (basis : BitVec nCols)
     (hcarries : ∀ rel ∈ sys.carries, rel.holds (sys.evalRow basis))
     (s : CircuitStep nRows) (hjust : s.justified sys = true) :
@@ -352,16 +287,16 @@ theorem CircuitStep.value_trace {nRows nCols : Nat}
     simpa [CircuitStep.value, CircuitStep.dst, CarryRel.holds] using
       (hcarries _ (hasCarry_eq_true.mp hjust)).symm
 
-public theorem checkStep_eq_some_iff {nRows nCols : Nat}
+public theorem checkStep_eq_some_iff
     {sys : ArxGf2System nRows nCols} {k k' : BitVec nRows}
     {s : CircuitStep nRows} :
     checkStep sys k s = some k' ↔
       (∀ r ∈ s.inputs, k.getLsbD r.val = true) ∧
-      s.justified sys = true ∧ k ||| (1#nRows <<< s.dst.val) = k' := by
+      s.justified sys = true ∧ k ||| BitVec.twoPow nRows s.dst.val = k' := by
   simp only [checkStep, Option.ite_none_right_eq_some, Option.some.injEq,
     Bool.and_eq_true, List.all_eq_true, and_assoc]
 
-theorem evalStep_agrees {nRows nCols : Nat}
+theorem evalStep_agrees
     (sys : ArxGf2System nRows nCols) (basis : BitVec nCols)
     (hcarries : ∀ rel ∈ sys.carries, rel.holds (sys.evalRow basis))
     (st : Vector Bool nRows) (k k' : BitVec nRows) (s : CircuitStep nRows)
@@ -373,7 +308,7 @@ theorem evalStep_agrees {nRows nCols : Nat}
     ((s.value_congr fun r hr => hagree r (hinputs r hr)).trans
       (s.value_trace sys basis hcarries hjust))
 
-theorem checkSteps_agrees {nRows nCols : Nat}
+theorem checkSteps_agrees
     (sys : ArxGf2System nRows nCols) (basis : BitVec nCols)
     (hcarries : ∀ rel ∈ sys.carries, rel.holds (sys.evalRow basis))
     (steps : List (CircuitStep nRows)) (st : Vector Bool nRows)
@@ -391,7 +326,7 @@ theorem checkSteps_agrees {nRows nCols : Nat}
       exact ih _ k1 (evalStep_agrees sys basis hcarries st k k1 s hagree hstep)
         (by simpa [hstep] using hcheck)
 
-public theorem Circuit.check_eq_true_iff {nRows nCols : Nat}
+public theorem Circuit.check_eq_true_iff
     {sys : ArxGf2System nRows nCols} {c : Circuit nRows} :
     c.check sys = true ↔
       ∃ k3,
@@ -400,7 +335,7 @@ public theorem Circuit.check_eq_true_iff {nRows nCols : Nat}
         ∀ t ∈ sys.targets, k3.getLsbD t.val = true := by
   simp only [Circuit.check]; split <;> simp [*]
 
-public theorem Circuit.check_sound {nRows nCols : Nat}
+public theorem Circuit.check_sound
     (sys : ArxGf2System nRows nCols) (c : Circuit nRows)
     (hcheck : c.check sys = true)
     (basis : BitVec nCols)
@@ -418,5 +353,4 @@ public theorem Circuit.check_sound {nRows nCols : Nat}
   have ha2 := loadBitsGo_agrees trace (packTrace trace c.guesses).getLsbD
     c.guesses 0 _ _ ha1 fun j hj => by simpa using getLsbD_packTrace trace c.guesses j hj
   have ha3 := checkSteps_agrees sys basis hcarries c.steps _ _ k3 ha2 h3
-  exact packTrace_agree _ trace sys.targets 0 _
-    fun r hr => ha3 r (htargets r hr)
+  exact packTrace_agree _ trace sys.targets fun r hr => ha3 r (htargets r hr)

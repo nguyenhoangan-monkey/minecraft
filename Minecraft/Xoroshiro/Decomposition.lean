@@ -28,9 +28,9 @@ lemma gf2Dot_xor_right {n : Nat} (m a b : BitVec n) :
     gf2InnerProduct m (a ^^^ b) = (gf2InnerProduct m a ^^ gf2InnerProduct m b) := by
   rw [gf2Dot_comm, gf2Dot_xor, gf2Dot_comm a, gf2Dot_comm b]
 
-lemma gf2Dot_unit_right {n : Nat} (m : BitVec n) (i : Nat) (hi : i < n) :
-    gf2InnerProduct m (1#n <<< i) = m.getLsbD i := by
-  rw [gf2Dot_comm, gf2Dot_unit _ i hi]
+lemma gf2Dot_unit_right {n : Nat} (m : BitVec n) (i : Fin n) :
+    gf2InnerProduct m (BitVec.twoPow n i.val) = m.getLsbD i.val := by
+  rw [gf2Dot_comm, gf2Dot_unit _ i]
 
 @[expose] public def mkBit (guessMask : GuessBits) (obsMask : BitVec 128 := 0#128) : AffineBit 40 :=
   { obsMask, guessMask, const := false }
@@ -53,17 +53,17 @@ lemma AffineBit.eval_xor (a b : AffineBit 40) (out : TwoOutputs) (w : GuessBits)
   change (a.xor b).eval out w = _
   simp only [AffineBit.eval, AffineBit.xor, gf2Dot_xor]; ac_rfl
 
-@[expose] public def obsBit (i : Fin 128) : AffineBit 40 := mkBit 0#40 (1#128 <<< i.1)
-@[expose] public def guessBit (i : Fin 40) : AffineBit 40 := mkBit (1#40 <<< i.1)
+@[expose] public def obsBit (i : Fin 128) : AffineBit 40 := mkBit 0#40 (BitVec.twoPow 128 i.1)
+@[expose] public def guessBit (i : Fin 40) : AffineBit 40 := mkBit (BitVec.twoPow 40 i.1)
 def negBit (a : AffineBit 40) : AffineBit 40 := { a with const := !a.const }
 
 lemma eval_obsBit (i : Fin 128) (out : TwoOutputs) (w : GuessBits) :
     (obsBit i).eval out w = (packOut2 out).getLsbD i.1 := by
-  simp [obsBit, mkBit, AffineBit.eval, gf2Dot_unit _ i.1 i.2]
+  simp [obsBit, mkBit, AffineBit.eval, gf2Dot_unit _ i]
 
 lemma eval_guessBit (i : Fin 40) (out : TwoOutputs) (w : GuessBits) :
     (guessBit i).eval out w = w.getLsbD i.1 := by
-  simp [guessBit, mkBit, AffineBit.eval, gf2Dot_unit _ i.1 i.2]
+  simp [guessBit, mkBit, AffineBit.eval, gf2Dot_unit _ i]
 
 lemma eval_negBit (a : AffineBit 40) (out : TwoOutputs) (w : GuessBits) :
     (negBit a).eval out w = !(a.eval out w) := by
@@ -72,14 +72,14 @@ lemma eval_negBit (a : AffineBit 40) (out : TwoOutputs) (w : GuessBits) :
 /-! ## Elementary Shears & Pullback Reflection -/
 
 def shearBitFun (p : Fin 40) (mask : GuessBits) (c : Bool) (w : GuessBits) : GuessBits :=
-  if gf2InnerProduct mask w ^^ c then w ^^^ (1#40 <<< p.1) else w
+  if gf2InnerProduct mask w ^^ c then w ^^^ BitVec.twoPow 40 p.1 else w
 
 lemma gf2Dot_shearBitFun (p : Fin 40) (mask m : GuessBits) (c : Bool) (w : GuessBits) :
     gf2InnerProduct m (shearBitFun p mask c w) =
       if m.getLsbD p.1 then gf2InnerProduct (m ^^^ mask) w ^^ c else gf2InnerProduct m w := by
   unfold shearBitFun
   cases hb : (gf2InnerProduct mask w ^^ c) <;> cases hm : m.getLsbD p.1 <;>
-    simp only [gf2Dot_xor, gf2Dot_xor_right, gf2Dot_unit_right, p.2,
+    simp only [gf2Dot_xor, gf2Dot_xor_right, gf2Dot_unit_right,
       Bool.xor_assoc, hb, hm, Bool.false_eq_true, ↓reduceIte, Bool.xor_false]
 
 lemma shearBitFun_invol (p : Fin 40) (mask : GuessBits) (c : Bool)
