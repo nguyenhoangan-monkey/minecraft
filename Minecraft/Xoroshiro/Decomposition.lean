@@ -11,7 +11,7 @@ local instance : Std.Commutative xor := ⟨Bool.xor_comm⟩
 public abbrev GuessBits := BitVec 40
 
 public abbrev tetraWitness :=
-  (tetraCirc_guesses_len ▸ mkXoroshiroSolution tetraCirc tetraCirc_check).witness
+  (tetraCirc_guesses_len ▸ makeXoroSolution tetraCirc tetraCirc_check).witness
 
 /-! ## `gf2InnerProduct` & `AffineBit` Algebra -/
 
@@ -955,10 +955,10 @@ public theorem exists_fastTetraUnranker :
       ∃ (k : Nat) (circ : Circuit) (h : circ.check xoroshiroSystem = true)
         (hk : circ.guesses.length = k)
         (cs : List (TetrahedronConstraint k))
-        (U : VerifiedUnrankerXoro (hk ▸ mkXoroshiroSolution circ h).witness N),
+        (U : VerifiedUnrankerXoro (hk ▸ makeXoroSolution circ h).witness N),
         (∀ s : SeedPair,
           satisfiesPolytope cs (From2NextLongs s)
-            ((hk ▸ mkXoroshiroSolution circ h).witness s) = true) ∧
+            ((hk ▸ makeXoroSolution circ h).witness s) = true) ∧
         (∀ out : TwoOutputs,
           (Finset.univ.filter fun w : BitVec k => satisfiesPolytope cs out w = true).card ≤ N) ∧
         (∀ out w, U.valid out w ↔ satisfiesPolytope cs out w = true) ∧

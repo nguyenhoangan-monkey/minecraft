@@ -303,24 +303,21 @@ public theorem From2NextLongs_eq_reg (lo hi : BitVec 64) :
       BitVec.extractLsb'_append_eq_right, BitVec.extractLsb'_append_eq_left]
     rfl
 
-public abbrev mkXoroshiroSolution (circ : Circuit)
+public abbrev makeXoroSolution (circ : Circuit)
     (h : circ.check xoroshiroSystem = true) :
     GuessInversion From2NextLongs (BitVec circ.guesses.length) :=
-  xoroshiroModel.mkReconstructor circ h
+  xoroshiroModel.make circ h
 
-
-public abbrev Mask := BitVec 768
 
 @[expose] public def guessesFromMask (mask : BitVec 768) : List Nat :=
   (List.range 768).filter fun r =>
     let reg := r / 64
     reg != 7 && reg != 11 && mask.getLsbD ((11 - reg) * 64 + r % 64)
 
+-- shorten a lot of names
 public def synthCircuitFromMask (mask : BitVec 768) : Except String Circuit :=
   synthesizeCircuit xoroshiroSystem (guessesFromMask mask)
 
-
--- Civilian hypothesis: seed recovery in strictly fewer than 2^40 guesses.
 public abbrev DecoderXoro :=
   perGuessCostClass SeedPair TwoOutputs
 
@@ -338,9 +335,6 @@ public abbrev ConcreteUFastXoro (maxGates : Nat) : UnrankerXoro :=
   ConcreteUFast TwoOutputs maxGates
 
 
-open Cslib.Crypto.PRG
-open scoped NNReal
-
 lemma fintypeCard_u64 : Fintype.card u64 = 2 ^ 64 := by
   rw [Fintype.card_congr ⟨BitVec.toFin, BitVec.ofFin, fun _ => rfl, fun _ => rfl⟩, Fintype.card_fin]
 
@@ -353,5 +347,6 @@ public theorem card_Out3 : Fintype.card ThreeOutputs = 2 ^ 192 := by
 public theorem card_Out4 : Fintype.card FourOutputs = 2 ^ 256 := by
   simp only [FourOutputs, Fintype.card_prod, fintypeCard_u64]; norm_num
 
+open Cslib.Crypto.PRG
 public abbrev next64TripleGen : Generator SeedPair ThreeOutputs := ⟨next64DoubleThenOne⟩
 public abbrev next64QuadrupleGen : Generator SeedPair FourOutputs := ⟨next64DoubleThenTwo⟩

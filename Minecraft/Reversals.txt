@@ -233,7 +233,7 @@ theorem explicitCirc_guesses_len : explicitCirc.guesses.length = 40 := by
 attribute [local irreducible] explicitCirc
 
 def rand64_pure : BitReconstructor Xoroshiro 40 :=
-  explicitCirc_guesses_len ▸ mkXoroshiroSolution explicitCirc explicitCirc_check
+  explicitCirc_guesses_len ▸ makeXoroSolution explicitCirc explicitCirc_check
 
 theorem from2NextLongs_funext_2 : Xoroshiro = From2NextLongs := by
   funext ⟨s1, s2⟩

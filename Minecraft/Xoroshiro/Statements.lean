@@ -83,7 +83,7 @@ establishing the 40-bit baseline without exposing the concrete circuit as a `def
 -/
 theorem exists_40bit_circuit :
     ∃ circ : Circuit, circ.check xoroshiroSystem = true ∧ circ.guesses.length = 40 := by
-  let mask : Mask :=
+  let mask : BitVec 768 :=
     0x0008000000080000#64 ++  -- S1_lo
     0x0000801200000002#64 ++  -- S1_hi
     0x0004018300008000#64 ++  -- S2_lo
@@ -153,12 +153,12 @@ verified circuit.
 public theorem mask_sufficiency_conjecture (k : Nat) :
     ((∃ G : Finset (Fin xoroshiroSystem.nCols → (ZMod 2)),
       G.card ≤ k ∧ SolvesLCS xoroshiroSystem G) ↔
-    (∃ m : Mask,
-      SolvesNamedIndices xoroshiroSystem (guessesFromMask m) ∧
-      (guessesFromMask m).length ≤ k)) ∧
-    ((∃ m : Mask,
-      SolvesNamedIndices xoroshiroSystem (guessesFromMask m) ∧
-      (guessesFromMask m).length ≤ k) ↔
+    (∃ mask : BitVec 768,
+      SolvesNamedIndices xoroshiroSystem (guessesFromMask mask) ∧
+      (guessesFromMask mask).length ≤ k)) ∧
+    ((∃ mask : BitVec 768,
+      SolvesNamedIndices xoroshiroSystem (guessesFromMask mask) ∧
+      (guessesFromMask mask).length ≤ k) ↔
     (∃ circ : Circuit,
       circ.check xoroshiroSystem = true ∧ circ.guesses.length ≤ k)) :=
   xoroshiroMaskSufficiency k
@@ -166,7 +166,7 @@ public theorem mask_sufficiency_conjecture (k : Nat) :
 public theorem pruned_sub40_hook_conjecture (UFast : UnrankerXoro)
     (circ : Circuit) (h : circ.check xoroshiroSystem = true)
     (hk : circ.guesses.length = 40)
-    (U : VerifiedUnrankerXoro (hk ▸ mkXoroshiroSolution circ h).witness (2 ^ 39))
+    (U : VerifiedUnrankerXoro (hk ▸ makeXoroSolution circ h).witness (2 ^ 39))
     (hfast : UFast (2 ^ 39) 40 U.unrank) :
     HaveToGuessXTimes From2NextLongs (PrunedXoro UFast) (2 ^ 39) ∧
     next64TripleChallenge (PrunedXoro UFast) (2 ^ 39 : Nat) :=
@@ -177,7 +177,7 @@ public theorem pruned_hook_any_volume_conjecture (UFast : UnrankerXoro)
     (N k : Nat) [NeZero N]
     (circ : Circuit) (h : circ.check xoroshiroSystem = true)
     (hk : circ.guesses.length = k)
-    (U : VerifiedUnrankerXoro (hk ▸ mkXoroshiroSolution circ h).witness N)
+    (U : VerifiedUnrankerXoro (hk ▸ makeXoroSolution circ h).witness N)
     (hfast : UFast N k U.unrank) :
     HaveToGuessXTimes From2NextLongs (PrunedXoro UFast) N ∧
     next64TripleChallenge (PrunedXoro UFast) N ∧ next64QuadrupleChallenge (PrunedXoro UFast) N :=
@@ -203,7 +203,7 @@ public theorem relaxation_soundness_conjecture :
       (hk : circ.guesses.length = k) (cs : List (TetrahedronConstraint k)),
       ∀ s : SeedPair,
         satisfiesPolytope cs (From2NextLongs s)
-          ((hk ▸ mkXoroshiroSolution circ h).witness s) = true :=
+          ((hk ▸ makeXoroSolution circ h).witness s) = true :=
   exists_relaxationSoundness
 
 public theorem worst_case_volume_conjecture :
@@ -219,10 +219,10 @@ public theorem fast_tetra_unranker_conjecture :
       ∃ (k : Nat) (circ : Circuit) (h : circ.check xoroshiroSystem = true)
         (hk : circ.guesses.length = k)
         (cs : List (TetrahedronConstraint k))
-        (U : VerifiedUnrankerXoro (hk ▸ mkXoroshiroSolution circ h).witness N),
+        (U : VerifiedUnrankerXoro (hk ▸ makeXoroSolution circ h).witness N),
         (∀ s : SeedPair,
           satisfiesPolytope cs (From2NextLongs s)
-            ((hk ▸ mkXoroshiroSolution circ h).witness s) = true) ∧
+            ((hk ▸ makeXoroSolution circ h).witness s) = true) ∧
         (∀ out : TwoOutputs,
           (Finset.univ.filter fun w : BitVec k => satisfiesPolytope cs out w = true).card ≤ N) ∧
         (∀ out w, U.valid out w ↔ satisfiesPolytope cs out w = true) ∧

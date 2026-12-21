@@ -555,16 +555,17 @@ public theorem linearCarry_of_checkedCircuit
     hsub ▸ checkSteps_toValidCarryTrace sys circ.steps h3,
     rowSpan_le_iff.mpr fun t ht => known_mem_subspace sys (htargets t ht)⟩
 
--- If a 39-bit linear-carry solution exists at all,
--- then a 39-bit `BitVec 768` mask exists too.
--- In every bit in the two-round trace is represented as a list of bits
--- telling you which basis bits are XORed together to produce that wire.
--- For xoroshiroSystem, there are 768 trace rows over 384 basis columns:
--- the 128 seed bits plus four 64-bit carry registers.
---
--- We want to see why this mask of 768 is sufficient for us to cover all
--- possible non-pruning, global solutions to the problem.
+/--
+If a 39-bit linear-carry solution exists at all,
+then a 39-bit `BitVec 768` mask exists too.
+In every bit in the two-round trace is represented as a list of bits
+telling you which basis bits are XORed together to produce that wire.
+For xoroshiroSystem, there are 768 trace rows over 384 basis columns:
+the 128 seed bits plus four 64-bit carry registers.
 
+We want to see why this mask of 768 is sufficient for us to cover all
+possible non-pruning, global solutions to the problem.
+-/
 public theorem circuit_check_gives_haveToGuess
     (circ : Circuit) (h : circ.check xoroshiroSystem = true) :
     HaveToGuessXTimes From2NextLongs (AstXoro) (2 ^ circ.guesses.length) :=
@@ -596,7 +597,7 @@ lemma solvesNamedIndices_of_obs_equiv (sys : ArxGf2System) {gs₁ gs₂ : List N
 
 def maskBitPos (r : Nat) : Nat := (11 - r / 64) * 64 + r % 64
 
-def listToMask : List Nat → Mask
+def listToMask : List Nat → BitVec 768
   | [] => 0#768
   | r :: rs => BitVec.twoPow 768 (maskBitPos r) ||| listToMask rs
 
@@ -622,9 +623,9 @@ lemma mem_maskGuessIndices_listToMask {gs : List Nat}
 
 lemma solvesLCS_to_mask (k : Nat) (G : Finset (TraceVec xoroshiroSystem))
     (hcard : G.card ≤ k) (hsol : SolvesLCS xoroshiroSystem G) :
-    ∃ m : Mask,
-      SolvesNamedIndices xoroshiroSystem (guessesFromMask m) ∧
-      (guessesFromMask m).length ≤ k := by
+    ∃ mask : BitVec 768,
+      SolvesNamedIndices xoroshiroSystem (guessesFromMask mask) ∧
+      (guessesFromMask mask).length ≤ k := by
   obtain ⟨gs, hlen, hnamed⟩ :=
     named_mask_optimal_of_linear_guess xoroshiroSystem xoroshiroSystem_wf G hsol
   have hmem := mem_maskGuessIndices_listToMask hnamed.1
@@ -672,16 +673,16 @@ lemma padNamedGuesses_xoroshiro {gs : List Nat} {k : Nat} (hlen : gs.length ≤ 
 public theorem xoroshiroMaskSufficiency (k : Nat) :
     ((∃ G : Finset (Fin xoroshiroSystem.nCols → (ZMod 2)),
       G.card ≤ k ∧ SolvesLCS xoroshiroSystem G) ↔
-    (∃ m : Mask,
-      SolvesNamedIndices xoroshiroSystem (guessesFromMask m) ∧
-      (guessesFromMask m).length ≤ k)) ∧
-    ((∃ m : Mask,
-      SolvesNamedIndices xoroshiroSystem (guessesFromMask m) ∧
-      (guessesFromMask m).length ≤ k) ↔
+    (∃ mask : BitVec 768,
+      SolvesNamedIndices xoroshiroSystem (guessesFromMask mask) ∧
+      (guessesFromMask mask).length ≤ k)) ∧
+    ((∃ mask : BitVec 768,
+      SolvesNamedIndices xoroshiroSystem (guessesFromMask mask) ∧
+      (guessesFromMask mask).length ≤ k) ↔
     (∃ circ : Circuit,
       circ.check xoroshiroSystem = true ∧ circ.guesses.length ≤ k)) := by
   refine iff_and_iff_of_cycle (fun ⟨G, hcard, hsol⟩ => solvesLCS_to_mask k G hcard hsol) ?_ ?_
-  · rintro ⟨m, hsol, hlen⟩
+  · rintro ⟨mask, hsol, hlen⟩
     obtain ⟨circ, hgs, hcheck⟩ :=
       checkedCircuit_of_linearCarry xoroshiroSystem xoroshiroSystem_wf _ hsol
     exact ⟨circ, hcheck, hgs ▸ hlen⟩

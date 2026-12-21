@@ -609,7 +609,7 @@ public structure prngToBitReconstructor (sys : ArxGf2System) {In Out : Type} (f 
   obs_ok     : ∀ x, extractObs (f x) = packTrace (sys.evalRow (basisOf x)) sys.obs
   target_ok  : ∀ x, packTarget (packTrace (sys.evalRow (basisOf x)) sys.targets) = x
 
-@[expose] public def prngToBitReconstructor.mkReconstructor
+@[expose] public def prngToBitReconstructor.make
     {sys : ArxGf2System} {In Out : Type} {f : In → Out}
     (model : prngToBitReconstructor sys f) (c : Circuit) (h : c.check sys = true) :
     GuessInversion f (BitVec c.guesses.length) where
@@ -629,6 +629,16 @@ public structure VerifiedUnranker (f : State → Obs) {k : Nat} (witness : State
   unrank_surj   : ∀ (out : Obs) (w : BitVec k),
                     valid out w → ∃ g : Fin N, unrank out g = w
 
+
+/-- Abstract syntax tree -/
+@[expose] public def ast (sys : ArxGf2System) {f : State → Obs}
+    (model : prngToBitReconstructor sys f) : perGuessCostClass State Obs :=
+  fun N decode =>
+    ∃ (circ : Circuit) (h : circ.check sys = true)
+      (hN : 2 ^ circ.guesses.length = N),
+      decode = fun out g =>
+        (model.make circ h).reconstruct out (BitVec.ofFin (g.cast hN.symm))
+
 /--
 Characterization of what we mean by "cost". Very useful for later proofs that
 invokes CSlib's cost constraints for RNG.
@@ -636,14 +646,6 @@ invokes CSlib's cost constraints for RNG.
 A decoder of search size  N belongs to ast if there is a verified circuit
 circ with k guessed bits.
 -/
-@[expose] public def ast (sys : ArxGf2System) {f : State → Obs}
-    (model : prngToBitReconstructor sys f) : perGuessCostClass State Obs :=
-  fun N decode =>
-    ∃ (circ : Circuit) (h : circ.check sys = true)
-      (hN : 2 ^ circ.guesses.length = N),
-      decode = fun out g =>
-        (model.mkReconstructor circ h).reconstruct out (BitVec.ofFin (g.cast hN.symm))
-
 @[expose] public def PrunedCircuitIRFast (sys : ArxGf2System) {f : State → Obs}
     (model : prngToBitReconstructor sys f) (UFast : UnrankerClass Obs) :
     perGuessCostClass State Obs :=
@@ -653,14 +655,14 @@ circ with k guessed bits.
       (unrank : Obs → Fin N → BitVec k),
       UFast N k unrank ∧
       decode = fun out g =>
-        (hk ▸ model.mkReconstructor circ h).reconstruct out (unrank out g)
+        (hk ▸ model.make circ h).reconstruct out (unrank out g)
 
 variable {sys : ArxGf2System} {f : State → Obs}
 
 public theorem haveToGuessXTimes_of_checkedCircuit (model : prngToBitReconstructor sys f)
     (circ : Circuit) (h : circ.check sys = true) :
     HaveToGuessXTimes f (ast sys model) (2 ^ circ.guesses.length) := by
-  let sol := model.mkReconstructor circ h
+  let sol := model.make circ h
   exact ⟨{
     reconstruct := fun y g => sol.reconstruct y (BitVec.ofFin g)
     witness     := fun x => (sol.witness x).toFin
@@ -688,10 +690,10 @@ theorem haveToGuessXTimes_of_unrankedDecoder (model : prngToBitReconstructor sys
     {Fast : perGuessCostClass State Obs} {N k : Nat}
     (circ : Circuit) (h : circ.check sys = true)
     (hk : circ.guesses.length = k)
-    (U : VerifiedUnranker f (hk ▸ model.mkReconstructor circ h).witness N)
-    (hfast : Fast N fun out g => (hk ▸ model.mkReconstructor circ h).reconstruct out (U.unrank out g)) :
+    (U : VerifiedUnranker f (hk ▸ model.make circ h).witness N)
+    (hfast : Fast N fun out g => (hk ▸ model.make circ h).reconstruct out (U.unrank out g)) :
     HaveToGuessXTimes f Fast N :=
-  let sol := hk ▸ model.mkReconstructor circ h
+  let sol := hk ▸ model.make circ h
   have hex s := U.unrank_surj _ _ (U.witness_valid s)
   ⟨{
     reconstruct := fun out g => sol.reconstruct out (U.unrank out g)
@@ -703,7 +705,7 @@ public theorem haveToGuessXTimes_of_verifiedUnranker (model : prngToBitReconstru
     {UFast : UnrankerClass Obs} {N k : Nat}
     (circ : Circuit) (h : circ.check sys = true)
     (hk : circ.guesses.length = k)
-    (U : VerifiedUnranker f (hk ▸ model.mkReconstructor circ h).witness N)
+    (U : VerifiedUnranker f (hk ▸ model.make circ h).witness N)
     (hfast : UFast N k U.unrank) :
     HaveToGuessXTimes f (PrunedCircuitIRFast sys model UFast) N :=
   haveToGuessXTimes_of_unrankedDecoder model circ h hk U ⟨k, circ, h, hk, U.unrank, hfast, rfl⟩
