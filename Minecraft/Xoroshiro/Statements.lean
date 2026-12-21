@@ -9,20 +9,10 @@ meta import Minecraft.Xoroshiro.CircuitSynth  -- shake: keep
 meta import Minecraft.Xoroshiro.Definition  -- shake: keep
 open scoped NNReal
 
-/--
-The 3-output generator is not `ε`-secure against `Fast` single-shot distinguishers for any `ε`
-below `1/B − 2⁻⁶⁴`. A recovery bound of `B` guesses supplies this: one guess finds the seed with
-probability `1/B`, while a random 192-bit string lies in the generator's range of `2¹²⁸` outputs
-with probability only `2⁻⁶⁴`.
--/
 @[expose] public def next64TripleChallenge (Fast : DecoderXoro) (B : ℝ) : Prop :=
   ∀ ε : ℝ≥0, (ε : ℝ) < B⁻¹ - ((2 ^ 64 : Nat) : ℝ)⁻¹ →
     ¬ next64TripleGen.Secure (SingleShotAdmissible Fast next64TripleGen firstTwoOfThree) ε
 
-/--
-The 4-output version of `next64TripleChallenge`: a random 256-bit string lies in the range with
-probability only `2⁻¹²⁸`, so the threshold is `1/B − 2⁻¹²⁸`.
--/
 @[expose] public def next64QuadrupleChallenge (Fast : DecoderXoro) (B : ℝ) : Prop :=
   ∀ ε : ℝ≥0, (ε : ℝ) < B⁻¹ - ((2 ^ 128 : Nat) : ℝ)⁻¹ →
     ¬ next64QuadrupleGen.Secure (SingleShotAdmissible Fast next64QuadrupleGen firstTwoOfFour) ε
@@ -47,12 +37,10 @@ public theorem JohnSeedBound.mono {UFast : UnrankerXoro} {B₁ B₂ : ℝ}
   not_secure_quadruple ε hε :=
     h.not_secure_quadruple ε (lt_of_lt_of_le hε (sub_le_sub_right (inv_anti₀ hB₁ hle) _))
 
-/-- With 128 seed bits and 192 output bits, the gap is `1/N − 2⁻⁶⁴`. -/
 lemma advantageGap_triple (N : Nat) :
     advantageGap SeedPair ThreeOutputs N = (N : ℝ)⁻¹ - ((2 ^ 64 : Nat) : ℝ)⁻¹ := by
   dsimp only [advantageGap]; rw [card_In2, card_Out3]; push_cast; norm_num
 
-/-- With 128 seed bits and 256 output bits, the gap is `1/N − 2⁻¹²⁸`. -/
 lemma advantageGap_quadruple (N : Nat) :
     advantageGap SeedPair FourOutputs N = (N : ℝ)⁻¹ - ((2 ^ 128 : Nat) : ℝ)⁻¹ := by
   dsimp only [advantageGap]; rw [card_In2, card_Out4]; push_cast; norm_num
@@ -77,10 +65,6 @@ lemma probabilistic_more_output (hguess : HaveToGuessXTimes From2NextLongs Fast 
 
 end GuessBound
 
-/--
-An explicit 40-bit mask synthesizes a checked circuit of guess length 40,
-establishing the 40-bit baseline without exposing the concrete circuit as a `def`.
--/
 theorem exists_40bit_circuit :
     ∃ circ : Circuit 768, circ.check xoroshiroSystem = true ∧ circ.guesses.length = 40 := by
   let mask : BitVec 768 :=
@@ -103,22 +87,12 @@ theorem exists_40bit_circuit :
   have hget := Option.get_of_any_eq_true _ _ hvalid
   exact ⟨circOpt.get (Option.isSome_of_any hvalid), by simpa using hget⟩
 
-/--
-Any set `G` of `≤ k` linear combinations of seed and carry bits that uniquely
-determines the state in our math model compiles into an executable `ast` decoder
-that cracks Xoroshiro in at most `2^k` guesses.
--/
 public theorem no_prune_LCS_realizability_conjecture
     (k : Nat) (G : Finset (Fin 384 → (ZMod 2)))
     (hcard : G.card ≤ k) (hsol : SolvesLCS xoroshiroSystem G) :
     HaveToGuessXTimes From2NextLongs (AstXoro) (2 ^ k) :=
   haveToGuessXTimes_of_solvesLCS k G hcard hsol
 
-/--
-Assuming `AllowsRawUnrank UFast`, any set `G` of `≤ k` linear combinations
-of seed and carry bits that uniquely determines the state compiles into a
-`PrunedXoro UFast` decoder that cracks Xoroshiro in at most `2^k` guesses.
--/
 public theorem LCS_realizability_conjecture (UFast : UnrankerXoro) (hraw : AllowsRawUnrank UFast)
     (k : Nat) (G : Finset (Fin 384 → (ZMod 2)))
     (hcard : G.card ≤ k) (hsol : SolvesLCS xoroshiroSystem G) :
@@ -137,19 +111,6 @@ public theorem calibration_40_conjecture (UFast : UnrankerXoro) (hraw : AllowsRa
   ⟨⟨circ.guesses, hlen.le, linearCarry_of_checkedCircuit xoroshiroSystem circ hcheck⟩,
     hast, hpruned, next64TripleChallenge_of_guessBound hpruned⟩
 
-/--
-All three representations are equivalent:
-1. There exists any set `G` of at most `k` linear combinations of seed
-   and carry bits that solves the carry system.
-2. There exists a concrete `BitVec 768` mask selecting at most
-   `k` active wires (excluding registers `7` and `11`) that solves the system.
-3. There exists a verified `Circuit` with at most `k` guesses
-   that passes `circ.check xoroshiroSystem`.
-
-Restricting to masks loses no expressive power compared to arbitrary GF(2)
-equations or general circuits, and every valid mask compiles directly into a
-verified circuit.
--/
 public theorem mask_sufficiency_conjecture (k : Nat) :
     ((∃ G : Finset (Fin 384 → (ZMod 2)),
       G.card ≤ k ∧ SolvesLCS xoroshiroSystem G) ↔
@@ -193,11 +154,6 @@ public theorem local_adder_law_conjecture (a b cin : Bool) :
     inTetrahedron (a ^^ cout) (b ^^ cout) (cin ^^ cout) = true :=
   localAdderLaw a b cin
 
-/--
-There exists a finite list `cs` of tetrahedron/triangle constraints in the
-affine span of `(TwoOutputs, w)` such that every true 128-bit seed witness satisfies `cs`
-(100% seed coverage — zero eligible seeds dropped).
--/
 public theorem relaxation_soundness_conjecture :
     ∃ (k : Nat) (circ : Circuit 768) (h : circ.check xoroshiroSystem = true)
       (hk : circ.guesses.length = k) (cs : List (TetrahedronConstraint k)),

@@ -90,11 +90,6 @@ lemma shearBitFun_invol (p : Fin 40) (mask : GuessBits) (c : Bool)
   rw [shearBitFun, hdot, shearBitFun]
   by_cases hb : (gf2InnerProduct mask w ^^ c) = true <;> simp [hb, BitVec.xor_assoc]
 
-/-! ### Guess-state wires
-
-Shear circuits act on 168 wires: the 128 observation bits, which pass through unchanged, followed
-by the 40 guess bits. -/
-
 public abbrev obsWire (i : Fin 128) : Fin 168 := Fin.castAdd 40 i
 public abbrev guessWire (j : Fin 40) : Fin 168 := Fin.natAdd 128 j
 
@@ -109,7 +104,6 @@ lemma stateWires_guess (out : TwoOutputs) (v : GuessBits) (j : Fin 40) :
     stateWires out v (guessWire j) = v.getLsbD j.1 :=
   Fin.append_right _ _ j
 
-/-- Flipping guess bit `p` by `b` changes only the wire of bit `p`. -/
 lemma stateWires_shearBitFun (out : TwoOutputs) (p : Fin 40) (m : GuessBits) (c : Bool)
     (v : GuessBits) :
     stateWires out (shearBitFun p m c v) =
@@ -132,7 +126,6 @@ lemma stateWires_shearBitFun (out : TwoOutputs) (p : Fin 40) (m : GuessBits) (c 
         simp [this]
       · rfl
 
-/-- The wires selected by a mask, in decreasing bit order. -/
 @[expose] public def maskTermsAux {n : Nat} (m : BitVec n) : (k : Nat) → k ≤ n → List (Fin n)
   | 0, _ => []
   | k + 1, h => (if m.getLsbD k then [⟨k, h⟩] else []) ++ maskTermsAux m k (by omega)
@@ -149,7 +142,6 @@ lemma parity_map {m n : Nat} (x : Fin m → Bool) (f : Fin n → Fin m) (l : Lis
     parity x (l.map f) = parity (x ∘ f) l := by
   simp [parity, List.foldr_map]
 
-/-- The parity of the wires a mask selects is the GF(2) inner product with the mask. -/
 lemma parity_congr {m : Nat} {x y : Fin m → Bool} {l : List (Fin m)}
     (h : ∀ a ∈ l, x a = y a) : parity x l = parity y l := by
   induction l with
@@ -189,14 +181,6 @@ lemma ne_of_mem_maskTerms {n : Nat} {m : BitVec n} {i j : Fin n} (hi : i ∈ mas
   rw [getLsbD_of_mem_maskTerms hi] at hj
   cases hj
 
-/-! ### Elementary shear steps -/
-
-/--
-An elementary shear flips guess bit `p` by an affine parity of the observation and the other
-guess bits, plus an optional gated term `obs[i] ∧ (condMask · w)`. The gated term lets a step
-depend on an observation bit, which `shears38` needs. Neither term reads bit `p`, so every step
-is an involution.
--/
 public structure ShearStep where
   p : Fin 40
   mask : GuessBits
@@ -209,21 +193,17 @@ public structure ShearStep where
 
 namespace ShearStep
 
-/-- The observation bit that switches the gated term on; `false` when there is none. -/
 @[expose] public def gate (st : ShearStep) (out : TwoOutputs) : Bool :=
   match st.condObs with
   | none => false
   | some i => (packOut2 out).getLsbD i.1
 
-/-- The guess mask in effect for this observation. -/
 def effMask (st : ShearStep) (out : TwoOutputs) : GuessBits :=
   st.mask ^^^ (if st.gate out then st.condMask else 0#40)
 
-/-- The observation's contribution to the flip. -/
 public def offset (st : ShearStep) (out : TwoOutputs) : Bool :=
   gf2InnerProduct st.obsMask (packOut2 out) ^^ st.const
 
-/-- Neither the mask nor the gated mask touches bit `p`, whichever way the gate reads. -/
 lemma getLsbD_mask_xor (st : ShearStep) (b : Bool) :
     (st.mask ^^^ (if b then st.condMask else 0#40)).getLsbD st.p.1 = false := by
   rw [BitVec.getLsbD_xor, st.hzero]
@@ -241,20 +221,13 @@ lemma gf2Dot_effMask (st : ShearStep) (out : TwoOutputs) (v : GuessBits) :
   unfold effMask
   cases st.gate out <;> simp [gf2Dot_xor]
 
-/-- The parity terms of the affine part: selected observation wires, then guess wires. -/
 @[expose] public def terms (st : ShearStep) : List (Fin 168) :=
   (maskTerms st.obsMask).map obsWire ++ (maskTerms st.mask).map guessWire
 
-/-- The affine part: one xor per term into wire `p`, and a negation when `const` is set. -/
 @[expose] public def affineCircuit (st : ShearStep) : LUTCircuit 168 168 :=
   if st.const then (notInto (guessWire st.p)).comp (xorList st.terms (guessWire st.p))
   else xorList st.terms (guessWire st.p)
 
-/--
-The whole step. The gated term `obs[i] ∧ (c ⊕ c₁ ⊕ …)` is built on a scratch wire that starts
-as a free copy of the first selected guess wire `c`; the remaining terms are xored into it and
-the result is and-ed with `obs[i]` into wire `p`.
--/
 @[expose] public def circuit (st : ShearStep) : LUTCircuit 168 168 :=
   match st.condObs, maskTerms st.condMask with
   | some i, c :: cs =>
@@ -295,7 +268,6 @@ lemma eval_affineCircuit (st : ShearStep) (out : TwoOutputs) (v : GuessBits) :
     congr 1
     ac_rfl
 
-/-- The step's circuit flips bit `p` of the guess exactly as `shearBitFun` describes. -/
 lemma eval_circuit (st : ShearStep) (out : TwoOutputs) (v : GuessBits) :
     st.circuit.eval affineLUTInterp (stateWires out v) =
       stateWires out (shearBitFun st.p (st.effMask out) (st.offset out) v) := by
@@ -355,7 +327,6 @@ lemma eval_circuit (st : ShearStep) (out : TwoOutputs) (v : GuessBits) :
         simp [this]
       | cons c cs => exact absurd hcs (hno i c cs hi)
 
-/-- The step applied to a guess, read off its circuit. -/
 public def apply (st : ShearStep) (out : TwoOutputs) (v : GuessBits) : GuessBits :=
   bvOfFn fun j => st.circuit.eval affineLUTInterp (stateWires out v) (guessWire j)
 
@@ -370,7 +341,6 @@ public def equiv (st : ShearStep) (out : TwoOutputs) : GuessBits ≃ GuessBits :
     fun w => by rw [apply_eq, apply_eq]; exact shearBitFun_invol _ _ _ (st.effMask_hzero out) w,
     fun w => by rw [apply_eq, apply_eq]; exact shearBitFun_invol _ _ _ (st.effMask_hzero out) w⟩
 
-/-- The purely affine step that agrees with `st` when its gate reads `b`. -/
 def specialize (st : ShearStep) (b : Bool) : ShearStep where
   p := st.p
   mask := st.mask ^^^ (if b then st.condMask else 0#40)
@@ -382,8 +352,6 @@ def specialize (st : ShearStep) (b : Bool) : ShearStep where
 lemma gate_specialize (st : ShearStep) (b : Bool) (out : TwoOutputs) :
     (st.specialize b).gate out = false := rfl
 
-/-- Specializing at the gate's actual value changes nothing; neither does specializing a step
-whose gated term is empty. -/
 lemma equiv_eq_specialize (st : ShearStep) (out : TwoOutputs) {b : Bool}
     (hb : st.gate out = b ∨ st.condMask = 0#40) :
     st.equiv out = (st.specialize b).equiv out := by
@@ -422,7 +390,6 @@ def applyShears (steps : List ShearStep) (out : TwoOutputs) : GuessBits ≃ Gues
 def pullbackShears (steps : List ShearStep) (a : AffineBit 40) : AffineBit 40 :=
   steps.foldr ShearStep.pullback a
 
-/-- Pulling an affine bit back through ungated steps; gated steps are first specialized. -/
 lemma eval_applyShears (steps : List ShearStep) (hc : ∀ s ∈ steps, s.condMask = 0#40)
     (a : AffineBit 40) (out : TwoOutputs) (w : GuessBits) :
     a.eval out (applyShears steps out w) = (pullbackShears steps a).eval out w := by
@@ -440,8 +407,6 @@ lemma eval_applyShears_eq (steps : List ShearStep) (a target : AffineBit 40)
     target.eval out w = a.eval out (applyShears steps out w) := by
   rw [eval_applyShears steps hc, h]
 
-/-- Specializing every step at the gate's value leaves the composite unchanged, as long as
-each step either is gated by that value or has no gated term. -/
 lemma applyShears_specialize (steps : List ShearStep) (out : TwoOutputs) (b : Bool)
     (hb : ∀ s ∈ steps, s.gate out = b ∨ s.condMask = 0#40) :
     applyShears steps out = applyShears (steps.map (·.specialize b)) out := by
@@ -452,14 +417,12 @@ lemma applyShears_specialize (steps : List ShearStep) (out : TwoOutputs) (b : Bo
     rw [s.equiv_eq_specialize out (hb s List.mem_cons_self),
       ih fun t ht => hb t (List.mem_cons_of_mem _ ht)]
 
-/-- After specializing, no step has a gated term. -/
 lemma condMask_specialize (steps : List ShearStep) (b : Bool) :
     ∀ s ∈ steps.map (·.specialize b), s.condMask = 0#40 := by
   simp only [List.mem_map]
   rintro _ ⟨s, _, rfl⟩
   rfl
 
-/-- Undo a list of shears: since each step is an involution, apply them in reverse order. -/
 @[expose] public def shearsInvCircuit : List ShearStep → LUTCircuit 168 168
   | [] => Cslib.Circuits.Circuit.wiring _ id
   | s :: ss => s.circuit.comp (shearsInvCircuit ss)
@@ -523,13 +486,10 @@ lemma bvSplitEquiv_apply (a b : Nat) (z : BitVec (a + b)) :
       simp [bvSplitEquiv, bvEquivFun, hi, getElem_bvOfFn, BitVec.getLsbD_eq_getElem (by omega : i < a + b)])
     (BitVec.eq_of_getLsbD_eq fun i hi => by simp [bvSplitEquiv, bvEquivFun, hi, getElem_bvOfFn])
 
-/-! ## Splitting a guess -/
-
 lemma getLsbD_bvPermEquiv_symm {n : Nat} (σ : Fin n ≃ Fin n) (v : BitVec n) (i : Nat)
     (hi : i < n) : ((bvPermEquiv σ).symm v).getLsbD i = v.getLsbD (σ.symm ⟨i, hi⟩).1 := by
   simp [bvPermEquiv, bvEquivFun, hi, getElem_bvOfFn]
 
-/-- A guess split into its low `a` bits and its high `b` bits. -/
 def guessSplit (a b : Nat) (hab : a + b = 40) :
     GuessBits ≃ BitVec a × BitVec b :=
   (⟨fun v => v.cast hab.symm, fun v => v.cast hab, fun _ => by simp, fun _ => by simp⟩ :
@@ -553,13 +513,7 @@ lemma getLsbD_guessSplit_symm (a b : Nat) (hab : a + b = 40) (x : BitVec a) (y :
   · rw [← Nat.add_sub_cancel' (Nat.le_of_not_lt hka)]
     rw [← getLsbD_guessSplit_snd a b hab _ (k - a) (by omega), h, Nat.add_sub_cancel_left]
 
-/-! ## Mixed-Radix Unranking Plans
-
-A `SplitPlan` describes an unranker in the shape all three decompositions share. The guess
-index has radices `2 ^ b :: qs`: its top digit supplies `b` guess bits directly, and the
-remaining digits feed the decoder circuit, which produces the other `a` bits. The bits are
-then permuted and the shears undone. The unranker's function and its price are both read off
-the one circuit, so the price cannot misdescribe what is computed. -/
+/-! ## Mixed-Radix & Padded Unranking -/
 
 public structure SplitPlan where
   a : Nat
@@ -568,7 +522,6 @@ public structure SplitPlan where
   qs : List Nat
   steps : List ShearStep
   perm : Fin 40 ≃ Fin 40
-  /-- Reads the observation bits and the digits for `qs`, and produces the low `a` bits. -/
   decode : LUTCircuit (128 + digitWidth qs) a
 
 namespace SplitPlan
@@ -577,21 +530,17 @@ variable (P : SplitPlan)
 
 public abbrev radices : List Nat := 2 ^ P.b :: P.qs
 
-/-- The number of guesses: one per index. -/
 public abbrev N : Nat := P.radices.prod
 
-/-- The bijection from guesses to (decoded part, raw part). -/
 public def equiv (out : TwoOutputs) : GuessBits ≃ BitVec P.a × BitVec P.b :=
   (applyShears P.steps out).trans ((bvPermEquiv P.perm).trans (guessSplit P.a P.b P.hab))
 
-/-- The decoded part is the permuted, sheared guess, cut at `a`. -/
 lemma getLsbD_equiv_fst (out : TwoOutputs) (w : GuessBits) (j : Nat) (hj : j < P.a) :
     (P.equiv out w).1.getLsbD j =
       (applyShears P.steps out w).getLsbD (P.perm ⟨j, by have := P.hab; omega⟩).1 := by
   simp only [equiv, Equiv.trans_apply]
   rw [getLsbD_guessSplit_fst _ _ _ _ j hj, getLsbD_bvPermEquiv]
 
-/-- The decoder's output, read off its circuit. -/
 public def decodeFn (out : TwoOutputs) (q : Fin P.qs.prod) : BitVec P.a :=
   bvOfFn (P.decode.eval affineLUTInterp (inputWires P.qs out q))
 
@@ -602,11 +551,9 @@ lemma getLsbD_decodeFn (out : TwoOutputs) (q : Fin P.qs.prod) (i : Nat) (hi : i 
 public def unrank (out : TwoOutputs) (g : Fin P.N) : GuessBits :=
   (P.equiv out).symm (P.decodeFn out (Fin.modNat g), BitVec.ofFin (Fin.divNat g))
 
-/-- The price: the decoder plus the shears. -/
 @[expose] public def cost : Nat :=
   P.decode.program.cost affineLUTCost + (shearsInvCircuit P.steps).program.cost affineLUTCost
 
-/-- Every guess whose decoded part the decoder can produce has an index. -/
 public lemma unrank_surj (out : TwoOutputs) (w : GuessBits) (q : Fin P.qs.prod)
     (hq : P.decodeFn out q = (P.equiv out w).1) : ∃ g : Fin P.N, P.unrank out g = w := by
   let G : Fin (2 ^ P.b * P.qs.prod) := finProdFinEquiv ((P.equiv out w).2.toFin, q)
@@ -619,7 +566,6 @@ public lemma unrank_surj (out : TwoOutputs) (w : GuessBits) (q : Fin P.qs.prod)
     BitVec.ofFin (Fin.divNat (m := 2 ^ P.b) (n := P.qs.prod) G)) = w
   rw [h1, h2, hq, BitVec.ofFin_toFin, Prod.mk.eta, Equiv.symm_apply_apply]
 
-/-- A verified unranker from the plan, given a validity predicate the decoder covers. -/
 def toVerified (valid : TwoOutputs → GuessBits → Prop)
     (witness_valid : ∀ s, valid (From2NextLongs s) (tetraWitness s))
     (decode_surj : ∀ out w, valid out w → ∃ q, P.decodeFn out q = (P.equiv out w).1) :
@@ -631,12 +577,10 @@ def toVerified (valid : TwoOutputs → GuessBits → Prop)
     let ⟨q, hq⟩ := decode_surj out w hw
     P.unrank_surj out w q hq
 
-/-- The simplest decoder: the digit wires are the decoded bits. -/
 def wiredDecode (qs : List Nat) {a : Nat} (h : a = digitWidth qs) :
     LUTCircuit (128 + digitWidth qs) a :=
   Cslib.Circuits.Circuit.wiring _ fun j => Fin.natAdd 128 (j.cast h)
 
-/-- With wired digits, the decoder reaches exactly the bit patterns that fit the radices. -/
 lemma exists_decodeFn_wired (h : P.a = digitWidth P.qs) (hdec : P.decode = wiredDecode P.qs h)
     (out : TwoOutputs) (u : BitVec P.a) (hu : DigitsFit P.qs fun l => u.getLsbD l) :
     ∃ q, P.decodeFn out q = u := by
@@ -646,10 +590,6 @@ lemma exists_decodeFn_wired (h : P.a = digitWidth P.qs) (hdec : P.decode = wired
     Cslib.Circuits.Circuit.eval_wiring, Function.comp_apply, inputWires_natAdd, hq]
   rfl
 
-/-! ### The front circuit: decoder plus wiring -/
-
-/-- Where the decoder's inputs sit among the plan's inputs: the `qs` digits follow the top
-digit. -/
 def decodeInputs : Fin (128 + digitWidth P.qs) → Fin (128 + digitWidth P.radices) :=
   Fin.addCases (Fin.castAdd _) fun l => Fin.natAdd 128 (Fin.natAdd (Nat.clog 2 (2 ^ P.b)) l)
 
@@ -663,14 +603,11 @@ lemma inputWires_comp_decodeInputs (out : TwoOutputs) (g : Fin P.N) :
 
 lemma clog_two_pow : Nat.clog 2 (2 ^ P.b) = P.b := Nat.clog_pow 2 P.b (by decide)
 
-/-- The source of guess bit `k` before the permutation: decoder output `k` when `k < a`, and
-otherwise bit `k - a` of the top digit. -/
 def guessSource (k : Fin 40) : Fin ((128 + digitWidth P.radices) + P.a) :=
   if hk : k.val < P.a then ⟨128 + digitWidth P.radices + k, by omega⟩
   else ⟨128 + (k - P.a), by
     have := P.clog_two_pow; have := P.hab; simp only [digitWidth] at *; omega⟩
 
-/-- Each state wire's source: an observation bit, or the source of its permuted guess bit. -/
 def frontSelect (x : Fin 168) : Fin ((128 + digitWidth P.radices) + P.a) :=
   if hx : x.val < 128 then ⟨x.val, by omega⟩
   else P.guessSource (P.perm.symm ⟨x.val - 128, by omega⟩)
@@ -725,7 +662,6 @@ lemma cost_front : P.front.program.cost affineLUTCost = P.decode.program.cost af
     Cslib.Circuits.Circuit.mapInputs_program, Cslib.Circuits.Program.cost_mapInputs,
     Cslib.Circuits.Circuit.cost_wiring, Nat.zero_add, Nat.add_zero]
 
-/-- The plan's unranker is an affine+LUT circuit whose computed price is `P.cost`. -/
 theorem fast : ConcreteUFastXoro P.cost P.N 40 P.unrank := by
   refine ⟨P.radices, rfl,
     ⟨(Cslib.Circuits.Circuit.wiring _ guessWire).comp ((shearsInvCircuit P.steps).comp P.front)⟩,
@@ -869,14 +805,11 @@ def perm6 : Fin 40 ≃ Fin 40 := permOfList (completePerm 40 [23, 19, 25, 29, 39
 def valid6 (u : BitVec 6) : Bool :=
   !(u.getLsbD 0 && u.getLsbD 1) && !(u.getLsbD 2 && u.getLsbD 3) && !(u.getLsbD 4 && u.getLsbD 5)
 
-/-- Each pair of bits `valid6` constrains is one base-3 digit, so the decoder is pure wiring. -/
 lemma valid6_digitsFit (u : BitVec 6) (hu : valid6 u = true) :
     DigitsFit [3, 3, 3] fun l => u.getLsbD l := by
   simp only [valid6, Bool.and_eq_true] at hu
   exact ⟨digitFit_three _ hu.1.1, digitFit_three _ hu.1.2, digitFit_three _ hu.2, trivial⟩
 
-/-- The tri3 unranker: three base-3 digits wired onto the six constrained bits, 34 raw bits, and
-the five shears of `shears6`. -/
 def tri3Plan : SplitPlan where
   a := 6
   b := 34
@@ -943,7 +876,7 @@ def tri3Unranker : VerifiedUnrankerXoro tetraWitness (27 * 2 ^ 34) :=
         (valid6_digitsFit _ ((satisfiesPolytope_iff_valid6 out w).mp hw))
 
 set_option maxRecDepth 100000 in
-/-- The tri3 unranker costs 5 gates: one XOR per shear, and nothing for the wired digits. -/
+
 lemma tri3Plan_cost : tri3Plan.cost = 5 := by decide
 
 lemma tri3Unranker_fast : ConcreteUFastXoro 16 (27 * 2 ^ 34) 40 tri3Unranker.unrank :=
@@ -1028,8 +961,6 @@ lemma decomp38_sound : ∀ s : SeedPair, SatisfiesDecomp38 (From2NextLongs s) (t
     (carryDots_inTet s rel9a (hasCarry_eq_true.mp h9a))
     (carryDots_inTet s rel9b (hasCarry_eq_true.mp h9b))
 
-/-- The coupled shears. The `p := 36` step is gated by observation bit 0 (the value of `c9e0`):
-when that bit is set, the step also adds guess bits 1 and 28. -/
 def shears38 : List ShearStep :=
   -- phi5
   [ { p := 31, mask := 0x000820a081#40, obsMask := cert5.a2.obsMask }
@@ -1049,7 +980,6 @@ def shears38 : List ShearStep :=
   , { p := 39, mask := 0x0000001000#40 }
   , { p := 12, mask := 0x0#40, obsMask := 0x00000000000000000002000000000000#128 } ]
 
-/-- The coupled shears with the gate fixed to `b`: purely affine steps. -/
 def shears38At (b : Bool) : List ShearStep := shears38.map (·.specialize b)
 
 def phiEquiv38 (out : TwoOutputs) : BitVec 40 ≃ BitVec 40 :=
@@ -1059,7 +989,6 @@ lemma c9e0_eval (out : TwoOutputs) (w : BitVec 40) : c9e0.eval out w = (packOut2
   rw [show c9e0 = obsBit 0 from AffineBit.eq_of_fields, eval_obsBit]
   rfl
 
-/-- Fixing the gate to its actual value, `c9e0`, does not change the shears. -/
 lemma phiEquiv38_eq (out : TwoOutputs) :
     phiEquiv38 out = applyShears (shears38At (c9e0.eval out 0)) out := by
   refine applyShears_specialize _ _ _ fun s hs => ?_
@@ -1091,8 +1020,6 @@ lemma phiEquiv38_bit36 (out : TwoOutputs) (w : BitVec 40) :
 def perm14 : Fin 40 ≃ Fin 40 :=
   permOfList (completePerm 40 [24, 19, 25, 29, 39, 12, 36, 28, 18, 8, 23, 13, 31, 26])
 
-/-- The coupled14 unranker: four base-3 and two base-7 digits wired onto the fourteen
-constrained bits, 26 raw bits, and the gated shears. -/
 def coupled14Plan : SplitPlan where
   a := 14
   b := 26
@@ -1131,7 +1058,6 @@ lemma satisfiesDecomp38_iff_valid14 (out : TwoOutputs) (w : BitVec 40) :
   simp only [eval_guessBit, cert3, cert5, Bool.xor_false]
   rfl
 
-/-- Each block `valid14` constrains is one digit: four pairs in base 3, two triples in base 7. -/
 lemma valid14_digitsFit (u : BitVec 14) (hu : valid14 u = true) :
     DigitsFit [3, 3, 3, 3, 7, 7] fun l => u.getLsbD l := by
   simp only [valid14, Bool.and_eq_true] at hu
@@ -1140,7 +1066,7 @@ lemma valid14_digitsFit (u : BitVec 14) (hu : valid14 u = true) :
     digitFit_seven _ h4, digitFit_seven _ h5, trivial⟩
 
 set_option maxRecDepth 100000 in
-/-- The coupled14 unranker's price: the gated shears, and nothing for the wired digits. -/
+
 lemma coupled14Plan_cost : coupled14Plan.cost = 38 := by decide
 
 public theorem exists_unranker_coupled14 :
@@ -1191,7 +1117,6 @@ def perm18 : Fin 40 ≃ Fin 40 :=
   permOfList (completePerm 40
     [24, 19, 39, 12, 36, 28, 25, 29, 18, 8, 23, 13, 31, 26, 15, 33, 37, 38])
 
-
 def comp2Valid (o : BitVec 4) (u : BitVec 12) : Bool :=
   let v25 := u.getLsbD 0;  let v29 := u.getLsbD 1;  let v18 := u.getLsbD 2;  let v8  := u.getLsbD 3
   let v23 := u.getLsbD 4;  let v13 := u.getLsbD 5;  let v31 := u.getLsbD 6;  let v26 := u.getLsbD 7
@@ -1208,13 +1133,6 @@ def comp2Valid (o : BitVec 4) (u : BitVec 12) : Bool :=
   !((v15 ^^ v33) && (v33 ^^ v37) && (v33 ^^ o14)) &&
   !((v15 ^^ v33) && !(v38 ^^ o31) && (v15 ^^ v38))
 
-/-! ### The coupled18 decoder
-
-The first six decoded bits are three base-3 digits, wired as in tri3. The other twelve depend on
-four observation bits, so they come from lookup tables: row `o + 16 d` of table `j` holds bit `j`
-of the `d`-th completion valid for observation bits `o`. -/
-
-/-- The valid completions for each value of the four observation bits, computed once. -/
 def comp2Lists : List (List (BitVec 12)) :=
   (List.range 16).map fun o => filterList (comp2Valid (BitVec.ofNat 4 o))
 
@@ -1227,10 +1145,8 @@ def comp2Table (j : Fin 12) : BitVec (2 ^ 15) :=
 
 lemma digitWidth18 : digitWidth [3, 3, 3, 1311] = 17 := by decide
 
-/-- The observation bits `obs4` reads. -/
 def obs4Wire (i : Fin 4) : Fin 128 := ⟨[93, 110, 14, 31].getD i.val 0, by revert i; decide⟩
 
-/-- The table inputs: the four observation bits, then the eleven bits of the base-1311 digit. -/
 def sel18 (i : Fin 15) : Fin (128 + digitWidth [3, 3, 3, 1311]) :=
   if h : i.val < 4 then Fin.castAdd _ (obs4Wire ⟨i, h⟩)
   else Fin.natAdd 128 ⟨6 + (i.val - 4), by rw [digitWidth18]; omega⟩
@@ -1240,8 +1156,6 @@ def decode18 : LUTCircuit (128 + digitWidth [3, 3, 3, 1311]) (6 + 12) :=
       Fin.natAdd 128 ⟨j, by rw [digitWidth18]; omega⟩).append
     (lutLayer sel18 12 comp2Table)
 
-/-- The coupled18 unranker: digits `[3, 3, 3, 1311]` decoded by `decode18`, 22 raw bits, and the
-gated shears. -/
 def coupled18Plan : SplitPlan where
   a := 18
   b := 22
@@ -1271,8 +1185,6 @@ lemma satisfiesDecomp148_iff (out : TwoOutputs) (w : BitVec 40) :
   exact ⟨fun ⟨h01, h23, h45, h67, rest⟩ => ⟨h01, h45, h67, h23, rest⟩,
          fun ⟨h01, h45, h67, h23, rest⟩ => ⟨h01, h23, h45, h67, rest⟩⟩
 
-/-- Bit `k` of the table row read for an index is observation bit `k` for `k < 4`, then bit
-`k - 4` of the base-1311 digit. -/
 lemma bitsToNat_sel18 (out : TwoOutputs) (q : Fin [3, 3, 3, 1311].prod) (d : Nat) (hd : d < 2 ^ 11)
     (hq : ∀ l : Fin (digitWidth [3, 3, 3, 1311]), 6 ≤ l.val →
       digitBits [3, 3, 3, 1311] q l = d.testBit (l.val - 6)) :
@@ -1297,7 +1209,6 @@ lemma bitsToNat_sel18 (out : TwoOutputs) (q : Fin [3, 3, 3, 1311].prod) (d : Nat
       exact (Nat.testBit_lt_two_pow (Nat.lt_of_lt_of_le hd
         (Nat.pow_le_pow_right (by decide) (by omega)))).symm
 
-/-- Every bit pattern the coupled18 polytope allows is decoded from some index. -/
 lemma decode18_surj (hlen : ∀ o : BitVec 4, (filterList (comp2Valid o)).length ≤ 1311)
     (out : TwoOutputs) (u : BitVec 18) (h6 : valid6 (u.extractLsb' 0 6) = true)
     (h12 : comp2Valid (obs4 out) (u.extractLsb' 6 12) = true) :
@@ -1343,8 +1254,6 @@ lemma decode18_surj (hlen : ∀ o : BitVec 4, (filterList (comp2Valid o)).length
       BitVec.getLsbD_extractLsb']
     simp [show i - 6 < 12 by omega, show 6 + (i - 6) = i by omega]
 
-/-- The coupled18 unranker's price: the 38-gate shears plus the twelve lookup tables, each priced
-by its mux expansion. -/
 lemma coupled18Plan_cost : coupled18Plan.cost = 142855 := by native_decide
 
 public theorem exists_unranker_coupled18 :
