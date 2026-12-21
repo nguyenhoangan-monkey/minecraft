@@ -1,0 +1,22 @@
+Instead of testing seeds one by one, we partition the 64-bit space into 2^52 disjoint blocks of 4,096 seeds of the form:
+
+    x(j) = x0 ^ delta(j),    j = 0..4095
+    delta(j) = (j << 52) ^ (j << 22) ^ (j >> 8)   // = L30^-1(j << 52)
+
+  That single choice folds both SplitMix64 branches at once:
+
+  1. Left branch freezes & gets amortized across ~900 blocks:
+  Because delta(j) ^ (delta(j) >> 30) = j << 52, the bottom 52 bits of a = L30(x) — and therefore the bottom 52 bits of b = a * M1 — are 100% constant across all 4,096 seeds in a block. After L27 and * M2, the bottom 56 bits d[0..55]
+  only depend on a single 31-bit block constant u0 plus a 4-bit wrap phase (which collapses from 256 -> 22 exact phases). Grouping blocks that share (u_adj >> 12, phase) lets ~900 blocks reuse one shared 4,096-entry Left table (~4.5
+  Left ops per block).
+  2. Right branch (x + kGolden) collapses 4,096 seeds into 381.22 classes (10.744× fewer evals):
+  In delta(j), there are two huge 18-bit zero gaps (bits 4..21 and bits 34..51). Splitting those gaps into 9 exact carry rectangles locks down how + kGolden carries cross them. Then in A = X ^ (X >> 30), bits 22..33 and bits 52..63 of X
+  were both XORed with the same 12-bit j — so whenever carries agree, j ^ j = 0 cancels out. Across all 4,096 values of j, the relevant Right-branch bits (and therefore the bottom 26 bits D[0..25], including 1 linear parity bit) take an
+  exact global average of only 381.22 unique values instead of 4,096.
+  3. Meet-in-the-middle joins all 4,096 seeds with 1-bit lookups:
+  Push the 64 GF(2) constraints backward through the linear final L31, then Gaussian-eliminate the 8 + 38 = 46 unknown upper bits of (d, D). That leaves 18 exact linear equations that split cleanly into:
+  Tag_left(l) == Tag_right(class) ^ Tag_base(x0)
+  We build the shared 4,096 Left tags once into a 32 KB bitset in GPU shared memory, then only evaluate and probe the ~381 Right classes (1 bit test each; ~2% hit the tiny L2 hash table to recover j, check if j belongs to that class,
+  and run full 64-row verification).
+
+  So the 4,096-seed block shrinks to ~381 cheap Right probes + ~4.5 amortized Left ops (10.744× less math), and keeping the bitset/hash table in SMEM/L2 keeps each probe faster than a brute-force step (~15× total speedup on RTX 4090).
