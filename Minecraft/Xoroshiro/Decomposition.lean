@@ -742,7 +742,7 @@ end SplitPlan
 
 /-! ## Data-Driven Coupled Tetrahedron Certificates -/
 
-lemma tetraCirc_of_guesses (p : List Nat → Bool)
+lemma tetraCirc_of_guesses (p : List (Fin 768) → Bool)
     (h : p [1, 15, 17, 19, 51, 65, 100, 111, 143, 160, 161, 167, 177, 178, 192, 206, 208, 210, 232,
       233, 235, 250, 252, 268, 269, 270, 285, 302, 320, 334, 351, 367, 369, 526, 544, 594, 624,
       654, 671, 689] = true) : p tetraCirc.guesses = true :=
@@ -753,11 +753,11 @@ structure TetPoint where
   u1 : Bool
   u2 : Bool
 
-def carryDots (rel : CarryRel) (x : BitVec xoroshiroSystem.nCols) : TetPoint :=
+def carryDots (rel : CarryRel 768) (x : BitVec xoroshiroSystem.nCols) : TetPoint :=
   let (r0, r1, r2) := carryShiftedRows rel
   ⟨gf2InnerProduct r0 x, gf2InnerProduct r1 x, gf2InnerProduct r2 x⟩
 
-lemma carryDots_inTet (s : SeedPair) (rel : CarryRel) (hmem : rel ∈ xoroshiroSystem.carries) :
+lemma carryDots_inTet (s : SeedPair) (rel : CarryRel 768) (hmem : rel ∈ xoroshiroSystem.carries) :
     let u := carryDots rel (xoroshiroModel.basisOf s)
     inTetrahedron u.u0 u.u1 u.u2 = true :=
   carryShiftedRows_inTetrahedron s rel hmem
@@ -771,22 +771,22 @@ def dot6 (m : BitVec 6) (u v : TetPoint) : Bool :=
   (m.getLsbD 0 && u.u0) ^^ (m.getLsbD 1 && u.u1) ^^ (m.getLsbD 2 && u.u2) ^^
   (m.getLsbD 3 && v.u0) ^^ (m.getLsbD 4 && v.u1) ^^ (m.getLsbD 5 && v.u2)
 
-def combine6 (m : BitVec 6) (r1 r2 : CarryRel) : BitVec xoroshiroSystem.nCols :=
+def combine6 (m : BitVec 6) (r1 r2 : CarryRel 768) : BitVec xoroshiroSystem.nCols :=
   let (u0, u1, u2) := carryShiftedRows r1
   let (v0, v1, v2) := carryShiftedRows r2
   (if m.getLsbD 0 then u0 else 0) ^^^ (if m.getLsbD 1 then u1 else 0) ^^^
   (if m.getLsbD 2 then u2 else 0) ^^^ (if m.getLsbD 3 then v0 else 0) ^^^
   (if m.getLsbD 4 then v1 else 0) ^^^ (if m.getLsbD 5 then v2 else 0)
 
-lemma gf2Dot_combine6 (m : BitVec 6) (r1 r2 : CarryRel) (x : BitVec xoroshiroSystem.nCols) :
+lemma gf2Dot_combine6 (m : BitVec 6) (r1 r2 : CarryRel 768) (x : BitVec xoroshiroSystem.nCols) :
     gf2InnerProduct (combine6 m r1 r2) x = dot6 m (carryDots r1 x) (carryDots r2 x) := by
   have hite (b : Bool) (r : BitVec xoroshiroSystem.nCols) :
       gf2InnerProduct (if b then r else 0) x = (b && gf2InnerProduct r x) := by cases b <;> simp
   simp only [combine6, dot6, carryDots, gf2Dot_xor, hite]
 
 public structure TripleCert where
-  rel1 : CarryRel
-  rel2 : CarryRel
+  rel1 : CarryRel 768
+  rel2 : CarryRel 768
   a1 : AffineBit 40
   a2 : AffineBit 40
   a3 : AffineBit 40
@@ -797,7 +797,7 @@ public structure TripleCert where
   m2 : BitVec 6
   m3 : BitVec 6
 
-public def TripleCert.check (gs : List Nat) (c : TripleCert) : Bool :=
+public def TripleCert.check (gs : List (Fin 768)) (c : TripleCert) : Bool :=
   hasCarry xoroshiroSystem.carries c.rel1 &&
   hasCarry xoroshiroSystem.carries c.rel2 &&
   decide (∀ u0 u1 u2 v0 v1 v2 : Bool,
@@ -952,7 +952,7 @@ lemma tri3Unranker_fast : ConcreteUFastXoro 16 (27 * 2 ^ 34) 40 tri3Unranker.unr
 public theorem exists_fastTetraUnranker :
     ∃ (UFast : UnrankerXoro) (N : Nat),
       0 < N ∧ N < 2 ^ 40 ∧
-      ∃ (k : Nat) (circ : Circuit) (h : circ.check xoroshiroSystem = true)
+      ∃ (k : Nat) (circ : Circuit 768) (h : circ.check xoroshiroSystem = true)
         (hk : circ.guesses.length = k)
         (cs : List (TetrahedronConstraint k))
         (U : VerifiedUnrankerXoro (hk ▸ makeXoroSolution circ h).witness N),
@@ -1001,9 +1001,9 @@ def SatisfiesDecomp38 (out : TwoOutputs) (w : BitVec 40) : Prop :=
 
 set_option maxRecDepth 100000 in
 lemma decomp38_sound : ∀ s : SeedPair, SatisfiesDecomp38 (From2NextLongs s) (tetraWitness s) := by
-  let rel9a : CarryRel := .carry3 400 383 16 399
-  let rel9b : CarryRel := .carry2 640 623 128
-  let checkCoupledDecomp38 (gs : List Nat) : Bool :=
+  let rel9a : CarryRel 768 := .carry3 400 383 16 399
+  let rel9b : CarryRel 768 := .carry2 640 623 128
+  let checkCoupledDecomp38 (gs : List (Fin 768)) : Bool :=
     hasCarry xoroshiroSystem.carries rel9a &&
     hasCarry xoroshiroSystem.carries rel9b &&
     (affineToRowVec gs c9e0 == combine6 0b011000#6 rel9a rel9b) &&
@@ -1162,10 +1162,10 @@ lemma pb38_eval (a : AffineBit 40)
   phiEquiv38_lin a (pb38 a) (fun | false => rfl | true => h) out w
 
 def certs148 : List TripleCert :=
-  let rel3b : CarryRel := .carry3 413 332 29 412
-  let rel5a : CarryRel := .carry3 285 29 93 284
-  let rel142 : CarryRel := .carry3 526 142 206 525
-  let rel206 : CarryRel := .carry3 654 637 142 653
+  let rel3b : CarryRel 768 := .carry3 413 332 29 412
+  let rel5a : CarryRel 768 := .carry3 285 29 93 284
+  let rel142 : CarryRel 768 := .carry3 526 142 206 525
+  let rel206 : CarryRel 768 := .carry3 654 637 142 653
   let c5 := pb38 (guessBit 13)
   let c6 := pb38 (guessBit 15 ^^^ guessBit 33)
   [ { rel1 := rel5a,  rel2 := rel3b,  a1 := c5, a2 := pb38 (guessBit 8 ^^^ guessBit 23 ^^^ guessBit 13 ^^^ guessBit 26 ^^^ obsBit 93 ^^^ obsBit 110), a3 := pb38 (guessBit 13 ^^^ guessBit 26 ^^^ obsBit 93 ^^^ obsBit 110), n1 := true, m1 := 0b000011#6, m2 := 0b010001#6, m3 := 0b101001#6 }

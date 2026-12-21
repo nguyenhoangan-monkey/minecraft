@@ -611,7 +611,7 @@ public structure prngToBitReconstructor (sys : ArxGf2System) {In Out : Type} (f 
 
 @[expose] public def prngToBitReconstructor.make
     {sys : ArxGf2System} {In Out : Type} {f : In → Out}
-    (model : prngToBitReconstructor sys f) (c : Circuit) (h : c.check sys = true) :
+    (model : prngToBitReconstructor sys f) (c : Circuit sys.nRows) (h : c.check sys = true) :
     GuessInversion f (BitVec c.guesses.length) where
   reconstruct y g := model.packTarget (c.evalBool sys (model.extractObs y) g)
   witness x       := packTrace (sys.evalRow (model.basisOf x)) c.guesses
@@ -634,7 +634,7 @@ public structure VerifiedUnranker (f : State → Obs) {k : Nat} (witness : State
 @[expose] public def ast (sys : ArxGf2System) {f : State → Obs}
     (model : prngToBitReconstructor sys f) : perGuessCostClass State Obs :=
   fun N decode =>
-    ∃ (circ : Circuit) (h : circ.check sys = true)
+    ∃ (circ : Circuit sys.nRows) (h : circ.check sys = true)
       (hN : 2 ^ circ.guesses.length = N),
       decode = fun out g =>
         (model.make circ h).reconstruct out (BitVec.ofFin (g.cast hN.symm))
@@ -650,7 +650,7 @@ circ with k guessed bits.
     (model : prngToBitReconstructor sys f) (UFast : UnrankerClass Obs) :
     perGuessCostClass State Obs :=
   fun N decode =>
-    ∃ (k : Nat) (circ : Circuit) (h : circ.check sys = true)
+    ∃ (k : Nat) (circ : Circuit sys.nRows) (h : circ.check sys = true)
       (hk : circ.guesses.length = k)
       (unrank : Obs → Fin N → BitVec k),
       UFast N k unrank ∧
@@ -660,7 +660,7 @@ circ with k guessed bits.
 variable {sys : ArxGf2System} {f : State → Obs}
 
 public theorem haveToGuessXTimes_of_checkedCircuit (model : prngToBitReconstructor sys f)
-    (circ : Circuit) (h : circ.check sys = true) :
+    (circ : Circuit sys.nRows) (h : circ.check sys = true) :
     HaveToGuessXTimes f (ast sys model) (2 ^ circ.guesses.length) := by
   let sol := model.make circ h
   exact ⟨{
@@ -688,7 +688,7 @@ class that accepts this decoder therefore gets the bound.
 -/
 theorem haveToGuessXTimes_of_unrankedDecoder (model : prngToBitReconstructor sys f)
     {Fast : perGuessCostClass State Obs} {N k : Nat}
-    (circ : Circuit) (h : circ.check sys = true)
+    (circ : Circuit sys.nRows) (h : circ.check sys = true)
     (hk : circ.guesses.length = k)
     (U : VerifiedUnranker f (hk ▸ model.make circ h).witness N)
     (hfast : Fast N fun out g => (hk ▸ model.make circ h).reconstruct out (U.unrank out g)) :
@@ -703,7 +703,7 @@ theorem haveToGuessXTimes_of_unrankedDecoder (model : prngToBitReconstructor sys
 
 public theorem haveToGuessXTimes_of_verifiedUnranker (model : prngToBitReconstructor sys f)
     {UFast : UnrankerClass Obs} {N k : Nat}
-    (circ : Circuit) (h : circ.check sys = true)
+    (circ : Circuit sys.nRows) (h : circ.check sys = true)
     (hk : circ.guesses.length = k)
     (U : VerifiedUnranker f (hk ▸ model.make circ h).witness N)
     (hfast : UFast N k U.unrank) :

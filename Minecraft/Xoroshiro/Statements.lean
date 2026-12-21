@@ -82,7 +82,7 @@ An explicit 40-bit mask synthesizes a checked circuit of guess length 40,
 establishing the 40-bit baseline without exposing the concrete circuit as a `def`.
 -/
 theorem exists_40bit_circuit :
-    ∃ circ : Circuit, circ.check xoroshiroSystem = true ∧ circ.guesses.length = 40 := by
+    ∃ circ : Circuit 768, circ.check xoroshiroSystem = true ∧ circ.guesses.length = 40 := by
   let mask : BitVec 768 :=
     0x0008000000080000#64 ++  -- S1_lo
     0x0000801200000002#64 ++  -- S1_hi
@@ -96,7 +96,7 @@ theorem exists_40bit_circuit :
     0x0001000000040000#64 ++  -- S2_is
     0x0002000080004000#64 ++  -- S2_cb
     0xffffffffffffffff#64    -- S2_out
-  let circOpt : Option Circuit := (synthCircuitFromMask mask).toOption
+  let circOpt : Option (Circuit 768) := (synthCircuitFromMask mask).toOption
   have hvalid :
       (circOpt.any fun c => c.check xoroshiroSystem && c.guesses.length == 40) = true := by
     native_decide
@@ -159,12 +159,12 @@ public theorem mask_sufficiency_conjecture (k : Nat) :
     ((∃ mask : BitVec 768,
       SolvesNamedIndices xoroshiroSystem (guessesFromMask mask) ∧
       (guessesFromMask mask).length ≤ k) ↔
-    (∃ circ : Circuit,
+    (∃ circ : Circuit 768,
       circ.check xoroshiroSystem = true ∧ circ.guesses.length ≤ k)) :=
   xoroshiroMaskSufficiency k
 
 public theorem pruned_sub40_hook_conjecture (UFast : UnrankerXoro)
-    (circ : Circuit) (h : circ.check xoroshiroSystem = true)
+    (circ : Circuit 768) (h : circ.check xoroshiroSystem = true)
     (hk : circ.guesses.length = 40)
     (U : VerifiedUnrankerXoro (hk ▸ makeXoroSolution circ h).witness (2 ^ 39))
     (hfast : UFast (2 ^ 39) 40 U.unrank) :
@@ -175,7 +175,7 @@ public theorem pruned_sub40_hook_conjecture (UFast : UnrankerXoro)
 
 public theorem pruned_hook_any_volume_conjecture (UFast : UnrankerXoro)
     (N k : Nat) [NeZero N]
-    (circ : Circuit) (h : circ.check xoroshiroSystem = true)
+    (circ : Circuit 768) (h : circ.check xoroshiroSystem = true)
     (hk : circ.guesses.length = k)
     (U : VerifiedUnrankerXoro (hk ▸ makeXoroSolution circ h).witness N)
     (hfast : UFast N k U.unrank) :
@@ -199,7 +199,7 @@ affine span of `(TwoOutputs, w)` such that every true 128-bit seed witness satis
 (100% seed coverage — zero eligible seeds dropped).
 -/
 public theorem relaxation_soundness_conjecture :
-    ∃ (k : Nat) (circ : Circuit) (h : circ.check xoroshiroSystem = true)
+    ∃ (k : Nat) (circ : Circuit 768) (h : circ.check xoroshiroSystem = true)
       (hk : circ.guesses.length = k) (cs : List (TetrahedronConstraint k)),
       ∀ s : SeedPair,
         satisfiesPolytope cs (From2NextLongs s)
@@ -216,7 +216,7 @@ public theorem worst_case_volume_conjecture :
 public theorem fast_tetra_unranker_conjecture :
     ∃ (UFast : UnrankerXoro) (N : Nat),
       0 < N ∧ N < 2 ^ 40 ∧
-      ∃ (k : Nat) (circ : Circuit) (h : circ.check xoroshiroSystem = true)
+      ∃ (k : Nat) (circ : Circuit 768) (h : circ.check xoroshiroSystem = true)
         (hk : circ.guesses.length = k)
         (cs : List (TetrahedronConstraint k))
         (U : VerifiedUnrankerXoro (hk ▸ makeXoroSolution circ h).witness N),
@@ -245,17 +245,8 @@ lemma of_unranker {maxGates N : Nat} [NeZero N]
 
 /-! ## Certified `(maxGates, N)` Decompositions -/
 
-lemma tri3 : JohnSeedBound (ConcreteUFastXoro 16) ((27 * 2 ^ 34 : Nat) : ℝ) :=
-  have : NeZero (27 * 2 ^ 34) := ⟨by decide⟩
+lemma tri3 : JohnSeedBound (ConcreteUFastXoro 16) (27 * 2 ^ 34 : Nat) :=
   of_unranker exists_unranker_tri3
-
-lemma coupled14 : JohnSeedBound (ConcreteUFastXoro 38) ((3969 * 2 ^ 26 : Nat) : ℝ) :=
-  have : NeZero (3969 * 2 ^ 26) := ⟨by decide⟩
-  of_unranker exists_unranker_coupled14
-
-lemma coupled18 : JohnSeedBound (ConcreteUFastXoro 142855) ((27 * 1311 * 2 ^ 22 : Nat) : ℝ) :=
-  have : NeZero (27 * 1311 * 2 ^ 22) := ⟨by decide⟩
-  of_unranker exists_unranker_coupled18
 
 public theorem john_seed_2pow39_proof :
     ∃ UFast : UnrankerXoro,
@@ -263,11 +254,17 @@ public theorem john_seed_2pow39_proof :
       JohnSeedBound UFast (2 ^ 39) :=
   john_seed_theorem (tri3.mono (by positivity) (by norm_num))
 
+lemma coupled14 : JohnSeedBound (ConcreteUFastXoro 38) (3969 * 2 ^ 26 : Nat) :=
+  of_unranker exists_unranker_coupled14
+
 public theorem john_seed_2pow38_proof :
     ∃ UFast : UnrankerXoro,
       ConcreteCostClass UFast 38 ∧
       JohnSeedBound UFast (2 ^ 38) :=
   john_seed_theorem (coupled14.mono (by positivity) (by norm_num))
+
+lemma coupled18 : JohnSeedBound (ConcreteUFastXoro 142855) (27 * 1311 * 2 ^ 22 : Nat) :=
+  of_unranker exists_unranker_coupled18
 
 public theorem john_seed_almost37_proof :
     ∃ UFast : UnrankerXoro,

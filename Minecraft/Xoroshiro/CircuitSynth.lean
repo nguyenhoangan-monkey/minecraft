@@ -169,11 +169,13 @@ def reduceByPivots (pivCols pivWork pivComb : Array Nat) (vec comb : Nat) : Nat 
       comb := comb ^^^ pivComb.getD p 0
   return (vec, comb)
 
-structure DepRow where
-  row : Nat
+def toFinList (n : Nat) (xs : List Nat) : List (Fin n) :=
+  xs.filterMap fun x => if h : x < n then some ⟨x, h⟩ else none
+
+structure DepRow (nRows : Nat) where
+  row : Fin nRows
   rep : Nat
   weight : Nat
-deriving Inhabited
 
 structure Echelon where
   known : Array Bool
@@ -199,11 +201,11 @@ def Echelon.addNull (ech : Echelon) (vec : Nat) : Echelon :=
     nullBasis := ech.nullBasis.push vec
     light := insertLight ech.light vec (popcountNat vec) }
 
-def Echelon.absorbRow (ech : Echelon) (sys : ArxGf2System) (r : Nat) : Echelon := Id.run do
-  if !(r < sys.nRows && !ech.known.getD r false) then
+def Echelon.absorbRow (ech : Echelon) (sys : ArxGf2System) (r : Fin sys.nRows) : Echelon := Id.run do
+  if ech.known.getD r.val false then
     return ech
-  let ech := ech.noteKnown r
-  let (v, c) := reduceByPivots ech.pivCols ech.pivWork ech.pivComb (sys.row r).toNat (1 <<< r)
+  let ech := ech.noteKnown r.val
+  let (v, c) := reduceByPivots ech.pivCols ech.pivWork ech.pivComb (sys.row r).toNat (1 <<< r.val)
   if v == 0 then
     return ech.addNull c
   else
@@ -212,92 +214,90 @@ def Echelon.absorbRow (ech : Echelon) (sys : ArxGf2System) (r : Nat) : Echelon :
       pivWork := ech.pivWork.push v
       pivComb := ech.pivComb.push c }
 
-def echelonOfObsAndGuesses (sys : ArxGf2System) (guesses : List Nat) : Echelon := Id.run do
+def echelonOfObsAndGuesses (sys : ArxGf2System) (guesses : List (Fin sys.nRows)) : Echelon := Id.run do
   let mut ech := Echelon.empty sys.nRows
   for r in sys.obs ++ guesses do
     ech := ech.absorbRow sys r
   return ech
 
-structure Residual where
+structure Residual (nRows : Nat) where
   remWork : Array Nat
   remComb : Array Nat
-  unknowns : Array Nat
-  depRows : Array DepRow
+  unknowns : Array (Fin nRows)
+  depRows : Array (DepRow nRows)
 
-def residualAgainstInitialPivots (sys : ArxGf2System) (ech : Echelon) : Residual := Id.run do
+def residualAgainstInitialPivots (sys : ArxGf2System) (ech : Echelon) :
+    Residual sys.nRows := Id.run do
   let mut remWork := Array.replicate sys.nRows 0
   let mut remComb := Array.replicate sys.nRows 0
-  let mut unknowns : Array Nat := #[]
-  let mut depRows : Array DepRow := #[]
-  for r in [:sys.nRows] do
-    if !ech.known.getD r false then
-      let (v, c) := reduceByPivots ech.pivCols ech.pivWork ech.pivComb (sys.row r).toNat 0
-      if v == 0 then
-        let (rep, w) := lightestCosetRep c ech.nullBasis ech.light
-        depRows := depRows.push { row := r, rep, weight := w }
-      else
-        remWork := remWork.setIfInBounds r v
-        remComb := remComb.setIfInBounds r c
-        unknowns := unknowns.push r
+  let mut unknowns : Array (Fin sys.nRows) := #[]
+  let mut depRows : Array (DepRow sys.nRows) := #[]
+  for i in [:sys.nRows] do
+    if h : i < sys.nRows then
+      let r : Fin sys.nRows := ⟨i, h⟩
+      if !ech.known.getD i false then
+        let (v, c) := reduceByPivots ech.pivCols ech.pivWork ech.pivComb (sys.row r).toNat 0
+        if v == 0 then
+          let (rep, w) := lightestCosetRep c ech.nullBasis ech.light
+          depRows := depRows.push { row := r, rep, weight := w }
+        else
+          remWork := remWork.setIfInBounds i v
+          remComb := remComb.setIfInBounds i c
+          unknowns := unknowns.push r
   return { remWork, remComb, unknowns, depRows }
 
-def pickLightestDep (depRows : Array DepRow) : Nat × DepRow := Id.run do
+def pickLightestDep {nRows : Nat} (depRows : Array (DepRow nRows)) :
+    Option (Nat × DepRow nRows) := Id.run do
+  let some first := depRows[0]? | return none
   let mut bestIdx : Nat := 0
-  let mut best := depRows.getD 0 default
+  let mut best := first
   for i in [1 : depRows.size] do
-    let e := depRows.getD i default
-    if e.weight < best.weight || (e.weight == best.weight && e.row < best.row) then
-      bestIdx := i
-      best := e
-  return (bestIdx, best)
+    if let some e := depRows[i]? then
+      if e.weight < best.weight || (e.weight == best.weight && e.row.val < best.row.val) then
+        bestIdx := i
+        best := e
+  return some (bestIdx, best)
 
-def removeDep (depRows : Array DepRow) (idx : Nat) : Array DepRow :=
-  let lastIdx := depRows.size - 1
-  let depRows :=
-    if idx != lastIdx then depRows.setIfInBounds idx (depRows.getD lastIdx default) else depRows
-  depRows.pop
+def removeDep {α : Type} (depRows : Array α) (idx : Nat) : Array α :=
+  (depRows.swapIfInBounds idx (depRows.size - 1)).pop
 
-def refineDepRows (depRows : Array DepRow) (newNull : Nat)
-    (nullBasis : Array Nat) (light : Array (Nat × Nat)) : Array DepRow := Id.run do
-  let mut depRows := depRows
-  for i in [:depRows.size] do
-    let dep := depRows.getD i default
+def refineDepRows {nRows : Nat} (depRows : Array (DepRow nRows)) (newNull : Nat)
+    (nullBasis : Array Nat) (light : Array (Nat × Nat)) : Array (DepRow nRows) :=
+  depRows.map fun dep =>
     let (rep, w) := refineRep dep.rep dep.weight newNull nullBasis light
-    if w < dep.weight then
-      depRows := depRows.setIfInBounds i { dep with rep, weight := w }
-  return depRows
+    if w < dep.weight then { dep with rep, weight := w } else dep
 
-def commitXorDep (ech : Echelon) (depRows : Array DepRow) (dep : DepRow) :
-    Echelon × Array DepRow × CircuitStep :=
-  let step : CircuitStep := .xor dep.row (bitsOfNat dep.rep)
-  let ech := ech.noteKnown dep.row
+def commitXorDep {nRows : Nat} (ech : Echelon) (depRows : Array (DepRow nRows))
+    (dep : DepRow nRows) : Echelon × Array (DepRow nRows) × CircuitStep nRows :=
+  let step : CircuitStep nRows := .xor dep.row (toFinList nRows (bitsOfNat dep.rep))
+  let ech := ech.noteKnown dep.row.val
   -- Sparse nullspace generator `rep ^^^ (1 <<< dst)` (weight `w + 1`)
-  let newNull := dep.rep ^^^ (1 <<< dep.row)
+  let newNull := dep.rep ^^^ (1 <<< dep.row.val)
   let nullBasis := ech.nullBasis.push newNull
   let light := insertLight ech.light newNull (dep.weight + 1)
   let ech := { ech with nullBasis, light }
   (ech, refineDepRows depRows newNull nullBasis light, step)
 
-inductive CarryFate where
+inductive CarryFate (nRows : Nat) where
   | discard
-  | ready (step : CircuitStep) (dst : Nat)
+  | ready (step : CircuitStep nRows) (dst : Nat)
   | blocked
 
-def carryFate (known : Array Bool) : CarryRel → CarryFate
+def carryFate {nRows : Nat} (known : Array Bool) : CarryRel nRows → CarryFate nRows
   | .carry2 d x y =>
-    if known.getD d false then .discard
-    else if known.getD x false && known.getD y false then .ready (.carry2 d x y) d
+    if known.getD d.val false then .discard
+    else if known.getD x.val false && known.getD y.val false then .ready (.carry2 d x y) d.val
     else .blocked
   | .carry3 d x y cin =>
-    if known.getD d false then .discard
-    else if known.getD x false && known.getD y false && known.getD cin false then
-      .ready (.carry3 d x y cin) d
+    if known.getD d.val false then .discard
+    else if known.getD x.val false && known.getD y.val false && known.getD cin.val false then
+      .ready (.carry3 d x y cin) d.val
     else .blocked
 
-def fireFirstCarry (known : Array Bool) (carries : Array CarryRel) :
-    Option (CircuitStep × Nat) × Array CarryRel := Id.run do
-  let mut fired : Option (CircuitStep × Nat) := none
-  let mut kept : Array CarryRel := #[]
+def fireFirstCarry {nRows : Nat} (known : Array Bool) (carries : Array (CarryRel nRows)) :
+    Option (CircuitStep nRows × Nat) × Array (CarryRel nRows) := Id.run do
+  let mut fired : Option (CircuitStep nRows × Nat) := none
+  let mut kept : Array (CarryRel nRows) := #[]
   for rel in carries do
     match fired with
     | some _ => kept := kept.push rel
@@ -308,42 +308,43 @@ def fireFirstCarry (known : Array Bool) (carries : Array CarryRel) :
       | .blocked => kept := kept.push rel
   return (fired, kept)
 
-def eliminateColumn (ech : Echelon) (rem : Residual) (dst pivV pivC : Nat) :
-    Echelon × Residual := Id.run do
+def eliminateColumn {nRows : Nat} (ech : Echelon) (rem : Residual nRows)
+    (dst pivV pivC : Nat) : Echelon × Residual nRows := Id.run do
   if pivV == 0 then
     return (ech.addNull pivC, rem)
   let col := ctzNat pivV
   let mut depRows := rem.depRows
   let mut remWork := rem.remWork
   let mut remComb := rem.remComb
-  let mut unknowns : Array Nat := #[]
+  let mut unknowns : Array (Fin nRows) := #[]
   for u in rem.unknowns do
-    if u != dst then
-      let v := remWork.getD u 0
+    if u.val != dst then
+      let v := remWork.getD u.val 0
       if v.testBit col then
         let v' := v ^^^ pivV
-        let c' := remComb.getD u 0 ^^^ pivC
+        let c' := remComb.getD u.val 0 ^^^ pivC
         if v' == 0 then
           let (rep, w) := lightestCosetRep c' ech.nullBasis ech.light
           depRows := depRows.push { row := u, rep, weight := w }
         else
-          remWork := remWork.setIfInBounds u v'
-          remComb := remComb.setIfInBounds u c'
+          remWork := remWork.setIfInBounds u.val v'
+          remComb := remComb.setIfInBounds u.val c'
           unknowns := unknowns.push u
       else
         unknowns := unknowns.push u
   return (ech, { remWork, remComb, unknowns, depRows })
 
-def commitCarry (ech : Echelon) (rem : Residual) (dst : Nat) : Echelon × Residual :=
+def commitCarry {nRows : Nat} (ech : Echelon) (rem : Residual nRows) (dst : Nat) :
+    Echelon × Residual nRows :=
   let ech := ech.noteKnown dst
   let pivV := rem.remWork.getD dst 0
   let pivC := rem.remComb.getD dst 0 ^^^ (1 <<< dst)
   eliminateColumn ech rem dst pivV pivC
 
-def deriveStep (ech : Echelon) (rem : Residual) (carries : Array CarryRel) :
-    Option (Echelon × Residual × Array CarryRel × CircuitStep) := Id.run do
-  if !rem.depRows.isEmpty then
-    let (idx, dep) := pickLightestDep rem.depRows
+def deriveStep {nRows : Nat} (ech : Echelon) (rem : Residual nRows)
+    (carries : Array (CarryRel nRows)) :
+    Option (Echelon × Residual nRows × Array (CarryRel nRows) × CircuitStep nRows) := Id.run do
+  if let some (idx, dep) := pickLightestDep rem.depRows then
     let (ech, depRows, step) := commitXorDep ech (removeDep rem.depRows idx) dep
     return some (ech, { rem with depRows }, carries, step)
   let (fired, carries) := fireFirstCarry ech.known carries
@@ -353,12 +354,12 @@ def deriveStep (ech : Echelon) (rem : Residual) (carries : Array CarryRel) :
     let (ech, rem) := commitCarry ech rem dst
     return some (ech, rem, carries, step)
 
-def deriveSteps (initEch : Echelon) (initRem : Residual) (initCarries : Array CarryRel)
-    (nRows : Nat) : Echelon × Array CircuitStep := Id.run do
+def deriveSteps {nRows : Nat} (initEch : Echelon) (initRem : Residual nRows)
+    (initCarries : Array (CarryRel nRows)) : Echelon × Array (CircuitStep nRows) := Id.run do
   let mut ech := initEch
   let mut rem := initRem
   let mut carries := initCarries
-  let mut steps : Array CircuitStep := #[]
+  let mut steps : Array (CircuitStep nRows) := #[]
   for _ in [:nRows] do
     match deriveStep ech rem carries with
     | none => break
@@ -369,24 +370,26 @@ def deriveSteps (initEch : Echelon) (initRem : Residual) (initCarries : Array Ca
       steps := steps.push step
   return (ech, steps)
 
-def pruneBackwardFromTargets (nRows : Nat) (targets : List Nat) (steps : Array CircuitStep) : List CircuitStep := Id.run do
+def pruneBackwardFromTargets {nRows : Nat} (targets : List (Fin nRows))
+    (steps : Array (CircuitStep nRows)) : List (CircuitStep nRows) := Id.run do
   let mut live := Array.replicate nRows false
   for r in targets do
-    live := live.setIfInBounds r true
-  let mut pruned : List CircuitStep := []
+    live := live.setIfInBounds r.val true
+  let mut pruned : List (CircuitStep nRows) := []
   for s in steps.reverse do
-    if live.getD s.dst false then
+    if live.getD s.dst.val false then
       pruned := s :: pruned
       for src in s.inputs do
-        live := live.setIfInBounds src true
+        live := live.setIfInBounds src.val true
   return pruned
 
-public def synthesizeCircuit (sys : ArxGf2System) (guesses : List Nat) :
-    Except String Circuit := Id.run do
+
+public def synthesizeCircuit (sys : ArxGf2System) (guesses : List (Fin sys.nRows)) :
+    Except String (Circuit sys.nRows) := Id.run do
   let ech := echelonOfObsAndGuesses sys guesses
   let rem := residualAgainstInitialPivots sys ech
-  let (ech, steps) := deriveSteps ech rem sys.carries.toArray sys.nRows
-  let missing := sys.targets.filter (fun r => !ech.known.getD r false)
+  let (ech, steps) := deriveSteps ech rem sys.carries.toArray
+  let missing := sys.targets.filter (fun r => !ech.known.getD r.val false)
   if !missing.isEmpty then
     return .error s!"Incomplete derivation; missing {missing.length} target bits (first: {missing.take 8})"
-  return .ok { guesses, steps := pruneBackwardFromTargets sys.nRows sys.targets steps }
+  return .ok { guesses, steps := pruneBackwardFromTargets sys.targets steps }
