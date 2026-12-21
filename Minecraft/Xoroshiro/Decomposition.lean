@@ -57,6 +57,21 @@ lemma AffineBit.eval_xor (a b : AffineBit 40) (out : TwoOutputs) (w : GuessBits)
 @[expose] public def guessBit (i : Fin 40) : AffineBit 40 := mkBit (BitVec.twoPow 40 i.1)
 def negBit (a : AffineBit 40) : AffineBit 40 := { a with const := !a.const }
 
+def AffineBit.clearPivot (a : AffineBit 40) (p : Fin 40) : AffineBit 40 :=
+  { a with guessMask := a.guessMask &&& (BitVec.allOnes 40 ^^^ BitVec.twoPow 40 p.1) }
+
+lemma AffineBit.getLsbD_clearPivot (a : AffineBit 40) (p : Fin 40) :
+    (a.clearPivot p).guessMask.getLsbD p.1 = false := by
+  simp only [AffineBit.clearPivot]
+  rw [BitVec.getLsbD_and, BitVec.getLsbD_xor, BitVec.getLsbD_allOnes]
+  simp [p.isLt]
+
+lemma AffineBit.eval_zeroGuess (a : AffineBit 40) (out : TwoOutputs) :
+    a.eval out 0#40 = (gf2InnerProduct a.obsMask (packOut2 out) ^^ a.const) := by
+  unfold AffineBit.eval
+  rw [gf2Dot_comm a.guessMask, gf2Dot_zero]
+  cases a.const <;> simp
+
 lemma eval_obsBit (i : Fin 128) (out : TwoOutputs) (w : GuessBits) :
     (obsBit i).eval out w = (packOut2 out).getLsbD i.1 := by
   simp [obsBit, mkBit, AffineBit.eval, gf2Dot_unit _ i]
@@ -183,13 +198,17 @@ lemma ne_of_mem_maskTerms {n : Nat} {m : BitVec n} {i j : Fin n} (hi : i ∈ mas
 
 public structure ShearStep where
   p : Fin 40
-  mask : GuessBits
-  obsMask : BitVec 128 := 0#128
-  const : Bool := false
-  hzero : mask.getLsbD p.1 = false := by decide
+  form : AffineBit 40
+  hzero : form.guessMask.getLsbD p.1 = false := by decide
   condObs : Option (Fin 128) := none
   condMask : GuessBits := 0#40
   hcond : condMask.getLsbD p.1 = false := by decide
+
+def shearPivot (p : Fin 40) (a : AffineBit 40) : ShearStep where
+  p := p
+  form := a.clearPivot p
+  hzero := a.getLsbD_clearPivot p
+  hcond := by simp
 
 namespace ShearStep
 
@@ -199,13 +218,13 @@ namespace ShearStep
   | some i => (packOut2 out).getLsbD i.1
 
 def effMask (st : ShearStep) (out : TwoOutputs) : GuessBits :=
-  st.mask ^^^ (if st.gate out then st.condMask else 0#40)
+  st.form.guessMask ^^^ (if st.gate out then st.condMask else 0#40)
 
 public def offset (st : ShearStep) (out : TwoOutputs) : Bool :=
-  gf2InnerProduct st.obsMask (packOut2 out) ^^ st.const
+  st.form.eval out 0#40
 
 lemma getLsbD_mask_xor (st : ShearStep) (b : Bool) :
-    (st.mask ^^^ (if b then st.condMask else 0#40)).getLsbD st.p.1 = false := by
+    (st.form.guessMask ^^^ (if b then st.condMask else 0#40)).getLsbD st.p.1 = false := by
   rw [BitVec.getLsbD_xor, st.hzero]
   cases b
   · simp
@@ -217,15 +236,15 @@ lemma effMask_hzero (st : ShearStep) (out : TwoOutputs) :
 
 lemma gf2Dot_effMask (st : ShearStep) (out : TwoOutputs) (v : GuessBits) :
     gf2InnerProduct (st.effMask out) v =
-      (gf2InnerProduct st.mask v ^^ (st.gate out && gf2InnerProduct st.condMask v)) := by
+      (gf2InnerProduct st.form.guessMask v ^^ (st.gate out && gf2InnerProduct st.condMask v)) := by
   unfold effMask
   cases st.gate out <;> simp [gf2Dot_xor]
 
 @[expose] public def terms (st : ShearStep) : List (Fin 168) :=
-  (maskTerms st.obsMask).map obsWire ++ (maskTerms st.mask).map guessWire
+  (maskTerms st.form.obsMask).map obsWire ++ (maskTerms st.form.guessMask).map guessWire
 
 @[expose] public def affineCircuit (st : ShearStep) : LUTCircuit 168 168 :=
-  if st.const then (notInto (guessWire st.p)).comp (xorList st.terms (guessWire st.p))
+  if st.form.const then (notInto (guessWire st.p)).comp (xorList st.terms (guessWire st.p))
   else xorList st.terms (guessWire st.p)
 
 @[expose] public def circuit (st : ShearStep) : LUTCircuit 168 168 :=
@@ -247,23 +266,26 @@ lemma guessWire_p_not_mem_terms (st : ShearStep) : guessWire st.p ∉ st.terms :
 lemma eval_affineCircuit (st : ShearStep) (out : TwoOutputs) (v : GuessBits) :
     st.affineCircuit.eval affineLUTInterp (stateWires out v) =
       Function.update (stateWires out v) (guessWire st.p)
-        (v.getLsbD st.p.1 ^^ (gf2InnerProduct st.mask v ^^ st.offset out)) := by
+        (v.getLsbD st.p.1 ^^ (gf2InnerProduct st.form.guessMask v ^^ st.offset out)) := by
   have hpar : parity (stateWires out v) st.terms =
-      (gf2InnerProduct st.obsMask (packOut2 out) ^^ gf2InnerProduct st.mask v) := by
+      (gf2InnerProduct st.form.obsMask (packOut2 out) ^^ gf2InnerProduct st.form.guessMask v) := by
     have ho : stateWires out v ∘ obsWire = fun i => (packOut2 out).getLsbD i.1 :=
       funext (stateWires_obs out v)
     have hg : stateWires out v ∘ guessWire = fun j => v.getLsbD j.1 :=
       funext (stateWires_guess out v)
     rw [terms, parity_append, parity_map, parity_map, ho, hg, parity_maskTerms, parity_maskTerms]
   have hx := eval_xorList st.terms (guessWire st.p) st.guessWire_p_not_mem_terms (stateWires out v)
-  unfold affineCircuit offset
+  have hoff : st.offset out =
+      (gf2InnerProduct st.form.obsMask (packOut2 out) ^^ st.form.const) :=
+    st.form.eval_zeroGuess out
+  unfold affineCircuit
   split_ifs with hc
   · rw [Cslib.Circuits.Circuit.eval_comp, hx, eval_notInto]
-    simp only [Function.update_self, Function.update_idem, stateWires_guess, hpar, hc,
-      ← Bool.xor_true]
+    simp only [Function.update_self, Function.update_idem, stateWires_guess, hpar, ← Bool.xor_true]
+    rw [hoff, hc]
     congr 1
     ac_rfl
-  · rw [hx, hpar]
+  · rw [hx, hpar, hoff]
     simp only [stateWires_guess, hc, Bool.xor_false]
     congr 1
     ac_rfl
@@ -289,7 +311,7 @@ lemma eval_circuit (st : ShearStep) (out : TwoOutputs) (v : GuessBits) :
       Cslib.Circuits.Circuit.eval_wiring]
     rw [eval_xorList _ _ hlast, eval_andXorInto, parity_map]
     set y := Function.update (stateWires out v) (guessWire st.p)
-      (v.getLsbD st.p.1 ^^ (gf2InnerProduct st.mask v ^^ st.offset out)) with hy
+      (v.getLsbD st.p.1 ^^ (gf2InnerProduct st.form.guessMask v ^^ st.offset out)) with hy
     have hyg : ∀ j : Fin 40, j ≠ st.p → y (guessWire j) = v.getLsbD j.1 := fun j hj => by
       rw [hy, Function.update_of_ne (by simpa [Fin.ext_iff] using hj), stateWires_guess]
     have hyo : y (obsWire i) = (packOut2 out).getLsbD i.1 := by
@@ -328,24 +350,17 @@ lemma eval_circuit (st : ShearStep) (out : TwoOutputs) (v : GuessBits) :
       | cons c cs => exact absurd hcs (hno i c cs hi)
 
 public def apply (st : ShearStep) (out : TwoOutputs) (v : GuessBits) : GuessBits :=
-  bvOfFn fun j => st.circuit.eval affineLUTInterp (stateWires out v) (guessWire j)
-
-lemma apply_eq (st : ShearStep) (out : TwoOutputs) (v : GuessBits) :
-    st.apply out v = shearBitFun st.p (st.effMask out) (st.offset out) v := by
-  apply BitVec.eq_of_getLsbD_eq
-  intro j hj
-  simp [apply, eval_circuit, hj, getElem_bvOfFn, stateWires_guess]
+  shearBitFun st.p (st.effMask out) (st.offset out) v
 
 public def equiv (st : ShearStep) (out : TwoOutputs) : GuessBits ≃ GuessBits :=
   ⟨st.apply out, st.apply out,
-    fun w => by rw [apply_eq, apply_eq]; exact shearBitFun_invol _ _ _ (st.effMask_hzero out) w,
-    fun w => by rw [apply_eq, apply_eq]; exact shearBitFun_invol _ _ _ (st.effMask_hzero out) w⟩
+    fun w => shearBitFun_invol _ _ _ (st.effMask_hzero out) w,
+    fun w => shearBitFun_invol _ _ _ (st.effMask_hzero out) w⟩
 
 def specialize (st : ShearStep) (b : Bool) : ShearStep where
   p := st.p
-  mask := st.mask ^^^ (if b then st.condMask else 0#40)
-  obsMask := st.obsMask
-  const := st.const
+  form := { st.form with
+    guessMask := st.form.guessMask ^^^ (if b then st.condMask else 0#40) }
   hzero := st.getLsbD_mask_xor b
   hcond := by simp
 
@@ -357,28 +372,29 @@ lemma equiv_eq_specialize (st : ShearStep) (out : TwoOutputs) {b : Bool}
     st.equiv out = (st.specialize b).equiv out := by
   ext w : 1
   change st.apply out w = (st.specialize b).apply out w
-  rw [apply_eq, apply_eq]
+  simp only [apply]
   congr 1
-  simp only [effMask, gate_specialize]
-  rcases hb with hb | hb
-  · rw [hb]; simp [specialize]
-  · simp [specialize, hb]
+  · simp only [effMask, gate_specialize]
+    rcases hb with hb | hb
+    · rw [hb]; simp [specialize]
+    · simp [specialize, hb]
+  · rw [offset, offset, AffineBit.eval_zeroGuess, AffineBit.eval_zeroGuess]
+    simp [specialize]
 
 def pullback (st : ShearStep) (a : AffineBit 40) : AffineBit 40 :=
-  if a.guessMask.getLsbD st.p.1 then
-    a ^^^ { obsMask := st.obsMask, guessMask := st.mask, const := st.const }
-  else a
+  if a.guessMask.getLsbD st.p.1 then a ^^^ st.form else a
 
 lemma eval_equiv (st : ShearStep) (hc : st.condMask = 0#40) (a : AffineBit 40)
     (out : TwoOutputs) (w : GuessBits) :
     a.eval out (st.equiv out w) = (st.pullback a).eval out w := by
-  have hm : st.effMask out = st.mask := by simp [effMask, hc]
+  have hm : st.effMask out = st.form.guessMask := by simp [effMask, hc]
   change a.eval out (st.apply out w) = _
-  rw [apply_eq, hm]
+  simp only [apply, hm]
   unfold ShearStep.pullback
   split_ifs with hp
   · rw [AffineBit.eval_xor]
     simp only [AffineBit.eval, offset, gf2Dot_shearBitFun, hp, ↓reduceIte, gf2Dot_xor]
+    rw [gf2Dot_comm st.form.guessMask (0#40), gf2Dot_zero]
     ac_rfl
   · simp only [AffineBit.eval, gf2Dot_shearBitFun, hp, Bool.false_eq_true, ↓reduceIte]
 
@@ -435,8 +451,7 @@ lemma eval_shearsInvCircuit (steps : List ShearStep) (out : TwoOutputs) (v : Gue
     simp only [shearsInvCircuit, Cslib.Circuits.Circuit.eval_wiring, Function.comp_id]
     exact congrArg (stateWires out) rfl
   | cons s ss ih =>
-    rw [shearsInvCircuit, Cslib.Circuits.Circuit.eval_comp, ih, ShearStep.eval_circuit,
-      ← ShearStep.apply_eq]
+    rw [shearsInvCircuit, Cslib.Circuits.Circuit.eval_comp, ih, ShearStep.eval_circuit]
     exact congrArg (stateWires out) rfl
 
 lemma cost_shearsInvCircuit (steps : List ShearStep) :
@@ -737,8 +752,7 @@ public def TripleCert.check (gs : List (Fin 768)) (c : TripleCert) : Bool :=
   hasCarry xoroshiroSystem.carries c.rel1 &&
   hasCarry xoroshiroSystem.carries c.rel2 &&
   decide (∀ u0 u1 u2 v0 v1 v2 : Bool,
-    (!(u0 && u1) && !(u0 && u2) && !(u1 && u2)) = true →
-    (!(v0 && v1) && !(v0 && v2) && !(v1 && v2)) = true →
+    inTetrahedron u0 u1 u2 = true → inTetrahedron v0 v1 v2 = true →
     ((dot6 c.m1 ⟨u0, u1, u2⟩ ⟨v0, v1, v2⟩ ^^ c.n1) &&
      (dot6 c.m2 ⟨u0, u1, u2⟩ ⟨v0, v1, v2⟩ ^^ c.n2) &&
      (dot6 c.m3 ⟨u0, u1, u2⟩ ⟨v0, v1, v2⟩ ^^ c.n3)) = false) &&
@@ -760,10 +774,8 @@ lemma TripleCert.sound (c : TripleCert) (h : c.check tetraCirc.guesses = true) (
   let u := carryDots c.rel1 (xoroshiroModel.basisOf s)
   let v := carryDots c.rel2 (xoroshiroModel.basisOf s)
   exact hlaw u.u0 u.u1 u.u2 v.u0 v.u1 v.u2
-    (by simpa only [inTetrahedron, Bool.and_eq_true, Bool.not_eq_true', and_assoc] using
-      carryDots_inTet s c.rel1 (hasCarry_eq_true.mp hr1))
-    (by simpa only [inTetrahedron, Bool.and_eq_true, Bool.not_eq_true', and_assoc] using
-      carryDots_inTet s c.rel2 (hasCarry_eq_true.mp hr2))
+    (carryDots_inTet s c.rel1 (hasCarry_eq_true.mp hr1))
+    (carryDots_inTet s c.rel2 (hasCarry_eq_true.mp hr2))
 
 /-! ## Generic Filter Unranker -/
 
@@ -783,34 +795,48 @@ lemma filterUnrank_surj {n M : Nat} (p : BitVec n → Bool) (hlen : (filterList 
 
 /-! ## 3-Triangle Decomposition (`27 * 2^34`) -/
 
-lemma satisfiesPolytope_tetraConstraints_iff (out : TwoOutputs) (w : BitVec 40) :
+def tri0a : AffineBit 40 :=
+  match tetraCertList with | (.proj u0 _, _) :: _ => u0 | _ => mkBit 0
+def tri0b : AffineBit 40 :=
+  match tetraCertList with | (.proj _ u1, _) :: _ => u1 | _ => mkBit 0
+def tri1a : AffineBit 40 :=
+  match tetraCertList with | _ :: (.proj u0 _, _) :: _ => u0 | _ => mkBit 0
+def tri1b : AffineBit 40 :=
+  match tetraCertList with | _ :: (.proj _ u1, _) :: _ => u1 | _ => mkBit 0
+def tri2a : AffineBit 40 :=
+  match tetraCertList with | _ :: _ :: (.proj u0 _, _) :: _ => u0 | _ => mkBit 0
+def tri2b : AffineBit 40 :=
+  match tetraCertList with | _ :: _ :: (.proj _ u1, _) :: _ => u1 | _ => mkBit 0
+
+lemma satisfiesPolytope_tetraConstraints_iff (out : TwoOutputs) (w : GuessBits) :
     satisfiesPolytope tetraConstraints out w = true ↔
-      inTriangle ((mkBit 0x0001800000#40).eval out w) ((mkBit 0x0000080000#40).eval out w) = true ∧
-      inTriangle ((mkBit 0x0003000000#40).eval out w) ((mkBit 0x0021000000#40).eval out w) = true ∧
-      inTriangle ((mkBit 0x8000001000#40).eval out w)
-        ((mkBit 0x0000001000#40 0x00000000000000000002000000000000#128).eval out w) = true := by
+      inTriangle (tri0a.eval out w) (tri0b.eval out w) = true ∧
+      inTriangle (tri1a.eval out w) (tri1b.eval out w) = true ∧
+      inTriangle (tri2a.eval out w) (tri2b.eval out w) = true := by
   simp only [satisfiesPolytope, tetraConstraints, tetraCertList, List.map_cons, List.map_nil,
     List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true,
-    TetrahedronConstraint.holds, mkBit]
+    TetrahedronConstraint.holds, tri0a, tri0b, tri1a, tri1b, tri2a, tri2b]
 
 def shears6 : List ShearStep :=
-  [ { p := 23, mask := 0x0001000000#40 }
-  , { p := 25, mask := 0x0001000000#40 }
-  , { p := 29, mask := 0x0001000000#40 }
-  , { p := 39, mask := 0x0000001000#40 }
-  , { p := 12, mask := 0x0#40, obsMask := 0x00000000000000000002000000000000#128 } ]
+  [ shearPivot 23 tri0a
+  , shearPivot 25 tri1a
+  , shearPivot 29 tri1b
+  , shearPivot 39 tri2a
+  , shearPivot 12 tri2b ]
 
 def perm6 : Fin 40 ≃ Fin 40 := permOfList (completePerm 40 [23, 19, 25, 29, 39, 12])
 
 def valid6 (u : BitVec 6) : Bool :=
-  !(u.getLsbD 0 && u.getLsbD 1) && !(u.getLsbD 2 && u.getLsbD 3) && !(u.getLsbD 4 && u.getLsbD 5)
+  inTriangle (u.getLsbD 0) (u.getLsbD 1) &&
+    inTriangle (u.getLsbD 2) (u.getLsbD 3) &&
+    inTriangle (u.getLsbD 4) (u.getLsbD 5)
 
 lemma valid6_digitsFit (u : BitVec 6) (hu : valid6 u = true) :
     DigitsFit [3, 3, 3] fun l => u.getLsbD l := by
   simp only [valid6, Bool.and_eq_true] at hu
   exact ⟨digitFit_three _ hu.1.1, digitFit_three _ hu.1.2, digitFit_three _ hu.2, trivial⟩
 
-def tri3Plan : SplitPlan where
+abbrev tri3Plan : SplitPlan where
   a := 6
   b := 34
   hab := rfl
@@ -819,35 +845,35 @@ def tri3Plan : SplitPlan where
   perm := perm6
   decode := SplitPlan.wiredDecode [3, 3, 3] (by decide)
 
-def totalEquiv (out : TwoOutputs) : BitVec 40 ≃ BitVec 6 × BitVec 34 := tri3Plan.equiv out
-
-lemma totalEquiv_coord (out : TwoOutputs) (w : BitVec 40) (j : Nat) (hj : j < 6) :
-    (totalEquiv out w).1.getLsbD j = (applyShears shears6 out w).getLsbD (perm6 ⟨j, by omega⟩).1 :=
+lemma tri3Plan_coord (out : TwoOutputs) (w : GuessBits) (j : Nat) (hj : j < 6) :
+    (tri3Plan.equiv out w).1.getLsbD j = (applyShears shears6 out w).getLsbD (perm6 ⟨j, by omega⟩).1 :=
   tri3Plan.getLsbD_equiv_fst out w j hj
 
-lemma satisfiesPolytope_iff_valid6 (out : TwoOutputs) (w : BitVec 40) :
-    satisfiesPolytope tetraConstraints out w = true ↔ valid6 (totalEquiv out w).1 = true := by
+set_option maxRecDepth 100000 in
+lemma satisfiesPolytope_iff_valid6 (out : TwoOutputs) (w : GuessBits) :
+    satisfiesPolytope tetraConstraints out w = true ↔ valid6 (tri3Plan.equiv out w).1 = true := by
   rw [satisfiesPolytope_tetraConstraints_iff]
-  simp (disch := decide) only [valid6, inTriangle, Bool.and_eq_true, Bool.not_eq_true', and_assoc,
-    totalEquiv_coord]
-  rw [eval_applyShears_eq shears6 (guessBit 23) (mkBit 0x0001800000#40),
-    eval_applyShears_eq shears6 (guessBit 19) (mkBit 0x0000080000#40),
-    eval_applyShears_eq shears6 (guessBit 25) (mkBit 0x0003000000#40),
-    eval_applyShears_eq shears6 (guessBit 29) (mkBit 0x0021000000#40),
-    eval_applyShears_eq shears6 (guessBit 39) (mkBit 0x8000001000#40),
-    eval_applyShears_eq shears6 (guessBit 12)
-      (mkBit 0x0000001000#40 0x00000000000000000002000000000000#128)]
+  simp (disch := decide) only [valid6, inTriangle, Bool.and_eq_true, Bool.not_eq_true', and_assoc]
+  rw [tri3Plan_coord out w 0 (by decide), tri3Plan_coord out w 1 (by decide),
+    tri3Plan_coord out w 2 (by decide), tri3Plan_coord out w 3 (by decide),
+    tri3Plan_coord out w 4 (by decide), tri3Plan_coord out w 5 (by decide)]
+  rw [eval_applyShears_eq shears6 (guessBit 23) tri0a,
+    eval_applyShears_eq shears6 (guessBit 19) tri0b,
+    eval_applyShears_eq shears6 (guessBit 25) tri1a,
+    eval_applyShears_eq shears6 (guessBit 29) tri1b,
+    eval_applyShears_eq shears6 (guessBit 39) tri2a,
+    eval_applyShears_eq shears6 (guessBit 12) tri2b]
   simp only [eval_guessBit]
   rfl
 
 lemma tetraVolume_eq (out : TwoOutputs) :
-    (Finset.univ.filter fun w : BitVec 40 => satisfiesPolytope tetraConstraints out w = true).card =
+    (Finset.univ.filter fun w : GuessBits => satisfiesPolytope tetraConstraints out w = true).card =
       27 * 2 ^ 34 := by
   calc
     _ = ((Finset.univ.filter fun u : BitVec 6 => valid6 u = true) ×ˢ
           (Finset.univ : Finset (Fin (2 ^ 34)))).card :=
       Finset.card_equiv
-        ((totalEquiv out).trans
+        ((tri3Plan.equiv out).trans
           ((Equiv.refl _).prodCongr
             ⟨BitVec.toFin, BitVec.ofFin, fun _ => by simp, fun _ => by simp⟩))
         (by simp [satisfiesPolytope_iff_valid6])
@@ -858,7 +884,7 @@ lemma tetraVolume_eq (out : TwoOutputs) :
 
 lemma tetraWorstCaseVolume :
     ∀ out : TwoOutputs,
-      (Finset.univ.filter fun w : BitVec 40 =>
+      (Finset.univ.filter fun w : GuessBits =>
         satisfiesPolytope tetraConstraints out w = true).card ≤ 27 * 2 ^ 34 :=
   fun out => (tetraVolume_eq out).le
 
@@ -908,7 +934,7 @@ public theorem exists_unranker_tri3 :
 
 /-! ## 14-Bit Coupled Decomposition (`3969 * 2^26`) -/
 
-def c9e0 : AffineBit 40 := mkBit 0x0000000000#40 0x00000000000000000000000000000001#128
+def c9e0 : AffineBit 40 := obsBit 0
 def c9e1 : AffineBit 40 := mkBit 0x0010000002#40
 def c9e2 : AffineBit 40 := mkBit 0x1000000027#40 0x00000000000200000000000000000002#128
 def c9e3 : AffineBit 40 := mkBit 0x0010000004#40 0x00000000000300000000000000000000#128
@@ -927,7 +953,7 @@ def cert5 : TripleCert :=
     a3 := mkBit 0x000400a001#40 0x00004000000000000000000000000000#128
     m1 := 0b000011#6, m2 := 0b001100#6, m3 := 0b110100#6 }
 
-def SatisfiesDecomp38 (out : TwoOutputs) (w : BitVec 40) : Prop :=
+def SatisfiesDecomp38 (out : TwoOutputs) (w : GuessBits) : Prop :=
   satisfiesPolytope tetraConstraints out w = true ∧
   inTriangle (c9e2.eval out w ^^ (c9e0.eval out w && c9e1.eval out w)) (!(c9e3.eval out w)) = true ∧
   cert3.holds out w ∧ cert5.holds out w
@@ -962,35 +988,26 @@ lemma decomp38_sound : ∀ s : SeedPair, SatisfiesDecomp38 (From2NextLongs s) (t
     (carryDots_inTet s rel9b (hasCarry_eq_true.mp h9b))
 
 def shears38 : List ShearStep :=
-  -- phi5
-  [ { p := 31, mask := 0x000820a081#40, obsMask := cert5.a2.obsMask }
-  , { p := 26, mask := 0x000000a001#40, obsMask := cert5.a3.obsMask }
-  , { p := 13, mask := 0x0000008001#40 }
-  -- phi9
-  , { p := 36, mask := 0x0000000027#40, obsMask := c9e2.obsMask
-      condObs := some 0, condMask := 0x0010000002#40 }
-  , { p := 28, mask := 0x0000000004#40, obsMask := c9e3.obsMask, const := true }
-  -- phi3
-  , { p := 8,  mask := 0x00001c0000#40, obsMask := cert3.a2.obsMask }
-  , { p := 29, mask := 0x0001000000#40 }
-  , { p := 25, mask := 0x0001000000#40 }
-  , { p := 24, mask := 0x0000800000#40 }
-  , { p := 23, mask := 0x0000040000#40, obsMask := cert3.a3.obsMask }
-  -- phi241
-  , { p := 39, mask := 0x0000001000#40 }
-  , { p := 12, mask := 0x0#40, obsMask := 0x00000000000000000002000000000000#128 } ]
+  [ shearPivot 31 cert5.a2
+  , shearPivot 26 cert5.a3
+  , shearPivot 13 cert5.a1
+  , { shearPivot 36 c9e2 with condObs := some 0, condMask := c9e1.guessMask, hcond := by decide }
+  , shearPivot 28 (negBit c9e3)
+  , shearPivot 8 cert3.a2
+  , shearPivot 29 tri1b
+  , shearPivot 25 tri1a
+  , shearPivot 24 tri0a
+  , shearPivot 23 cert3.a3
+  , shearPivot 39 tri2a
+  , shearPivot 12 tri2b ]
 
 def shears38At (b : Bool) : List ShearStep := shears38.map (·.specialize b)
 
-def phiEquiv38 (out : TwoOutputs) : BitVec 40 ≃ BitVec 40 :=
-  applyShears shears38 out
+lemma c9e0_eval (out : TwoOutputs) (w : GuessBits) : c9e0.eval out w = (packOut2 out).getLsbD 0 :=
+  eval_obsBit 0 out w
 
-lemma c9e0_eval (out : TwoOutputs) (w : BitVec 40) : c9e0.eval out w = (packOut2 out).getLsbD 0 := by
-  rw [show c9e0 = obsBit 0 from AffineBit.eq_of_fields, eval_obsBit]
-  rfl
-
-lemma phiEquiv38_eq (out : TwoOutputs) :
-    phiEquiv38 out = applyShears (shears38At (c9e0.eval out 0)) out := by
+lemma applyShears_shears38_eq (out : TwoOutputs) :
+    applyShears shears38 out = applyShears (shears38At (c9e0.eval out 0)) out := by
   refine applyShears_specialize _ _ _ fun s hs => ?_
   simp only [shears38, List.mem_cons, List.not_mem_nil, or_false] at hs
   rcases hs with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
@@ -998,19 +1015,20 @@ lemma phiEquiv38_eq (out : TwoOutputs) :
     | exact .inr rfl
     | exact .inl (by rw [c9e0_eval]; rfl)
 
-lemma phiEquiv38_lin (a target : AffineBit 40)
+lemma applyShears_shears38_lin (a target : AffineBit 40)
     (h : ∀ b : Bool, pullbackShears (shears38At b) a = target := by
       rintro (_ | _) <;> exact AffineBit.eq_of_fields)
-    (out : TwoOutputs) (w : BitVec 40) :
-    target.eval out w = a.eval out (phiEquiv38 out w) := by
-  rw [phiEquiv38_eq, eval_applyShears (shears38At _) (condMask_specialize shears38 _), h]
+    (out : TwoOutputs) (w : GuessBits) :
+    target.eval out w = a.eval out (applyShears shears38 out w) := by
+  rw [applyShears_shears38_eq, eval_applyShears (shears38At _) (condMask_specialize shears38 _), h]
 
-lemma phiEquiv38_bit36 (out : TwoOutputs) (w : BitVec 40) :
-    (phiEquiv38 out w).getLsbD 36 =
+lemma applyShears_shears38_bit36 (out : TwoOutputs) (w : GuessBits) :
+    (applyShears shears38 out w).getLsbD 36 =
       (c9e2.eval out w ^^ (c9e0.eval out w && c9e1.eval out w)) := by
-  have h36 : (phiEquiv38 out w).getLsbD 36 = (guessBit 36).eval out (phiEquiv38 out w) :=
+  have h36 : (applyShears shears38 out w).getLsbD 36 =
+      (guessBit 36).eval out (applyShears shears38 out w) :=
     (eval_guessBit 36 out _).symm
-  rw [h36, phiEquiv38_eq, eval_applyShears (shears38At _) (condMask_specialize shears38 _),
+  rw [h36, applyShears_shears38_eq, eval_applyShears (shears38At _) (condMask_specialize shears38 _),
     show c9e0.eval out w = c9e0.eval out 0 by rw [c9e0_eval, c9e0_eval]]
   cases c9e0.eval out 0
   · simp [show pullbackShears (shears38At false) (guessBit 36) = c9e2 from AffineBit.eq_of_fields]
@@ -1020,7 +1038,7 @@ lemma phiEquiv38_bit36 (out : TwoOutputs) (w : BitVec 40) :
 def perm14 : Fin 40 ≃ Fin 40 :=
   permOfList (completePerm 40 [24, 19, 25, 29, 39, 12, 36, 28, 18, 8, 23, 13, 31, 26])
 
-def coupled14Plan : SplitPlan where
+abbrev coupled14Plan : SplitPlan where
   a := 14
   b := 26
   hab := rfl
@@ -1029,32 +1047,39 @@ def coupled14Plan : SplitPlan where
   perm := perm14
   decode := SplitPlan.wiredDecode [3, 3, 3, 3, 7, 7] (by decide)
 
-def totalEquiv38 (out : TwoOutputs) : BitVec 40 ≃ BitVec 14 × BitVec 26 := coupled14Plan.equiv out
-
 def valid14 (u : BitVec 14) : Bool :=
-  !(u.getLsbD 0 && u.getLsbD 1) && !(u.getLsbD 2 && u.getLsbD 3) &&
-  !(u.getLsbD 4 && u.getLsbD 5) && !(u.getLsbD 6 && u.getLsbD 7) &&
+  inTriangle (u.getLsbD 0) (u.getLsbD 1) && inTriangle (u.getLsbD 2) (u.getLsbD 3) &&
+  inTriangle (u.getLsbD 4) (u.getLsbD 5) && inTriangle (u.getLsbD 6) (u.getLsbD 7) &&
   !(u.getLsbD 8 && u.getLsbD 9 && u.getLsbD 10) && !(u.getLsbD 11 && u.getLsbD 12 && u.getLsbD 13)
 
-lemma totalEquiv38_coord (out : TwoOutputs) (w : BitVec 40) (j : Nat) (hj : j < 14) :
-    (totalEquiv38 out w).1.getLsbD j = (phiEquiv38 out w).getLsbD (perm14 ⟨j, by omega⟩).1 :=
+lemma coupled14Plan_coord (out : TwoOutputs) (w : GuessBits) (j : Nat) (hj : j < 14) :
+    (coupled14Plan.equiv out w).1.getLsbD j =
+      (applyShears shears38 out w).getLsbD (perm14 ⟨j, by omega⟩).1 :=
   coupled14Plan.getLsbD_equiv_fst out w j hj
 
-lemma satisfiesDecomp38_iff_valid14 (out : TwoOutputs) (w : BitVec 40) :
-    SatisfiesDecomp38 out w ↔ valid14 (totalEquiv38 out w).1 = true := by
+set_option maxRecDepth 100000 in
+lemma satisfiesDecomp38_iff_valid14 (out : TwoOutputs) (w : GuessBits) :
+    SatisfiesDecomp38 out w ↔ valid14 (coupled14Plan.equiv out w).1 = true := by
   rw [SatisfiesDecomp38, satisfiesPolytope_tetraConstraints_iff]
   simp (disch := decide) only [valid14, TripleCert.holds, inTriangle,
-    Bool.and_eq_true, Bool.not_eq_true', and_assoc, totalEquiv38_coord]
-  rw [phiEquiv38_lin (guessBit 24) (mkBit 0x0001800000#40),
-    phiEquiv38_lin (guessBit 19) (mkBit 0x0000080000#40),
-    phiEquiv38_lin (guessBit 25) (mkBit 0x0003000000#40),
-    phiEquiv38_lin (guessBit 29) (mkBit 0x0021000000#40),
-    phiEquiv38_lin (guessBit 39) (mkBit 0x8000001000#40),
-    phiEquiv38_lin (guessBit 12) (mkBit 0x0000001000#40 0x00000000000000000002000000000000#128),
-    ← phiEquiv38_bit36, ← eval_negBit c9e3, phiEquiv38_lin (guessBit 28) (negBit c9e3),
-    phiEquiv38_lin (guessBit 18) cert3.a1, phiEquiv38_lin (guessBit 8) cert3.a2,
-    phiEquiv38_lin (guessBit 23) cert3.a3, phiEquiv38_lin (guessBit 13) cert5.a1,
-    phiEquiv38_lin (guessBit 31) cert5.a2, phiEquiv38_lin (guessBit 26) cert5.a3]
+    Bool.and_eq_true, Bool.not_eq_true', and_assoc]
+  rw [coupled14Plan_coord out w 0 (by decide), coupled14Plan_coord out w 1 (by decide),
+    coupled14Plan_coord out w 2 (by decide), coupled14Plan_coord out w 3 (by decide),
+    coupled14Plan_coord out w 4 (by decide), coupled14Plan_coord out w 5 (by decide),
+    coupled14Plan_coord out w 6 (by decide), coupled14Plan_coord out w 7 (by decide),
+    coupled14Plan_coord out w 8 (by decide), coupled14Plan_coord out w 9 (by decide),
+    coupled14Plan_coord out w 10 (by decide), coupled14Plan_coord out w 11 (by decide),
+    coupled14Plan_coord out w 12 (by decide), coupled14Plan_coord out w 13 (by decide)]
+  rw [applyShears_shears38_lin (guessBit 24) tri0a,
+    applyShears_shears38_lin (guessBit 19) tri0b,
+    applyShears_shears38_lin (guessBit 25) tri1a,
+    applyShears_shears38_lin (guessBit 29) tri1b,
+    applyShears_shears38_lin (guessBit 39) tri2a,
+    applyShears_shears38_lin (guessBit 12) tri2b,
+    ← applyShears_shears38_bit36, ← eval_negBit c9e3, applyShears_shears38_lin (guessBit 28) (negBit c9e3),
+    applyShears_shears38_lin (guessBit 18) cert3.a1, applyShears_shears38_lin (guessBit 8) cert3.a2,
+    applyShears_shears38_lin (guessBit 23) cert3.a3, applyShears_shears38_lin (guessBit 13) cert5.a1,
+    applyShears_shears38_lin (guessBit 31) cert5.a2, applyShears_shears38_lin (guessBit 26) cert5.a3]
   simp only [eval_guessBit, cert3, cert5, Bool.xor_false]
   rfl
 
@@ -1079,28 +1104,28 @@ public theorem exists_unranker_coupled14 :
 
 /-! ## 18-Bit Coupled Decomposition (`27 * 1311 * 2^22`) -/
 
-def pb38 (a : AffineBit 40) : AffineBit 40 := pullbackShears (shears38At false) a
-
-lemma pb38_eval (a : AffineBit 40)
+lemma pullbackShears38_eval (a : AffineBit 40)
     (h : pullbackShears (shears38At true) a = pullbackShears (shears38At false) a)
-    (out : TwoOutputs) (w : BitVec 40) :
-    (pb38 a).eval out w = a.eval out (phiEquiv38 out w) :=
-  phiEquiv38_lin a (pb38 a) (fun | false => rfl | true => h) out w
+    (out : TwoOutputs) (w : GuessBits) :
+    (pullbackShears (shears38At false) a).eval out w = a.eval out (applyShears shears38 out w) :=
+  applyShears_shears38_lin a (pullbackShears (shears38At false) a)
+    (fun | false => rfl | true => h) out w
 
 def certs148 : List TripleCert :=
   let rel3b : CarryRel 768 := .carry3 413 332 29 412
   let rel5a : CarryRel 768 := .carry3 285 29 93 284
   let rel142 : CarryRel 768 := .carry3 526 142 206 525
   let rel206 : CarryRel 768 := .carry3 654 637 142 653
-  let c5 := pb38 (guessBit 13)
-  let c6 := pb38 (guessBit 15 ^^^ guessBit 33)
-  [ { rel1 := rel5a,  rel2 := rel3b,  a1 := c5, a2 := pb38 (guessBit 8 ^^^ guessBit 23 ^^^ guessBit 13 ^^^ guessBit 26 ^^^ obsBit 93 ^^^ obsBit 110), a3 := pb38 (guessBit 13 ^^^ guessBit 26 ^^^ obsBit 93 ^^^ obsBit 110), n1 := true, m1 := 0b000011#6, m2 := 0b010001#6, m3 := 0b101001#6 }
-  , { rel1 := rel5a,  rel2 := rel142, a1 := c6, a2 := c5, a3 := pb38 (guessBit 29 ^^^ guessBit 13 ^^^ guessBit 26 ^^^ guessBit 33 ^^^ obsBit 110), n2 := true, m1 := 0b010000#6, m2 := 0b000011#6, m3 := 0b001001#6 }
-  , { rel1 := rel5a,  rel2 := rel206, a1 := c5, a2 := pb38 (guessBit 29 ^^^ guessBit 13 ^^^ guessBit 26 ^^^ guessBit 37 ^^^ obsBit 110), a3 := pb38 (guessBit 29 ^^^ guessBit 13 ^^^ guessBit 26 ^^^ obsBit 14 ^^^ obsBit 110), n1 := true, m1 := 0b000011#6, m2 := 0b010001#6, m3 := 0b101001#6 }
-  , { rel1 := rel3b,  rel2 := rel142, a1 := c6, a2 := pb38 (guessBit 29 ^^^ guessBit 8 ^^^ guessBit 23 ^^^ guessBit 33 ^^^ obsBit 93), a3 := pb38 (guessBit 29 ^^^ guessBit 33 ^^^ obsBit 93), m1 := 0b010000#6, m2 := 0b001010#6, m3 := 0b001101#6 }
-  , { rel1 := rel3b,  rel2 := rel206, a1 := pb38 (guessBit 29 ^^^ guessBit 8 ^^^ guessBit 23 ^^^ guessBit 37 ^^^ obsBit 93), a2 := pb38 (guessBit 37 ^^^ obsBit 14), a3 := pb38 (guessBit 29 ^^^ guessBit 37 ^^^ obsBit 93), n2 := true, m1 := 0b010010#6, m2 := 0b111000#6, m3 := 0b010101#6 }
-  , { rel1 := rel142, rel2 := rel206, a1 := c6, a2 := pb38 (guessBit 33 ^^^ guessBit 37), a3 := pb38 (guessBit 33 ^^^ obsBit 14), m1 := 0b000010#6, m2 := 0b010001#6, m3 := 0b101001#6 }
-  , { rel1 := rel142, rel2 := .carry3 671 590 159 670, a1 := c6, a2 := pb38 (guessBit 38 ^^^ obsBit 31), a3 := pb38 (guessBit 15 ^^^ guessBit 38), n2 := true, m1 := 0b000010#6, m2 := 0b111000#6, m3 := 0b001101#6 } ]
+  let pb := pullbackShears (shears38At false)
+  let c5 := pb (guessBit 13)
+  let c6 := pb (guessBit 15 ^^^ guessBit 33)
+  [ { rel1 := rel5a,  rel2 := rel3b,  a1 := c5, a2 := pb (guessBit 8 ^^^ guessBit 23 ^^^ guessBit 13 ^^^ guessBit 26 ^^^ obsBit 93 ^^^ obsBit 110), a3 := pb (guessBit 13 ^^^ guessBit 26 ^^^ obsBit 93 ^^^ obsBit 110), n1 := true, m1 := 0b000011#6, m2 := 0b010001#6, m3 := 0b101001#6 }
+  , { rel1 := rel5a,  rel2 := rel142, a1 := c6, a2 := c5, a3 := pb (guessBit 29 ^^^ guessBit 13 ^^^ guessBit 26 ^^^ guessBit 33 ^^^ obsBit 110), n2 := true, m1 := 0b010000#6, m2 := 0b000011#6, m3 := 0b001001#6 }
+  , { rel1 := rel5a,  rel2 := rel206, a1 := c5, a2 := pb (guessBit 29 ^^^ guessBit 13 ^^^ guessBit 26 ^^^ guessBit 37 ^^^ obsBit 110), a3 := pb (guessBit 29 ^^^ guessBit 13 ^^^ guessBit 26 ^^^ obsBit 14 ^^^ obsBit 110), n1 := true, m1 := 0b000011#6, m2 := 0b010001#6, m3 := 0b101001#6 }
+  , { rel1 := rel3b,  rel2 := rel142, a1 := c6, a2 := pb (guessBit 29 ^^^ guessBit 8 ^^^ guessBit 23 ^^^ guessBit 33 ^^^ obsBit 93), a3 := pb (guessBit 29 ^^^ guessBit 33 ^^^ obsBit 93), m1 := 0b010000#6, m2 := 0b001010#6, m3 := 0b001101#6 }
+  , { rel1 := rel3b,  rel2 := rel206, a1 := pb (guessBit 29 ^^^ guessBit 8 ^^^ guessBit 23 ^^^ guessBit 37 ^^^ obsBit 93), a2 := pb (guessBit 37 ^^^ obsBit 14), a3 := pb (guessBit 29 ^^^ guessBit 37 ^^^ obsBit 93), n2 := true, m1 := 0b010010#6, m2 := 0b111000#6, m3 := 0b010101#6 }
+  , { rel1 := rel142, rel2 := rel206, a1 := c6, a2 := pb (guessBit 33 ^^^ guessBit 37), a3 := pb (guessBit 33 ^^^ obsBit 14), m1 := 0b000010#6, m2 := 0b010001#6, m3 := 0b101001#6 }
+  , { rel1 := rel142, rel2 := .carry3 671 590 159 670, a1 := c6, a2 := pb (guessBit 38 ^^^ obsBit 31), a3 := pb (guessBit 15 ^^^ guessBit 38), n2 := true, m1 := 0b000010#6, m2 := 0b111000#6, m3 := 0b001101#6 } ]
 
 lemma decomp148_sound :
     ∀ s : SeedPair,
@@ -1109,9 +1134,12 @@ lemma decomp148_sound :
   have hvalid := tetraCirc_of_guesses (fun gs => certs148.all (·.check gs)) (by native_decide)
   fun s => ⟨decomp38_sound s, fun c hc => c.sound (List.all_eq_true.mp hvalid c hc) s⟩
 
+def obs4Idx : List (Fin 128) := [93, 110, 14, 31]
+
+def obs4Wire (i : Fin 4) : Fin 128 := obs4Idx.getD i.val 0
+
 def obs4 (out : TwoOutputs) : BitVec 4 :=
-  let p := packOut2 out
-  BitVec.ofBoolListLE [p.getLsbD 93, p.getLsbD 110, p.getLsbD 14, p.getLsbD 31]
+  BitVec.ofBoolListLE (obs4Idx.map fun i => (packOut2 out).getLsbD i.1)
 
 def perm18 : Fin 40 ≃ Fin 40 :=
   permOfList (completePerm 40
@@ -1122,7 +1150,7 @@ def comp2Valid (o : BitVec 4) (u : BitVec 12) : Bool :=
   let v23 := u.getLsbD 4;  let v13 := u.getLsbD 5;  let v31 := u.getLsbD 6;  let v26 := u.getLsbD 7
   let v15 := u.getLsbD 8;  let v33 := u.getLsbD 9;  let v37 := u.getLsbD 10; let v38 := u.getLsbD 11
   let o93 := o.getLsbD 0;  let o110 := o.getLsbD 1; let o14 := o.getLsbD 2;  let o31 := o.getLsbD 3
-  !(v25 && v29) &&
+  inTriangle v25 v29 &&
   !(v18 && v8 && v23) &&
   !(v13 && v31 && v26) &&
   !(!v13 && (v8 ^^ v23 ^^ v13 ^^ v26 ^^ o93 ^^ o110) && (v13 ^^ v26 ^^ o93 ^^ o110)) &&
@@ -1145,8 +1173,6 @@ def comp2Table (j : Fin 12) : BitVec (2 ^ 15) :=
 
 lemma digitWidth18 : digitWidth [3, 3, 3, 1311] = 17 := by decide
 
-def obs4Wire (i : Fin 4) : Fin 128 := ⟨[93, 110, 14, 31].getD i.val 0, by revert i; decide⟩
-
 def sel18 (i : Fin 15) : Fin (128 + digitWidth [3, 3, 3, 1311]) :=
   if h : i.val < 4 then Fin.castAdd _ (obs4Wire ⟨i, h⟩)
   else Fin.natAdd 128 ⟨6 + (i.val - 4), by rw [digitWidth18]; omega⟩
@@ -1156,7 +1182,7 @@ def decode18 : LUTCircuit (128 + digitWidth [3, 3, 3, 1311]) (6 + 12) :=
       Fin.natAdd 128 ⟨j, by rw [digitWidth18]; omega⟩).append
     (lutLayer sel18 12 comp2Table)
 
-def coupled18Plan : SplitPlan where
+abbrev coupled18Plan : SplitPlan where
   a := 18
   b := 22
   hab := rfl
@@ -1165,22 +1191,38 @@ def coupled18Plan : SplitPlan where
   perm := perm18
   decode := decode18
 
-def totalEquiv148 (out : TwoOutputs) : BitVec 40 ≃ BitVec 18 × BitVec 22 := coupled18Plan.equiv out
-
-lemma totalEquiv148_coord (out : TwoOutputs) (w : BitVec 40) (j : Nat) (hj : j < 18) :
-    (totalEquiv148 out w).1.getLsbD j = (phiEquiv38 out w).getLsbD (perm18 ⟨j, by omega⟩).1 :=
+lemma coupled18Plan_coord (out : TwoOutputs) (w : GuessBits) (j : Nat) (hj : j < 18) :
+    (coupled18Plan.equiv out w).1.getLsbD j =
+      (applyShears shears38 out w).getLsbD (perm18 ⟨j, by omega⟩).1 :=
   coupled18Plan.getLsbD_equiv_fst out w j hj
 
-lemma satisfiesDecomp148_iff (out : TwoOutputs) (w : BitVec 40) :
+set_option maxRecDepth 100000 in
+lemma satisfiesDecomp148_iff (out : TwoOutputs) (w : GuessBits) :
     (SatisfiesDecomp38 out w ∧ ∀ c ∈ certs148, c.holds out w) ↔
-      valid6 ((totalEquiv148 out w).1.extractLsb' 0 6) = true ∧
-      comp2Valid (obs4 out) ((totalEquiv148 out w).1.extractLsb' 6 12) = true := by
+      valid6 ((coupled18Plan.equiv out w).1.extractLsb' 0 6) = true ∧
+      comp2Valid (obs4 out) ((coupled18Plan.equiv out w).1.extractLsb' 6 12) = true := by
   rw [satisfiesDecomp38_iff_valid14]
   simp (disch := decide) only [valid14, certs148, List.mem_cons, List.not_mem_nil, or_false,
-    forall_eq_or_imp, forall_eq, TripleCert.holds, valid6, comp2Valid, Bool.and_eq_true,
-    Bool.not_eq_true', Bool.xor_false, Bool.xor_true, and_assoc, obs4, BitVec.getLsbD_ofBoolListLE,
-    BitVec.getLsbD_extractLsb', totalEquiv38_coord, totalEquiv148_coord]
-  simp (disch := exact AffineBit.eq_of_fields) only [pb38_eval]
+    forall_eq_or_imp, forall_eq, TripleCert.holds, valid6, comp2Valid, inTriangle, Bool.and_eq_true,
+    Bool.not_eq_true', Bool.xor_false, Bool.xor_true, and_assoc, obs4, obs4Idx,
+    BitVec.getLsbD_ofBoolListLE, BitVec.getLsbD_extractLsb']
+  rw [coupled14Plan_coord out w 0 (by decide), coupled14Plan_coord out w 1 (by decide),
+    coupled14Plan_coord out w 2 (by decide), coupled14Plan_coord out w 3 (by decide),
+    coupled14Plan_coord out w 4 (by decide), coupled14Plan_coord out w 5 (by decide),
+    coupled14Plan_coord out w 6 (by decide), coupled14Plan_coord out w 7 (by decide),
+    coupled14Plan_coord out w 8 (by decide), coupled14Plan_coord out w 9 (by decide),
+    coupled14Plan_coord out w 10 (by decide), coupled14Plan_coord out w 11 (by decide),
+    coupled14Plan_coord out w 12 (by decide), coupled14Plan_coord out w 13 (by decide)]
+  rw [coupled18Plan_coord out w 0 (by decide), coupled18Plan_coord out w 1 (by decide),
+    coupled18Plan_coord out w 2 (by decide), coupled18Plan_coord out w 3 (by decide),
+    coupled18Plan_coord out w 4 (by decide), coupled18Plan_coord out w 5 (by decide),
+    coupled18Plan_coord out w 6 (by decide), coupled18Plan_coord out w 7 (by decide),
+    coupled18Plan_coord out w 8 (by decide), coupled18Plan_coord out w 9 (by decide),
+    coupled18Plan_coord out w 10 (by decide), coupled18Plan_coord out w 11 (by decide),
+    coupled18Plan_coord out w 12 (by decide), coupled18Plan_coord out w 13 (by decide),
+    coupled18Plan_coord out w 14 (by decide), coupled18Plan_coord out w 15 (by decide),
+    coupled18Plan_coord out w 16 (by decide), coupled18Plan_coord out w 17 (by decide)]
+  simp (disch := exact AffineBit.eq_of_fields) only [pullbackShears38_eval]
   simp only [AffineBit.eval_xor, eval_guessBit, eval_obsBit, Bool.xor_assoc]
   exact ⟨fun ⟨h01, h23, h45, h67, rest⟩ => ⟨h01, h45, h67, h23, rest⟩,
          fun ⟨h01, h45, h67, h23, rest⟩ => ⟨h01, h23, h45, h67, rest⟩⟩
@@ -1197,7 +1239,7 @@ lemma bitsToNat_sel18 (out : TwoOutputs) (q : Fin [3, 3, 3, 1311].prod) (d : Nat
     unfold inputWires
     rw [Fin.append_left, BitVec.testBit_toNat]
     change (packOut2 out).getLsbD (obs4Wire ⟨k, hk4⟩).val = (obs4 out).getLsbD k
-    simp only [obs4, BitVec.getLsbD_ofBoolListLE]
+    simp only [obs4, obs4Wire, obs4Idx, BitVec.getLsbD_ofBoolListLE]
     interval_cases k <;> rfl
   · by_cases hk : k < 15
     · simp only [hk, ↓reduceDIte, hk4, ↓reduceIte, Function.comp_apply, sel18, inputWires_natAdd]
