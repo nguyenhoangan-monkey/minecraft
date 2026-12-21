@@ -71,3 +71,14 @@ public def nextLongJ : StateM (u64 × u64) u64 := do
   let newHi   := rotl hi 28
   let output2 := rotl (newLo + newHi) 17 + newLo
   (output1, output2)
+
+def next64Twice (s : u64 × u64) : u64 × u64 :=
+  (do
+    let out1 ← next64
+    let out2 ← next64
+    return (out1, out2)
+  ).run' s
+
+-- definitely isn't trivial!
+theorem «next64Twice_iff_From2NextLongs» :
+    next64Twice = From2NextLongs := by rfl

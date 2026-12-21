@@ -203,16 +203,6 @@ def inBits (o : u64) (g k : ℕ) : Fin 7 → Bool :=
 def decode (chunkX chunkZ o : u64) (g : Fin (2 ^ 59 - 1)) : u64 :=
   bvOfFn fun k : Fin 64 => outBit chunkX chunkZ k.val (inBits o g.val k.val)
 
-theorem lowOf_inBits (chunkX chunkZ o : u64) (g k : ℕ) :
-    lowOf chunkX chunkZ (inBits o g k) = (o ^^^ (16 * chunkX + 16 * chunkZ)).toNat % 32 := by
-  apply Nat.eq_of_testBit_eq
-  intro i
-  rw [lowOf, testBit_bitsToNat, show (32 : ℕ) = 2 ^ 5 by norm_num,
-    Nat.testBit_mod_two_pow, BitVec.testBit_toNat, BitVec.getLsbD_xor]
-  by_cases hi : i < 5
-  · simp [hi, inBits, show i < 6 by omega]
-  · simp [hi]
-
 theorem decode_eq (chunkX chunkZ o : u64) (g : Fin (2 ^ 59 - 1)) :
     decode chunkX chunkZ o g =
       BitVec.ofNat 64 ((o ^^^ (16 * chunkX + 16 * chunkZ)).toNat % 32 +
@@ -228,8 +218,20 @@ theorem decode_eq (chunkX chunkZ o : u64) (g : Fin (2 ^ 59 - 1)) :
       BitVec.getLsbD_xor]
     simp [h5]
   · simp only [h5, ↓reduceDIte, ↓reduceIte]
-    rw [lowOf_inBits, Nat.testBit_xor, Nat.testBit_xor, Nat.testBit_two_pow_sub_one]
-    simp [inBits, missing, show k - 5 < 59 by omega]
+    have h59 : k - 5 < 59 := by omega
+    have hlow : lowOf chunkX chunkZ (inBits o g k) =
+        (o ^^^ (16 * chunkX + 16 * chunkZ)).toNat % 32 := by
+      apply Nat.eq_of_testBit_eq
+      intro i
+      rw [lowOf, testBit_bitsToNat, show (32 : ℕ) = 2 ^ 5 by norm_num,
+        Nat.testBit_mod_two_pow, BitVec.testBit_toNat, BitVec.getLsbD_xor]
+      by_cases hi : i < 5
+      · simp [hi, inBits, show i < 6 by omega]
+      · simp [hi]
+    rw [hlow, Nat.testBit_xor, Nat.testBit_xor, Nat.testBit_two_pow_sub_one]
+    simp [inBits, missing, h59]
+
+
 
 theorem decode_witness (chunkX chunkZ w : u64) (g : Fin (2 ^ 59 - 1))
     (hg : g.val = w.toNat / 32 ^^^
