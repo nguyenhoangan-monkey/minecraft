@@ -4,7 +4,7 @@ public import Minecraft.Decoration.Definition
 import Minecraft.Decoration.SeedSpace
 import Mathlib.Tactic.Linter.Style
 
-import Std.Tactic.BVDecide
+import Std.Tactic.BVDecide.Normalize.BitVec
 
 --
 @[expose] public def decorationCandidate (chunkX chunkZ : u64) (o : u64) (g : Nat) : u64 :=

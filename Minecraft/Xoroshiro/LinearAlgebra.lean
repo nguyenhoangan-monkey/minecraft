@@ -339,7 +339,7 @@ lemma knownSubspace_maskOfList (sys : ArxGf2System nRows nCols)
   induction rs with
   | nil => simp [maskOfList, knownSubspace_zero, rowSpan_nil]
   | cons r rest ih =>
-    rw [maskOfList, knownSubspace_or_twoPow, ih, rowSpan_cons, sup_comm]
+    rw [maskOfList, BitVec.or_comm, knownSubspace_or_twoPow, ih, rowSpan_cons, sup_comm]
 
 lemma knownSubspace_obs_or_guesses (sys : ArxGf2System nRows nCols)
     (gs : List (Fin nRows)) :

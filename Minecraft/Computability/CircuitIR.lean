@@ -11,10 +11,10 @@ needed to justify XOR gates algebraically.
 -/
 
 /-- Assemble a bitvector from a function giving each bit, least-significant first. -/
-@[expose] public def BitVec.ofFn {n : Nat} (f : Fin n → Bool) : BitVec n :=
+def BitVec.ofFn {n : Nat} (f : Fin n → Bool) : BitVec n :=
   (BitVec.ofBoolListLE (List.ofFn f)).cast List.length_ofFn
 
-@[simp] public theorem BitVec.getLsbD_ofFn {n : Nat} (f : Fin n → Bool) (i : Nat) :
+@[simp] theorem BitVec.getLsbD_ofFn {n : Nat} (f : Fin n → Bool) (i : Nat) :
     (BitVec.ofFn f).getLsbD i = if h : i < n then f ⟨i, h⟩ else false := by
   simp only [BitVec.ofFn, BitVec.getLsbD_cast, BitVec.getLsbD_ofBoolListLE,
     List.getD_eq_getElem?_getD, List.getElem?_ofFn]
@@ -123,7 +123,7 @@ deriving Repr
 Defines the executable reconstruction circuit (`Circuit`, `CircuitStep`), its
 concrete bit evaluator (`Circuit.evalBool`) with packing/loading lemmas, and
 the decidable static verifier (`Circuit.check`) that tracks known row indices
-via a `BitVec sys.nRows` bitmask.
+via a `BitVec nRows` bitmask.
 -/
 
 public inductive CircuitStep (nRows : Nat) where
@@ -137,7 +137,7 @@ public structure Circuit (nRows : Nat) where
   steps   : List (CircuitStep nRows)
 deriving Repr
 
-@[expose] public def loadBitsGo {α : Type} (getBit : Nat → α) :
+def loadBitsGo {α : Type} (getBit : Nat → α) :
     List (Fin nRows) → Nat → Vector α nRows → Vector α nRows
   | [], _, st => st
   | r :: rs, i, st => loadBitsGo getBit rs (i + 1) (st.set r.val (getBit i) r.isLt)
@@ -150,7 +150,7 @@ deriving Repr
   | .carry2 _ x y => [x, y]
   | .carry3 _ x y cin => [x, y, cin]
 
-@[expose] public def CircuitStep.value (get : Fin nRows → Bool) :
+def CircuitStep.value (get : Fin nRows → Bool) :
     CircuitStep nRows → Bool
   | .xor _ srcs => srcs.foldl (fun acc r => Bool.xor acc (get r)) false
   | .carry2 _ x y => get x && get y
@@ -162,11 +162,11 @@ deriving Repr
   | .carry2 dst x y     => hasCarry sys.carries (.carry2 dst x y)
   | .carry3 dst x y cin => hasCarry sys.carries (.carry3 dst x y cin)
 
-@[expose] public def evalStep (st : Vector Bool nRows)
+def evalStep (st : Vector Bool nRows)
     (s : CircuitStep nRows) : Vector Bool nRows :=
   st.set s.dst.val (s.value fun r => st[r]) s.dst.isLt
 
-@[expose] public def Circuit.evalState
+def Circuit.evalState
     (sys : ArxGf2System nRows nCols) (c : Circuit nRows)
     (obsBit : Nat → Bool) (guessBit : Nat → Bool) : Vector Bool nRows :=
   let st0 := Vector.replicate nRows false
@@ -175,11 +175,11 @@ deriving Repr
   c.steps.foldl evalStep st2
 
 /-- Pack the listed trace bits into a bitvector, least-significant bit first. -/
-@[expose] public def packTrace (trace : Fin nRows → Bool)
+public def packTrace (trace : Fin nRows → Bool)
     (rs : List (Fin nRows)) : BitVec rs.length :=
   BitVec.ofFn fun i => trace rs[i]
 
-@[expose] public def Circuit.evalBool
+public def Circuit.evalBool
     (sys : ArxGf2System nRows nCols) (c : Circuit nRows)
     (obs : BitVec sys.obs.length) (g : BitVec c.guesses.length) :
     BitVec sys.targets.length :=
@@ -199,7 +199,7 @@ public theorem getLsbD_packTrace (trace : Fin nRows → Bool)
 
 @[expose] public def maskOfList (n : Nat) : List (Fin n) → BitVec n
   | []      => 0#n
-  | r :: rs => maskOfList n rs ||| BitVec.twoPow n r.val
+  | r :: rs => BitVec.twoPow n r.val ||| maskOfList n rs
 
 @[expose] public def checkStep
     (sys : ArxGf2System nRows nCols) (k : BitVec nRows)
@@ -247,7 +247,6 @@ theorem agrees_setAt {n : Nat} {trace : Fin n → Bool} {st : Vector Bool n}
     simp only [hne, decide_false, Bool.or_false] at hj
     simpa [hne, Ne.symm hne] using hagree j hj
 
-
 theorem loadBitsGo_agrees {n : Nat} (trace : Fin n → Bool) (getBit : Nat → Bool)
     (rs : List (Fin n)) (i : Nat) (st : Vector Bool n) (k : BitVec n)
     (hagree : traceAgreesOnKnown trace st k)
@@ -256,12 +255,12 @@ theorem loadBitsGo_agrees {n : Nat} (trace : Fin n → Bool) (getBit : Nat → B
   induction rs generalizing i st k with
   | nil => simpa [loadBitsGo, maskOfList] using hagree
   | cons r rs ih =>
-    rw [loadBitsGo, maskOfList, BitVec.or_comm (maskOfList n rs), ← BitVec.or_assoc]
-    refine ih (i + 1) _ _ (agrees_setAt hagree
-        (by have h0 : getBit (i + 0) = trace r := hsrc 0 (by simp); simpa using h0))
-      fun j hj => ?_
-    have hj' : getBit (i + (j + 1)) = trace rs[j] := hsrc (j + 1) (by simp; omega)
-    rwa [show i + (j + 1) = i + 1 + j by omega] at hj'
+    have hhead : getBit i = trace r := by
+      simpa using hsrc 0 (Nat.zero_lt_succ _)
+    have htail : ∀ j (hj : j < rs.length), getBit (i + 1 + j) = trace rs[j] := fun j hj => by
+      simpa [Nat.add_assoc, Nat.add_comm 1 j] using hsrc (j + 1) (Nat.succ_lt_succ hj)
+    rw [loadBitsGo, maskOfList, ← BitVec.or_assoc]
+    exact ih (i + 1) _ _ (agrees_setAt hagree hhead) htail
 
 theorem CircuitStep.value_congr (s : CircuitStep nRows)
     {get₁ get₂ : Fin nRows → Bool}
