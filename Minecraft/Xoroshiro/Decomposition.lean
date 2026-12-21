@@ -753,7 +753,7 @@ structure TetPoint where
   u1 : Bool
   u2 : Bool
 
-def carryDots (rel : CarryRel 768) (x : BitVec xoroshiroSystem.nCols) : TetPoint :=
+def carryDots (rel : CarryRel 768) (x : BitVec 384) : TetPoint :=
   let (r0, r1, r2) := carryShiftedRows rel
   ⟨gf2InnerProduct r0 x, gf2InnerProduct r1 x, gf2InnerProduct r2 x⟩
 
@@ -771,16 +771,16 @@ def dot6 (m : BitVec 6) (u v : TetPoint) : Bool :=
   (m.getLsbD 0 && u.u0) ^^ (m.getLsbD 1 && u.u1) ^^ (m.getLsbD 2 && u.u2) ^^
   (m.getLsbD 3 && v.u0) ^^ (m.getLsbD 4 && v.u1) ^^ (m.getLsbD 5 && v.u2)
 
-def combine6 (m : BitVec 6) (r1 r2 : CarryRel 768) : BitVec xoroshiroSystem.nCols :=
+def combine6 (m : BitVec 6) (r1 r2 : CarryRel 768) : BitVec 384 :=
   let (u0, u1, u2) := carryShiftedRows r1
   let (v0, v1, v2) := carryShiftedRows r2
   (if m.getLsbD 0 then u0 else 0) ^^^ (if m.getLsbD 1 then u1 else 0) ^^^
   (if m.getLsbD 2 then u2 else 0) ^^^ (if m.getLsbD 3 then v0 else 0) ^^^
   (if m.getLsbD 4 then v1 else 0) ^^^ (if m.getLsbD 5 then v2 else 0)
 
-lemma gf2Dot_combine6 (m : BitVec 6) (r1 r2 : CarryRel 768) (x : BitVec xoroshiroSystem.nCols) :
+lemma gf2Dot_combine6 (m : BitVec 6) (r1 r2 : CarryRel 768) (x : BitVec 384) :
     gf2InnerProduct (combine6 m r1 r2) x = dot6 m (carryDots r1 x) (carryDots r2 x) := by
-  have hite (b : Bool) (r : BitVec xoroshiroSystem.nCols) :
+  have hite (b : Bool) (r : BitVec 384) :
       gf2InnerProduct (if b then r else 0) x = (b && gf2InnerProduct r x) := by cases b <;> simp
   simp only [combine6, dot6, carryDots, gf2Dot_xor, hite]
 

@@ -109,7 +109,7 @@ determines the state in our math model compiles into an executable `ast` decoder
 that cracks Xoroshiro in at most `2^k` guesses.
 -/
 public theorem no_prune_LCS_realizability_conjecture
-    (k : Nat) (G : Finset (Fin xoroshiroSystem.nCols → (ZMod 2)))
+    (k : Nat) (G : Finset (Fin 384 → (ZMod 2)))
     (hcard : G.card ≤ k) (hsol : SolvesLCS xoroshiroSystem G) :
     HaveToGuessXTimes From2NextLongs (AstXoro) (2 ^ k) :=
   haveToGuessXTimes_of_solvesLCS k G hcard hsol
@@ -120,7 +120,7 @@ of seed and carry bits that uniquely determines the state compiles into a
 `PrunedXoro UFast` decoder that cracks Xoroshiro in at most `2^k` guesses.
 -/
 public theorem LCS_realizability_conjecture (UFast : UnrankerXoro) (hraw : AllowsRawUnrank UFast)
-    (k : Nat) (G : Finset (Fin xoroshiroSystem.nCols → (ZMod 2)))
+    (k : Nat) (G : Finset (Fin 384 → (ZMod 2)))
     (hcard : G.card ≤ k) (hsol : SolvesLCS xoroshiroSystem G) :
     HaveToGuessXTimes From2NextLongs (PrunedXoro UFast) (2 ^ k) :=
   ast_to_pruned xoroshiroModel hraw (haveToGuessXTimes_of_solvesLCS k G hcard hsol)
@@ -151,7 +151,7 @@ equations or general circuits, and every valid mask compiles directly into a
 verified circuit.
 -/
 public theorem mask_sufficiency_conjecture (k : Nat) :
-    ((∃ G : Finset (Fin xoroshiroSystem.nCols → (ZMod 2)),
+    ((∃ G : Finset (Fin 384 → (ZMod 2)),
       G.card ≤ k ∧ SolvesLCS xoroshiroSystem G) ↔
     (∃ mask : BitVec 768,
       SolvesNamedIndices xoroshiroSystem (guessesFromMask mask) ∧

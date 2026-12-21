@@ -201,7 +201,8 @@ def Echelon.addNull (ech : Echelon) (vec : Nat) : Echelon :=
     nullBasis := ech.nullBasis.push vec
     light := insertLight ech.light vec (popcountNat vec) }
 
-def Echelon.absorbRow (ech : Echelon) (sys : ArxGf2System) (r : Fin sys.nRows) : Echelon := Id.run do
+def Echelon.absorbRow {nRows nCols : Nat} (ech : Echelon)
+    (sys : ArxGf2System nRows nCols) (r : Fin nRows) : Echelon := Id.run do
   if ech.known.getD r.val false then
     return ech
   let ech := ech.noteKnown r.val
@@ -214,8 +215,9 @@ def Echelon.absorbRow (ech : Echelon) (sys : ArxGf2System) (r : Fin sys.nRows) :
       pivWork := ech.pivWork.push v
       pivComb := ech.pivComb.push c }
 
-def echelonOfObsAndGuesses (sys : ArxGf2System) (guesses : List (Fin sys.nRows)) : Echelon := Id.run do
-  let mut ech := Echelon.empty sys.nRows
+def echelonOfObsAndGuesses {nRows nCols : Nat}
+    (sys : ArxGf2System nRows nCols) (guesses : List (Fin nRows)) : Echelon := Id.run do
+  let mut ech := Echelon.empty nRows
   for r in sys.obs ++ guesses do
     ech := ech.absorbRow sys r
   return ech
@@ -226,15 +228,15 @@ structure Residual (nRows : Nat) where
   unknowns : Array (Fin nRows)
   depRows : Array (DepRow nRows)
 
-def residualAgainstInitialPivots (sys : ArxGf2System) (ech : Echelon) :
-    Residual sys.nRows := Id.run do
-  let mut remWork := Array.replicate sys.nRows 0
-  let mut remComb := Array.replicate sys.nRows 0
-  let mut unknowns : Array (Fin sys.nRows) := #[]
-  let mut depRows : Array (DepRow sys.nRows) := #[]
-  for i in [:sys.nRows] do
-    if h : i < sys.nRows then
-      let r : Fin sys.nRows := ⟨i, h⟩
+def residualAgainstInitialPivots {nRows nCols : Nat}
+    (sys : ArxGf2System nRows nCols) (ech : Echelon) : Residual nRows := Id.run do
+  let mut remWork := Array.replicate nRows 0
+  let mut remComb := Array.replicate nRows 0
+  let mut unknowns : Array (Fin nRows) := #[]
+  let mut depRows : Array (DepRow nRows) := #[]
+  for i in [:nRows] do
+    if h : i < nRows then
+      let r : Fin nRows := ⟨i, h⟩
       if !ech.known.getD i false then
         let (v, c) := reduceByPivots ech.pivCols ech.pivWork ech.pivComb (sys.row r).toNat 0
         if v == 0 then
@@ -384,8 +386,9 @@ def pruneBackwardFromTargets {nRows : Nat} (targets : List (Fin nRows))
   return pruned
 
 
-public def synthesizeCircuit (sys : ArxGf2System) (guesses : List (Fin sys.nRows)) :
-    Except String (Circuit sys.nRows) := Id.run do
+public def synthesizeCircuit {nRows nCols : Nat}
+    (sys : ArxGf2System nRows nCols) (guesses : List (Fin nRows)) :
+    Except String (Circuit nRows) := Id.run do
   let ech := echelonOfObsAndGuesses sys guesses
   let rem := residualAgainstInitialPivots sys ech
   let (ech, steps) := deriveSteps ech rem sys.carries.toArray

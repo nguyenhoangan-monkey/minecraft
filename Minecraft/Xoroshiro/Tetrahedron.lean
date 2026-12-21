@@ -64,17 +64,17 @@ lemma inTetrahedron_projections {u0 u1 u2 : Bool} (h : inTetrahedron u0 u1 u2 = 
   regIndices .o2 ++ regIndices .o1
 
 @[expose] public def linCombRows {n : Nat} (mask : BitVec n) (rs : List (Fin 768)) :
-    BitVec xoroshiroSystem.nCols :=
+    BitVec 384 :=
   (List.range n).foldl
     (fun acc i => if mask.getLsbD i then acc ^^^ xoroshiroSystem.row (rs.getD i 0) else acc)
-    (0#xoroshiroSystem.nCols)
+    (0#384)
 
 @[expose] public def affineToRowVec {k : Nat} (guesses : List (Fin 768)) (f : AffineBit k) :
-    BitVec xoroshiroSystem.nCols :=
+    BitVec 384 :=
   linCombRows f.obsMask packOut2Rows ^^^ linCombRows f.guessMask guesses
 
 @[expose] public def carryShiftedRows : CarryRel 768 →
-    BitVec xoroshiroSystem.nCols × BitVec xoroshiroSystem.nCols × BitVec xoroshiroSystem.nCols
+    BitVec 384 × BitVec 384 × BitVec 384
   | .carry2 dst x y =>
       (xoroshiroSystem.row x ^^^ xoroshiroSystem.row dst,
        xoroshiroSystem.row y ^^^ xoroshiroSystem.row dst,
@@ -110,7 +110,7 @@ def checkPolytopeCert {k : Nat} (guesses : List (Fin 768))
     hasCarry xoroshiroSystem.carries rel && certMatchesConstraint guesses c rel
 
 lemma gf2DotAux_foldl_xor {n : Nat} (mask v : BitVec n) (rs : List (Fin 768))
-    (basis rowAcc : BitVec xoroshiroSystem.nCols) (m : Nat) (hm : m ≤ n)
+    (basis rowAcc : BitVec 384) (m : Nat) (hm : m ≤ n)
     (hl : ∀ i < m, v.getLsbD i = xoroshiroSystem.evalRow basis (rs.getD i 0)) :
     Bool.xor (gf2DotAux m mask v) (gf2InnerProduct rowAcc basis) =
       gf2InnerProduct ((List.range m).foldl (fun r i =>
@@ -130,10 +130,10 @@ lemma gf2DotAux_foldl_xor {n : Nat} (mask v : BitVec n) (rs : List (Fin 768))
         gf2DotAux, Bool.false_and, Bool.xor_false]
 
 lemma bvDot_eq_gf2Dot_linCombRows {n : Nat} (mask v : BitVec n) (rs : List (Fin 768))
-    (basis : BitVec xoroshiroSystem.nCols)
+    (basis : BitVec 384)
     (hv : ∀ i, i < n → v.getLsbD i = xoroshiroSystem.evalRow basis (rs.getD i 0)) :
     gf2InnerProduct mask v = gf2InnerProduct (linCombRows mask rs) basis := by
-  have h := gf2DotAux_foldl_xor mask v rs basis (0#xoroshiroSystem.nCols) n (Nat.le_refl _) hv
+  have h := gf2DotAux_foldl_xor mask v rs basis (0#384) n (Nat.le_refl _) hv
   rw [gf2Dot_zero, Bool.xor_false] at h
   exact h
 
