@@ -12,3 +12,7 @@
 - [DISPATCH] subagent=`f75143bb-a3bc-4b9c-aab6-c2d864d8aa48`, node=`decoration_seed_odd_chunk_proof`, phase=`informal`, role=`lemma_informal_prover` (dispatch #1)
 - [RETURN] subagent=`f75143bb-a3bc-4b9c-aab6-c2d864d8aa48`, node=`decoration_seed_odd_chunk_proof`, action=`planned` (blueprint written, moved to `formal`)
 - [DISPATCH] subagent=`6637d3d1-a892-4bfb-aa8b-a18b3b9771e5`, node=`decoration_seed_odd_chunk_proof`, phase=`formal`, role=`lemma_proof_worker` (dispatch #2)
+- [RETURN] subagent=`6637d3d1-a892-4bfb-aa8b-a18b3b9771e5`, node=`decoration_seed_odd_chunk_proof`, action=`submit` (proved inline: 2-adic bit helpers, mask low-bit spec, `High59Unranker` lifter, and full even-even quadrant via `SeedSpace.lean`; decomposed odd quadrants into `odd_even_high59_unranker` (budget 4094), `even_odd_high59_unranker` (budget 4094), and `odd_odd_high59_unranker` (budget 4096); moved to `review`)
+- [PAUSE] Paused dispatch loop per user request after drafting the big tree of possible lemmas (`claimed: 0`).
+- [RESUME] User requested materializing Branch A (`≤ 4096`-gate direct unranking tree) nodes in `runs/Slop4096` through the LEMMA pipeline.
+- [DISPATCH] subagent=`4b569679-a77c-4196-98c3-663d23bc2560`, node=`decoration_seed_odd_chunk_proof`, phase=`review`, role=`lemma_decomposition_reviewer` (dispatch #3)
