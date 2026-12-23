@@ -496,7 +496,7 @@ public theorem exists_concreteCostClass (Obs : Type) {w : Nat} [RawBits Obs w] (
 
 end
 
-public structure prngToBitReconstructor {nRows nCols : Nat}
+public structure traceBitModel {nRows nCols : Nat}
     (sys : ArxGf2System nRows nCols) {In Out : Type} (f : In → Out) where
   basisOf    : In → BitVec nCols
   extractObs : Out → BitVec sys.obs.length
@@ -505,9 +505,9 @@ public structure prngToBitReconstructor {nRows nCols : Nat}
   obs_ok     : ∀ x, extractObs (f x) = packTrace (sys.evalRow (basisOf x)) sys.obs
   target_ok  : ∀ x, packTarget (packTrace (sys.evalRow (basisOf x)) sys.targets) = x
 
-@[expose] public def prngToBitReconstructor.make
+@[expose] public def traceBitModel.make
     {nRows nCols : Nat} {sys : ArxGf2System nRows nCols} {In Out : Type} {f : In → Out}
-    (model : prngToBitReconstructor sys f) (c : Circuit nRows) (h : c.check sys = true) :
+    (model : traceBitModel sys f) (c : Circuit nRows) (h : c.check sys = true) :
     GuessInversion f (BitVec c.guesses.length) where
   reconstruct y g := model.packTarget (c.evalBool sys (model.extractObs y) g)
   witness x       := packTrace (sys.evalRow (model.basisOf x)) c.guesses
@@ -526,14 +526,14 @@ public structure VerifiedUnranker (f : State → Obs) {k : Nat} (witness : State
                     valid out w → ∃ g : Fin N, unrank out g = w
 
 /--
-Characterization of what we mean by "cost". Very useful for later proofs that
-invokes CSlib's cost constraints for RNG.
+Characterization of what I mean by "cost". Very useful for later proofs that
+invoke CSLib's cost constraints for the seed map.
 
 A decoder of search size  N belongs to ast if there is a verified circuit
 circ with k guessed bits.
 -/
 @[expose] public def ast {nRows nCols : Nat} (sys : ArxGf2System nRows nCols)
-    {f : State → Obs} (model : prngToBitReconstructor sys f) : perGuessCostClass State Obs :=
+    {f : State → Obs} (model : traceBitModel sys f) : perGuessCostClass State Obs :=
   fun N decode =>
     ∃ (circ : Circuit nRows) (h : circ.check sys = true)
       (hN : 2 ^ circ.guesses.length = N),
@@ -541,7 +541,7 @@ circ with k guessed bits.
         (model.make circ h).reconstruct out (BitVec.ofFin (g.cast hN.symm))
 
 @[expose] public def PrunedCircuitIRFast {nRows nCols : Nat} (sys : ArxGf2System nRows nCols)
-    {f : State → Obs} (model : prngToBitReconstructor sys f) (UFast : UnrankerClass Obs) :
+    {f : State → Obs} (model : traceBitModel sys f) (UFast : UnrankerClass Obs) :
     perGuessCostClass State Obs :=
   fun N decode =>
     ∃ (k : Nat) (circ : Circuit nRows) (h : circ.check sys = true)
@@ -553,7 +553,7 @@ circ with k guessed bits.
 
 variable {nRows nCols : Nat} {sys : ArxGf2System nRows nCols} {f : State → Obs}
 
-public theorem haveToGuessXTimes_of_checkedCircuit (model : prngToBitReconstructor sys f)
+public theorem haveToGuessXTimes_of_checkedCircuit (model : traceBitModel sys f)
     (circ : Circuit nRows) (h : circ.check sys = true) :
     HaveToGuessXTimes f (ast sys model) (2 ^ circ.guesses.length) := by
   let sol := model.make circ h
@@ -563,7 +563,7 @@ public theorem haveToGuessXTimes_of_checkedCircuit (model : prngToBitReconstruct
     complete    := fun x => sol.complete x
   }, ⟨circ, h, rfl, rfl⟩⟩
 
-public theorem ast_to_pruned (model : prngToBitReconstructor sys f) {UFast : UnrankerClass Obs}
+public theorem ast_to_pruned (model : traceBitModel sys f) {UFast : UnrankerClass Obs}
     (hraw : AllowsRawUnrank UFast) {N : Nat} :
     HaveToGuessXTimes f (ast sys model) N →
     HaveToGuessXTimes f (PrunedCircuitIRFast sys model UFast) N := by
@@ -575,7 +575,7 @@ public theorem ast_to_pruned (model : prngToBitReconstructor sys f) {UFast : Unr
   rintro ⟨R, hR⟩
   exact ⟨R, hsub hR⟩
 
-theorem haveToGuessXTimes_of_unrankedDecoder (model : prngToBitReconstructor sys f)
+theorem haveToGuessXTimes_of_unrankedDecoder (model : traceBitModel sys f)
     {Fast : perGuessCostClass State Obs} {N k : Nat}
     (circ : Circuit nRows) (h : circ.check sys = true)
     (hk : circ.guesses.length = k)
@@ -590,7 +590,7 @@ theorem haveToGuessXTimes_of_unrankedDecoder (model : prngToBitReconstructor sys
     complete    := fun s => by rw [(hex s).choose_spec]; exact sol.complete s
   }, hfast⟩
 
-public theorem haveToGuessXTimes_of_verifiedUnranker (model : prngToBitReconstructor sys f)
+public theorem haveToGuessXTimes_of_verifiedUnranker (model : traceBitModel sys f)
     {UFast : UnrankerClass Obs} {N k : Nat}
     (circ : Circuit nRows) (h : circ.check sys = true)
     (hk : circ.guesses.length = k)

@@ -6,9 +6,9 @@
 usemathjax: true
 ---
 
-# Minecraft PRNG & Seed Recovery
+# Minecraft seed formalization
 
-An ongoing formal verification and cryptanalysis project in the Lean 4 theorem prover modeling Minecraft's world-generation pseudorandomness (`Xoroshiro128++`, `SplitMix64`, `xSetSeed`, and `decorationSeed`).
+Lean 4 proofs about invertibility and circuit complexity of Minecraft world seeds and the maps that produce them (`Xoroshiro128++`, `SplitMix64`, `xSetSeed`, and `decorationSeed`). These generators drive procedural terrain in the game engine.
 
 * [Web Blueprint](./blueprint/) (interactive theorem statements, proofs, and dependency graph)
 * [PDF Blueprint](./blueprint.pdf)
@@ -16,4 +16,4 @@ An ongoing formal verification and cryptanalysis project in the Lean 4 theorem p
 
 # Information about the project
 
-The project is maintained by [nguyenhoangan-monkey](https://github.com/nguyenhoangan-monkey/minecraft). It includes machine-checked bit-sufficiency bounds, lower-bound impossibility results via Grassmann's dimension formula, and LRAT-verified state-recovery circuits in Lean 4.
+The project is maintained by [nguyenhoangan-monkey](https://github.com/nguyenhoangan-monkey/minecraft). It includes machine-checked bit-sufficiency bounds, lower-bound impossibility results via Grassmann's dimension formula, and LRAT-verified inversion circuits in Lean 4.

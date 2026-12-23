@@ -5,10 +5,10 @@ import Cslib.Crypto.Primitives.PRG.Basic
 import Mathlib.Tactic.Lemma
 import Mathlib.Tactic.TypeStar
 
-public structure GuessInversion {Secret Obs : Type} (f : Secret → Obs) (Guess : Type) where
-  reconstruct : Obs → Guess → Secret
-  witness     : Secret → Guess
-  complete    : ∀ s : Secret, reconstruct (f s) (witness s) = s
+public structure GuessInversion {Seed Obs : Type} (f : Seed → Obs) (Guess : Type) where
+  reconstruct : Obs → Guess → Seed
+  witness     : Seed → Guess
+  complete    : ∀ s : Seed, reconstruct (f s) (witness s) = s
 
 public abbrev perGuessCostClass (Seed Obs : Type*) :=
   ∀ (N : Nat), (Obs → Fin N → Seed) → Prop
@@ -71,7 +71,7 @@ lemma idealExperiment_le_of_rejectsOutOfRange
 
 
 open Classical in
-noncomputable def singleGuessAdversary
+noncomputable def singleGuessTester
     {Seed Obs : Type} {Out : Type*}
     {N : Nat} [NeZero N]
     (G : Generator Seed Out)
@@ -87,7 +87,7 @@ public def SingleShotAdmissible
     (G : Generator Seed Out)
     (proj : Out → Obs) : Adversary Out → Prop :=
   fun adv => ∃ (N : Nat) (_ : NeZero N) (decode : Obs → Fin N → Seed),
-    Fast N decode ∧ adv = singleGuessAdversary G proj decode
+    Fast N decode ∧ adv = singleGuessTester G proj decode
 
 public noncomputable abbrev advantageGap (Seed : Type) [Fintype Seed] (Out : Type*) [Fintype Out]
     (N : Nat) : ℝ :=
@@ -103,30 +103,30 @@ variable {Seed Obs : Type} [Fintype Seed] [Nonempty Seed]
 omit [Fintype Out] [Nonempty Out] in
 lemma realExperiment_singleGuess_ge (R : GuessInversion (proj ∘ G) (Fin N)) :
     (N : ℝ)⁻¹ ≤
-      (G.realExperiment (singleGuessAdversary G proj R.reconstruct) true).toReal := by
+      (G.realExperiment (singleGuessTester G proj R.reconstruct) true).toReal := by
   have hpt : ∀ s : Seed,
-      (N : ENNReal)⁻¹ ≤ singleGuessAdversary G proj R.reconstruct (G s) true := by
+      (N : ENNReal)⁻¹ ≤ singleGuessTester G proj R.reconstruct (G s) true := by
     intro s
     have hs : R.reconstruct (proj (G s)) (R.witness s) = s := R.complete s
-    rw [singleGuessAdversary, PMF.map_apply]
+    rw [singleGuessTester, PMF.map_apply]
     refine le_trans ?_ (le_tsum _ (R.witness s))
     simp [hs, uniformOfFintype_apply]
   simpa using realExperiment_ge_of_pointwise G _ (N : ENNReal)⁻¹ hpt
 
 lemma idealExperiment_singleGuess_le (decode : Obs → Fin N → Seed) :
-    (Generator.idealExperiment (singleGuessAdversary G proj decode) true).toReal ≤
+    (Generator.idealExperiment (singleGuessTester G proj decode) true).toReal ≤
       (Fintype.card Seed : ℝ) / (Fintype.card Out : ℝ) := by
-  have hrej : RejectsOutOfRange G (singleGuessAdversary G proj decode) := by
+  have hrej : RejectsOutOfRange G (singleGuessTester G proj decode) := by
     intro out hout
-    rw [singleGuessAdversary, PMF.map_apply]
+    rw [singleGuessTester, PMF.map_apply]
     exact tsum_eq_zero_iff.mpr fun g => by
       simp [show G (decode (proj out) g) ≠ out from fun heq => hout ⟨_, heq⟩]
   exact idealExperiment_le_of_rejectsOutOfRange G _ hrej
 
 lemma advantage_singleGuess_ge (R : GuessInversion (proj ∘ G) (Fin N)) :
     advantageGap Seed Out N ≤
-      G.advantage (singleGuessAdversary G proj R.reconstruct) := by
-  let adv := singleGuessAdversary G proj R.reconstruct
+      G.advantage (singleGuessTester G proj R.reconstruct) := by
+  let adv := singleGuessTester G proj R.reconstruct
   have hreal : (N : ℝ)⁻¹ ≤ (G.realExperiment adv true).toReal :=
     realExperiment_singleGuess_ge G proj R
   have hideal : (Generator.idealExperiment adv true).toReal ≤
@@ -138,14 +138,14 @@ lemma advantage_singleGuess_ge (R : GuessInversion (proj ∘ G) (Fin N)) :
   exact hsub.trans (le_abs_self _)
 
 variable {G proj} in
-public theorem notSecure_of_guessBound {f : Seed → Obs} {Fast : perGuessCostClass Seed Obs}
+public theorem distinguishable_of_guessBound {f : Seed → Obs} {Fast : perGuessCostClass Seed Obs}
     (hproj : proj ∘ G = f) (hguess : HaveToGuessXTimes f Fast N) :
     ∀ ε : ℝ≥0, (ε : ℝ) < advantageGap Seed Out N →
       ¬ G.Secure (SingleShotAdmissible Fast G proj) ε := by
   subst hproj
   intro ε hε hsec
   obtain ⟨R, hfast⟩ := hguess
-  let adv := singleGuessAdversary G proj R.reconstruct
+  let adv := singleGuessTester G proj R.reconstruct
   have hadm : SingleShotAdmissible Fast G proj adv :=
     ⟨N, inferInstance, R.reconstruct, hfast, rfl⟩
   have hge : advantageGap Seed Out N ≤ G.advantage adv :=

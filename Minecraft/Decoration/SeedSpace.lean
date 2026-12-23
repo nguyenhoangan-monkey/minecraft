@@ -2,7 +2,7 @@ module
 
 public import Minecraft.Reference
 public import Mathlib.Algebra.Group.Nat.Defs
-import Mathlib.MeasureTheory.Integral.Bochner.Basic
+import Mathlib.Tactic.Ring
 import Mathlib.Tactic.Lemma
 
 /-- same as `x | 1LL`: force the low bit on, so the multiplier is odd -/
@@ -17,12 +17,11 @@ int64_t a = prng.nextLongJ() | 1LL;
 int64_t b = prng.nextLongJ() | 1LL;
 int64_t decorationSeed = (16 * chunkX * a + 16 * chunkZ * b) ^ worldSeed;
 
-you can see that the rng values are a and b, which is forced to be an odd number.
-Minecraft compute decorationSeed -> worldSeed, however, here we are trying to
-do worldSeed -> decorationSeed. The must beautiful thing about this proof is
-that *literally any rng here doesn't matter*, and instead we can derive the
-bound reduction purely from how this decorationseed is transformed. so, study the
-function above carefully.
+you can see that the rng values are a and b, which are forced to be odd.
+Minecraft computes decorationSeed from worldSeed. The most beautiful thing
+about this proof, to me, is that *literally any rng here doesn't matter*:
+I can derive the bound reduction purely from how decorationSeed is transformed.
+So please study the function above carefully.
 -/
 lemma remove_rng (world chunkX chunkZ : u64) :
     ∃ a b : u64, Odd a.toNat ∧ Odd b.toNat ∧
@@ -94,7 +93,7 @@ lemma strip_odd {w : Nat} (x a : BitVec w) {n : Nat}
 /--
 identity: if n ≥ w, the only w-bit number divisible by 2^n must be 0.
 
-a helper for `two_adic_bit_recovery` really
+a helper for `two_adic_low_bits` really
 -/
 lemma eq_zero_of_pow_dvd {w n : Nat} {x : BitVec w}
     (hx : 2 ^ n ∣ x.toNat) (hwn : w ≤ n := by omega) : x = 0 := by
@@ -168,8 +167,8 @@ public theorem decorationSeed_xor_mask_toNat_mod (world chunkX chunkZ : u64) {k 
     congrArg BitVec.toNat (decorationSeed_xor_mask_setWidth world chunkX chunkZ hx hz)
 
 /--
-Whenever chunkX and chunkZ are both divisible by 2^k, you can directly recover
-k bits of world (bits 5 through k + 4) from the public decorationSeed (D) and
+Whenever chunkX and chunkZ are both divisible by 2^k, I can read k bits of
+the world seed (bits 5 through k + 4) off decorationSeed (D) and
 mask = 16 * chunkX + 16 * chunkZ.
 
 Roughly speaking 2-adic is the only algebra where `+`, `-`, `*` and the
@@ -190,7 +189,7 @@ everything before it.
 Notice how we omitted the 1. The 1 is a barrier, so the number is an odd
 multiplier times an exponent.
 -/
-theorem two_adic_bit_recovery (world chunkX chunkZ : u64) {k : Nat}
+theorem two_adic_low_bits (world chunkX chunkZ : u64) {k : Nat}
     (hx : 2 ^ k ∣ chunkX.toNat) (hz : 2 ^ k ∣ chunkZ.toNat) :
     let D := decorationSeed world chunkX chunkZ
     let mask := 16 * chunkX + 16 * chunkZ
@@ -199,7 +198,7 @@ theorem two_adic_bit_recovery (world chunkX chunkZ : u64) {k : Nat}
   -- The low `k + 5` bits of `D ^^^ mask` are the low `k + 5` bits of `world`
   have hlow := decorationSeed_xor_mask_toNat_mod world chunkX chunkZ hx hz
 
-  -- Drop the bottom 5 bits via `>>> 5` to recover `(world >>> 5).toNat % 2 ^ k`
+  -- Drop the bottom 5 bits via `>>> 5` to get `(world >>> 5).toNat % 2 ^ k`
   have hdiv := congrArg (· / 2 ^ 5) hlow
   simpa only [D, mask, BitVec.toNat_ushiftRight,
     Nat.shiftRight_eq_div_pow, Nat.pow_add, Nat.mod_mul_left_div_self] using hdiv.symm
@@ -211,8 +210,8 @@ theorem two_adic_bit_recovery (world chunkX chunkZ : u64) {k : Nat}
 > However, if only one of them are even, it doesn't count.
 
 If I can represent chunk x-coordinate as 2^x and y-coordinate as 2^y,
-there is min(x, y) bits of information that is leaked from the world seed
-that we can directly access.
+there are min(x, y) bits of the world seed that I can read directly
+from decorationSeed.
 
 The expected information gained is (counting each bit revealed once each term):
 x%2=0 + x%4=0 + x%8=0 + x%16=0 + ...
@@ -220,8 +219,7 @@ x%2=0 + x%4=0 + x%8=0 + x%16=0 + ...
 
 Reduction of roughly 20.63%, leaving 79.37% of 2^59 searchspace.
 
-This property is best used strategically to reduce search space, i.e. go to a chunk
-that has both coords a multiple of 16 or 32.
+I like this most when I pick a chunk whose coords are both a multiple of 16 or 32.
 -/
 public theorem exact_2adic_coord_partition
     (world chunkX chunkZ : u64) :
@@ -229,6 +227,6 @@ public theorem exact_2adic_coord_partition
     let D := decorationSeed world chunkX chunkZ
     let offset := 16 * chunkX + 16 * chunkZ
     (world >>> 5).toNat % 2^k = ((D ^^^ offset) >>> 5).toNat % 2^k :=
-  two_adic_bit_recovery world chunkX chunkZ
+  two_adic_low_bits world chunkX chunkZ
     (u64_divisible_by_pow2_of_ctz (by omega))
     (u64_divisible_by_pow2_of_ctz (by omega))

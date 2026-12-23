@@ -1,6 +1,6 @@
 # Minecraft@Home Lean repo
 
-This is a formalization/documentation of two seedcracking projects in Minecraft folder, one for Decoration (hard), another for Xoroshiro (easier, theoretically a subproblem of Decoration, practically a launchpad of sorts).
+Hey! this code is for showing how can I reverse Minecraft world generation in Lean 4. It is based on the `decorationSeed` (which has the actual work) and the underlying Xoroshiro128++ two-output map (a subproblem, mainly for me to practice how to use Lean and AI). This problem has troubled the Minecraft@Home team and a lot of the "solutions" to the problem are quite bogus, so my goal is to use lean to see how many candidate "guesses" a decoder must consider with circuit-size constraints (so you don't just do 2^59 precomputation to solve the problem in 1 go).
 
 You can find the reference algorithm at [Minecraft/Reference.lean](Minecraft/Reference.lean). Please read it before continuing.
 

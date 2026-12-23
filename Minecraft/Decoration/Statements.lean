@@ -18,7 +18,7 @@ public theorem decoration_seed_2adic_proof :
   exact ⟨fun N decode => ConcreteUFast u64 65536 N 64 decode, rfl, 2 ^ 59, by positivity,
     by norm_num, decorationInversion chunkX chunkZ, decorationCandidate_concreteUFast chunkX chunkZ⟩
 
-public theorem decoration_seed_blackbox_proof :
+public theorem decoration_seed_minus_1_proof :
     ∃ ε : ℝ, 0 < ε ∧
       ∀ chunkX chunkZ : u64,
         DecorationSeedTheorem chunkX chunkZ 65536 ((2 : ℝ) ^ ((59 : ℝ) - ε)) := by
@@ -29,7 +29,7 @@ public theorem decoration_seed_blackbox_proof :
     decorationAlmostInversion chunkX chunkZ,
     decorationAlmostInversion_concreteUFast chunkX chunkZ⟩
 
-public theorem decoration_seed_whitebox_proof :
+public theorem decoration_seed_odd_chunk_proof :
     ∀ chunkX chunkZ : u64,
       DecorationSeedTheorem chunkX chunkZ 65536 ((2 : ℝ) ^ (58 : ℕ)) := by
   sorry

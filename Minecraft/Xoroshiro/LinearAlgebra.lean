@@ -81,8 +81,8 @@ and thus, every gate you fired along the way was legal
 
 
 /--
-Does this specific guess set G suffice to fire carries and linearly
-recover all 128 seed bits?
+I want to know: does this specific guess set G suffice to fire carries
+and linearly determine all 128 seed bits?
 -/
 @[expose] public def SolvesLCS (sys : ArxGf2System nRows nCols) (G : Finset (TraceVec nCols)) : Prop :=
   ∃ rels W,
@@ -98,7 +98,7 @@ actual named rows in the 768-row circuit trace in the carry system
 
 /--
 Does a k-bit mask (an element of GF(2)^k) exist on the 768-row trace that
-cracks the PRNG with at most 2^k guesses?" See why below
+lets me pin down the seed with at most 2^k guesses? See why below
 -/
 @[expose] public def SolvesNamedMask (sys : ArxGf2System nRows nCols) (k : Nat) : Prop :=
   ∃ gs : List (Fin nRows), gs.length ≤ k ∧ SolvesNamedIndices sys gs
@@ -123,10 +123,10 @@ lemma rowSpan_append (sys : ArxGf2System nRows nCols)
 
 
 /--
-To prove that every wire in a candidate 39-bit mask (for example) is already
-determined by some smaller subspace of seed/carry bits, and unable to recover
-all 128 seed bits, you only need to verify membership in seed bits + carry bits
-row by row
+If I want to prove that every wire in a candidate 39-bit mask (for example) is
+already determined by some smaller subspace of seed/carry bits, and unable to
+determine all 128 seed bits, I only need to verify membership in seed bits +
+carry bits row by row
 -/
 lemma rowSpan_le_iff {sys : ArxGf2System nRows nCols}
     {rs : List (Fin nRows)} {M : WireSubspace nCols} :

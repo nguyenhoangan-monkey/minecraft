@@ -9,33 +9,33 @@ meta import Minecraft.Xoroshiro.CircuitSynth  -- shake: keep
 meta import Minecraft.Xoroshiro.Definition  -- shake: keep
 open scoped NNReal
 
-@[expose] public def next64TripleChallenge (Fast : DecoderXoro) (B : ℝ) : Prop :=
+@[expose] public def next64TripleDistinguishable (Fast : DecoderXoro) (B : ℝ) : Prop :=
   ∀ ε : ℝ≥0, (ε : ℝ) < B⁻¹ - ((2 ^ 64 : Nat) : ℝ)⁻¹ →
     ¬ next64TripleGen.Secure (SingleShotAdmissible Fast next64TripleGen firstTwoOfThree) ε
 
-@[expose] public def next64QuadrupleChallenge (Fast : DecoderXoro) (B : ℝ) : Prop :=
+@[expose] public def next64QuadrupleDistinguishable (Fast : DecoderXoro) (B : ℝ) : Prop :=
   ∀ ε : ℝ≥0, (ε : ℝ) < B⁻¹ - ((2 ^ 128 : Nat) : ℝ)⁻¹ →
     ¬ next64QuadrupleGen.Secure (SingleShotAdmissible Fast next64QuadrupleGen firstTwoOfFour) ε
 
 /--
-A certified state-recovery bound of at most `B` guesses (real-valued, so exact volumes,
+A certified bound of at most `B` guesses for the seed (real-valued, so exact volumes,
 powers of two `2^39` / `2^38`, and stretched powers like `2^37 · (35397 / 32768)` share one
-statement), together with the implied 3-output and 4-output PRG distinguishing bounds.
+statement), together with the implied 3-output and 4-output distinguishability bounds.
 -/
 public structure JohnSeedBound (UFast : UnrankerXoro) (B : ℝ) : Prop where
-  exists_guess : RecoveryBound From2NextLongs
+  exists_guess : InversionBound From2NextLongs
       (PrunedXoro UFast) B
-  not_secure_triple : next64TripleChallenge (PrunedXoro UFast) B
-  not_secure_quadruple : next64QuadrupleChallenge (PrunedXoro UFast) B
+  triple_distinguishable : next64TripleDistinguishable (PrunedXoro UFast) B
+  quadruple_distinguishable : next64QuadrupleDistinguishable (PrunedXoro UFast) B
 
 public theorem JohnSeedBound.mono {UFast : UnrankerXoro} {B₁ B₂ : ℝ}
     (h : JohnSeedBound UFast B₁) (hB₁ : 0 < B₁) (hle : B₁ ≤ B₂) :
     JohnSeedBound UFast B₂ where
   exists_guess := h.exists_guess.mono hle
-  not_secure_triple ε hε :=
-    h.not_secure_triple ε (lt_of_lt_of_le hε (sub_le_sub_right (inv_anti₀ hB₁ hle) _))
-  not_secure_quadruple ε hε :=
-    h.not_secure_quadruple ε (lt_of_lt_of_le hε (sub_le_sub_right (inv_anti₀ hB₁ hle) _))
+  triple_distinguishable ε hε :=
+    h.triple_distinguishable ε (lt_of_lt_of_le hε (sub_le_sub_right (inv_anti₀ hB₁ hle) _))
+  quadruple_distinguishable ε hε :=
+    h.quadruple_distinguishable ε (lt_of_lt_of_le hε (sub_le_sub_right (inv_anti₀ hB₁ hle) _))
 
 lemma advantageGap_triple (N : Nat) :
     advantageGap SeedPair ThreeOutputs N = (N : ℝ)⁻¹ - ((2 ^ 64 : Nat) : ℝ)⁻¹ := by
@@ -49,19 +49,19 @@ section GuessBound
 
 variable {Fast : DecoderXoro} {N : Nat} [NeZero N]
 
-lemma next64TripleChallenge_of_guessBound (hguess : HaveToGuessXTimes From2NextLongs Fast N) :
-    next64TripleChallenge Fast N :=
-  fun ε hε => notSecure_of_guessBound (G := next64TripleGen) (proj := firstTwoOfThree) rfl hguess ε
+lemma next64TripleDistinguishable_of_guessBound (hguess : HaveToGuessXTimes From2NextLongs Fast N) :
+    next64TripleDistinguishable Fast N :=
+  fun ε hε => distinguishable_of_guessBound (G := next64TripleGen) (proj := firstTwoOfThree) rfl hguess ε
     (hε.trans_eq (advantageGap_triple N).symm)
 
-lemma next64QuadrupleChallenge_of_guessBound (hguess : HaveToGuessXTimes From2NextLongs Fast N) :
-    next64QuadrupleChallenge Fast N :=
-  fun ε hε => notSecure_of_guessBound (G := next64QuadrupleGen) (proj := firstTwoOfFour) rfl hguess ε
+lemma next64QuadrupleDistinguishable_of_guessBound (hguess : HaveToGuessXTimes From2NextLongs Fast N) :
+    next64QuadrupleDistinguishable Fast N :=
+  fun ε hε => distinguishable_of_guessBound (G := next64QuadrupleGen) (proj := firstTwoOfFour) rfl hguess ε
     (hε.trans_eq (advantageGap_quadruple N).symm)
 
 lemma probabilistic_more_output (hguess : HaveToGuessXTimes From2NextLongs Fast N) :
-    next64TripleChallenge Fast N ∧ next64QuadrupleChallenge Fast N :=
-  ⟨next64TripleChallenge_of_guessBound hguess, next64QuadrupleChallenge_of_guessBound hguess⟩
+    next64TripleDistinguishable Fast N ∧ next64QuadrupleDistinguishable Fast N :=
+  ⟨next64TripleDistinguishable_of_guessBound hguess, next64QuadrupleDistinguishable_of_guessBound hguess⟩
 
 end GuessBound
 
@@ -103,13 +103,13 @@ public theorem calibration_40_conjecture (UFast : UnrankerXoro) (hraw : AllowsRa
     SolvesNamedMask xoroshiroSystem 40 ∧
     HaveToGuessXTimes From2NextLongs (AstXoro) (2 ^ 40) ∧
     HaveToGuessXTimes From2NextLongs (PrunedXoro UFast) (2 ^ 40) ∧
-    next64TripleChallenge (PrunedXoro UFast) (2 ^ 40 : Nat) :=
+    next64TripleDistinguishable (PrunedXoro UFast) (2 ^ 40 : Nat) :=
   let ⟨circ, hcheck, hlen⟩ := exists_40bit_circuit
   have hast : HaveToGuessXTimes From2NextLongs (AstXoro) (2 ^ 40) :=
     hlen ▸ circuit_check_gives_haveToGuess circ hcheck
   have hpruned := ast_to_pruned xoroshiroModel hraw hast
   ⟨⟨circ.guesses, hlen.le, linearCarry_of_checkedCircuit xoroshiroSystem circ hcheck⟩,
-    hast, hpruned, next64TripleChallenge_of_guessBound hpruned⟩
+    hast, hpruned, next64TripleDistinguishable_of_guessBound hpruned⟩
 
 public theorem mask_sufficiency_conjecture (k : Nat) :
     ((∃ G : Finset (Fin 384 → (ZMod 2)),
@@ -130,9 +130,9 @@ public theorem pruned_sub40_hook_conjecture (UFast : UnrankerXoro)
     (U : VerifiedUnrankerXoro (hk ▸ makeXoroSolution circ h).witness (2 ^ 39))
     (hfast : UFast (2 ^ 39) 40 U.unrank) :
     HaveToGuessXTimes From2NextLongs (PrunedXoro UFast) (2 ^ 39) ∧
-    next64TripleChallenge (PrunedXoro UFast) (2 ^ 39 : Nat) :=
+    next64TripleDistinguishable (PrunedXoro UFast) (2 ^ 39 : Nat) :=
   let hguess := haveToGuessXTimes_of_verifiedUnranker xoroshiroModel circ h hk U hfast
-  ⟨hguess, next64TripleChallenge_of_guessBound hguess⟩
+  ⟨hguess, next64TripleDistinguishable_of_guessBound hguess⟩
 
 public theorem pruned_hook_any_volume_conjecture (UFast : UnrankerXoro)
     (N k : Nat) [NeZero N]
@@ -141,7 +141,7 @@ public theorem pruned_hook_any_volume_conjecture (UFast : UnrankerXoro)
     (U : VerifiedUnrankerXoro (hk ▸ makeXoroSolution circ h).witness N)
     (hfast : UFast N k U.unrank) :
     HaveToGuessXTimes From2NextLongs (PrunedXoro UFast) N ∧
-    next64TripleChallenge (PrunedXoro UFast) N ∧ next64QuadrupleChallenge (PrunedXoro UFast) N :=
+    next64TripleDistinguishable (PrunedXoro UFast) N ∧ next64QuadrupleDistinguishable (PrunedXoro UFast) N :=
   let hguess := haveToGuessXTimes_of_verifiedUnranker xoroshiroModel circ h hk U hfast
   ⟨hguess, probabilistic_more_output hguess⟩
 
@@ -195,9 +195,9 @@ lemma of_unranker {maxGates N : Nat} [NeZero N]
     (h : ∃ U : VerifiedUnrankerXoro tetraWitness N, ConcreteUFastXoro maxGates N 40 U.unrank) :
     JohnSeedBound (ConcreteUFastXoro maxGates) (N : ℝ) :=
   let ⟨U, hfast⟩ := h
-  let ⟨hGuess, hAdv3, hAdv4⟩ := pruned_hook_any_volume_conjecture (ConcreteUFastXoro maxGates) N 40
+  let ⟨hGuess, hDist3, hDist4⟩ := pruned_hook_any_volume_conjecture (ConcreteUFastXoro maxGates) N 40
     tetraCirc tetraCirc_check tetraCirc_guesses_len U hfast
-  ⟨.of_haveToGuessXTimes hGuess, hAdv3, hAdv4⟩
+  ⟨.of_haveToGuessXTimes hGuess, hDist3, hDist4⟩
 
 /-! ## Certified `(maxGates, N)` Decompositions -/
 

@@ -18,10 +18,8 @@ public theorem exists_eps_of_lt_rpow {x t : ℝ} (hx : 0 < x) (hxt : x < 2 ^ t) 
 theorem exists_lutTable {w : ℕ} (F : (Fin w → Bool) → Bool) :
     ∃ T : BitVec (2 ^ w), ∀ y : Fin w → Bool, T.getLsbD (bitsToNat y) = F y := by
   refine ⟨bvOfFn fun r : Fin (2 ^ w) => F fun a => r.val.testBit a, fun y => ?_⟩
-  have hlt : bitsToNat y < 2 ^ w := Nat.lt_pow_two_of_testBit _ fun i hi => by
-    simp [testBit_bitsToNat, show ¬i < w by omega]
   rw [getLsbD_bvOfFn]
-  simp only [hlt, ↓reduceDIte]
+  simp only [bitsToNat_lt y, ↓reduceDIte]
   congr 1
   funext a
   simp [testBit_bitsToNat]
@@ -37,8 +35,8 @@ theorem lutCost_add_three_le {w : ℕ} (t : BitVec (2 ^ w)) : lutCost t + 3 ≤ 
 theorem cost_lutLayer_one {n w : ℕ} (sel : Fin w → Fin n) (T : BitVec (2 ^ w)) :
     (lutLayer sel 1 fun _ => T).program.cost affineLUTCost = lutCost T := by
   rw [lutLayer, Cslib.Circuits.Circuit.cost_append, lutLayer,
-    Cslib.Circuits.Circuit.cost_wiring, Nat.zero_add]
-  exact Nat.zero_add (lutCost T)
+    Cslib.Circuits.Circuit.cost_wiring]
+  simp [lutGate, affineLUTCost]
 
 theorem exists_lutCircuit {n w : ℕ} (k : ℕ) (sel : Fin k → Fin w → Fin n)
     (F : Fin k → (Fin w → Bool) → Bool) :
@@ -203,6 +201,17 @@ def inBits (o : u64) (g k : ℕ) : Fin 7 → Bool :=
 def decode (chunkX chunkZ o : u64) (g : Fin (2 ^ 59 - 1)) : u64 :=
   bvOfFn fun k : Fin 64 => outBit chunkX chunkZ k.val (inBits o g.val k.val)
 
+theorem lowOf_inBits (chunkX chunkZ o : u64) (g : Fin (2 ^ 59 - 1)) (k : ℕ) :
+    lowOf chunkX chunkZ (inBits o g k) =
+      (o ^^^ (16 * chunkX + 16 * chunkZ)).toNat % 32 := by
+  apply Nat.eq_of_testBit_eq
+  intro i
+  rw [lowOf, testBit_bitsToNat, show (32 : ℕ) = 2 ^ 5 by norm_num,
+    Nat.testBit_mod_two_pow, BitVec.testBit_toNat, BitVec.getLsbD_xor]
+  by_cases hi : i < 5
+  · simp [hi, inBits, show i < 6 by omega]
+  · simp [hi]
+
 theorem decode_eq (chunkX chunkZ o : u64) (g : Fin (2 ^ 59 - 1)) :
     decode chunkX chunkZ o g =
       BitVec.ofNat 64 ((o ^^^ (16 * chunkX + 16 * chunkZ)).toNat % 32 +
@@ -218,20 +227,8 @@ theorem decode_eq (chunkX chunkZ o : u64) (g : Fin (2 ^ 59 - 1)) :
       BitVec.getLsbD_xor]
     simp [h5]
   · simp only [h5, ↓reduceDIte, ↓reduceIte]
-    have h59 : k - 5 < 59 := by omega
-    have hlow : lowOf chunkX chunkZ (inBits o g k) =
-        (o ^^^ (16 * chunkX + 16 * chunkZ)).toNat % 32 := by
-      apply Nat.eq_of_testBit_eq
-      intro i
-      rw [lowOf, testBit_bitsToNat, show (32 : ℕ) = 2 ^ 5 by norm_num,
-        Nat.testBit_mod_two_pow, BitVec.testBit_toNat, BitVec.getLsbD_xor]
-      by_cases hi : i < 5
-      · simp [hi, inBits, show i < 6 by omega]
-      · simp [hi]
-    rw [hlow, Nat.testBit_xor, Nat.testBit_xor, Nat.testBit_two_pow_sub_one]
-    simp [inBits, missing, h59]
-
-
+    rw [lowOf_inBits, Nat.testBit_xor, Nat.testBit_xor, Nat.testBit_two_pow_sub_one]
+    simp [inBits, missing, show k - 5 < 59 by omega]
 
 theorem decode_witness (chunkX chunkZ w : u64) (g : Fin (2 ^ 59 - 1))
     (hg : g.val = w.toNat / 32 ^^^
@@ -241,10 +238,7 @@ theorem decode_witness (chunkX chunkZ w : u64) (g : Fin (2 ^ 59 - 1))
     ofNat_mod_add_div]
 
 theorem digitWidth_two_pow_59_sub_one : digitWidth [2 ^ 59 - 1] = 59 := by
-  have h1 : Nat.clog 2 (2 ^ 59 - 1) ≤ 59 := (Nat.clog_le_iff_le_pow one_lt_two).2 (by norm_num)
-  have h2 : 58 < Nat.clog 2 (2 ^ 59 - 1) := (Nat.lt_clog_iff_pow_lt one_lt_two).2 (by norm_num)
-  simp only [digitWidth]
-  omega
+  decide
 
 def lutInputs (k : Fin 64) (a : Fin 7) : Fin (64 + digitWidth [2 ^ 59 - 1]) :=
   if a.val < 6 then Fin.castAdd _ ⟨a.val, by omega⟩
