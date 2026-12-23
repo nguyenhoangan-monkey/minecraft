@@ -155,10 +155,6 @@ public theorem decorationSeed_xor_mask_setWidth (world chunkX chunkZ : u64) {k :
     BitVec.xor_comm ((16 * chunkX + 16 * chunkZ).setWidth (k + 5)) (world.setWidth (k + 5)),
     BitVec.xor_assoc, BitVec.xor_self, BitVec.xor_zero]
 
-/--
-The same fact read as numbers: keeping the low `k + 5` bits is reducing mod `2 ^ (k + 5)`, so
-`decorationSeed ^^^ mask` and `world` agree mod `2 ^ (k + 5)`.
--/
 public theorem decorationSeed_xor_mask_toNat_mod (world chunkX chunkZ : u64) {k : Nat}
     (hx : 2 ^ k ∣ chunkX.toNat) (hz : 2 ^ k ∣ chunkZ.toNat) :
     (decorationSeed world chunkX chunkZ ^^^ (16 * chunkX + 16 * chunkZ)).toNat % 2 ^ (k + 5) =

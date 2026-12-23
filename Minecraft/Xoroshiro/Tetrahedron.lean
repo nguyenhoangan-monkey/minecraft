@@ -21,7 +21,6 @@ public structure AffineBit (k : Nat) where
 @[expose] public def AffineBit.eval {k : Nat} (f : AffineBit k) (out : TwoOutputs) (w : BitVec k) : Bool :=
   gf2InnerProduct f.obsMask (packOut2 out) ^^ gf2InnerProduct f.guessMask w ^^ f.const
 
-/-- An affine bit with no constant term, given by a guess mask and an observation mask. -/
 @[expose] public def mkBit (guessMask : BitVec 40) (obsMask : BitVec 128 := 0#128) : AffineBit 40 :=
   { obsMask, guessMask, const := false }
 
@@ -37,10 +36,8 @@ lemma AffineBit.eval_xor {k : Nat} (a b : AffineBit k) (out : TwoOutputs) (w : B
   change (a.xor b).eval out w = _
   simp only [AffineBit.eval, AffineBit.xor, gf2Dot_xor, Bool.xor_assoc, Bool.xor_left_comm]
 
-/-- The observation bit at position `i` of `packOut2 out`. -/
 @[expose] public def obsBit (i : Fin 128) : AffineBit 40 := mkBit 0#40 (BitVec.twoPow 128 i.1)
 
-/-- The single guess bit at position `i` (least significant bit is index `0`). -/
 @[expose] public def guessBit (i : Fin 40) : AffineBit 40 := mkBit (BitVec.twoPow 40 i.1)
 
 lemma eval_obsBit (i : Fin 128) (out : TwoOutputs) (w : BitVec 40) :
@@ -51,7 +48,6 @@ lemma eval_guessBit (i : Fin 40) (out : TwoOutputs) (w : BitVec 40) :
     (guessBit i).eval out w = w.getLsbD i.1 := by
   simp [guessBit, mkBit, AffineBit.eval, gf2Dot_zero, gf2Dot_unit _ i]
 
-/-- The 40 trace rows chosen as guess bits by `tetraCirc`. -/
 @[expose] public def tetraGuesses : List (Fin 768) :=
   [1, 15, 17, 19, 51, 65, 100, 111, 143, 160, 161, 167, 177, 178, 192, 206, 208, 210, 232, 233,
    235, 250, 252, 268, 269, 270, 285, 302, 320, 334, 351, 367, 369, 526, 544, 594, 624, 654, 671, 689]
@@ -325,8 +321,7 @@ def tetraCircOpt : Option (Circuit 768) :=
     0xffffffffffffffff#64    -- S2_out
   (synthCircuitFromMask tetraMask).toOption
 
-/-- The six affine forms of the three projected triangles (`tri0a`/`tri0b` is the first pair, etc.),
-    defined by name so downstream code never has to index into `tetraCertList`. -/
+/-- The six affine forms of the three projected triangles (`tri0a`/`tri0b` is the first pair, etc.). -/
 @[expose] public def tri0a : AffineBit 40 := guessBit 23 ^^^ guessBit 24
 @[expose] public def tri0b : AffineBit 40 := guessBit 19
 @[expose] public def tri1a : AffineBit 40 := guessBit 24 ^^^ guessBit 25

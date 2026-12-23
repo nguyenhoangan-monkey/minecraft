@@ -141,7 +141,6 @@ def evalLut {w n : Nat} (t : BitVec (2 ^ w)) (select : Fin w → Fin n)
     else if lutHi t = 0 then lutCost (lutLo t) + 2
     else lutCost (lutLo t) + lutCost (lutHi t) + 3
 
-/-- A `w`-input lookup table costs at most `2^(w+2)` gates after the usual `+ 3` slack. -/
 theorem lutCost_add_three_le {w : ℕ} (t : BitVec (2 ^ w)) : lutCost t + 3 ≤ 2 ^ (w + 2) := by
   induction w with
   | zero => simp [lutCost.eq_1]
@@ -301,10 +300,7 @@ lemma eval_updateWire {g : Nat} (k : Fin m)
 @[expose] public def xorInto (i k : Fin m) : LUTCircuit m m :=
   updateWire k (.gate .empty ⟨.gate .xor, pairWires (.input i) (.input k)⟩)
 
-/--
-XOR the constant bit `b` into wire `k`: the new value of that wire is `b ^^ x k`.
-When `b` is false the wire is unchanged; when `b` is true the wire is flipped.
--/
+/-- XOR the constant bit `b` into wire `k`: the new value of that wire is `b ^^ x k`. -/
 @[expose] public def xorConstInto (b : Bool) (k : Fin m) : LUTCircuit m m :=
   updateWire k
     (.gate (.gate .empty ⟨.gate (.const b), Fin.elim0⟩)
@@ -435,7 +431,6 @@ lemma cost_lutGate {n w : Nat} (sel : Fin w → Fin n) (T : BitVec (2 ^ w)) :
     (lutGate sel T).program.cost affineLUTCost = lutCost T := by
   simp [lutGate, affineLUTCost]
 
-/-- Each of the `k` tables costs at most `2^(w+2)` gates. -/
 public theorem cost_lutLayer_le {n w : Nat} :
     ∀ (k : Nat) (sel : Fin k → Fin w → Fin n) (T : Fin k → BitVec (2 ^ w)),
       (lutLayer k sel T).program.cost affineLUTCost ≤ k * 2 ^ (w + 2)

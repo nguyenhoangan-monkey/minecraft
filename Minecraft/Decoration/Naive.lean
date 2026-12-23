@@ -6,12 +6,6 @@ import Minecraft.Computability.Unranker
 import Minecraft.Reference
 import Mathlib.Analysis.SpecialFunctions.Log.Base
 
-/--
-Reconstruct a candidate 64-bit world seed from the observed `decorationSeed` `o`
-and a 59-bit guess `g`:
-- bits `0..4` come directly from `o ^^^ (16 * chunkX + 16 * chunkZ)`
-- bits `5..63` come from the guess `g`
--/
 @[expose] public def decorationCandidate (chunkX chunkZ : u64) (o : u64) (g : Nat) : u64 :=
   let mask := (16 : u64) * chunkX + (16 : u64) * chunkZ
   bvOfFn fun j : Fin 64 =>
@@ -47,7 +41,6 @@ public theorem decorationCandidate_world (world chunkX chunkZ : u64) :
   witness x := ⟨x.toNat / 32, by have := x.isLt; omega⟩
   complete x := decorationCandidate_world x chunkX chunkZ
 
-/-- Bits `0..3` of `16 * chunkX + 16 * chunkZ` are zero because both terms are multiples of 16. -/
 lemma mask_getLsbD_lt_four (chunkX chunkZ : u64) (j : Nat) (hj : j < 4) :
     ((16 : u64) * chunkX + (16 : u64) * chunkZ).getLsbD j = false := by
   have hmod : ((16 : u64) * chunkX + (16 : u64) * chunkZ).toNat % 2 ^ 4 = 0 := by
@@ -111,7 +104,6 @@ public theorem exists_eps_of_lt_rpow {x t : ℝ} (hx : 0 < x) (hxt : x < 2 ^ t) 
   · exact (Real.logb_lt_iff_lt_rpow (b := 2) one_lt_two hx).2 hxt
   · rw [sub_sub_cancel, Real.rpow_logb (b := 2) two_pos (by norm_num) hx]
 
-/-- The lookup table whose entry for input bits `y` is `F y`. -/
 def lutTableOf {w : ℕ} (F : (Fin w → Bool) → Bool) : BitVec (2 ^ w) :=
   bvOfFn fun r : Fin (2 ^ w) => F fun a => r.val.testBit a.val
 
@@ -123,7 +115,6 @@ theorem getLsbD_lutTableOf {w : ℕ} (F : (Fin w → Bool) → Bool) (y : Fin w 
   funext a
   simp [testBit_bitsToNat]
 
-/-- Odd multipliers `(a, b)` computed from `worldSeed` before the chunk mix. -/
 def decorationMultipliers (worldSeed : u64) : u64 × u64 :=
   (do
     let a := (← nextLongJ) ||| 1

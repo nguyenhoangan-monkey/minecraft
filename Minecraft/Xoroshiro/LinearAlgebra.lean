@@ -267,7 +267,7 @@ theorem linear_guess_slack_conservation (sys : ArxGf2System nRows nCols) (G : Fi
 Guessing `k` arbitrary XOR combinations of wires reveals no more information than
 guessing `k` individual wires. The counting comes from the dimension formula
 `dim (U ⊔ W) + dim (U ⊓ W) = dim U + dim W` (Mathlib's
-`Submodule.finrank_sup_add_finrank_inf_eq`), used in `linear_guess_slack_conservation`.
+`Submodule.finrank_sup_add_finrank_inf_eq`).
 
 > by contrapositive, ruling out all k-wire masks rules out every
 k-bit linear guessing strategy
@@ -613,8 +613,6 @@ equivalent:
    does the same;
 3. some circuit with at most `k` guesses passes `Circuit.check`.
 
-Each wire of the two-round trace is a vector saying which of the 384 basis bits
-(128 seed bits plus four 64-bit carry registers) are XORed together to produce it.
 (1) → (2) is `named_mask_optimal_of_linear_guess`: arbitrary combinations are no better
 than single wires. (2) → (3) builds the circuit step by step, and (3) → (1) reads the
 carries back off a checked circuit. So searching masks of the 768 rows covers every
