@@ -144,3 +144,16 @@ Recording these prevents rediscovering failed routes.
 - Black-box barrier: an arbitrary bijection in place of `mix64`, or a balanced 2-to-1 map in place of `nextLongJ`, can make `|S(0)| > 2^58`. Fiber bounds need the concrete `mix64` and Xoroshiro algebra jointly with `^^^ w`.
 - Failed fiber-bound routes: Walsh, additive combinatorics, 2-adic polynomials, carry-tetrahedron / `SolvesLCS` polytopes, low-bit buckets, Fubini fixing, Sidon cubes, ANF, impossible differentials, `s + kGolden` slides, rotational-XOR, and averaging over chunk coordinates. The trivial subspace `u1 = u2 = 0` has 3-collisions at reduced widths `n = 10, 12, 14`.
 - Lean notes: `Fintype (BitVec n)` is unavailable from `Definition`; use `bvUniv`. Constant flips are `xorConstInto true`. Import `SeedSpace` rather than re-proving the 2-adic lemmas. Do not `decide` large circuits. Keep `2^58` sealed under `simp` when computing `digitWidth`.
+
+---
+
+## 8. Decomposition Reviewer Notes (Commit Gate on Root)
+The root decomposition (`mixed_parity_high59_unranker`, `odd_odd_high59_unranker`) is **approved** to lock in the verified inline reductions (`hmask_spec`, `hlift`, `heven_even` closing 25% of all chunks) and give downstream planners the clean, wrapper-free `High59Unranker` API across the two distinct parity/budget regimes. Downstream planners and reviewers MUST work against the following constraints:
+
+1. **No further empty case-splitting without a concrete mechanism**: The root approval already spent the "peel off elementary 2-adic structure" move. Neither child has a known proof sketch yet. Downstream planners must **not** merely subdivide `mixed_parity_high59_unranker` into `odd_even` + `even_odd` (or split `odd_odd_high59_unranker` on bit 1 of `chunkX`/`chunkZ`, or split `chunkZ = 0` vs `chunkZ ≠ 0`) unless the blueprint provides a genuine constructive `≤ 4094`/`4096`-gate inversion mechanism (or a verified obstruction) explaining why each resulting piece is strictly easier to prove.
+2. **Test the unrefuted whitebox footholds before decomposing**: Section 6.2 lists unrefuted footholds (`L30⁻¹` multi-bit flip invariants & carry firewalls, `+ kGolden` differential image `< 2^35.6`, inverse of `rotl(lo + hi, 17) + lo` in `lo`, mixed-radix `rs` / Boolean tetrahedra, alternative algebraic bases) and the single-multiplier diagnostic `(1, 0)` where `b` drops out. Any next blueprint on a child must directly evaluate concrete candidates on small/diagnostic cases and include explicit supporting calculations and falsification attempts inside `blueprint.md` itself (not deferred to external logs).
+3. **Exact budget & refutation semantics**:
+   - `odd_odd_high59_unranker` (budget `4096`) is **logically equivalent** (zero slack loss) to `DecorationSeedTheorem chunkX chunkZ 4096 (2^58)` on odd-odd chunks, since wiring `o[0..4]` costs 0 gates. A valid refutation of `odd_odd_high59_unranker` directly refutes the root theorem.
+   - `mixed_parity_high59_unranker` (budget `4094`) is sufficient for the root and loses at most 1–2 gates from the mandatory bit-4 flip (`xorConstInto true 4`).
+   - If a uniform `≤ 4094`-gate `High59Unranker` construction is ever found for all odd chunks (or all chunks), extract it as a shared proved lemma so both branches can cite it via the DAG rather than duplicating proofs.
+

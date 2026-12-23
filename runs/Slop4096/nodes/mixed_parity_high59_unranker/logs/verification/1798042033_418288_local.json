@@ -1,0 +1,17 @@
+{
+  "phase": "local",
+  "node_id": "mixed_parity_high59_unranker",
+  "target_name": "mixed_parity_high59_unranker",
+  "is_valid": true,
+  "used_axioms": [
+    "mixed_parity_exists_low_weight_odd_shift",
+    "mixed_parity_low_weight_coset_selector",
+    "propext",
+    "Classical.choice",
+    "Quot.sound"
+  ],
+  "error_message": null,
+  "info_messages": "[INFORMATION] Line 957 ('#print axioms mixed_parity_high59_unranker'): 'mixed_parity_high59_unranker' depends on axioms: [mixed_parity_exists_low_weight_odd_shift,\n mixed_parity_low_weight_coset_selector,\n propext,\n Classical.choice,\n Quot.sound]",
+  "code_line_count": 955,
+  "sorry_occurrences": 0
+}

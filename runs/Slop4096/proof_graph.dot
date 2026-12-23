@@ -1,7 +1,15 @@
 digraph ProofGraph {
-  "decoration_seed_odd_chunk_proof" [label="decoration_seed_odd_chunk_proof\nphase: review\n(h: 5.0, P: 0.70)", style="filled", fillcolor="#FFF59D", fontcolor="black"];
+  "decoration_seed_odd_chunk_proof" [label="decoration_seed_odd_chunk_proof\nphase: blocked\n(h: 5.0, P: 0.70)", style="filled", fillcolor="#FFFFFF", fontcolor="black"];
   "decoration_seed_odd_chunk_proof" -> "mixed_parity_high59_unranker" [color="black"];
   "decoration_seed_odd_chunk_proof" -> "odd_odd_high59_unranker" [color="black"];
-  "mixed_parity_high59_unranker" [label="mixed_parity_high59_unranker\nleft the machine\n(h: 5.0, P: 0.70)", style="filled", fillcolor="#FFFFFF", fontcolor="black"];
-  "odd_odd_high59_unranker" [label="odd_odd_high59_unranker\nleft the machine\n(h: 5.0, P: 0.70)", style="filled", fillcolor="#FFFFFF", fontcolor="black"];
+  "mixed_parity_high59_unranker" [label="mixed_parity_high59_unranker\nphase: blocked\n(h: 5.0, P: 0.70)", style="filled", fillcolor="#FFFFFF", fontcolor="black"];
+  "mixed_parity_high59_unranker" -> "mixed_parity_exists_low_weight_odd_shift" [color="black"];
+  "mixed_parity_high59_unranker" -> "mixed_parity_low_weight_coset_selector" [color="black"];
+  "odd_odd_high59_unranker" [label="odd_odd_high59_unranker\nphase: blocked\n(h: 5.0, P: 0.70)", style="filled", fillcolor="#FFFFFF", fontcolor="black"];
+  "odd_odd_high59_unranker" -> "odd_odd_per_coset_low_weight_shift" [color="black"];
+  "odd_odd_high59_unranker" -> "odd_odd_per_coset_parity_separator" [color="black"];
+  "odd_odd_per_coset_low_weight_shift" [label="odd_odd_per_coset_low_weight_shift\nleft the machine\n(h: 5.0, P: 0.70)", style="filled", fillcolor="#FFFFFF", fontcolor="black"];
+  "odd_odd_per_coset_parity_separator" [label="odd_odd_per_coset_parity_separator\nleft the machine\n(h: 5.0, P: 0.70)", style="filled", fillcolor="#FFFFFF", fontcolor="black"];
+  "mixed_parity_exists_low_weight_odd_shift" [label="mixed_parity_exists_low_weight_odd_shift\nleft the machine\n(h: 5.0, P: 0.70)", style="filled", fillcolor="#FFFFFF", fontcolor="black"];
+  "mixed_parity_low_weight_coset_selector" [label="mixed_parity_low_weight_coset_selector\nleft the machine\n(h: 5.0, P: 0.70)", style="filled", fillcolor="#FFFFFF", fontcolor="black"];
 }

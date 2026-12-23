@@ -1,0 +1,32 @@
+-- [START_IMMUTABLE_CONTEXT]
+import Minecraft.Decoration.Definition
+import Minecraft.Decoration.SeedSpace
+set_option maxHeartbeats 4000000
+def High59Unranker (chunkX chunkZ : u64) (budget : Nat) : Prop :=
+  ∃ (rs : List Nat) (cHigh : LUTCircuit (64 + digitWidth rs) 59),
+    0 < rs.prod ∧ rs.prod ≤ 2 ^ 58 ∧
+    cHigh.program.cost affineLUTCost ≤ budget ∧
+    ∀ world : u64, ∃ g : Fin rs.prod,
+      bvOfFn (cHigh.eval affineLUTInterp
+        (inputWires rs (decorationSeed world chunkX chunkZ) g)) =
+        world.extractLsb' 5 59
+-- [END_IMMUTABLE_CONTEXT]
+
+-- [START_DEFINITIONS]
+-- Add any new helper definitions or lemmas here (no notation, attributes, 'open', or 'variable').
+-- [END_DEFINITIONS]
+
+-- [START_SUBGOALS]
+-- Optional. Leave this block empty to prove the goal directly.
+-- To decompose instead, declare each subgoal here as a lemma ending in
+-- `:= sorry`. They become axioms you may cite in the proof below, and
+-- each one is dispatched as its own node.
+-- [END_SUBGOALS]
+
+-- [START_PROOF]
+theorem mixed_parity_high59_unranker (chunkX chunkZ : u64)
+    (hparity : (chunkX.getLsbD 0 ^^ chunkZ.getLsbD 0) = true) :
+    High59Unranker chunkX chunkZ 4094 :=
+by
+  sorry
+-- [END_PROOF]
