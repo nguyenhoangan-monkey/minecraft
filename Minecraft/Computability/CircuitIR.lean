@@ -16,6 +16,15 @@ public theorem getElem_bvOfFn {n : Nat} (f : Fin n → Bool) (i : Nat) (hi : i <
   rw [← BitVec.getLsbD_eq_getElem, getLsbD_bvOfFn]
   simp [hi]
 
+/-- Bits `0, 1, …` of `d` assemble back into `d`, provided `d` fits in `n` bits. -/
+public theorem toNat_bvOfFn_eq {n d : Nat} (f : Fin n → Bool) (hf : ∀ i, f i = d.testBit i.val)
+    (hd : d < 2 ^ n) : (bvOfFn f).toNat = d := by
+  have hb : bvOfFn f = BitVec.ofNat n d := by
+    refine BitVec.eq_of_getLsbD_eq fun i hi => ?_
+    simp only [getLsbD_bvOfFn, hi, ↓reduceDIte, hf, BitVec.getLsbD_ofNat, decide_true,
+      Bool.true_and]
+  rw [hb, BitVec.toNat_ofNat, Nat.mod_eq_of_lt hd]
+
 theorem getLsbD_or_twoPow {n : Nat} (m : BitVec n) (r : Fin n) (j : Nat) :
     (m ||| BitVec.twoPow n r.val).getLsbD j = (m.getLsbD j || decide (r.val = j)) := by
   simp [BitVec.getLsbD_or, BitVec.getLsbD_twoPow, r.isLt]
@@ -28,7 +37,7 @@ theorem getLsbD_or_twoPow {n : Nat} (m : BitVec n) (r : Fin n) (j : Nat) :
 @[expose] public def gf2InnerProduct {m : Nat} (u v : BitVec m) : Bool :=
   gf2DotAux m u v
 
-public theorem gf2Dot_zero {m : Nat} (v : BitVec m) :
+@[simp] public theorem gf2Dot_zero {m : Nat} (v : BitVec m) :
     gf2InnerProduct (0#m) v = false := by
   suffices ∀ k, gf2DotAux k (0#m) v = false from this m
   intro k
@@ -65,6 +74,26 @@ public theorem gf2Dot_unit {n : Nat} (v : BitVec n) (idx : Fin n) :
     by_cases h' : idx.val = k
     · rw [h']; simp
     · simp [h', show idx.val < k + 1 ↔ idx.val < k by omega]
+
+public theorem gf2Dot_comm {n : Nat} (a b : BitVec n) :
+    gf2InnerProduct a b = gf2InnerProduct b a := by
+  suffices h : ∀ k, gf2DotAux k a b = gf2DotAux k b a from h n
+  intro k
+  induction k with
+  | zero => rfl
+  | succ k ih => simp only [gf2DotAux, ih, Bool.and_comm]
+
+public theorem gf2Dot_xor_right {n : Nat} (m a b : BitVec n) :
+    gf2InnerProduct m (a ^^^ b) = (gf2InnerProduct m a ^^ gf2InnerProduct m b) := by
+  rw [gf2Dot_comm, gf2Dot_xor, gf2Dot_comm a, gf2Dot_comm b]
+
+public theorem gf2Dot_unit_right {n : Nat} (m : BitVec n) (i : Fin n) :
+    gf2InnerProduct m (BitVec.twoPow n i.val) = m.getLsbD i.val := by
+  rw [gf2Dot_comm, gf2Dot_unit _ i]
+
+@[simp] public theorem gf2Dot_zero_right {n : Nat} (m : BitVec n) :
+    gf2InnerProduct m 0#n = false := by
+  rw [gf2Dot_comm, gf2Dot_zero]
 
 
 @[expose] public def majCarry (x y cin : Bool) : Bool :=

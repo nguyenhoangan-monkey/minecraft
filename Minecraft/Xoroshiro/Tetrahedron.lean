@@ -31,22 +31,48 @@ public structure AffineBit (k : Nat) where
 
 public instance {k : Nat} : XorOp (AffineBit k) := ⟨AffineBit.xor⟩
 
-lemma AffineBit.eval_xor {k : Nat} (a b : AffineBit k) (out : TwoOutputs) (w : BitVec k) :
+public lemma AffineBit.eq_of_fields {k : Nat} {a b : AffineBit k}
+    (hobs : a.obsMask = b.obsMask := by decide)
+    (hguess : a.guessMask = b.guessMask := by decide)
+    (hconst : a.const = b.const := by decide) : a = b := by
+  cases a
+  cases b
+  simp_all
+
+public lemma AffineBit.eval_xor {k : Nat} (a b : AffineBit k) (out : TwoOutputs) (w : BitVec k) :
     (a ^^^ b).eval out w = (a.eval out w ^^ b.eval out w) := by
   change (a.xor b).eval out w = _
   simp only [AffineBit.eval, AffineBit.xor, gf2Dot_xor, Bool.xor_assoc, Bool.xor_left_comm]
+
+public lemma AffineBit.eval_zeroGuess {k : Nat} (a : AffineBit k) (out : TwoOutputs) :
+    a.eval out (0#k) = (gf2InnerProduct a.obsMask (packOut2 out) ^^ a.const) := by
+  simp [AffineBit.eval]
+
+@[expose] public def AffineBit.not {k : Nat} (a : AffineBit k) : AffineBit k :=
+  { a with const := !a.const }
+
+public lemma AffineBit.eval_not {k : Nat} (a : AffineBit k) (out : TwoOutputs) (w : BitVec k) :
+    (a.not).eval out w = !(a.eval out w) := by
+  cases h : a.const <;> simp [AffineBit.not, AffineBit.eval, h]
+
+@[expose] public def AffineBit.clearPivot {k : Nat} (a : AffineBit k) (p : Fin k) : AffineBit k :=
+  { a with guessMask := a.guessMask &&& (BitVec.allOnes k ^^^ BitVec.twoPow k p.val) }
+
+public lemma AffineBit.getLsbD_clearPivot {k : Nat} (a : AffineBit k) (p : Fin k) :
+    (a.clearPivot p).guessMask.getLsbD p.val = false := by
+  simp [AffineBit.clearPivot, p.isLt]
 
 @[expose] public def obsBit (i : Fin 128) : AffineBit 40 := mkBit 0#40 (BitVec.twoPow 128 i.1)
 
 @[expose] public def guessBit (i : Fin 40) : AffineBit 40 := mkBit (BitVec.twoPow 40 i.1)
 
-lemma eval_obsBit (i : Fin 128) (out : TwoOutputs) (w : BitVec 40) :
+public lemma eval_obsBit (i : Fin 128) (out : TwoOutputs) (w : BitVec 40) :
     (obsBit i).eval out w = (packOut2 out).getLsbD i.1 := by
-  simp [obsBit, mkBit, AffineBit.eval, gf2Dot_zero, gf2Dot_unit _ i]
+  simp [obsBit, mkBit, AffineBit.eval, gf2Dot_unit _ i]
 
-lemma eval_guessBit (i : Fin 40) (out : TwoOutputs) (w : BitVec 40) :
+public lemma eval_guessBit (i : Fin 40) (out : TwoOutputs) (w : BitVec 40) :
     (guessBit i).eval out w = w.getLsbD i.1 := by
-  simp [guessBit, mkBit, AffineBit.eval, gf2Dot_zero, gf2Dot_unit _ i]
+  simp [guessBit, mkBit, AffineBit.eval, gf2Dot_unit _ i]
 
 @[expose] public def tetraGuesses : List (Fin 768) :=
   [1, 15, 17, 19, 51, 65, 100, 111, 143, 160, 161, 167, 177, 178, 192, 206, 208, 210, 232, 233,
@@ -391,3 +417,103 @@ public theorem exists_relaxationSoundness :
       ∀ out : TwoOutputs, ∃ w : BitVec k, satisfiesPolytope cs out w = false :=
   ⟨40, tetraCirc, tetraCirc_check, tetraCirc_guesses_len, tetraConstraints,
     tetraRelaxationSoundness, fun out => ⟨_, tetraConstraints_exclude out⟩⟩
+
+public abbrev tetraWitness :=
+  (tetraCirc_guesses_len ▸ makeXoroSolution tetraCirc tetraCirc_check).witness
+
+section TetrahedronCertificates
+
+public structure TetPoint where
+  u0 : Bool
+  u1 : Bool
+  u2 : Bool
+
+public def carryDots (rel : CarryRel 768) (x : BitVec 384) : TetPoint :=
+  let (r0, r1, r2) := carryShiftedRows rel
+  ⟨gf2InnerProduct r0 x, gf2InnerProduct r1 x, gf2InnerProduct r2 x⟩
+
+public lemma carryDots_inTet (s : SeedPair) (rel : CarryRel 768)
+    (hmem : rel ∈ xoroshiroSystem.carries) :
+    let u := carryDots rel (xoroshiroModel.basisOf s)
+    inTetrahedron u.u0 u.u1 u.u2 = true :=
+  carryShiftedRows_inTetrahedron s rel hmem
+
+public lemma tetraWitness_eval (s : SeedPair) (a : AffineBit 40) (hc : a.const = false := by rfl) :
+    a.eval (From2NextLongs s) (tetraWitness s) =
+      gf2InnerProduct (affineToRowVec tetraCirc.guesses a) (xoroshiroModel.basisOf s) :=
+  affineBit_eval_witness_eq_gf2Dot tetraCirc tetraCirc_check tetraCirc_guesses_len s a hc
+
+@[expose] public def tetPairDot (m : BitVec 6) (u v : TetPoint) : Bool :=
+  (m.getLsbD 0 && u.u0) ^^ (m.getLsbD 1 && u.u1) ^^ (m.getLsbD 2 && u.u2) ^^
+  (m.getLsbD 3 && v.u0) ^^ (m.getLsbD 4 && v.u1) ^^ (m.getLsbD 5 && v.u2)
+
+lemma gf2Dot_ite_zero (b : Bool) (r x : BitVec 384) :
+    gf2InnerProduct (if b then r else 0) x = (b && gf2InnerProduct r x) := by
+  cases b <;> simp
+
+@[expose] public def tetPairCombine (m : BitVec 6) (rel1 rel2 : CarryRel 768) : BitVec 384 :=
+  let (r0, r1, r2) := carryShiftedRows rel1
+  let (s0, s1, s2) := carryShiftedRows rel2
+  (if m.getLsbD 0 then r0 else 0) ^^^ (if m.getLsbD 1 then r1 else 0) ^^^
+    (if m.getLsbD 2 then r2 else 0) ^^^ (if m.getLsbD 3 then s0 else 0) ^^^
+    (if m.getLsbD 4 then s1 else 0) ^^^ (if m.getLsbD 5 then s2 else 0)
+
+public lemma gf2Dot_tetPairCombine (m : BitVec 6) (rel1 rel2 : CarryRel 768) (x : BitVec 384) :
+    gf2InnerProduct (tetPairCombine m rel1 rel2) x =
+      tetPairDot m (carryDots rel1 x) (carryDots rel2 x) := by
+  simp only [tetPairCombine, tetPairDot, carryDots, gf2Dot_xor, gf2Dot_ite_zero]
+
+public structure TripleCert where
+  rel1 : CarryRel 768
+  rel2 : CarryRel 768
+  a1 : AffineBit 40
+  a2 : AffineBit 40
+  a3 : AffineBit 40
+  neg1 : Bool := false
+  neg2 : Bool := false
+  neg3 : Bool := false
+  mask1 : BitVec 6
+  mask2 : BitVec 6
+  mask3 : BitVec 6
+
+@[expose] public def TripleCert.allTrue (c : TripleCert) (u v : TetPoint) : Bool :=
+  (tetPairDot c.mask1 u v ^^ c.neg1) &&
+    (tetPairDot c.mask2 u v ^^ c.neg2) &&
+    (tetPairDot c.mask3 u v ^^ c.neg3)
+
+@[expose] public def TripleCert.check (c : TripleCert) (guesses : List (Fin 768)) : Bool :=
+  hasCarry xoroshiroSystem.carries c.rel1 &&
+  hasCarry xoroshiroSystem.carries c.rel2 &&
+  decide (∀ u0 u1 u2 v0 v1 v2 : Bool,
+    inTetrahedron u0 u1 u2 = true → inTetrahedron v0 v1 v2 = true →
+    c.allTrue ⟨u0, u1, u2⟩ ⟨v0, v1, v2⟩ = false) &&
+  c.a1.const == false && c.a2.const == false && c.a3.const == false &&
+  (affineToRowVec guesses c.a1 == tetPairCombine c.mask1 c.rel1 c.rel2) &&
+  (affineToRowVec guesses c.a2 == tetPairCombine c.mask2 c.rel1 c.rel2) &&
+  (affineToRowVec guesses c.a3 == tetPairCombine c.mask3 c.rel1 c.rel2)
+
+@[expose] public def TripleCert.holds (c : TripleCert) (out : TwoOutputs) (w : BitVec 40) : Prop :=
+  ((c.a1.eval out w ^^ c.neg1) && (c.a2.eval out w ^^ c.neg2) &&
+    (c.a3.eval out w ^^ c.neg3)) = false
+
+public lemma TripleCert.sound (c : TripleCert) (h : c.check tetraCirc.guesses = true)
+    (s : SeedPair) :
+    c.holds (From2NextLongs s) (tetraWitness s) := by
+  simp only [TripleCert.check, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq, and_assoc] at h
+  rcases h with ⟨hr1, hr2, hlaw, hc1, hc2, hc3, he1, he2, he3⟩
+  simp only [TripleCert.holds, tetraWitness_eval s c.a1 hc1, tetraWitness_eval s c.a2 hc2,
+    tetraWitness_eval s c.a3 hc3, he1, he2, he3, gf2Dot_tetPairCombine]
+  exact hlaw _ _ _ _ _ _
+    (carryDots_inTet s c.rel1 (hasCarry_eq_true.mp hr1))
+    (carryDots_inTet s c.rel2 (hasCarry_eq_true.mp hr2))
+
+public lemma satisfiesPolytope_tetraConstraints_iff (out : TwoOutputs) (w : BitVec 40) :
+    satisfiesPolytope tetraConstraints out w = true ↔
+      inTriangle (tri0a.eval out w) (tri0b.eval out w) = true ∧
+      inTriangle (tri1a.eval out w) (tri1b.eval out w) = true ∧
+      inTriangle (tri2a.eval out w) (tri2b.eval out w) = true := by
+  simp only [satisfiesPolytope, tetraConstraints, tetraCertList, List.map_cons, List.map_nil,
+    List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true,
+    TetrahedronConstraint.holds]
+
+end TetrahedronCertificates

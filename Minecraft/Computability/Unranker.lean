@@ -334,6 +334,26 @@ theorem eval_andXorInto (i j k : Fin m) (x : Fin m → Bool) :
 @[expose] public def parity (x : Fin m → Bool) (ts : List (Fin m)) : Bool :=
   ts.foldr (fun i acc => x i ^^ acc) false
 
+public theorem parity.append (x : Fin m → Bool) (l₁ l₂ : List (Fin m)) :
+    parity x (l₁ ++ l₂) = (parity x l₁ ^^ parity x l₂) := by
+  induction l₁ with
+  | nil => simp [parity]
+  | cons i l ih =>
+    simp only [parity, List.cons_append, List.foldr_cons] at ih ⊢
+    rw [ih, Bool.xor_assoc]
+
+public theorem parity.map {n : Nat} (x : Fin m → Bool) (f : Fin n → Fin m) (l : List (Fin n)) :
+    parity x (l.map f) = parity (x ∘ f) l := by
+  simp [parity, List.foldr_map]
+
+public theorem parity.congr {x y : Fin m → Bool} {l : List (Fin m)}
+    (h : ∀ a ∈ l, x a = y a) : parity x l = parity y l := by
+  induction l with
+  | nil => rfl
+  | cons a l ih =>
+    simp only [parity, List.foldr_cons] at ih ⊢
+    rw [h a List.mem_cons_self, ih (fun b hb => h b (List.mem_cons_of_mem a hb))]
+
 @[expose] public def xorList (ts : List (Fin m)) (k : Fin m) : LUTCircuit m m :=
   ts.foldr (fun i c => (xorInto i k).comp c) (Cslib.Circuits.Circuit.wiring _ id)
 
@@ -510,6 +530,28 @@ public theorem digitFit_seven (f : Fin (Nat.clog 2 7) → Bool)
     (h : (!(f ⟨0, by decide⟩ && f ⟨1, by decide⟩ && f ⟨2, by decide⟩)) = true) :
     (bvOfFn f).toNat < 7 := by
   revert f; decide
+
+@[expose] public def filterList {n : Nat} (p : BitVec n → Bool) : List (BitVec n) :=
+  ((List.range (2 ^ n)).map (BitVec.ofNat n)).filter p
+
+@[expose] public def filterUnrank {n : Nat} (p : BitVec n → Bool) (i : Nat) : BitVec n :=
+  (filterList p).getD i 0
+
+public theorem mem_filterList {n : Nat} (p : BitVec n → Bool) (u : BitVec n) :
+    u ∈ filterList p ↔ p u = true := by
+  simp only [filterList, List.mem_filter, List.mem_map, List.mem_range]
+  constructor
+  · rintro ⟨⟨a, _, hau⟩, hpa⟩
+    exact hau ▸ hpa
+  · exact fun hu => ⟨⟨u.toNat, u.isLt, by simp⟩, hu⟩
+
+public theorem filterUnrank_surj {n M : Nat} (p : BitVec n → Bool)
+    (hlen : (filterList p).length ≤ M) (u : BitVec n) (hu : p u = true) :
+    ∃ i < M, filterUnrank p i = u := by
+  obtain ⟨k, hk, hget⟩ := List.getElem_of_mem ((mem_filterList p u).mpr hu)
+  refine ⟨k, hk.trans_le hlen, ?_⟩
+  rw [filterUnrank, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hk]
+  exact hget
 
 @[expose] public def inputWires {Obs : Type} {w : Nat} [RawBits Obs w] (rs : List Nat)
     (o : Obs) (g : Fin rs.prod) : Fin (w + digitWidth rs) → Bool :=
