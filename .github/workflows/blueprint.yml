@@ -26,21 +26,21 @@ jobs:
     steps:
       - name: Checkout project
         uses: actions/checkout@v5
-
-      - name: Cache Lake dependencies
-        uses: actions/cache@v4
         with:
-          path: .lake/packages
-          key: lake-packages-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}
+          fetch-depth: 2
 
-      - name: Restore project build and docs
-        id: build-cache
-        uses: actions/cache/restore@v4
+      - name: Detect Lean code changes
+        if: github.event_name == 'push'
+        uses: dorny/paths-filter@v3
+        id: filter
         with:
-          path: .lake/build
-          key: lake-build-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-${{ github.sha }}
-          restore-keys: |
-            lake-build-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-
+          filters: |
+            code:
+              - '**/*.lean'
+              - 'lakefile.toml'
+              - 'lakefile.lean'
+              - 'lake-manifest.json'
+              - 'lean-toolchain'
 
       - name: Setup Lean and build project
         uses: leanprover/lean-action@v1
@@ -48,17 +48,20 @@ jobs:
           build: true
           lint: false
           lean4checker: false
-          use-github-cache: false
+          use-github-cache: true
+
+      - name: Cache doc-gen4 HTML output
+        uses: actions/cache@v4
+        with:
+          path: .lake/build/doc
+          key: docgen-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-${{ github.sha }}
+          restore-keys: |
+            docgen-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-
+            docgen-${{ runner.os }}-
 
       - name: Build doc-gen4 documentation
+        if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.code == 'true'
         run: lake build Minecraft:docs
-
-      - name: Save project build and docs
-        if: steps.build-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: .lake/build
-          key: ${{ steps.build-cache.outputs.cache-primary-key }}
 
       - name: Install TeX Live and leanblueprint
         run: |
@@ -87,7 +90,9 @@ jobs:
           (cd home_page && bundle exec jekyll build -d ../_site)
           cp -r blueprint/web _site/blueprint
           cp blueprint/print/print.pdf _site/blueprint.pdf
-          cp -r .lake/build/doc _site/docs
+          if [ -d .lake/build/doc ] && [ -n "$(ls -A .lake/build/doc)" ]; then
+            cp -r .lake/build/doc _site/docs
+          fi
 
       - name: Upload site
         uses: actions/upload-pages-artifact@v3
@@ -99,6 +104,7 @@ jobs:
         uses: actions/deploy-pages@v4
 
       - name: Check that Minecraft.lean imports every module
+        if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.code == 'true'
         run: |
           rm -f Minecraft/Slop.lean
           lake exe mk_all --check
