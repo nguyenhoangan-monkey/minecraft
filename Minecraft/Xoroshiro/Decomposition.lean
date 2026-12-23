@@ -13,7 +13,6 @@ public abbrev GuessBits := BitVec 40
 public abbrev tetraWitness :=
   (tetraCirc_guesses_len ▸ makeXoroSolution tetraCirc tetraCirc_check).witness
 
-/-! ## `gf2InnerProduct` & `AffineBit` Algebra -/
 
 attribute [simp] gf2Dot_zero
 
@@ -84,7 +83,6 @@ lemma eval_negBit (a : AffineBit 40) (out : TwoOutputs) (w : GuessBits) :
     (negBit a).eval out w = !(a.eval out w) := by
   cases h : a.const <;> simp [negBit, AffineBit.eval, h]
 
-/-! ## Elementary Shears & Pullback Reflection -/
 
 def shearBitFun (p : Fin 40) (mask : GuessBits) (c : Bool) (w : GuessBits) : GuessBits :=
   if gf2InnerProduct mask w ^^ c then w ^^^ BitVec.twoPow 40 p.1 else w
@@ -248,14 +246,11 @@ lemma gf2Dot_effMask (st : ShearStep) (out : TwoOutputs) (v : GuessBits) :
   else xorList st.terms (guessWire st.p)
 
 @[expose] public def circuit (st : ShearStep) : LUTCircuit 168 168 :=
-  match st.condObs, maskTerms st.condMask with
-  | some i, c :: cs =>
-    (Cslib.Circuits.Circuit.wiring _ Fin.castSucc).comp
-      ((andXorInto (obsWire i).castSucc (Fin.last 168) (guessWire st.p).castSucc).comp
-      ((xorList (cs.map fun j => (guessWire j).castSucc) (Fin.last 168)).comp
-      ((Cslib.Circuits.Circuit.wiring _ (Fin.lastCases (guessWire c) id)).comp
-        st.affineCircuit)))
-  | _, _ => st.affineCircuit
+  match st.condObs with
+  | some i =>
+    (andParityXorInto (obsWire i) ((maskTerms st.condMask).map guessWire) (guessWire st.p)).comp
+      st.affineCircuit
+  | none => st.affineCircuit
 
 lemma guessWire_p_not_mem_terms (st : ShearStep) : guessWire st.p ∉ st.terms := by
   simp only [terms, List.mem_append, List.mem_map, not_or, not_exists, not_and]
@@ -295,59 +290,27 @@ lemma eval_circuit (st : ShearStep) (out : TwoOutputs) (v : GuessBits) :
       stateWires out (shearBitFun st.p (st.effMask out) (st.offset out) v) := by
   rw [stateWires_shearBitFun, gf2Dot_effMask]
   unfold circuit
-  split
-  · rename_i i c cs hi hcs
-    have hne : ∀ j ∈ c :: cs, j ≠ st.p := fun j hj => ne_of_mem_maskTerms (hcs ▸ hj) st.hcond
-    have hgate : st.gate out = (packOut2 out).getLsbD i.1 := by simp [gate, hi]
-    have hcond : gf2InnerProduct st.condMask v =
-        (v.getLsbD c.1 ^^ parity (fun j => v.getLsbD j.1) cs) := by
-      rw [← parity_maskTerms, hcs]; rfl
-    have hlast : Fin.last 168 ∉ cs.map fun j => (guessWire j).castSucc := by
-      simp only [List.mem_map, not_exists, not_and]
-      intro j _ h
-      have := congrArg Fin.val h
-      simp at this; omega
-    simp only [Cslib.Circuits.Circuit.eval_comp, eval_affineCircuit,
-      Cslib.Circuits.Circuit.eval_wiring]
-    rw [eval_xorList _ _ hlast, eval_andXorInto, parity_map]
+  cases hi : st.condObs with
+  | none =>
+    rw [eval_affineCircuit]
+    simp [gate, hi]
+  | some i =>
+    rw [Cslib.Circuits.Circuit.eval_comp, eval_affineCircuit, eval_andParityXorInto]
     set y := Function.update (stateWires out v) (guessWire st.p)
       (v.getLsbD st.p.1 ^^ (gf2InnerProduct st.form.guessMask v ^^ st.offset out)) with hy
-    have hyg : ∀ j : Fin 40, j ≠ st.p → y (guessWire j) = v.getLsbD j.1 := fun j hj => by
-      rw [hy, Function.update_of_ne (by simpa [Fin.ext_iff] using hj), stateWires_guess]
     have hyo : y (obsWire i) = (packOut2 out).getLsbD i.1 := by
       rw [hy, Function.update_of_ne (by simp [Fin.ext_iff]; omega), stateWires_obs]
-    have hpar : parity ((y ∘ Fin.lastCases (guessWire c) id) ∘ fun j => (guessWire j).castSucc) cs =
-        parity (fun j => v.getLsbD j.1) cs :=
-      parity_congr fun j hj => by
-        simp only [Function.comp_apply, Fin.lastCases_castSucc, id]
-        exact hyg j (hne j (List.mem_cons_of_mem _ hj))
-    rw [hpar]
-    funext j
-    simp only [Function.comp_apply]
-    by_cases hj : j = guessWire st.p
-    · subst hj
-      rw [Function.update_self, Function.update_self,
-        Function.update_of_ne (by simp [Fin.ext_iff]; omega),
-        Function.update_of_ne (by simp [Fin.ext_iff]; omega), Function.update_self]
-      simp only [Function.comp_apply, Fin.lastCases_castSucc, Fin.lastCases_last, id, hyo,
-        hyg c (hne c List.mem_cons_self), hgate, hcond]
-      rw [hy, Function.update_self]
-      ac_rfl
-    · rw [Function.update_of_ne (by simpa [Fin.ext_iff] using hj),
-        Function.update_of_ne (by simp [Fin.ext_iff]; omega)]
-      simp only [Function.comp_apply, Fin.lastCases_castSucc, id]
-      rw [hy, Function.update_of_ne hj, Function.update_of_ne hj]
-  · rename_i hno
-    rw [eval_affineCircuit]
-    congr 2
-    cases hi : st.condObs with
-    | none => simp [gate, hi]
-    | some i =>
-      cases hcs : maskTerms st.condMask with
-      | nil =>
-        have : gf2InnerProduct st.condMask v = false := by rw [← parity_maskTerms, hcs]; rfl
-        simp [this]
-      | cons c cs => exact absurd hcs (hno i c cs hi)
+    have hpar : parity y ((maskTerms st.condMask).map guessWire) =
+        gf2InnerProduct st.condMask v := by
+      rw [parity_map, ← parity_maskTerms]
+      refine parity_congr fun j hj => ?_
+      have hne : j ≠ st.p := ne_of_mem_maskTerms hj st.hcond
+      rw [Function.comp_apply, hy, Function.update_of_ne (by simpa [Fin.ext_iff] using hne),
+        stateWires_guess]
+    rw [hyo, hpar, hy, Function.update_self, Function.update_idem]
+    simp only [gate, hi]
+    congr 1
+    ac_rfl
 
 public def apply (st : ShearStep) (out : TwoOutputs) (v : GuessBits) : GuessBits :=
   shearBitFun st.p (st.effMask out) (st.offset out) v
@@ -463,7 +426,6 @@ lemma cost_shearsInvCircuit (steps : List ShearStep) :
     rw [shearsInvCircuit, Cslib.Circuits.Circuit.cost_comp, ih, List.map_cons, List.sum_cons,
       Nat.add_comm]
 
-/-! ## BitVec Helpers, Permutations & Splitting -/
 
 def bvEquivFun {n : Nat} : BitVec n ≃ (Fin n → Bool) where
   toFun v i := v.getLsbD i.1
@@ -528,7 +490,6 @@ lemma getLsbD_guessSplit_symm (a b : Nat) (hab : a + b = 40) (x : BitVec a) (y :
   · rw [← Nat.add_sub_cancel' (Nat.le_of_not_lt hka)]
     rw [← getLsbD_guessSplit_snd a b hab _ (k - a) (by omega), h, Nat.add_sub_cancel_left]
 
-/-! ## Mixed-Radix & Padded Unranking -/
 
 public structure SplitPlan where
   a : Nat
@@ -691,7 +652,6 @@ theorem fast : ConcreteUFastXoro P.cost P.N 40 P.unrank := by
 
 end SplitPlan
 
-/-! ## Data-Driven Coupled Tetrahedron Certificates -/
 
 lemma tetraCirc_of_guesses (p : List (Fin 768) → Bool)
     (h : p [1, 15, 17, 19, 51, 65, 100, 111, 143, 160, 161, 167, 177, 178, 192, 206, 208, 210, 232,
@@ -777,7 +737,6 @@ lemma TripleCert.sound (c : TripleCert) (h : c.check tetraCirc.guesses = true) (
     (carryDots_inTet s c.rel1 (hasCarry_eq_true.mp hr1))
     (carryDots_inTet s c.rel2 (hasCarry_eq_true.mp hr2))
 
-/-! ## Generic Filter Unranker -/
 
 def filterList {n : Nat} (p : BitVec n → Bool) : List (BitVec n) :=
   ((List.range (2 ^ n)).map (BitVec.ofNat n)).filter p
@@ -793,7 +752,6 @@ lemma filterUnrank_surj {n M : Nat} (p : BitVec n → Bool) (hlen : (filterList 
     exact ⟨⟨u.toNat, BitVec.isLt u, by simp⟩, hu⟩)
   exact ⟨k, Nat.lt_of_lt_of_le hk hlen, by simp [filterUnrank, List.getD_eq_getElem?_getD, hk, hget]⟩
 
-/-! ## 3-Triangle Decomposition (`27 * 2^34`) -/
 
 def tri0a : AffineBit 40 :=
   match tetraCertList with | (.proj u0 _, _) :: _ => u0 | _ => mkBit 0
@@ -937,7 +895,6 @@ public theorem exists_unranker_tri3 :
       ConcreteUFastXoro 16 (27 * 2 ^ 34) 40 U.unrank :=
   ⟨tri3Unranker, tri3Unranker_fast⟩
 
-/-! ## 14-Bit Coupled Decomposition (`3969 * 2^26`) -/
 
 def c9e0 : AffineBit 40 := obsBit 0
 def c9e1 : AffineBit 40 := mkBit 0x0010000002#40
@@ -1107,7 +1064,6 @@ public theorem exists_unranker_coupled14 :
         (valid14_digitsFit _ ((satisfiesDecomp38_iff_valid14 out w).mp hw)),
     coupled14Plan_cost ▸ coupled14Plan.fast⟩
 
-/-! ## 18-Bit Coupled Decomposition (`27 * 1311 * 2^22`) -/
 
 lemma pullbackShears38_eval (a : AffineBit 40)
     (h : pullbackShears (shears38At true) a = pullbackShears (shears38At false) a)

@@ -6,7 +6,9 @@ public import Cslib.Computability.Circuit.Simulation
 import Mathlib.Tactic.Linter.Style
 import Mathlib.Tactic.Lemma
 
+
 open Cslib.Circuits (Signature Interpretation Program Synthesis Wire Line)
+
 
 /--
 The anticheat bound, you can't smuggle complex calcs here as O(1).
@@ -25,6 +27,7 @@ plug in a bogus rulebook where literally nothing is allowed
 -/
 @[expose] public def AllowsRawUnrank {Obs : Type} (UFast : UnrankerClass Obs) : Prop :=
   ∀ (k : Nat), UFast (2 ^ k) k (fun _ g => BitVec.ofFin g)
+
 
 public theorem Cslib.Circuits.Program.cost_append {σ : Signature} {n k g₁ g₂ : Nat}
     (p : Program σ n g₁) (feed : Fin k → Wire n g₁) (q : Program σ k g₂) (c : σ.Op → Nat) :
@@ -55,6 +58,7 @@ public theorem Cslib.Circuits.Circuit.cost_append {σ : Signature} {n m p : Nat}
     (c : Cslib.Circuits.Circuit σ n m) (d : Cslib.Circuits.Circuit σ n p) (w : σ.Op → Nat) :
     (c.append d).program.cost w = c.program.cost w + d.program.cost w :=
   Program.cost_append c.program _ d.program w
+
 
 public inductive Gf2Op where
   | const (b : Bool)
@@ -115,11 +119,16 @@ public def affineLUTInterp : Interpretation affineLUTSig Bool
 public abbrev Gf2Circuit (n m : Nat) := Cslib.Circuits.Circuit gf2Sig n m
 public abbrev LUTCircuit (n m : Nat) := Cslib.Circuits.Circuit affineLUTSig n m
 
+
 def lutLo {w : Nat} (t : BitVec (2 ^ (w + 1))) : BitVec (2 ^ w) :=
   t.extractLsb' 0 (2 ^ w)
 
 def lutHi {w : Nat} (t : BitVec (2 ^ (w + 1))) : BitVec (2 ^ w) :=
   t.extractLsb' (2 ^ w) (2 ^ w)
+
+def evalLut {w n : Nat} (t : BitVec (2 ^ w)) (select : Fin w → Fin n)
+    (x : Fin n → Bool) : Bool :=
+  t.getLsbD (bitsToNat (x ∘ select))
 
 public def lutCost : {w : Nat} → BitVec (2 ^ w) → Nat
   | 0, _ => 1
@@ -138,8 +147,38 @@ theorem getLsbD_bitsToNat_succ {w : Nat} (t : BitVec (2 ^ (w + 1))) (x : Fin (w 
   have h := bitsToNat_lt (Fin.init x)
   cases hx : x (Fin.last w) <;> simp [bitsToNat, hx, lutLo, lutHi, h, Nat.add_comm]
 
-section
-variable {n : Nat} {s : Set ((Fin n → Bool) → Bool)} {f g : (Fin n → Bool) → Bool}
+lemma evalLut_zero {n : Nat} (t : BitVec (2 ^ 0)) (select : Fin 0 → Fin n) (x : Fin n → Bool) :
+    evalLut t select x = t.getLsbD 0 := rfl
+
+lemma evalLut_succ {w n : Nat} (t : BitVec (2 ^ (w + 1))) (select : Fin (w + 1) → Fin n)
+    (x : Fin n → Bool) :
+    evalLut t select x =
+      if x (select (Fin.last w)) then evalLut (lutHi t) (select ∘ Fin.castSucc) x
+      else evalLut (lutLo t) (select ∘ Fin.castSucc) x := by
+  rw [evalLut, getLsbD_bitsToNat_succ]
+  rfl
+
+lemma evalLut_zero_table {w n : Nat} (select : Fin w → Fin n) (x : Fin n → Bool) :
+    evalLut (0 : BitVec (2 ^ w)) select x = false := by
+  simp [evalLut]
+
+lemma evalLut_allOnes_table {w n : Nat} (select : Fin w → Fin n) (x : Fin n → Bool) :
+    evalLut (BitVec.allOnes (2 ^ w)) select x = true := by
+  simp [evalLut, bitsToNat_lt]
+
+lemma evalLut_not_table {w n : Nat} (t : BitVec (2 ^ w)) (select : Fin w → Fin n)
+    (x : Fin n → Bool) :
+    evalLut (~~~t) select x = !(evalLut t select x) := by
+  simp [evalLut, bitsToNat_lt]
+
+section SynthesisCombinators
+variable {n c c₀ c₁ : Nat} {s : Set ((Fin n → Bool) → Bool)}
+variable {f f₀ f₁ g top : (Fin n → Bool) → Bool}
+
+theorem synthesis_const (b : Bool) :
+    Synthesis gf2Interp s {fun _ => b} 1 := by
+  have h := Synthesis.gate (I := gf2Interp) (s := s) (Gf2Op.const b) Fin.elim0 (fun i => i.elim0)
+  simpa [gf2Interp] using h
 
 theorem synthesis_xor (hf : f ∈ s) (hg : g ∈ s) :
     Synthesis gf2Interp s {fun x => f x ^^ g x} 1 := by
@@ -151,58 +190,71 @@ theorem synthesis_and (hf : f ∈ s) (hg : g ∈ s) :
   simpa [gf2Interp] using
     Synthesis.binary (I := gf2Interp) (Synthesis.of_mem hf) (Synthesis.of_mem hg) Gf2Op.and
 
-end
+theorem synthesis_mux_xor (htop : top ∈ s) (hf : Synthesis gf2Interp s {f} c) :
+    Synthesis gf2Interp s {fun x => if top x then !f x else f x} (c + 1) := by
+  have heq : (fun x => if top x then !f x else f x) = fun x => f x ^^ top x := by
+    funext x; cases top x <;> simp
+  rw [heq]
+  exact hf.trans (synthesis_xor (f := f) (g := top) (by simp) (by simp [htop]))
+
+theorem synthesis_mux_and (htop : top ∈ s) (hf : Synthesis gf2Interp s {f} c) :
+    Synthesis gf2Interp s {fun x => if top x then f x else false} (c + 1) := by
+  have heq : (fun x => if top x then f x else false) = fun x => top x && f x := by
+    funext x; cases top x <;> simp
+  rw [heq]
+  exact hf.trans (synthesis_and (f := top) (g := f) (by simp [htop]) (by simp))
+
+theorem synthesis_mux_andNot (htop : top ∈ s) (hf : Synthesis gf2Interp s {f} c) :
+    Synthesis gf2Interp s {fun x => if top x then false else f x} (c + 2) := by
+  have heq : (fun x => if top x then false else f x) = fun x => f x ^^ (top x && f x) := by
+    funext x; cases top x <;> simp
+  rw [heq]
+  exact hf.trans ((synthesis_and (f := top) (g := f) (by simp [htop]) (by simp)).trans
+    (synthesis_xor (f := f) (g := fun x => top x && f x) (by simp) (by simp)))
+
+theorem synthesis_mux (htop : top ∈ s)
+    (h₀ : Synthesis gf2Interp s {f₀} c₀) (h₁ : Synthesis gf2Interp s {f₁} c₁) :
+    Synthesis gf2Interp s {fun x => if top x then f₁ x else f₀ x} (c₀ + c₁ + 3) := by
+  have heq : (fun x => if top x then f₁ x else f₀ x) =
+      fun x => f₀ x ^^ (top x && (f₀ x ^^ f₁ x)) := by
+    funext x; cases top x <;> cases f₀ x <;> simp
+  rw [heq]
+  exact ((h₀.union h₁).trans
+    ((synthesis_xor (f := f₀) (g := f₁) (by simp) (by simp)).trans
+    ((synthesis_and (f := top) (g := fun x => f₀ x ^^ f₁ x) (by simp [htop]) (by simp)).trans
+    (synthesis_xor (f := f₀) (g := fun x => top x && (f₀ x ^^ f₁ x)) (by simp) (by simp))))).mono
+    subset_rfl subset_rfl (by omega)
+
+end SynthesisCombinators
 
 theorem synthesis_lut : ∀ {w n : Nat} (t : BitVec (2 ^ w)) (select : Fin w → Fin n),
-    Synthesis gf2Interp (Cslib.Circuits.inputs n)
-      {fun x => t.getLsbD (bitsToNat (x ∘ select))} (lutCost t)
-  | 0, n, t, select => by
-    have h := Synthesis.gate (I := gf2Interp) (s := Cslib.Circuits.inputs n)
-      (Gf2Op.const (t.getLsbD 0)) Fin.elim0 (fun i => i.elim0)
-    simpa [bitsToNat, lutCost, gf2Interp] using h
+    Synthesis gf2Interp (Cslib.Circuits.inputs n) {evalLut t select} (lutCost t)
+  | 0, _, t, select => by
+    have h0 : evalLut t select = fun _ => t.getLsbD 0 := funext (evalLut_zero t select)
+    rw [h0, lutCost]
+    exact synthesis_const (t.getLsbD 0)
   | w + 1, n, t, select => by
-    let f₀ : (Fin n → Bool) → Bool := fun x =>
-      (lutLo t).getLsbD (bitsToNat (x ∘ (select ∘ Fin.castSucc)))
-    let f₁ : (Fin n → Bool) → Bool := fun x =>
-      (lutHi t).getLsbD (bitsToNat (x ∘ (select ∘ Fin.castSucc)))
+    let rest := select ∘ Fin.castSucc
     let top : (Fin n → Bool) → Bool := fun x => x (select (Fin.last w))
     have htop : top ∈ Cslib.Circuits.inputs n := ⟨_, rfl⟩
-    have h₀ : Synthesis gf2Interp _ {f₀} _ := synthesis_lut (lutLo t) (select ∘ Fin.castSucc)
-    have h₁ : Synthesis gf2Interp _ {f₁} _ := synthesis_lut (lutHi t) (select ∘ Fin.castSucc)
-    have hsplit : (fun x => t.getLsbD (bitsToNat (x ∘ select))) =
-        fun x => if top x then f₁ x else f₀ x := by
-      funext x; rw [getLsbD_bitsToNat_succ]; rfl
+    have h₀ := synthesis_lut (lutLo t) rest
+    have h₁ := synthesis_lut (lutHi t) rest
+    have hsplit : evalLut t select =
+        fun x => if top x then evalLut (lutHi t) rest x else evalLut (lutLo t) rest x :=
+      funext (evalLut_succ t select)
     rw [hsplit, lutCost]
-    have hlt (x : Fin n → Bool) := bitsToNat_lt (x ∘ (select ∘ Fin.castSucc))
-    split_ifs with hsame hproj hnot hlo hhi
-    · have : (fun x => if top x then f₁ x else f₀ x) = f₀ := by
-        funext x; simp [f₀, f₁, hsame]
-      rw [this]; exact h₀
-    · have : (fun x => if top x then f₁ x else f₀ x) = top := by
-        funext x; cases top x <;> simp [f₀, f₁, hproj.1, hproj.2, hlt]
-      rw [this]; exact Synthesis.of_mem htop
-    · have : (fun x => if top x then f₁ x else f₀ x) = fun x => f₀ x ^^ top x := by
-        funext x; cases top x <;> simp [f₀, f₁, hnot, hlt]
-      rw [this]
-      exact h₀.trans (synthesis_xor (f := f₀) (g := top) (by simp) (by simp [htop]))
-    · have : (fun x => if top x then f₁ x else f₀ x) = fun x => top x && f₁ x := by
-        funext x; cases top x <;> simp [f₀, hlo]
-      rw [this]
-      exact h₁.trans (synthesis_and (f := top) (g := f₁) (by simp [htop]) (by simp))
-    · have : (fun x => if top x then f₁ x else f₀ x) = fun x => f₀ x ^^ (top x && f₀ x) := by
-        funext x; cases top x <;> simp [f₁, hhi]
-      rw [this]
-      exact h₀.trans ((synthesis_and (f := top) (g := f₀) (by simp [htop]) (by simp)).trans
-        (synthesis_xor (f := f₀) (g := fun x => top x && f₀ x) (by simp) (by simp)))
-    · have : (fun x => if top x then f₁ x else f₀ x) =
-          fun x => f₀ x ^^ (top x && (f₀ x ^^ f₁ x)) := by
-        funext x; cases top x <;> cases f₀ x <;> simp
-      rw [this]
-      exact ((h₀.union h₁).trans
-        ((synthesis_xor (f := f₀) (g := f₁) (by simp) (by simp)).trans
-        ((synthesis_and (f := top) (g := fun x => f₀ x ^^ f₁ x) (by simp [htop]) (by simp)).trans
-        (synthesis_xor (f := f₀) (g := fun x => top x && (f₀ x ^^ f₁ x)) (by simp) (by simp)))
-        )).mono subset_rfl subset_rfl (by omega)
+    split_ifs with hconst hproj hxor hand handNot
+    · simp only [← hconst, ite_self]
+      exact h₀
+    · simp only [hproj.1, hproj.2, evalLut_zero_table, evalLut_allOnes_table]
+      simpa using Synthesis.of_mem htop
+    · simp only [hxor, evalLut_not_table]
+      exact synthesis_mux_xor htop h₀
+    · simp only [hand, evalLut_zero_table]
+      exact synthesis_mux_and htop h₁
+    · simp only [handNot, evalLut_zero_table]
+      exact synthesis_mux_andNot htop h₀
+    · exact synthesis_mux htop h₀ h₁
 
 @[expose] public def affineLUTCost : AffineLUTOp → Nat
   | .gate _ => 1
@@ -218,45 +270,52 @@ theorem LUTCircuit.exists_gf2 {n m : Nat} (c : LUTCircuit n m) :
       d.size ≤ c.program.cost affineLUTCost :=
   c.exists_simulationWithCost affineLUTCost gf2_simulatesWithCost
 
+
 section
 variable {m : Nat}
 
+@[expose] public def pairWires {n g : Nat} (a b : Wire n g) : Fin 2 → Wire n g :=
+  fun idx => if idx.val = 0 then a else b
+
+@[expose] public def updateWire {g : Nat} (k : Fin m)
+    (prog : Program affineLUTSig m (g + 1)) : LUTCircuit m m :=
+  ⟨prog, fun j => if j = k then .gate ⟨g, Nat.lt_succ_self g⟩ else .input j⟩
+
+lemma eval_updateWire {g : Nat} (k : Fin m)
+    (prog : Program affineLUTSig m (g + 1)) (x : Fin m → Bool) :
+    (updateWire k prog).eval affineLUTInterp x =
+      Function.update x k (prog.eval affineLUTInterp x ⟨g, Nat.lt_succ_self g⟩) := by
+  funext j
+  by_cases hj : j = k <;> simp [updateWire, Cslib.Circuits.Circuit.eval, Program.trace, hj]
+
 @[expose] public def xorInto (i k : Fin m) : LUTCircuit m m :=
-  ⟨.gate .empty ⟨.gate .xor, fun a => .input (if a.val = 0 then i else k)⟩,
-    fun j => if j = k then .gate 0 else .input j⟩
+  updateWire k (.gate .empty ⟨.gate .xor, pairWires (.input i) (.input k)⟩)
 
 @[expose] public def notInto (k : Fin m) : LUTCircuit m m :=
-  ⟨.gate (.gate .empty ⟨.gate (.const true), Fin.elim0⟩)
-      ⟨.gate .xor, fun a => if a.val = 0 then .gate 0 else .input k⟩,
-    fun j => if j = k then .gate 1 else .input j⟩
+  updateWire k
+    (.gate (.gate .empty ⟨.gate (.const true), Fin.elim0⟩)
+      ⟨.gate .xor, pairWires (.gate 0) (.input k)⟩)
 
 @[expose] public def andXorInto (i j k : Fin m) : LUTCircuit m m :=
-  ⟨.gate (.gate .empty ⟨.gate .and, fun a => .input (if a.val = 0 then i else j)⟩)
-      ⟨.gate .xor, fun a => if a.val = 0 then .gate 0 else .input k⟩,
-    fun l => if l = k then .gate 1 else .input l⟩
+  updateWire k
+    (.gate (.gate .empty ⟨.gate .and, pairWires (.input i) (.input j)⟩)
+      ⟨.gate .xor, pairWires (.gate 0) (.input k)⟩)
 
 theorem eval_xorInto (i k : Fin m) (x : Fin m → Bool) :
     (xorInto i k).eval affineLUTInterp x = Function.update x k (x i ^^ x k) := by
-  funext j
-  by_cases hj : j = k <;> simp [xorInto, Cslib.Circuits.Circuit.eval, Program.trace, Program.eval,
-    Line.eval, affineLUTInterp, gf2Interp, hj]
+  rw [xorInto, eval_updateWire]
   rfl
 
 public theorem eval_notInto (k : Fin m) (x : Fin m → Bool) :
     (notInto k).eval affineLUTInterp x = Function.update x k (!x k) := by
-  funext j
-  by_cases hj : j = k
-  · subst hj; simp [notInto, Cslib.Circuits.Circuit.eval, Program.trace, Program.eval, Line.eval,
-      affineLUTInterp, gf2Interp]
-    show (true ^^ x j) = !x j
-    simp
-  · simp [notInto, Cslib.Circuits.Circuit.eval, Program.trace, hj]
+  rw [notInto, eval_updateWire]
+  congr 1
+  show (true ^^ x k) = !x k
+  simp
 
 public theorem eval_andXorInto (i j k : Fin m) (x : Fin m → Bool) :
     (andXorInto i j k).eval affineLUTInterp x = Function.update x k ((x i && x j) ^^ x k) := by
-  funext l
-  by_cases hl : l = k <;> simp [andXorInto, Cslib.Circuits.Circuit.eval, Program.trace,
-    Program.eval, Line.eval, affineLUTInterp, gf2Interp, hl]
+  rw [andXorInto, eval_updateWire]
   rfl
 
 @[expose] public def parity (x : Fin m → Bool) (ts : List (Fin m)) : Bool :=
@@ -276,39 +335,55 @@ public theorem eval_xorList (ts : List (Fin m)) (k : Fin m) (hk : k ∉ ts) (x :
     rw [ih hk.2, eval_xorInto]
     simp [Function.update_of_ne hik, parity, Bool.xor_left_comm]
 
-theorem cost_xorList (ts : List (Fin m)) (k : Fin m) :
-    (xorList ts k).program.cost affineLUTCost = ts.length := by
-  induction ts with
-  | nil => rfl
-  | cons i ts ih =>
-    simp only [xorList, List.foldr_cons] at ih ⊢
-    rw [Cslib.Circuits.Circuit.cost_comp, ih]
-    rfl
+@[expose] public def withScratch (init : Fin m) (body : LUTCircuit (m + 1) (m + 1)) :
+    LUTCircuit m m :=
+  (Cslib.Circuits.Circuit.wiring _ Fin.castSucc).comp
+    (body.comp (Cslib.Circuits.Circuit.wiring _ (Fin.lastCases init id)))
 
-def notList (ts : List (Fin m)) : LUTCircuit m m :=
-  ts.foldr (fun i c => (notInto i).comp c) (Cslib.Circuits.Circuit.wiring _ id)
+lemma eval_withScratch (init : Fin m) (body : LUTCircuit (m + 1) (m + 1)) (x : Fin m → Bool) :
+    (withScratch init body).eval affineLUTInterp x =
+      fun j => body.eval affineLUTInterp (x ∘ Fin.lastCases init id) j.castSucc := by
+  simp [withScratch, Cslib.Circuits.Circuit.eval_comp, Cslib.Circuits.Circuit.eval_wiring]
+  rfl
 
-theorem eval_notList (ts : List (Fin m)) (hts : ts.Nodup) (x : Fin m → Bool) :
-    (notList ts).eval affineLUTInterp x = fun j => if j ∈ ts then !x j else x j := by
-  induction ts with
-  | nil => simp [notList]
-  | cons i ts ih =>
-    obtain ⟨hi, hts⟩ := List.nodup_cons.mp hts
-    simp only [notList, List.foldr_cons, Cslib.Circuits.Circuit.eval_comp] at ih ⊢
-    rw [ih hts, eval_notInto]
+@[expose] public def andParityXorInto (ctrl : Fin m) (terms : List (Fin m)) (dst : Fin m) :
+    LUTCircuit m m :=
+  match terms with
+  | [] => Cslib.Circuits.Circuit.wiring _ id
+  | c :: cs =>
+    withScratch c
+      ((andXorInto ctrl.castSucc (Fin.last m) dst.castSucc).comp
+        (xorList (cs.map Fin.castSucc) (Fin.last m)))
+
+public theorem eval_andParityXorInto (ctrl : Fin m) (terms : List (Fin m)) (dst : Fin m)
+    (x : Fin m → Bool) :
+    (andParityXorInto ctrl terms dst).eval affineLUTInterp x =
+      Function.update x dst (x dst ^^ (x ctrl && parity x terms)) := by
+  cases terms with
+  | nil =>
     funext j
-    by_cases hj : j = i
-    · subst hj; simp [hi]
-    · simp [hj]
-
-theorem cost_notList (ts : List (Fin m)) :
-    (notList ts).program.cost affineLUTCost = 2 * ts.length := by
-  induction ts with
-  | nil => rfl
-  | cons i ts ih =>
-    simp only [notList, List.foldr_cons] at ih ⊢
-    rw [Cslib.Circuits.Circuit.cost_comp, ih]
-    rfl
+    by_cases hj : j = dst <;> simp [andParityXorInto, parity, hj]
+  | cons c cs =>
+    have hlast : Fin.last m ∉ cs.map Fin.castSucc := by
+      simp only [List.mem_map, not_exists, not_and]
+      intro j _ h
+      exact Fin.castSucc_ne_last j h
+    rw [andParityXorInto, eval_withScratch]
+    simp only [Cslib.Circuits.Circuit.eval_comp, eval_xorList _ _ hlast, eval_andXorInto]
+    have hpar : parity (x ∘ Fin.lastCases c id) (cs.map Fin.castSucc) = parity x cs := by
+      simp [parity, List.foldr_map]
+    rw [hpar]
+    funext j
+    by_cases hj : j = dst
+    · subst hj
+      simp only [Function.update_self, Function.update_of_ne (Fin.castSucc_ne_last _),
+        Function.comp_apply, Fin.lastCases_castSucc, Fin.lastCases_last, id, parity,
+        List.foldr_cons]
+      rw [Bool.xor_comm]
+    · simp only [Function.update_of_ne hj,
+        Function.update_of_ne (Fin.castSucc_inj.ne.mpr hj),
+        Function.update_of_ne (Fin.castSucc_ne_last _),
+        Function.comp_apply, Fin.lastCases_castSucc, id]
 
 end
 
@@ -331,6 +406,7 @@ public theorem eval_lutLayer {n w : Nat} (sel : Fin w → Fin n) :
     · exact Fin.append_right _ _ (0 : Fin 1)
     · refine (Fin.append_left _ _ i).trans ?_
       exact eval_lutLayer sel k _ x i
+
 
 public class RawBits (α : Type) (width : outParam Nat) where
   toBits : α → BitVec width
@@ -428,6 +504,7 @@ public theorem digitBits_singleton (r : Nat) (g : Fin [r].prod) (j : Fin (digitW
   rw [Fin.append_elim0]
   simp [digitWidth]
 
+
 public structure AffineLUTSpec (Obs : Type) {w : Nat} [RawBits Obs w] (rs : List Nat)
     (k : Nat) where
   circuit : LUTCircuit (w + digitWidth rs) k
@@ -495,6 +572,7 @@ public theorem exists_concreteCostClass (Obs : Type) {w : Nat} [RawBits Obs w] (
   ⟨ConcreteUFast Obs maxGates, concreteCostClass Obs maxGates⟩
 
 end
+
 
 public structure traceBitModel {nRows nCols : Nat}
     (sys : ArxGf2System nRows nCols) {In Out : Type} (f : In → Out) where

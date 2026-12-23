@@ -1,16 +1,9 @@
 module
 
+
 variable {nRows nCols : Nat}
 
-/-!
-## 1. Bit & GF(2) Utilities
 
-Low-level bit-setting helpers and the GF(2) inner product (`gf2InnerProduct`),
-along with the linearity lemmas (`gf2Dot_zero`, `gf2Dot_xor`, `gf2Dot_unit`)
-needed to justify XOR gates algebraically.
--/
-
-/-- Assemble a bitvector from a function giving each bit, least-significant first. -/
 def BitVec.ofFn {n : Nat} (f : Fin n → Bool) : BitVec n :=
   (BitVec.ofBoolListLE (List.ofFn f)).cast List.length_ofFn
 
@@ -71,14 +64,6 @@ public theorem gf2Dot_unit {n : Nat} (v : BitVec n) (idx : Fin n) :
     · simp [h', show idx.val < k + 1 ↔ idx.val < k by omega]
 
 
-/-!
-## 2. ARX / GF(2) Constraint System
-
-Defines the mathematical model (`ArxGf2System`): each trace bit is a GF(2)
-linear combination of `basis` bits, linked by nonlinear 2- and 3-input carry
-relations (`CarryRel`).
--/
-
 @[expose] public def majCarry (x y cin : Bool) : Bool :=
   (x && y) || (cin && Bool.xor x y)
 
@@ -116,15 +101,6 @@ deriving Repr
     (sys : ArxGf2System nRows nCols) (basis : BitVec nCols) (r : Fin nRows) : Bool :=
   gf2InnerProduct (sys.row r) basis
 
-
-/-!
-## 3. Circuit VM & Static Checker
-
-Defines the executable reconstruction circuit (`Circuit`, `CircuitStep`), its
-concrete bit evaluator (`Circuit.evalBool`) with packing/loading lemmas, and
-the decidable static verifier (`Circuit.check`) that tracks known row indices
-via a `BitVec nRows` bitmask.
--/
 
 public inductive CircuitStep (nRows : Nat) where
   | xor    (dst : Fin nRows) (srcs : List (Fin nRows))
@@ -174,7 +150,6 @@ def Circuit.evalState
   let st2 := loadBitsGo guessBit c.guesses 0 st1
   c.steps.foldl evalStep st2
 
-/-- Pack the listed trace bits into a bitvector, least-significant bit first. -/
 public def packTrace (trace : Fin nRows → Bool)
     (rs : List (Fin nRows)) : BitVec rs.length :=
   BitVec.ofFn fun i => trace rs[i]
@@ -224,12 +199,6 @@ public theorem getLsbD_packTrace (trace : Fin nRows → Bool)
   match checkSteps sys init c.steps with
   | none    => false
   | some k3 => sys.targets.all (fun r => k3.getLsbD r.val)
-/-!
-## 4. Soundness
-
-Proves that `Circuit.check sys = true` implies `Circuit.evalBool` agrees with
-the true trace on all `sys.targets` (via `traceAgreesOnKnown`).
--/
 
 def traceAgreesOnKnown {n : Nat} (trace : Fin n → Bool) (st : Vector Bool n)
     (k : BitVec n) : Prop :=
