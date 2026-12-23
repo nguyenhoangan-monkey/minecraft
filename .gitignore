@@ -41,3 +41,4 @@ blueprint-verso/.lake
 blueprint-verso/_out
 deps.dot
 deps.html
+home_page/Gemfile.lock
