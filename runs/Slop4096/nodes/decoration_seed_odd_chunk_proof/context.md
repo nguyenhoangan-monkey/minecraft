@@ -41,7 +41,7 @@ Combined into the target by this sketch:
 
 ```lean
 by
-  -- [s1] Low-bit characterization of `mask = 16 * chunkX + 16 * chunkZ`.
+  
   have hmask_spec : ∀ chunkX chunkZ : u64,
       let mask : u64 := (16 : u64) * chunkX + (16 : u64) * chunkZ
       (∀ j < 4, mask.getLsbD j = false) ∧
@@ -87,7 +87,7 @@ by
       have hz2 : chunkZ.toNat % 2 = 0 ∨ chunkZ.toNat % 2 = 1 := by omega
       rcases hx2 with hx | hx <;> rcases hz2 with hz | hz <;> simp [hx, hz]
 
-  -- [s2] Exact 59-bit-to-64-bit LUTCircuit lifting reduction.
+  
   have hlift : ∀ (chunkX chunkZ : u64),
       let mask : u64 := (16 : u64) * chunkX + (16 : u64) * chunkZ
       (∀ j < 4, mask.getLsbD j = false) →
@@ -187,7 +187,7 @@ by
           complete := fun w => Classical.choose_spec (hex w) }
       exact ⟨R, rs, rfl, spec, hcost64, fun o g => rfl⟩
 
-  -- [s3] Complete 2-gate unranker for the even-even quadrant.
+  
   have heven_even : ∀ (chunkX chunkZ : u64),
       2 ∣ chunkX.toNat → 2 ∣ chunkZ.toNat → High59Unranker chunkX chunkZ 4096 := by
     intro chunkX chunkZ hx hz
@@ -241,7 +241,7 @@ by
         rw [← Nat.shiftRight_eq_div_pow, Nat.testBit_shiftRight,
           ← BitVec.testBit_toNat, show 6 + (i - 1) = 5 + i by omega]
 
-  -- [s5] Four-way parity quadrant split discharging even-even inline and delegating the 2 odd regimes.
+  
   intro chunkX chunkZ
   obtain ⟨hmask, hbit4, hdivX, hdivZ⟩ := hmask_spec chunkX chunkZ
   cases hx0 : chunkX.getLsbD 0 <;> cases hz0 : chunkZ.getLsbD 0
@@ -275,7 +275,7 @@ Exactly one of these ends your turn. Every path below is absolute, so it does no
 **`--action=approved`** — The decomposition is sound: the children close the target, none of them restates an ancestor, and each is a genuinely easier problem. They are dispatched.
 
 ```
-timeout 900s state_manager_bin --root_dir=/Users/nguyenhoangan/Documents/GitHub/minecraft/runs/Slop4096 --action=approved --node_id=decoration_seed_odd_chunk_proof --reason="<one or two full sentences>"
+timeout 900s state_manager_bin --root_dir=/Users/nguyenhoangan/Documents/GitHub/minecraft/runs/Slop4096_v2 --action=approved --node_id=decoration_seed_odd_chunk_proof --reason="<one or two full sentences>"
 ```
 
 No file is read, so the reason is the only thing the next agent inherits. A one-word reason is treated as no reason and the command is refused.
@@ -283,7 +283,7 @@ No file is read, so the reason is the only thing the next agent inherits. A one-
 **`--action=replan`** — The decomposition is unsound, circular, or has drifted from the plan. The branch is retired and the node re-plans from scratch. This throws away work its author believed in, so say exactly what is wrong.
 
 ```
-timeout 900s state_manager_bin --root_dir=/Users/nguyenhoangan/Documents/GitHub/minecraft/runs/Slop4096 --action=replan --node_id=decoration_seed_odd_chunk_proof --reason="<one or two full sentences>"
+timeout 900s state_manager_bin --root_dir=/Users/nguyenhoangan/Documents/GitHub/minecraft/runs/Slop4096_v2 --action=replan --node_id=decoration_seed_odd_chunk_proof --reason="<one or two full sentences>"
 ```
 
 No file is read, so the reason is the only thing the next agent inherits. A one-word reason is treated as no reason and the command is refused.
