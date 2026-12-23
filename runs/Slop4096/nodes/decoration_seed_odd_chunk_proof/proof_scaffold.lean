@@ -16,12 +16,8 @@ def High59Unranker (chunkX chunkZ : u64) (budget : Nat) : Prop :=
 -- [END_DEFINITIONS]
 
 -- [START_SUBGOALS]
-lemma odd_even_high59_unranker (chunkX chunkZ : u64)
-    (hx : chunkX.getLsbD 0 = true) (hz : chunkZ.getLsbD 0 = false) :
-    High59Unranker chunkX chunkZ 4094 := sorry
-
-lemma even_odd_high59_unranker (chunkX chunkZ : u64)
-    (hx : chunkX.getLsbD 0 = false) (hz : chunkZ.getLsbD 0 = true) :
+lemma mixed_parity_high59_unranker (chunkX chunkZ : u64)
+    (hparity : (chunkX.getLsbD 0 ^^ chunkZ.getLsbD 0) = true) :
     High59Unranker chunkX chunkZ 4094 := sorry
 
 lemma odd_odd_high59_unranker (chunkX chunkZ : u64)
@@ -234,7 +230,7 @@ by
         rw [← Nat.shiftRight_eq_div_pow, Nat.testBit_shiftRight,
           ← BitVec.testBit_toNat, show 6 + (i - 1) = 5 + i by omega]
 
-  -- [s5] Four-way parity quadrant split discharging even-even inline and delegating the 3 odd regimes.
+  -- [s5] Four-way parity quadrant split discharging even-even inline and delegating the 2 odd regimes.
   intro chunkX chunkZ
   obtain ⟨hmask, hbit4, hdivX, hdivZ⟩ := hmask_spec chunkX chunkZ
   cases hx0 : chunkX.getLsbD 0 <;> cases hz0 : chunkZ.getLsbD 0
@@ -243,10 +239,10 @@ by
     exact heven_even chunkX chunkZ (hdivX hx0) (hdivZ hz0)
   · apply hlift chunkX chunkZ hmask
     rw [hbit4, hx0, hz0]
-    exact even_odd_high59_unranker chunkX chunkZ hx0 hz0
+    exact mixed_parity_high59_unranker chunkX chunkZ (by rw [hx0, hz0]; rfl)
   · apply hlift chunkX chunkZ hmask
     rw [hbit4, hx0, hz0]
-    exact odd_even_high59_unranker chunkX chunkZ hx0 hz0
+    exact mixed_parity_high59_unranker chunkX chunkZ (by rw [hx0, hz0]; rfl)
   · apply hlift chunkX chunkZ hmask
     rw [hbit4, hx0, hz0]
     exact odd_odd_high59_unranker chunkX chunkZ hx0 hz0

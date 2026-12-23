@@ -29,11 +29,8 @@ theorem decoration_seed_odd_chunk_proof :
 The live decomposition of this node: these statements were accepted as sufficient to close the target above.
 
 ```lean
-theorem odd_even_high59_unranker (chunkX chunkZ : u64)
-    (hx : chunkX.getLsbD 0 = true) (hz : chunkZ.getLsbD 0 = false) :
-    High59Unranker chunkX chunkZ 4094
-theorem even_odd_high59_unranker (chunkX chunkZ : u64)
-    (hx : chunkX.getLsbD 0 = false) (hz : chunkZ.getLsbD 0 = true) :
+theorem mixed_parity_high59_unranker (chunkX chunkZ : u64)
+    (hparity : (chunkX.getLsbD 0 ^^ chunkZ.getLsbD 0) = true) :
     High59Unranker chunkX chunkZ 4094
 theorem odd_odd_high59_unranker (chunkX chunkZ : u64)
     (hx : chunkX.getLsbD 0 = true) (hz : chunkZ.getLsbD 0 = true) :
@@ -340,10 +337,10 @@ by
     exact heven_even chunkX chunkZ (hdivX hx0) (hdivZ hz0)
   · apply hlift chunkX chunkZ hmask
     rw [hbit4, hx0, hz0]
-    exact even_odd_high59_unranker chunkX chunkZ hx0 hz0
+    exact mixed_parity_high59_unranker chunkX chunkZ (by rw [hx0, hz0]; rfl)
   · apply hlift chunkX chunkZ hmask
     rw [hbit4, hx0, hz0]
-    exact odd_even_high59_unranker chunkX chunkZ hx0 hz0
+    exact mixed_parity_high59_unranker chunkX chunkZ (by rw [hx0, hz0]; rfl)
   · apply hlift chunkX chunkZ hmask
     rw [hbit4, hx0, hz0]
     exact odd_odd_high59_unranker chunkX chunkZ hx0 hz0
@@ -351,8 +348,7 @@ by
 
 | Child | Status | Findings |
 |---|---|---|
-| `odd_even_high59_unranker` | formal_statement | `nodes/odd_even_high59_unranker/findings.md` |
-| `even_odd_high59_unranker` | formal_statement | `nodes/even_odd_high59_unranker/findings.md` |
+| `mixed_parity_high59_unranker` | formal_statement | `nodes/mixed_parity_high59_unranker/findings.md` |
 | `odd_odd_high59_unranker` | formal_statement | `nodes/odd_odd_high59_unranker/findings.md` |
 
 ## 10. Reusable Proved Lemmas

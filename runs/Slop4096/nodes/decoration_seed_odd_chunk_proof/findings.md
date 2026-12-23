@@ -69,12 +69,10 @@ This eliminates 25% of `u64 × u64` (`even-even`, proved with a 2-gate circuit),
 In `-- [START_DEFINITIONS]`:
 - `High59Unranker (chunkX chunkZ : u64) (budget : Nat) : Prop`: asserts existence of `rs : List Nat` (`0 < rs.prod ≤ 2^58`) and `cHigh : LUTCircuit (64 + digitWidth rs) 59` with `cHigh.program.cost affineLUTCost ≤ budget` surjectively recovering `world.extractLsb' 5 59` from `inputWires rs (decorationSeed world chunkX chunkZ) g`.
 
-In `-- [START_SUBGOALS]` (three disjoint parity regimes, each strictly `1/4` of `u64 × u64`):
-1. `odd_even_high59_unranker (chunkX chunkZ : u64) (hx : chunkX.getLsbD 0 = true) (hz : chunkZ.getLsbD 0 = false) : High59Unranker chunkX chunkZ 4094`
-   - Bit 5 of `o` mixes `world[5] ⊕ mask[5] ⊕ a[1]` (only `a`, rounds 1–2 of Xoroshiro128++; `b` disappears completely at `chunkZ = 0`). Fixed budget `4094` (`mask[4] = true` takes 2 gates in the lifting layer).
-2. `even_odd_high59_unranker (chunkX chunkZ : u64) (hx : chunkX.getLsbD 0 = false) (hz : chunkZ.getLsbD 0 = true) : High59Unranker chunkX chunkZ 4094`
-   - Bit 5 of `o` mixes `world[5] ⊕ mask[5] ⊕ b[1]` (only `b`, rounds 3–4 of Xoroshiro128++; `a` disappears completely at `chunkX = 0`). Fixed budget `4094`.
-3. `odd_odd_high59_unranker (chunkX chunkZ : u64) (hx : chunkX.getLsbD 0 = true) (hz : chunkZ.getLsbD 0 = true) : High59Unranker chunkX chunkZ 4096`
+In `-- [START_SUBGOALS]` (two remaining odd-chunk regimes):
+1. `mixed_parity_high59_unranker (chunkX chunkZ : u64) (hparity : (chunkX.getLsbD 0 ^^ chunkZ.getLsbD 0) = true) : High59Unranker chunkX chunkZ 4094`
+   - Covers both opposite-parity quadrants. Bit 5 of `o` mixes `world[5] ⊕ mask[5] ⊕ a[1]` when `chunkX` is odd and `chunkZ` is even, and `world[5] ⊕ mask[5] ⊕ b[1]` when `chunkX` is even and `chunkZ` is odd. Fixed budget `4094` (`mask[4] = true` takes 2 gates in the lifting layer). The child proof may still case-split on which coordinate is odd, because those two RNG roles are distinct.
+2. `odd_odd_high59_unranker (chunkX chunkZ : u64) (hx : chunkX.getLsbD 0 = true) (hz : chunkZ.getLsbD 0 = true) : High59Unranker chunkX chunkZ 4096`
    - Bit 5 of `o` mixes `world[5] ⊕ mask[5] ⊕ a[1] ⊕ b[1]`. Because `mask[4] = false` here, lifting costs `0` gates, giving the **exact zero-slack budget `4096`** (logically equivalent to `DecorationSeedTheorem chunkX chunkZ 4096 (2^58)` on odd-odd chunks!).
 
 ### 5.3 Integration Plan
@@ -82,11 +80,11 @@ Inside `-- [START_PROOF]`:
 1. Establish the three inductive 2-adic bit helpers (`hpow2_dvd`, `hlow_false`, `hmod_pow2_eq` -> `hbv_eq`), `hmask_spec`, the lifting helper `hlift`, and the 2-gate even-even constructor `heven_even`.
 2. Fix `chunkX, chunkZ : u64`, extract `hmask`, `hbit4`, `hdivX`, `hdivZ` from `hmask_spec chunkX chunkZ`, and case-split on `(chunkX.getLsbD 0, chunkZ.getLsbD 0)`:
    - `(false, false)`: `hbit4` evaluates `mask.getLsbD 4 = false` (budget `4096`), discharged inline by `hlift` + `heven_even`.
-   - `(true, false)`: `hbit4` evaluates `mask.getLsbD 4 = true` (budget `4094`), discharged by `hlift` + `odd_even_high59_unranker`.
-   - `(false, true)`: `hbit4` evaluates `mask.getLsbD 4 = true` (budget `4094`), discharged by `hlift` + `even_odd_high59_unranker`.
+   - `(true, false)`: `hbit4` evaluates `mask.getLsbD 4 = true` (budget `4094`), discharged by `hlift` + `mixed_parity_high59_unranker`.
+   - `(false, true)`: `hbit4` evaluates `mask.getLsbD 4 = true` (budget `4094`), discharged by `hlift` + `mixed_parity_high59_unranker`.
    - `(true, true)`: `hbit4` evaluates `mask.getLsbD 4 = false` (budget `4096`), discharged by `hlift` + `odd_odd_high59_unranker`.
 
 ### 5.4 Divergence from Blueprint
 - **Steps `[s1]` (`mask_low_bits_spec`), `[s2]` (`decoration_seed_of_high59_unranker`), and `[s3]` (`even_even_high59_unranker`)**: Instead of delegating these three solved `[LEMMA]` steps as separate child dispatches, we proved all three completely inline inside `-- [START_PROOF]` using `u64_divisible_by_pow2_of_ctz`-style induction on `k` (avoiding `BitVec.eq_of_getLsbD_eq` extensionality). This saves three dispatches and immediately certifies the entire even-even quadrant and lifting layer at the root.
-- **Where the `[CRUX]` `[s4]` (`odd_chunk_high59_unranker`) went**: The `[CRUX]` now resides cleanly in the three disjoint parity-regime child lemmas `odd_even_high59_unranker`, `even_odd_high59_unranker`, and `odd_odd_high59_unranker` (as suggested in `scratch/blueprint.md` Section 3 step 4(a)), removing the conditional `if mask.getLsbD 4 then 2 else 0` overhead from every child statement and isolating the exact zero-slack `4096`-gate equivalence on `odd_odd_high59_unranker`.
+- **Where the `[CRUX]` `[s4]` (`odd_chunk_high59_unranker`) went**: The `[CRUX]` now resides in the two remaining child lemmas `mixed_parity_high59_unranker` and `odd_odd_high59_unranker`. Opposite-parity chunks share the 4094-gate budget because `mask.getLsbD 4 = true` on both, while odd-odd keeps the exact zero-slack `4096`-gate budget. The mixed-parity child may still split internally on which coordinate is odd, since bit 5 mixes with `a[1]` in one quadrant and `b[1]` in the other.
 - **Lean-verified odd-chunk bit-5 obstruction (`scratch/attempt_4.lean`)**: Confirmed in Lean (`decide`) that `(decorationSeed w chunkX chunkZ ^^^ mask).getLsbD 5 ≠ w.getLsbD 5` for `(1, 0)` at `w = 0`, `(0, 1)` at `w = 2`, and `(1, 1)` at `w = 1`, verifying directly that 2-adic bit-5 extraction terminates at `k = 0` on all three odd-chunk regimes.
