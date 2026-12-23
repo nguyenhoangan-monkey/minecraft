@@ -5,6 +5,7 @@ public import Minecraft.Computability.Reconstructor
 public import Cslib.Computability.Circuit.Simulation
 import Mathlib.Tactic.Linter.Style
 import Mathlib.Tactic.Lemma
+import Mathlib.Tactic.Ring
 
 
 open Cslib.Circuits (Signature Interpretation Program Synthesis Wire Line)
@@ -29,7 +30,7 @@ plug in a bogus rulebook where literally nothing is allowed
   ∀ (k : Nat), UFast (2 ^ k) k (fun _ g => BitVec.ofFin g)
 
 
-public theorem Cslib.Circuits.Program.cost_append {σ : Signature} {n k g₁ g₂ : Nat}
+theorem Cslib.Circuits.Program.cost_append {σ : Signature} {n k g₁ g₂ : Nat}
     (p : Program σ n g₁) (feed : Fin k → Wire n g₁) (q : Program σ k g₂) (c : σ.Op → Nat) :
     (p.append feed q).cost c = p.cost c + q.cost c := by
   induction q with
@@ -80,7 +81,7 @@ public def bitsToNat : {w : Nat} → (Fin w → Bool) → Nat
   | 0, _ => 0
   | w + 1, x => bitsToNat (Fin.init x) + 2 ^ w * (x (Fin.last w)).toNat
 
-theorem bitsToNat_lt : ∀ {w : Nat} (x : Fin w → Bool), bitsToNat x < 2 ^ w
+public theorem bitsToNat_lt : ∀ {w : Nat} (x : Fin w → Bool), bitsToNat x < 2 ^ w
   | 0, _ => by simp [bitsToNat]
   | w + 1, x => by
     have := bitsToNat_lt (Fin.init x)
@@ -120,17 +121,17 @@ public abbrev Gf2Circuit (n m : Nat) := Cslib.Circuits.Circuit gf2Sig n m
 public abbrev LUTCircuit (n m : Nat) := Cslib.Circuits.Circuit affineLUTSig n m
 
 
-def lutLo {w : Nat} (t : BitVec (2 ^ (w + 1))) : BitVec (2 ^ w) :=
+public def lutLo {w : Nat} (t : BitVec (2 ^ (w + 1))) : BitVec (2 ^ w) :=
   t.extractLsb' 0 (2 ^ w)
 
-def lutHi {w : Nat} (t : BitVec (2 ^ (w + 1))) : BitVec (2 ^ w) :=
+public def lutHi {w : Nat} (t : BitVec (2 ^ (w + 1))) : BitVec (2 ^ w) :=
   t.extractLsb' (2 ^ w) (2 ^ w)
 
 def evalLut {w n : Nat} (t : BitVec (2 ^ w)) (select : Fin w → Fin n)
     (x : Fin n → Bool) : Bool :=
   t.getLsbD (bitsToNat (x ∘ select))
 
-public def lutCost : {w : Nat} → BitVec (2 ^ w) → Nat
+@[expose] public def lutCost : {w : Nat} → BitVec (2 ^ w) → Nat
   | 0, _ => 1
   | _ + 1, t =>
     if lutLo t = lutHi t then lutCost (lutLo t)
@@ -139,6 +140,15 @@ public def lutCost : {w : Nat} → BitVec (2 ^ w) → Nat
     else if lutLo t = 0 then lutCost (lutHi t) + 1
     else if lutHi t = 0 then lutCost (lutLo t) + 2
     else lutCost (lutLo t) + lutCost (lutHi t) + 3
+
+/-- A `w`-input lookup table costs at most `2^(w+2)` gates after the usual `+ 3` slack. -/
+theorem lutCost_add_three_le {w : ℕ} (t : BitVec (2 ^ w)) : lutCost t + 3 ≤ 2 ^ (w + 2) := by
+  induction w with
+  | zero => simp [lutCost.eq_1]
+  | succ w ih =>
+    have hpow : 2 ^ (w + 1 + 2) = 2 * 2 ^ (w + 2) := by ring
+    rw [lutCost.eq_2, hpow]
+    split_ifs <;> grind
 
 theorem getLsbD_bitsToNat_succ {w : Nat} (t : BitVec (2 ^ (w + 1))) (x : Fin (w + 1) → Bool) :
     t.getLsbD (bitsToNat x) =
@@ -300,6 +310,11 @@ When `b` is false the wire is unchanged; when `b` is true the wire is flipped.
     (.gate (.gate .empty ⟨.gate (.const b), Fin.elim0⟩)
       ⟨.gate .xor, pairWires (.gate 0) (.input k)⟩)
 
+/-- A constant XOR is one constant gate and one XOR gate. -/
+public theorem cost_xorConstInto (b : Bool) (k : Fin m) :
+    (xorConstInto b k).program.cost affineLUTCost = 2 := by
+  simp [xorConstInto, updateWire, affineLUTCost]
+
 @[expose] public def andXorInto (i j k : Fin m) : LUTCircuit m m :=
   updateWire k
     (.gate (.gate .empty ⟨.gate .and, pairWires (.input i) (.input j)⟩)
@@ -315,7 +330,7 @@ public theorem eval_xorConstInto (b : Bool) (k : Fin m) (x : Fin m → Bool) :
   rw [xorConstInto, eval_updateWire]
   rfl
 
-public theorem eval_andXorInto (i j k : Fin m) (x : Fin m → Bool) :
+theorem eval_andXorInto (i j k : Fin m) (x : Fin m → Bool) :
     (andXorInto i j k).eval affineLUTInterp x = Function.update x k ((x i && x j) ^^ x k) := by
   rw [andXorInto, eval_updateWire]
   rfl
@@ -393,21 +408,45 @@ def lutGate {n w : Nat} (sel : Fin w → Fin n) (T : BitVec (2 ^ w)) :
     LUTCircuit n 1 :=
   ⟨.gate .empty ⟨.lut w T, fun a => .input (sel a)⟩, fun _ => .gate 0⟩
 
-public def lutLayer {n w : Nat} (sel : Fin w → Fin n) :
-    (k : Nat) → (Fin k → BitVec (2 ^ w)) → LUTCircuit n k
-  | 0, _ => Cslib.Circuits.Circuit.wiring _ Fin.elim0
-  | k + 1, T => (lutLayer sel k fun j => T j.castSucc).append (lutGate sel (T (Fin.last k)))
+/--
+A layer of `k` lookup tables. Output `j` reads the `w` wires chosen by `sel j`,
+so different outputs may inspect different inputs.
+-/
+public def lutLayer {n w : Nat} :
+    (k : Nat) → (Fin k → Fin w → Fin n) → (Fin k → BitVec (2 ^ w)) → LUTCircuit n k
+  | 0, _, _ => Cslib.Circuits.Circuit.wiring _ Fin.elim0
+  | k + 1, sel, T =>
+    (lutLayer k (fun j => sel j.castSucc) fun j => T j.castSucc).append
+      (lutGate (sel (Fin.last k)) (T (Fin.last k)))
 
-public theorem eval_lutLayer {n w : Nat} (sel : Fin w → Fin n) :
-    ∀ (k : Nat) (T : Fin k → BitVec (2 ^ w)) (x : Fin n → Bool) (j : Fin k),
-      (lutLayer sel k T).eval affineLUTInterp x j = (T j).getLsbD (bitsToNat (x ∘ sel))
-  | 0, _, _, j => j.elim0
-  | k + 1, T, x, j => by
+public theorem eval_lutLayer {n w : Nat} :
+    ∀ (k : Nat) (sel : Fin k → Fin w → Fin n) (T : Fin k → BitVec (2 ^ w))
+      (x : Fin n → Bool) (j : Fin k),
+      (lutLayer k sel T).eval affineLUTInterp x j = (T j).getLsbD (bitsToNat (x ∘ sel j))
+  | 0, _, _, _, j => j.elim0
+  | k + 1, sel, T, x, j => by
     rw [lutLayer, Cslib.Circuits.Circuit.eval_append]
     refine Fin.lastCases ?_ (fun i => ?_) j
     · exact Fin.append_right _ _ (0 : Fin 1)
     · refine (Fin.append_left _ _ i).trans ?_
-      exact eval_lutLayer sel k _ x i
+      exact eval_lutLayer k _ _ x i
+
+lemma cost_lutGate {n w : Nat} (sel : Fin w → Fin n) (T : BitVec (2 ^ w)) :
+    (lutGate sel T).program.cost affineLUTCost = lutCost T := by
+  simp [lutGate, affineLUTCost]
+
+/-- Each of the `k` tables costs at most `2^(w+2)` gates. -/
+public theorem cost_lutLayer_le {n w : Nat} :
+    ∀ (k : Nat) (sel : Fin k → Fin w → Fin n) (T : Fin k → BitVec (2 ^ w)),
+      (lutLayer k sel T).program.cost affineLUTCost ≤ k * 2 ^ (w + 2)
+  | 0, _, _ => by
+    rw [lutLayer, Cslib.Circuits.Circuit.cost_wiring]
+    omega
+  | k + 1, sel, T => by
+    rw [lutLayer, Cslib.Circuits.Circuit.cost_append, cost_lutGate, Nat.succ_mul]
+    have := cost_lutLayer_le k (fun j => sel j.castSucc) fun j => T j.castSucc
+    have := lutCost_add_three_le (T (Fin.last k))
+    omega
 
 
 public class RawBits (α : Type) (width : outParam Nat) where
@@ -480,6 +519,11 @@ public theorem digitFit_seven (f : Fin (Nat.clog 2 7) → Bool)
 @[expose] public def inputWires {Obs : Type} {w : Nat} [RawBits Obs w] (rs : List Nat)
     (o : Obs) (g : Fin rs.prod) : Fin (w + digitWidth rs) → Bool :=
   Fin.append (fun i => (RawBits.toBits o).getLsbD i) (digitBits rs g)
+
+public theorem inputWires_castAdd {Obs : Type} {w : Nat} [RawBits Obs w] (rs : List Nat)
+    (o : Obs) (g : Fin rs.prod) (i : Fin w) :
+    inputWires rs o g (Fin.castAdd (digitWidth rs) i) = (RawBits.toBits o).getLsbD i.val :=
+  Fin.append_left _ _ i
 
 public theorem inputWires_natAdd {Obs : Type} {w : Nat} [RawBits Obs w] (rs : List Nat)
     (o : Obs) (g : Fin rs.prod) (j : Fin (digitWidth rs)) :

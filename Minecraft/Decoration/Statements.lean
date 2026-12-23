@@ -2,7 +2,6 @@ module
 
 public import Minecraft.Decoration.Definition
 import Minecraft.Decoration.Naive
-import Minecraft.Decoration.Epsilon
 
 /-
 **How many bits can we reduce?**

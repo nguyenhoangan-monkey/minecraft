@@ -106,7 +106,7 @@ public def xoroshiroWordRows (r : Reg) : Nat → BitVec 384 :=
   | .c0 => c0 | .s1 => s1 | .c1 => c1 | .o1 => addRow (rotlRow s1 17) lo c1
   | .c2 => c2 | .s2 => s2 | .c3 => c3 | .o2 => addRow (rotlRow s2 17) L c3
 
-@[expose] public def carryChain (rc rx ry : Reg) (rotX : Bool := false) : List (CarryRel 768) :=
+public def carryChain (rc rx ry : Reg) (rotX : Bool := false) : List (CarryRel 768) :=
   let idxX (i : Fin 64) : Fin 768 :=
     rx.wire ⟨cond rotX ((i.val + 47) % 64) i.val, by have := i.isLt; cases rotX <;> simp [cond]; omega⟩
   .carry2 (rc.wire 0) (idxX 0) (ry.wire 0) ::

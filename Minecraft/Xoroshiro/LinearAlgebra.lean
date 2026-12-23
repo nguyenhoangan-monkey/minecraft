@@ -20,19 +20,19 @@ GF(2)-linear (only XOR, shifts, and rotations), Round 2 needs no extra transitio
 variables, and all 12 exposed 64-bit planes (768 trace rows) live in the same GF(2)^384.
 -/
 public abbrev TraceVec (nCols : Nat) := Fin nCols → ZMod 2
-public abbrev WireSubspace (nCols : Nat) := Submodule (ZMod 2) (TraceVec nCols)
+abbrev WireSubspace (nCols : Nat) := Submodule (ZMod 2) (TraceVec nCols)
 
 noncomputable abbrev dim2 {V : Type*} [AddCommGroup V] [Module (ZMod 2) V]
     (M : Submodule (ZMod 2) V) : Nat :=
   Module.finrank (ZMod 2) ↥M
 
-@[expose] public def bvToVec {n : Nat} (v : BitVec n) : Fin n → ZMod 2 :=
+def bvToVec {n : Nat} (v : BitVec n) : Fin n → ZMod 2 :=
   fun i => if v.getLsbD i.val then 1 else 0
 
-@[expose] public def seedCarryVector (sys : ArxGf2System nRows nCols) (r : Fin nRows) : TraceVec nCols :=
+def seedCarryVector (sys : ArxGf2System nRows nCols) (r : Fin nRows) : TraceVec nCols :=
   bvToVec (sys.row r)
 
-public abbrev finsetSpan {nCols : Nat} (G : Finset (TraceVec nCols)) : WireSubspace nCols :=
+abbrev finsetSpan {nCols : Nat} (G : Finset (TraceVec nCols)) : WireSubspace nCols :=
   Submodule.span (ZMod 2) (G : Set (TraceVec nCols))
 
 /--
@@ -44,24 +44,24 @@ so that's why our proof is just an existential proof.
 > is essentially the whole point why we go through the pain of
 > GF(2)
 -/
-@[expose] public def determinedWireSpan (sys : ArxGf2System nRows nCols) (rs : List (Fin nRows)) :
+def determinedWireSpan (sys : ArxGf2System nRows nCols) (rs : List (Fin nRows)) :
     WireSubspace nCols :=
   finsetSpan (rs.toFinset.image (seedCarryVector sys))
 
-public abbrev obsSpan (sys : ArxGf2System nRows nCols) :
+abbrev obsSpan (sys : ArxGf2System nRows nCols) :
     WireSubspace nCols :=
   determinedWireSpan sys sys.obs
 
-public abbrev targetSpan (sys : ArxGf2System nRows nCols) :
+abbrev targetSpan (sys : ArxGf2System nRows nCols) :
     WireSubspace nCols :=
   determinedWireSpan sys sys.targets
 
-@[expose] public def carryOutputSpan (sys : ArxGf2System nRows nCols) : CarryRel nRows → WireSubspace nCols
+def carryOutputSpan (sys : ArxGf2System nRows nCols) : CarryRel nRows → WireSubspace nCols
   | .carry2 dst _ _ | .carry3 dst _ _ _ =>
     Submodule.span (ZMod 2) {seedCarryVector sys dst}
 
 /-- The input rows a carry gate needs before it can fire. -/
-@[expose] public def carryPreIndices : CarryRel nRows → List (Fin nRows)
+def carryPreIndices : CarryRel nRows → List (Fin nRows)
   | .carry2 _ x y     => [x, y]
   | .carry3 _ x y cin => [x, y, cin]
 
@@ -77,7 +77,7 @@ Explaining what a valid trace does is clearer than reading the definition:
 > no carry operations left (nil): Nothing else is added to your known subspace,
 and thus, every gate you fired along the way was legal
 -/
-@[expose] public def ValidCarryTrace (sys : ArxGf2System nRows nCols) :
+def ValidCarryTrace (sys : ArxGf2System nRows nCols) :
     WireSubspace nCols → List (CarryRel nRows) → WireSubspace nCols → Prop
   | W, [], W_end => W = W_end
   | W, rel :: rest, W_end =>
@@ -90,7 +90,7 @@ and thus, every gate you fired along the way was legal
 I want to know: does this specific guess set G suffice to fire carries
 and linearly determine all 128 seed bits?
 -/
-@[expose] public def SolvesLCS (sys : ArxGf2System nRows nCols) (G : Finset (TraceVec nCols)) : Prop :=
+public def SolvesLCS (sys : ArxGf2System nRows nCols) (G : Finset (TraceVec nCols)) : Prop :=
   ∃ rels W,
     ValidCarryTrace sys (obsSpan sys ⊔ finsetSpan G) rels W ∧
     targetSpan sys ≤ W
@@ -99,7 +99,7 @@ and linearly determine all 128 seed bits?
 Restricts my guesses from arbitrary math equations (∀ r ∈ gs) to
 actual named rows in the 768-row circuit trace in the carry system
 -/
-@[expose] public def SolvesNamedIndices (sys : ArxGf2System nRows nCols) (gs : List (Fin nRows)) : Prop :=
+public def SolvesNamedIndices (sys : ArxGf2System nRows nCols) (gs : List (Fin nRows)) : Prop :=
   SolvesLCS sys (gs.toFinset.image (seedCarryVector sys))
 
 /--

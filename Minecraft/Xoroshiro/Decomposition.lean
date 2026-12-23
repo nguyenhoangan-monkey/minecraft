@@ -8,7 +8,7 @@ meta import Minecraft.Xoroshiro.Tetrahedron  -- shake: keep
 local instance : Std.Associative xor := ⟨Bool.xor_assoc⟩
 local instance : Std.Commutative xor := ⟨Bool.xor_comm⟩
 
-public abbrev GuessBits := BitVec 40
+abbrev GuessBits := BitVec 40
 
 public abbrev tetraWitness :=
   (tetraCirc_guesses_len ▸ makeXoroSolution tetraCirc tetraCirc_check).witness
@@ -31,16 +31,6 @@ lemma gf2Dot_unit_right {n : Nat} (m : BitVec n) (i : Fin n) :
     gf2InnerProduct m (BitVec.twoPow n i.val) = m.getLsbD i.val := by
   rw [gf2Dot_comm, gf2Dot_unit _ i]
 
-@[expose] public def mkBit (guessMask : GuessBits) (obsMask : BitVec 128 := 0#128) : AffineBit 40 :=
-  { obsMask, guessMask, const := false }
-
-@[expose] public def AffineBit.xor (a b : AffineBit 40) : AffineBit 40 :=
-  { obsMask := a.obsMask ^^^ b.obsMask
-    guessMask := a.guessMask ^^^ b.guessMask
-    const := a.const ^^ b.const }
-
-public instance : XorOp (AffineBit 40) := ⟨AffineBit.xor⟩
-
 lemma AffineBit.eq_of_fields {a b : AffineBit 40}
     (ho : a.obsMask = b.obsMask := by decide)
     (hg : a.guessMask = b.guessMask := by decide)
@@ -52,8 +42,6 @@ lemma AffineBit.eval_xor (a b : AffineBit 40) (out : TwoOutputs) (w : GuessBits)
   change (a.xor b).eval out w = _
   simp only [AffineBit.eval, AffineBit.xor, gf2Dot_xor]; ac_rfl
 
-@[expose] public def obsBit (i : Fin 128) : AffineBit 40 := mkBit 0#40 (BitVec.twoPow 128 i.1)
-@[expose] public def guessBit (i : Fin 40) : AffineBit 40 := mkBit (BitVec.twoPow 40 i.1)
 def negBit (a : AffineBit 40) : AffineBit 40 := { a with const := !a.const }
 
 def AffineBit.clearPivot (a : AffineBit 40) (p : Fin 40) : AffineBit 40 :=
@@ -103,8 +91,8 @@ lemma shearBitFun_invol (p : Fin 40) (mask : GuessBits) (c : Bool)
   rw [shearBitFun, hdot, shearBitFun]
   by_cases hb : (gf2InnerProduct mask w ^^ c) = true <;> simp [hb, BitVec.xor_assoc]
 
-public abbrev obsWire (i : Fin 128) : Fin 168 := Fin.castAdd 40 i
-public abbrev guessWire (j : Fin 40) : Fin 168 := Fin.natAdd 128 j
+abbrev obsWire (i : Fin 128) : Fin 168 := Fin.castAdd 40 i
+abbrev guessWire (j : Fin 40) : Fin 168 := Fin.natAdd 128 j
 
 def stateWires (out : TwoOutputs) (v : GuessBits) : Fin 168 → Bool :=
   Fin.append (fun i : Fin 128 => (packOut2 out).getLsbD i.1) (fun j : Fin 40 => v.getLsbD j.1)
@@ -139,11 +127,11 @@ lemma stateWires_shearBitFun (out : TwoOutputs) (p : Fin 40) (m : GuessBits) (c 
         simp [this]
       · rfl
 
-@[expose] public def maskTermsAux {n : Nat} (m : BitVec n) : (k : Nat) → k ≤ n → List (Fin n)
+def maskTermsAux {n : Nat} (m : BitVec n) : (k : Nat) → k ≤ n → List (Fin n)
   | 0, _ => []
   | k + 1, h => (if m.getLsbD k then [⟨k, h⟩] else []) ++ maskTermsAux m k (by omega)
 
-@[expose] public def maskTerms {n : Nat} (m : BitVec n) : List (Fin n) := maskTermsAux m n le_rfl
+def maskTerms {n : Nat} (m : BitVec n) : List (Fin n) := maskTermsAux m n le_rfl
 
 lemma parity_append {m : Nat} (x : Fin m → Bool) (l₁ l₂ : List (Fin m)) :
     parity x (l₁ ++ l₂) = (parity x l₁ ^^ parity x l₂) := by
@@ -194,7 +182,7 @@ lemma ne_of_mem_maskTerms {n : Nat} {m : BitVec n} {i j : Fin n} (hi : i ∈ mas
   rw [getLsbD_of_mem_maskTerms hi] at hj
   cases hj
 
-public structure ShearStep where
+structure ShearStep where
   p : Fin 40
   form : AffineBit 40
   hzero : form.guessMask.getLsbD p.1 = false := by decide
@@ -210,7 +198,7 @@ def shearPivot (p : Fin 40) (a : AffineBit 40) : ShearStep where
 
 namespace ShearStep
 
-@[expose] public def gate (st : ShearStep) (out : TwoOutputs) : Bool :=
+def gate (st : ShearStep) (out : TwoOutputs) : Bool :=
   match st.condObs with
   | none => false
   | some i => (packOut2 out).getLsbD i.1
@@ -218,7 +206,7 @@ namespace ShearStep
 def effMask (st : ShearStep) (out : TwoOutputs) : GuessBits :=
   st.form.guessMask ^^^ (if st.gate out then st.condMask else 0#40)
 
-public def offset (st : ShearStep) (out : TwoOutputs) : Bool :=
+def offset (st : ShearStep) (out : TwoOutputs) : Bool :=
   st.form.eval out 0#40
 
 lemma getLsbD_mask_xor (st : ShearStep) (b : Bool) :
@@ -238,14 +226,14 @@ lemma gf2Dot_effMask (st : ShearStep) (out : TwoOutputs) (v : GuessBits) :
   unfold effMask
   cases st.gate out <;> simp [gf2Dot_xor]
 
-@[expose] public def terms (st : ShearStep) : List (Fin 168) :=
+def terms (st : ShearStep) : List (Fin 168) :=
   (maskTerms st.form.obsMask).map obsWire ++ (maskTerms st.form.guessMask).map guessWire
 
-@[expose] public def affineCircuit (st : ShearStep) : LUTCircuit 168 168 :=
+def affineCircuit (st : ShearStep) : LUTCircuit 168 168 :=
   if st.form.const then (xorConstInto true (guessWire st.p)).comp (xorList st.terms (guessWire st.p))
   else xorList st.terms (guessWire st.p)
 
-@[expose] public def circuit (st : ShearStep) : LUTCircuit 168 168 :=
+def circuit (st : ShearStep) : LUTCircuit 168 168 :=
   match st.condObs with
   | some i =>
     (andParityXorInto (obsWire i) ((maskTerms st.condMask).map guessWire) (guessWire st.p)).comp
@@ -312,10 +300,10 @@ lemma eval_circuit (st : ShearStep) (out : TwoOutputs) (v : GuessBits) :
     congr 1
     ac_rfl
 
-public def apply (st : ShearStep) (out : TwoOutputs) (v : GuessBits) : GuessBits :=
+def apply (st : ShearStep) (out : TwoOutputs) (v : GuessBits) : GuessBits :=
   shearBitFun st.p (st.effMask out) (st.offset out) v
 
-public def equiv (st : ShearStep) (out : TwoOutputs) : GuessBits ≃ GuessBits :=
+def equiv (st : ShearStep) (out : TwoOutputs) : GuessBits ≃ GuessBits :=
   ⟨st.apply out, st.apply out,
     fun w => shearBitFun_invol _ _ _ (st.effMask_hzero out) w,
     fun w => shearBitFun_invol _ _ _ (st.effMask_hzero out) w⟩
@@ -402,7 +390,7 @@ lemma condMask_specialize (steps : List ShearStep) (b : Bool) :
   rintro _ ⟨s, _, rfl⟩
   rfl
 
-@[expose] public def shearsInvCircuit : List ShearStep → LUTCircuit 168 168
+def shearsInvCircuit : List ShearStep → LUTCircuit 168 168
   | [] => Cslib.Circuits.Circuit.wiring _ id
   | s :: ss => s.circuit.comp (shearsInvCircuit ss)
 
@@ -491,7 +479,7 @@ lemma getLsbD_guessSplit_symm (a b : Nat) (hab : a + b = 40) (x : BitVec a) (y :
     rw [← getLsbD_guessSplit_snd a b hab _ (k - a) (by omega), h, Nat.add_sub_cancel_left]
 
 
-public structure SplitPlan where
+structure SplitPlan where
   a : Nat
   b : Nat
   hab : a + b = 40
@@ -504,11 +492,11 @@ namespace SplitPlan
 
 variable (P : SplitPlan)
 
-public abbrev radices : List Nat := 2 ^ P.b :: P.qs
+abbrev radices : List Nat := 2 ^ P.b :: P.qs
 
-public abbrev N : Nat := P.radices.prod
+abbrev N : Nat := P.radices.prod
 
-public def equiv (out : TwoOutputs) : GuessBits ≃ BitVec P.a × BitVec P.b :=
+def equiv (out : TwoOutputs) : GuessBits ≃ BitVec P.a × BitVec P.b :=
   (applyShears P.steps out).trans ((bvPermEquiv P.perm).trans (guessSplit P.a P.b P.hab))
 
 lemma getLsbD_equiv_fst (out : TwoOutputs) (w : GuessBits) (j : Nat) (hj : j < P.a) :
@@ -517,20 +505,20 @@ lemma getLsbD_equiv_fst (out : TwoOutputs) (w : GuessBits) (j : Nat) (hj : j < P
   simp only [equiv, Equiv.trans_apply]
   rw [getLsbD_guessSplit_fst _ _ _ _ j hj, getLsbD_bvPermEquiv]
 
-public def decodeFn (out : TwoOutputs) (q : Fin P.qs.prod) : BitVec P.a :=
+def decodeFn (out : TwoOutputs) (q : Fin P.qs.prod) : BitVec P.a :=
   bvOfFn (P.decode.eval affineLUTInterp (inputWires P.qs out q))
 
 lemma getLsbD_decodeFn (out : TwoOutputs) (q : Fin P.qs.prod) (i : Nat) (hi : i < P.a) :
     (P.decodeFn out q).getLsbD i = P.decode.eval affineLUTInterp (inputWires P.qs out q) ⟨i, hi⟩ := by
   simp [decodeFn, hi, getElem_bvOfFn]
 
-public def unrank (out : TwoOutputs) (g : Fin P.N) : GuessBits :=
+def unrank (out : TwoOutputs) (g : Fin P.N) : GuessBits :=
   (P.equiv out).symm (P.decodeFn out (Fin.modNat g), BitVec.ofFin (Fin.divNat g))
 
-@[expose] public def cost : Nat :=
+def cost : Nat :=
   P.decode.program.cost affineLUTCost + (shearsInvCircuit P.steps).program.cost affineLUTCost
 
-public lemma unrank_surj (out : TwoOutputs) (w : GuessBits) (q : Fin P.qs.prod)
+lemma unrank_surj (out : TwoOutputs) (w : GuessBits) (q : Fin P.qs.prod)
     (hq : P.decodeFn out q = (P.equiv out w).1) : ∃ g : Fin P.N, P.unrank out g = w := by
   let G : Fin (2 ^ P.b * P.qs.prod) := finProdFinEquiv ((P.equiv out w).2.toFin, q)
   have h1 : Fin.divNat (m := 2 ^ P.b) (n := P.qs.prod) G = (P.equiv out w).2.toFin :=
@@ -695,7 +683,7 @@ lemma gf2Dot_combine6 (m : BitVec 6) (r1 r2 : CarryRel 768) (x : BitVec 384) :
       gf2InnerProduct (if b then r else 0) x = (b && gf2InnerProduct r x) := by cases b <;> simp
   simp only [combine6, dot6, carryDots, gf2Dot_xor, hite]
 
-public structure TripleCert where
+structure TripleCert where
   rel1 : CarryRel 768
   rel2 : CarryRel 768
   a1 : AffineBit 40
@@ -708,7 +696,7 @@ public structure TripleCert where
   m2 : BitVec 6
   m3 : BitVec 6
 
-public def TripleCert.check (gs : List (Fin 768)) (c : TripleCert) : Bool :=
+def TripleCert.check (gs : List (Fin 768)) (c : TripleCert) : Bool :=
   hasCarry xoroshiroSystem.carries c.rel1 &&
   hasCarry xoroshiroSystem.carries c.rel2 &&
   decide (∀ u0 u1 u2 v0 v1 v2 : Bool,
@@ -721,7 +709,7 @@ public def TripleCert.check (gs : List (Fin 768)) (c : TripleCert) : Bool :=
   (affineToRowVec gs c.a2 == combine6 c.m2 c.rel1 c.rel2) &&
   (affineToRowVec gs c.a3 == combine6 c.m3 c.rel1 c.rel2)
 
-@[expose] public def TripleCert.holds (c : TripleCert) (out : TwoOutputs) (w : GuessBits) : Prop :=
+def TripleCert.holds (c : TripleCert) (out : TwoOutputs) (w : GuessBits) : Prop :=
   ((c.a1.eval out w ^^ c.n1) && (c.a2.eval out w ^^ c.n2) && (c.a3.eval out w ^^ c.n3)) = false
 
 lemma TripleCert.sound (c : TripleCert) (h : c.check tetraCirc.guesses = true) (s : SeedPair) :
@@ -752,19 +740,6 @@ lemma filterUnrank_surj {n M : Nat} (p : BitVec n → Bool) (hlen : (filterList 
     exact ⟨⟨u.toNat, BitVec.isLt u, by simp⟩, hu⟩)
   exact ⟨k, Nat.lt_of_lt_of_le hk hlen, by simp [filterUnrank, List.getD_eq_getElem?_getD, hk, hget]⟩
 
-
-def tri0a : AffineBit 40 :=
-  match tetraCertList with | (.proj u0 _, _) :: _ => u0 | _ => mkBit 0
-def tri0b : AffineBit 40 :=
-  match tetraCertList with | (.proj _ u1, _) :: _ => u1 | _ => mkBit 0
-def tri1a : AffineBit 40 :=
-  match tetraCertList with | _ :: (.proj u0 _, _) :: _ => u0 | _ => mkBit 0
-def tri1b : AffineBit 40 :=
-  match tetraCertList with | _ :: (.proj _ u1, _) :: _ => u1 | _ => mkBit 0
-def tri2a : AffineBit 40 :=
-  match tetraCertList with | _ :: _ :: (.proj u0 _, _) :: _ => u0 | _ => mkBit 0
-def tri2b : AffineBit 40 :=
-  match tetraCertList with | _ :: _ :: (.proj _ u1, _) :: _ => u1 | _ => mkBit 0
 
 lemma satisfiesPolytope_tetraConstraints_iff (out : TwoOutputs) (w : GuessBits) :
     satisfiesPolytope tetraConstraints out w = true ↔
@@ -1141,7 +1116,7 @@ def sel18 (i : Fin 15) : Fin (128 + digitWidth [3, 3, 3, 1311]) :=
 def decode18 : LUTCircuit (128 + digitWidth [3, 3, 3, 1311]) (6 + 12) :=
   (Cslib.Circuits.Circuit.wiring _ fun j : Fin 6 =>
       Fin.natAdd 128 ⟨j, by rw [digitWidth18]; omega⟩).append
-    (lutLayer sel18 12 comp2Table)
+    (lutLayer 12 (fun _ => sel18) comp2Table)
 
 abbrev coupled18Plan : SplitPlan where
   a := 18

@@ -9,20 +9,20 @@ This makes reasoning easier, though it is technically not the implementation
 
 public abbrev u64  := BitVec 64
 
-def kSilver : u64 := 0x6a09e667f3bcc909
-def kGolden : u64 := 0x9e3779b97f4a7c15
-def kMix1   : u64 := 0xbf58476d1ce4e5b9
-def kMix2   : u64 := 0x94d049bb133111eb
+@[expose] public def kSilver : u64 := 0x6a09e667f3bcc909
+@[expose] public def kGolden : u64 := 0x9e3779b97f4a7c15
+@[expose] public def kMix1   : u64 := 0xbf58476d1ce4e5b9
+@[expose] public def kMix2   : u64 := 0x94d049bb133111eb
 
 @[expose] public def rotl (x : u64) (r : Nat) : u64 :=
   (x <<< r) ||| (x >>> (64 - r))
 
-def mix64 (x : u64) : u64 :=
+@[expose] public def mix64 (x : u64) : u64 :=
   let x := (x ^^^ (x >>> 30)) * kMix1
   let x := (x ^^^ (x >>> 27)) * kMix2
   x ^^^ (x >>> 31)
 
-public def xSetSeed (s : u64) : u64 × u64 :=
+@[expose] public def xSetSeed (s : u64) : u64 × u64 :=
   let s   := s ^^^ kSilver
   let lo  := mix64 s
   let hi  := mix64 (s + kGolden)
@@ -38,7 +38,7 @@ public def xSetSeed (s : u64) : u64 × u64 :=
   set (lo, hi)
   return result
 
-public def nextLongJ : StateM (u64 × u64) u64 := do
+@[expose] public def nextLongJ : StateM (u64 × u64) u64 := do
   let hi32 := (← next64) >>> 32 |>.truncate 32
   let lo32 := (← next64) >>> 32 |>.truncate 32
   return (hi32.signExtend 64 <<< 32) + lo32.signExtend 64

@@ -9,11 +9,11 @@ meta import Minecraft.Xoroshiro.CircuitSynth  -- shake: keep
 meta import Minecraft.Xoroshiro.Definition  -- shake: keep
 open scoped NNReal
 
-@[expose] public def next64TripleDistinguishable (Fast : DecoderXoro) (B : ℝ) : Prop :=
+public def next64TripleDistinguishable (Fast : DecoderXoro) (B : ℝ) : Prop :=
   ∀ ε : ℝ≥0, (ε : ℝ) < B⁻¹ - ((2 ^ 64 : Nat) : ℝ)⁻¹ →
     ¬ next64TripleGen.Secure (SingleShotAdmissible Fast next64TripleGen firstTwoOfThree) ε
 
-@[expose] public def next64QuadrupleDistinguishable (Fast : DecoderXoro) (B : ℝ) : Prop :=
+public def next64QuadrupleDistinguishable (Fast : DecoderXoro) (B : ℝ) : Prop :=
   ∀ ε : ℝ≥0, (ε : ℝ) < B⁻¹ - ((2 ^ 128 : Nat) : ℝ)⁻¹ →
     ¬ next64QuadrupleGen.Secure (SingleShotAdmissible Fast next64QuadrupleGen firstTwoOfFour) ε
 
@@ -28,7 +28,7 @@ public structure JohnSeedBound (UFast : UnrankerXoro) (B : ℝ) : Prop where
   triple_distinguishable : next64TripleDistinguishable (PrunedXoro UFast) B
   quadruple_distinguishable : next64QuadrupleDistinguishable (PrunedXoro UFast) B
 
-public theorem JohnSeedBound.mono {UFast : UnrankerXoro} {B₁ B₂ : ℝ}
+theorem JohnSeedBound.mono {UFast : UnrankerXoro} {B₁ B₂ : ℝ}
     (h : JohnSeedBound UFast B₁) (hB₁ : 0 < B₁) (hle : B₁ ≤ B₂) :
     JohnSeedBound UFast B₂ where
   exists_guess := h.exists_guess.mono hle

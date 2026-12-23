@@ -14,10 +14,47 @@ public structure AffineBit (k : Nat) where
   guessMask : BitVec k
   const     : Bool
 
+/-- Pack two 64-bit outputs into 128 bits as `out.1 ++ out.2`, so bit indices `0..63` read the
+    *second* output `out.2` and `64..127` read the *first* output `out.1`. -/
 @[expose] public def packOut2 (out : TwoOutputs) : BitVec 128 := out.1 ++ out.2
 
 @[expose] public def AffineBit.eval {k : Nat} (f : AffineBit k) (out : TwoOutputs) (w : BitVec k) : Bool :=
   gf2InnerProduct f.obsMask (packOut2 out) ^^ gf2InnerProduct f.guessMask w ^^ f.const
+
+/-- An affine bit with no constant term, given by a guess mask and an observation mask. -/
+@[expose] public def mkBit (guessMask : BitVec 40) (obsMask : BitVec 128 := 0#128) : AffineBit 40 :=
+  { obsMask, guessMask, const := false }
+
+@[expose] public def AffineBit.xor {k : Nat} (a b : AffineBit k) : AffineBit k where
+  obsMask := a.obsMask ^^^ b.obsMask
+  guessMask := a.guessMask ^^^ b.guessMask
+  const := a.const ^^ b.const
+
+public instance {k : Nat} : XorOp (AffineBit k) := ⟨AffineBit.xor⟩
+
+lemma AffineBit.eval_xor {k : Nat} (a b : AffineBit k) (out : TwoOutputs) (w : BitVec k) :
+    (a ^^^ b).eval out w = (a.eval out w ^^ b.eval out w) := by
+  change (a.xor b).eval out w = _
+  simp only [AffineBit.eval, AffineBit.xor, gf2Dot_xor, Bool.xor_assoc, Bool.xor_left_comm]
+
+/-- The observation bit at position `i` of `packOut2 out`. -/
+@[expose] public def obsBit (i : Fin 128) : AffineBit 40 := mkBit 0#40 (BitVec.twoPow 128 i.1)
+
+/-- The single guess bit at position `i` (least significant bit is index `0`). -/
+@[expose] public def guessBit (i : Fin 40) : AffineBit 40 := mkBit (BitVec.twoPow 40 i.1)
+
+lemma eval_obsBit (i : Fin 128) (out : TwoOutputs) (w : BitVec 40) :
+    (obsBit i).eval out w = (packOut2 out).getLsbD i.1 := by
+  simp [obsBit, mkBit, AffineBit.eval, gf2Dot_zero, gf2Dot_unit _ i]
+
+lemma eval_guessBit (i : Fin 40) (out : TwoOutputs) (w : BitVec 40) :
+    (guessBit i).eval out w = w.getLsbD i.1 := by
+  simp [guessBit, mkBit, AffineBit.eval, gf2Dot_zero, gf2Dot_unit _ i]
+
+/-- The 40 trace rows chosen as guess bits by `tetraCirc`. -/
+@[expose] public def tetraGuesses : List (Fin 768) :=
+  [1, 15, 17, 19, 51, 65, 100, 111, 143, 160, 161, 167, 177, 178, 192, 206, 208, 210, 232, 233,
+   235, 250, 252, 268, 269, 270, 285, 302, 320, 334, 351, 367, 369, 526, 544, 594, 624, 654, 671, 689]
 
 
 /--
@@ -58,26 +95,26 @@ lemma inTetrahedron_projections {u0 u1 u2 : Bool} (h : inTetrahedron u0 u1 u2 = 
     inTriangle u0 (u1 ^^ u2) = true ∧ inTriangle u1 (u0 ^^ u2) = true ∧ inTriangle u2 (u0 ^^ u1) = true := by
   cases u0 <;> cases u1 <;> cases u2 <;> simp_all [inTetrahedron, inTriangle]
 
-public def rowsOfList {n : Nat} (rs : List (Fin 768)) (h : rs.length = n) : Vector (Fin 768) n :=
+def rowsOfList {n : Nat} (rs : List (Fin 768)) (h : rs.length = n) : Vector (Fin 768) n :=
   ⟨rs.toArray, by simp [h]⟩
 
 /-- Row-index layout matching `packOut2 (o1, o2) = o1 ++ o2`: LSB bits `0..63` come from
     `S2_out` (`704..767`) and MSB bits `64..127` come from `S1_out` (`448..511`). -/
-@[expose] public def packOut2Rows : Vector (Fin 768) 128 :=
+def packOut2Rows : Vector (Fin 768) 128 :=
   rowsOfList (regIndices .o2 ++ regIndices .o1) (by simp [regIndices])
 
 /-- XOR of the rows whose bits are set in `mask`. -/
-@[expose] public def linCombRows {n : Nat} (mask : BitVec n) (rs : Vector (Fin 768) n) :
+def linCombRows {n : Nat} (mask : BitVec n) (rs : Vector (Fin 768) n) :
     BitVec 384 :=
   Fin.foldl n (fun acc i =>
     if mask.getLsbD i.val then acc ^^^ xoroshiroSystem.row rs[i] else acc) (0#384)
 
-@[expose] public def affineToRowVec {k : Nat} (guesses : List (Fin 768)) (f : AffineBit k) :
+public def affineToRowVec {k : Nat} (guesses : List (Fin 768)) (f : AffineBit k) :
     BitVec 384 :=
   linCombRows f.obsMask packOut2Rows ^^^
     if h : guesses.length = k then linCombRows f.guessMask (rowsOfList guesses h) else 0#384
 
-@[expose] public def carryShiftedRows : CarryRel 768 →
+public def carryShiftedRows : CarryRel 768 →
     BitVec 384 × BitVec 384 × BitVec 384
   | .carry2 dst x y =>
       (xoroshiroSystem.row x ^^^ xoroshiroSystem.row dst,
@@ -272,7 +309,7 @@ lemma satisfiesPolytope_of_cert {k : Nat} (circ : Circuit 768)
   obtain ⟨hhas, hmatch⟩ := hcerts (c', rel) hpairMem
   exact holds_of_cert circ h hk c' rel hhas hmatch s
 
-@[expose] public def tetraCircOpt : Option (Circuit 768) :=
+def tetraCircOpt : Option (Circuit 768) :=
   let tetraMask : BitVec 768 :=
     0x00080000000a8002#64 ++  -- S1_lo
     0x0000801000000002#64 ++  -- S1_hi
@@ -288,33 +325,21 @@ lemma satisfiesPolytope_of_cert {k : Nat} (circ : Circuit 768)
     0xffffffffffffffff#64    -- S2_out
   (synthCircuitFromMask tetraMask).toOption
 
+/-- The six affine forms of the three projected triangles (`tri0a`/`tri0b` is the first pair, etc.),
+    defined by name so downstream code never has to index into `tetraCertList`. -/
+@[expose] public def tri0a : AffineBit 40 := guessBit 23 ^^^ guessBit 24
+@[expose] public def tri0b : AffineBit 40 := guessBit 19
+@[expose] public def tri1a : AffineBit 40 := guessBit 24 ^^^ guessBit 25
+@[expose] public def tri1b : AffineBit 40 := guessBit 24 ^^^ guessBit 29
+@[expose] public def tri2a : AffineBit 40 := guessBit 12 ^^^ guessBit 39
+@[expose] public def tri2b : AffineBit 40 := guessBit 12 ^^^ obsBit 49
+
 /-- The three linearly independent projected-triangle certificates (`S1_ca[13]`, `S1_ca[14]`,
     `S2_cb[49]`) exposed by `tetraMask`, paired with their carry gates in `xoroshiroSystem`. -/
 @[expose] public def tetraCertList : List (TetrahedronConstraint 40 × CarryRel 768) :=
-  [ (.proj
-      { obsMask := 0x00000000000000000000000000000000#128
-        guessMask := 0x0001800000#40
-        const := false }
-      { obsMask := 0x00000000000000000000000000000000#128
-        guessMask := 0x0000080000#40
-        const := false },
-     .carry3 269 13 77 268)
-  , (.proj
-      { obsMask := 0x00000000000000000000000000000000#128
-        guessMask := 0x0003000000#40
-        const := false }
-      { obsMask := 0x00000000000000000000000000000000#128
-        guessMask := 0x0021000000#40
-        const := false },
-     .carry3 270 14 78 269)
-  , (.proj
-      { obsMask := 0x00000000000000000000000000000000#128
-        guessMask := 0x8000001000#40
-        const := false }
-      { obsMask := 0x00000000000000000002000000000000#128
-        guessMask := 0x0000001000#40
-        const := false },
-     .carry3 689 608 177 688)
+  [ (.proj tri0a tri0b, .carry3 269 13 77 268)
+  , (.proj tri1a tri1b, .carry3 270 14 78 269)
+  , (.proj tri2a tri2b, .carry3 689 608 177 688)
   ]
 
 @[expose] public def tetraConstraints : List (TetrahedronConstraint 40) :=
@@ -326,16 +351,13 @@ lemma tetraCircOpt_valid :
         checkPolytopeCert c.guesses tetraCertList) = true := by
   native_decide
 
-public lemma tetraCircOpt_isSome : tetraCircOpt.isSome = true :=
+lemma tetraCircOpt_isSome : tetraCircOpt.isSome = true :=
   Option.isSome_of_any tetraCircOpt_valid
 
-@[expose] public def tetraCirc : Circuit 768 :=
+public def tetraCirc : Circuit 768 :=
   tetraCircOpt.get tetraCircOpt_isSome
 
-public lemma tetraCirc_guesses :
-    tetraCirc.guesses = [1, 15, 17, 19, 51, 65, 100, 111, 143, 160, 161, 167, 177, 178, 192, 206,
-      208, 210, 232, 233, 235, 250, 252, 268, 269, 270, 285, 302, 320, 334, 351, 367, 369, 526,
-      544, 594, 624, 654, 671, 689] := by
+public lemma tetraCirc_guesses : tetraCirc.guesses = tetraGuesses := by
   native_decide
 
 public lemma tetraCirc_check : tetraCirc.check xoroshiroSystem = true := by
@@ -359,10 +381,11 @@ public lemma tetraRelaxationSoundness :
 
 lemma tetraConstraints_exclude (out : TwoOutputs) :
     satisfiesPolytope tetraConstraints out 0x0000880000#40 = false := by
-  have h : inTriangle (gf2InnerProduct 0x0001800000#40 0x0000880000#40)
-      (gf2InnerProduct 0x0000080000#40 0x0000880000#40) = false := by decide
-  simp [satisfiesPolytope, tetraConstraints, tetraCertList, TetrahedronConstraint.holds,
-    AffineBit.eval, gf2Dot_zero, h]
+  have h : tri0a.eval out 0x0000880000#40 = true ∧ tri0b.eval out 0x0000880000#40 = true := by
+    simp only [tri0a, tri0b, AffineBit.eval_xor, eval_guessBit]
+    decide
+  simp [satisfiesPolytope, tetraConstraints, tetraCertList, TetrahedronConstraint.holds, h.1, h.2,
+    inTriangle]
 
 public theorem exists_relaxationSoundness :
     ∃ (k : Nat) (circ : Circuit 768) (h : circ.check xoroshiroSystem = true)
