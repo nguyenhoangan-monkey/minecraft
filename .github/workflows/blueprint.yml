@@ -17,27 +17,30 @@ permissions:
   id-token: write
 
 jobs:
-  build:
+  deploy:
     runs-on: ubuntu-latest
-    name: Build blueprint, docs, and homepage
+    name: Build and deploy site
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - name: Checkout project
         uses: actions/checkout@v5
-        with:
-          fetch-depth: 2
 
-      - name: Detect Lean code changes
-        if: github.event_name == 'push'
-        uses: dorny/paths-filter@v3
-        id: filter
+      - name: Cache Lake dependencies
+        uses: actions/cache@v4
         with:
-          filters: |
-            code:
-              - '**/*.lean'
-              - 'lakefile.toml'
-              - 'lakefile.lean'
-              - 'lake-manifest.json'
-              - 'lean-toolchain'
+          path: .lake/packages
+          key: lake-packages-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}
+
+      - name: Restore project build and docs
+        id: build-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: .lake/build
+          key: lake-build-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-${{ github.sha }}
+          restore-keys: |
+            lake-build-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-
 
       - name: Setup Lean and build project
         uses: leanprover/lean-action@v1
@@ -45,20 +48,17 @@ jobs:
           build: true
           lint: false
           lean4checker: false
-          mk_all-check: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.code == 'true' }}
-
-      - name: Cache doc-gen4 HTML output
-        uses: actions/cache@v4
-        with:
-          path: .lake/build/doc
-          key: docgen-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-${{ github.sha }}
-          restore-keys: |
-            docgen-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-
-            docgen-${{ runner.os }}-
+          use-github-cache: false
 
       - name: Build doc-gen4 documentation
-        if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.code == 'true'
-        run: lake build Minecraft:docs || lake -Kenv=dev build Minecraft:docs
+        run: lake build Minecraft:docs
+
+      - name: Save project build and docs
+        if: steps.build-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .lake/build
+          key: ${{ steps.build-cache.outputs.cache-primary-key }}
 
       - name: Install TeX Live and leanblueprint
         run: |
@@ -70,7 +70,7 @@ jobs:
             texlive-latex-base texlive-latex-recommended texlive-latex-extra \
             texlive-xetex texlive-fonts-recommended texlive-science \
             texlive-extra-utils ghostscript lmodern latexmk pdf2svg graphviz
-          pip install leanblueprint
+          pip install leanblueprint==0.0.20
 
       - name: Build web and PDF blueprint
         run: leanblueprint all
@@ -82,41 +82,23 @@ jobs:
           bundler-cache: true
           working-directory: home_page
 
-      - name: Build Jekyll homepage
-        working-directory: home_page
-        run: bundle exec jekyll build -d ../_site
-
-      - name: Assemble GitHub Pages site
+      - name: Build homepage and assemble site
         run: |
-          mkdir -p _site/blueprint
-          cp -r blueprint/web/* _site/blueprint/
+          (cd home_page && bundle exec jekyll build -d ../_site)
+          cp -r blueprint/web _site/blueprint
           cp blueprint/print/print.pdf _site/blueprint.pdf
-          if [ -d .lake/build/doc ] && [ -n "$(ls -A .lake/build/doc)" ]; then
-            mkdir -p _site/docs
-            cp -r .lake/build/doc/* _site/docs/
-          fi
+          cp -r .lake/build/doc _site/docs
 
-      - name: Package pages artifact
-        run: tar --dereference --hard-dereference -cvf /tmp/artifact.tar -C _site .
-
-      - name: Upload pages artifact
-        uses: actions/upload-artifact@v4
+      - name: Upload site
+        uses: actions/upload-pages-artifact@v3
         with:
-          name: github-pages
-          path: /tmp/artifact.tar
-          retention-days: 1
-
-  deploy:
-    needs: build
-    runs-on: ubuntu-latest
-    name: Deploy to GitHub Pages
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - name: Configure GitHub Pages
-        uses: actions/configure-pages@v5
+          path: _site
 
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+
+      - name: Check that Minecraft.lean imports every module
+        run: |
+          rm -f Minecraft/Slop.lean
+          lake exe mk_all --check
