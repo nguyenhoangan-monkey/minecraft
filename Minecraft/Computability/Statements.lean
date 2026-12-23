@@ -21,10 +21,3 @@ public theorem InversionBound.of_haveToGuessXTimes {f : State → Obs}
 @[expose] public def JohnSeedTheorem (State Obs : Type) (f : State → Obs)
     (Cost : perGuessCostClass State Obs → Nat → Prop) (maxGates : Nat) (B : ℝ) : Prop :=
   ∃ Fast : perGuessCostClass State Obs, Cost Fast maxGates ∧ InversionBound f Fast B
-
-public theorem JohnSeedTheorem.of_inversionBound {f : State → Obs}
-    {Cost : perGuessCostClass State Obs → Nat → Prop} {maxGates : Nat} {B : ℝ}
-    {Fast : perGuessCostClass State Obs}
-    (hcost : Cost Fast maxGates) (h : InversionBound f Fast B) :
-    JohnSeedTheorem State Obs f Cost maxGates B :=
-  ⟨Fast, hcost, h⟩

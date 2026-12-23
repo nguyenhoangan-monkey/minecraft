@@ -253,19 +253,6 @@ theorem inputWires_comp_lutInputs (o : u64) (g : Fin [2 ^ 59 - 1].prod) (k : Fin
   · simp only [Function.comp_apply, lutInputs, ha, ↓reduceIte, inBits]
     rw [inputWires_natAdd, digitBits_singleton]
 
-theorem decode_concreteUFast (chunkX chunkZ : u64) :
-    ConcreteUFast u64 65536 (2 ^ 59 - 1) 64 (decode chunkX chunkZ) := by
-  obtain ⟨c, hc, hcost⟩ := exists_lutCircuit 64 lutInputs fun k => outBit chunkX chunkZ k.val
-  refine ⟨[2 ^ 59 - 1], by simp, ⟨c⟩, ?_, fun o g => ?_⟩
-  · show c.program.cost affineLUTCost ≤ 65536
-    omega
-  · show bvOfFn (c.eval affineLUTInterp (inputWires [2 ^ 59 - 1] o g)) = _
-    rw [decode]
-    congr 1
-    funext k
-    rw [hc, inputWires_comp_lutInputs]
-    rfl
-
 public def decorationAlmostInversion (chunkX chunkZ : u64) :
     GuessInversion (decorationObs chunkX chunkZ) (Fin (2 ^ 59 - 1)) where
   reconstruct := decode chunkX chunkZ
@@ -273,5 +260,14 @@ public def decorationAlmostInversion (chunkX chunkZ : u64) :
   complete w := decode_witness chunkX chunkZ w _ rfl
 
 public theorem decorationAlmostInversion_concreteUFast (chunkX chunkZ : u64) :
-    ConcreteUFast u64 65536 (2 ^ 59 - 1) 64 (decorationAlmostInversion chunkX chunkZ).reconstruct :=
-  decode_concreteUFast chunkX chunkZ
+    ConcreteUFast u64 65536 (2 ^ 59 - 1) 64 (decorationAlmostInversion chunkX chunkZ).reconstruct := by
+  obtain ⟨c, hc, hcost⟩ := exists_lutCircuit 64 lutInputs fun k => outBit chunkX chunkZ k.val
+  refine ⟨[2 ^ 59 - 1], by simp, ⟨c⟩, ?_, fun o g => ?_⟩
+  · show c.program.cost affineLUTCost ≤ 65536
+    omega
+  · change bvOfFn (c.eval affineLUTInterp (inputWires [2 ^ 59 - 1] o g)) =
+        decode chunkX chunkZ o g
+    unfold decode
+    congr 1
+    funext k
+    exact (hc _ _).trans (congrArg _ (inputWires_comp_lutInputs o g k))

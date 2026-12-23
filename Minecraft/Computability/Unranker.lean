@@ -413,20 +413,6 @@ public class RawBits (α : Type) (width : outParam Nat) where
 
 public instance {n : Nat} : RawBits (BitVec n) n := ⟨id⟩
 
-public def bvOfFn {n : Nat} (f : Fin n → Bool) : BitVec n :=
-  (BitVec.ofBoolListLE (List.ofFn f)).cast List.length_ofFn
-
-public lemma getLsbD_bvOfFn {n : Nat} (f : Fin n → Bool) (i : Nat) :
-    (bvOfFn f).getLsbD i = if h : i < n then f ⟨i, h⟩ else false := by
-  simp only [bvOfFn, BitVec.getLsbD_cast, BitVec.getLsbD_ofBoolListLE,
-    List.getD_eq_getElem?_getD, List.getElem?_ofFn]
-  split_ifs <;> rfl
-
-public lemma getElem_bvOfFn {n : Nat} (f : Fin n → Bool) (i : Nat) (hi : i < n) :
-    (bvOfFn f)[i] = f ⟨i, hi⟩ := by
-  rw [← BitVec.getLsbD_eq_getElem, getLsbD_bvOfFn]
-  simp [hi]
-
 @[expose] public def digitWidth : List Nat → Nat
   | [] => 0
   | r :: rs => Nat.clog 2 r + digitWidth rs

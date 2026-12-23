@@ -1,17 +1,20 @@
 module
 
-
 variable {nRows nCols : Nat}
 
-
-def BitVec.ofFn {n : Nat} (f : Fin n → Bool) : BitVec n :=
+@[expose] public def bvOfFn {n : Nat} (f : Fin n → Bool) : BitVec n :=
   (BitVec.ofBoolListLE (List.ofFn f)).cast List.length_ofFn
 
-@[simp] theorem BitVec.getLsbD_ofFn {n : Nat} (f : Fin n → Bool) (i : Nat) :
-    (BitVec.ofFn f).getLsbD i = if h : i < n then f ⟨i, h⟩ else false := by
-  simp only [BitVec.ofFn, BitVec.getLsbD_cast, BitVec.getLsbD_ofBoolListLE,
+@[simp] public theorem getLsbD_bvOfFn {n : Nat} (f : Fin n → Bool) (i : Nat) :
+    (bvOfFn f).getLsbD i = if h : i < n then f ⟨i, h⟩ else false := by
+  simp only [bvOfFn, BitVec.getLsbD_cast, BitVec.getLsbD_ofBoolListLE,
     List.getD_eq_getElem?_getD, List.getElem?_ofFn]
   by_cases h : i < n <;> simp [h]
+
+public theorem getElem_bvOfFn {n : Nat} (f : Fin n → Bool) (i : Nat) (hi : i < n) :
+    (bvOfFn f)[i] = f ⟨i, hi⟩ := by
+  rw [← BitVec.getLsbD_eq_getElem, getLsbD_bvOfFn]
+  simp [hi]
 
 theorem getLsbD_or_twoPow {n : Nat} (m : BitVec n) (r : Fin n) (j : Nat) :
     (m ||| BitVec.twoPow n r.val).getLsbD j = (m.getLsbD j || decide (r.val = j)) := by
@@ -152,7 +155,7 @@ def Circuit.evalState
 
 public def packTrace (trace : Fin nRows → Bool)
     (rs : List (Fin nRows)) : BitVec rs.length :=
-  BitVec.ofFn fun i => trace rs[i]
+  bvOfFn fun i => trace rs[i]
 
 public def Circuit.evalBool
     (sys : ArxGf2System nRows nCols) (c : Circuit nRows)
@@ -164,12 +167,12 @@ public def Circuit.evalBool
 theorem packTrace_agree (f g : Fin nRows → Bool) (rs : List (Fin nRows))
     (h : ∀ r ∈ rs, f r = g r) :
     packTrace f rs = packTrace g rs :=
-  congrArg BitVec.ofFn (funext fun i => h _ (List.getElem_mem i.isLt))
+  congrArg bvOfFn (funext fun i => h _ (List.getElem_mem i.isLt))
 
 public theorem getLsbD_packTrace (trace : Fin nRows → Bool)
     (rs : List (Fin nRows)) (j : Nat) (hj : j < rs.length) :
     (packTrace trace rs).getLsbD j = trace rs[j] := by
-  rw [packTrace, BitVec.getLsbD_ofFn]
+  rw [packTrace, getLsbD_bvOfFn]
   simp [hj]
 
 @[expose] public def maskOfList (n : Nat) : List (Fin n) → BitVec n
