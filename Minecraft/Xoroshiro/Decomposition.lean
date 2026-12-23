@@ -771,7 +771,6 @@ lemma coupledTri_law : ∀ u0 u1 u2 v0 v1 v2 : Bool,
      !(tetPairDot 0b000111#6 u v)) = false := by
   decide
 
-set_option maxRecDepth 100000 in
 lemma coupled14_sound : ∀ s : SeedPair, SatisfiesCoupled14 (From2NextLongs s) (tetraWitness s) := by
   have hchk : checkCoupled14 tetraCirc.guesses = true :=
     tetraCirc_guesses.symm ▸ (by native_decide : checkCoupled14 tetraGuesses = true)
@@ -866,7 +865,6 @@ lemma coupled14Valid_digitsFit (u : BitVec 14) (hu : coupled14Valid u = true) :
   exact ⟨digitFit_three _ h0, digitFit_three _ h1, digitFit_three _ h2, digitFit_three _ h3,
     digitFit_seven _ h4, digitFit_seven _ h5, trivial⟩
 
-set_option maxRecDepth 100000 in
 lemma satisfiesCoupled14_iff (out : TwoOutputs) (w : GuessBits) :
     SatisfiesCoupled14 out w ↔ coupled14Valid (coupled14Plan.equiv out w).1 = true := by
   rw [SatisfiesCoupled14, satisfiesPolytope_tetraConstraints_iff]
@@ -1029,7 +1027,6 @@ abbrev coupled18Plan : SplitPlan where
      25, 29, 18, 8, 23, 13, 31, 26, 15, 33, 37, 38])
   decode := decode18
 
-set_option maxRecDepth 100000 in
 lemma satisfiesCoupled18_iff (out : TwoOutputs) (w : GuessBits) :
     SatisfiesCoupled18 out w ↔
       tri3Valid ((coupled18Plan.equiv out w).1.extractLsb' 0 6) = true ∧
