@@ -889,11 +889,16 @@ lemma tetraWorstCaseVolume :
   fun out => (tetraVolume_eq out).le
 
 public theorem exists_worstCaseVolume :
-    ∃ (k : Nat) (cs : List (TetrahedronConstraint k)) (N : Nat),
+    ∃ (k : Nat) (circ : Circuit 768) (h : circ.check xoroshiroSystem = true)
+      (hk : circ.guesses.length = k) (cs : List (TetrahedronConstraint k)) (N : Nat),
       0 < N ∧ N < 2 ^ 40 ∧
+      (∀ s : SeedPair,
+        satisfiesPolytope cs (From2NextLongs s)
+          ((hk ▸ makeXoroSolution circ h).witness s) = true) ∧
       ∀ out : TwoOutputs,
         (Finset.univ.filter fun w : BitVec k => satisfiesPolytope cs out w = true).card ≤ N :=
-  ⟨40, tetraConstraints, 27 * 2 ^ 34, by decide, by decide, tetraWorstCaseVolume⟩
+  ⟨40, tetraCirc, tetraCirc_check, tetraCirc_guesses_len, tetraConstraints, 27 * 2 ^ 34,
+    by decide, by decide, tetraRelaxationSoundness, tetraWorstCaseVolume⟩
 
 def tri3Unranker : VerifiedUnrankerXoro tetraWitness (27 * 2 ^ 34) :=
   tri3Plan.toVerified (fun out w => satisfiesPolytope tetraConstraints out w = true)

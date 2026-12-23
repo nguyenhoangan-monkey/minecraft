@@ -112,16 +112,12 @@ public theorem calibration_40_conjecture (UFast : UnrankerXoro) (hraw : AllowsRa
     hast, hpruned, next64TripleDistinguishable_of_guessBound hpruned⟩
 
 public theorem mask_sufficiency_conjecture (k : Nat) :
-    ((∃ G : Finset (Fin 384 → (ZMod 2)),
-      G.card ≤ k ∧ SolvesLCS xoroshiroSystem G) ↔
-    (∃ mask : BitVec 768,
-      SolvesNamedIndices xoroshiroSystem (guessesFromMask mask) ∧
-      (guessesFromMask mask).length ≤ k)) ∧
-    ((∃ mask : BitVec 768,
-      SolvesNamedIndices xoroshiroSystem (guessesFromMask mask) ∧
-      (guessesFromMask mask).length ≤ k) ↔
-    (∃ circ : Circuit 768,
-      circ.check xoroshiroSystem = true ∧ circ.guesses.length ≤ k)) :=
+    List.TFAE
+      [∃ G : Finset (Fin 384 → (ZMod 2)), G.card ≤ k ∧ SolvesLCS xoroshiroSystem G,
+       ∃ mask : BitVec 768,
+         SolvesNamedIndices xoroshiroSystem (guessesFromMask mask) ∧
+         (guessesFromMask mask).length ≤ k,
+       ∃ circ : Circuit 768, circ.check xoroshiroSystem = true ∧ circ.guesses.length ≤ k] :=
   xoroshiroMaskSufficiency k
 
 public theorem pruned_sub40_hook_conjecture (UFast : UnrankerXoro)
@@ -157,14 +153,19 @@ public theorem local_adder_law_conjecture (a b cin : Bool) :
 public theorem relaxation_soundness_conjecture :
     ∃ (k : Nat) (circ : Circuit 768) (h : circ.check xoroshiroSystem = true)
       (hk : circ.guesses.length = k) (cs : List (TetrahedronConstraint k)),
-      ∀ s : SeedPair,
+      (∀ s : SeedPair,
         satisfiesPolytope cs (From2NextLongs s)
-          ((hk ▸ makeXoroSolution circ h).witness s) = true :=
+          ((hk ▸ makeXoroSolution circ h).witness s) = true) ∧
+      ∀ out : TwoOutputs, ∃ w : BitVec k, satisfiesPolytope cs out w = false :=
   exists_relaxationSoundness
 
 public theorem worst_case_volume_conjecture :
-    ∃ (k : Nat) (cs : List (TetrahedronConstraint k)) (N : Nat),
+    ∃ (k : Nat) (circ : Circuit 768) (h : circ.check xoroshiroSystem = true)
+      (hk : circ.guesses.length = k) (cs : List (TetrahedronConstraint k)) (N : Nat),
       0 < N ∧ N < 2 ^ 40 ∧
+      (∀ s : SeedPair,
+        satisfiesPolytope cs (From2NextLongs s)
+          ((hk ▸ makeXoroSolution circ h).witness s) = true) ∧
       ∀ out : TwoOutputs,
         (Finset.univ.filter fun w : BitVec k => satisfiesPolytope cs out w = true).card ≤ N :=
   exists_worstCaseVolume

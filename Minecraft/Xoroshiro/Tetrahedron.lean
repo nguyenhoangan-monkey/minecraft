@@ -357,11 +357,19 @@ public lemma tetraRelaxationSoundness :
   satisfiesPolytope_of_cert tetraCirc tetraCirc_check tetraCirc_guesses_len
     tetraCertList tetraCert_valid
 
+lemma tetraConstraints_exclude (out : TwoOutputs) :
+    satisfiesPolytope tetraConstraints out 0x0000880000#40 = false := by
+  have h : inTriangle (gf2InnerProduct 0x0001800000#40 0x0000880000#40)
+      (gf2InnerProduct 0x0000080000#40 0x0000880000#40) = false := by decide
+  simp [satisfiesPolytope, tetraConstraints, tetraCertList, TetrahedronConstraint.holds,
+    AffineBit.eval, gf2Dot_zero, h]
+
 public theorem exists_relaxationSoundness :
     ∃ (k : Nat) (circ : Circuit 768) (h : circ.check xoroshiroSystem = true)
       (hk : circ.guesses.length = k) (cs : List (TetrahedronConstraint k)),
-      ∀ s : SeedPair,
+      (∀ s : SeedPair,
         satisfiesPolytope cs (From2NextLongs s)
-          ((hk ▸ makeXoroSolution circ h).witness s) = true :=
+          ((hk ▸ makeXoroSolution circ h).witness s) = true) ∧
+      ∀ out : TwoOutputs, ∃ w : BitVec k, satisfiesPolytope cs out w = false :=
   ⟨40, tetraCirc, tetraCirc_check, tetraCirc_guesses_len, tetraConstraints,
-    tetraRelaxationSoundness⟩
+    tetraRelaxationSoundness, fun out => ⟨_, tetraConstraints_exclude out⟩⟩

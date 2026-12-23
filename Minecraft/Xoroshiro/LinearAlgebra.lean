@@ -2,18 +2,22 @@ module
 
 public import Mathlib.Algebra.Field.ZMod
 public import Minecraft.Xoroshiro.Definition
+public import Mathlib.Data.List.TFAE
 import Mathlib.Tactic.Lemma
+import Mathlib.Tactic.TFAE
 import Mathlib.Tactic.TypeStar
 
 variable {nRows nCols : Nat}
 
 /--
-GF(2): two elements, addition is XOR and multiplication is AND.
-Every wire in the 2-round trace is a single vector in GF(2)^384
-(128 initial seed bits + 4×64 carry bits from the 4 total additions).
-Because the state transition linking Round 1 to Round 2 is purely GF(2)-linear
-(only XOR, shifts, and rotations), Round 2 needs no extra transition variables,
-and all 12 exposed 64-bit planes (768 trace rows) live inside the same GF(2)^384 space.
+A wire of the trace, written as a vector over GF(2) (two elements, addition is XOR and
+multiplication is AND) in the `nCols` basis bits: each coordinate says whether that basis
+bit is XORed into the wire.
+
+For `xoroshiroSystem`, `nCols = 384`: the 128 initial seed bits plus 4×64 carry bits from
+the 4 additions. Because the state transition linking Round 1 to Round 2 is purely
+GF(2)-linear (only XOR, shifts, and rotations), Round 2 needs no extra transition
+variables, and all 12 exposed 64-bit planes (768 trace rows) live in the same GF(2)^384.
 -/
 public abbrev TraceVec (nCols : Nat) := Fin nCols → ZMod 2
 public abbrev WireSubspace (nCols : Nat) := Submodule (ZMod 2) (TraceVec nCols)
@@ -56,21 +60,23 @@ public abbrev targetSpan (sys : ArxGf2System nRows nCols) :
   | .carry2 dst _ _ | .carry3 dst _ _ _ =>
     Submodule.span (ZMod 2) {seedCarryVector sys dst}
 
-/--
-Proving the propagation via induction. Explaining what would a valid rule
-does make us understand infinitely more than the actual proposition:
-
-> there's carry operations to process (cons):
-    - does the gates exist?
-    - if the input bits is missing, then this is not valid, cancel
-    - else, "expand the subspace", learn a nonlinear carry bit, then continue cons-ing
-> no carry operations left (nil) :Nothing else is added to your known subspace,
-and thus, every gate you fired along the way was legal
--/
+/-- The input rows a carry gate needs before it can fire. -/
 @[expose] public def carryPreIndices : CarryRel nRows → List (Fin nRows)
   | .carry2 _ x y     => [x, y]
   | .carry3 _ x y cin => [x, y, cin]
 
+/--
+`ValidCarryTrace sys W rels W_end` says that firing the carry gates `rels` in order,
+starting from the known subspace `W`, is legal and ends at `W_end`.
+Explaining what a valid trace does is clearer than reading the definition:
+
+> there's carry operations to process (cons):
+    - does the gate exist?
+    - if an input bit is missing, then this is not valid, cancel
+    - else, "expand the subspace", learn a nonlinear carry bit, then continue cons-ing
+> no carry operations left (nil): Nothing else is added to your known subspace,
+and thus, every gate you fired along the way was legal
+-/
 @[expose] public def ValidCarryTrace (sys : ArxGf2System nRows nCols) :
     WireSubspace nCols → List (CarryRel nRows) → WireSubspace nCols → Prop
   | W, [], W_end => W = W_end
@@ -258,13 +264,13 @@ theorem linear_guess_slack_conservation (sys : ArxGf2System nRows nCols) (G : Fi
   exact ⟨gs, slack, U_end, W, ⟨rels, U_end, htr, htg⟩, by omega⟩
 
 /--
-With the application of Adam's proof of Grassmann's dimension formula,
+Guessing `k` arbitrary XOR combinations of wires reveals no more information than
+guessing `k` individual wires. The counting comes from the dimension formula
+`dim (U ⊔ W) + dim (U ⊓ W) = dim U + dim W` (Mathlib's
+`Submodule.finrank_sup_add_finrank_inf_eq`), used in `linear_guess_slack_conservation`.
 
-guessing k arbitrary XOR combinations of wires reveals no more
-information than guessing k individual wires
-
-> by contrapositive, ruling out all k-wire masks (via the 2^40 check)
-rules out every k-bit linear guessing strategy (k<40)
+> by contrapositive, ruling out all k-wire masks rules out every
+k-bit linear guessing strategy
 -/
 theorem named_mask_optimal_of_linear_guess (sys : ArxGf2System nRows nCols) (G : Finset (TraceVec nCols)) (hsol : SolvesLCS sys G) :
     SolvesNamedMask sys G.card := by
@@ -476,15 +482,8 @@ public theorem linearCarry_of_checkedCircuit (sys : ArxGf2System nRows nCols) (c
     rowSpan_le_iff.mpr fun t ht => known_mem_subspace sys (htargets t ht)⟩
 
 /--
-If a 39-bit linear-carry solution exists at all,
-then a 39-bit `BitVec 768` mask exists too.
-In every bit in the two-round trace is represented as a list of bits
-telling you which basis bits are XORed together to produce that wire.
-For xoroshiroSystem, there are 768 trace rows over 384 basis columns:
-the 128 seed bits plus four 64-bit carry registers.
-
-We want to see why this mask of 768 is sufficient for us to cover all
-possible non-pruning, global solutions to the problem.
+A checked circuit with `g` guessed wires gives a brute-force attack: try all `2 ^ g`
+values of the guessed wires, and the circuit recovers the seed from each one.
 -/
 public theorem circuit_check_gives_haveToGuess
     (circ : Circuit 768) (h : circ.check xoroshiroSystem = true) :
@@ -535,6 +534,37 @@ lemma mem_maskGuessIndices_listToMask (gs : List (Fin 768)) (r : Fin 768) :
   · rintro ⟨hr, h7, h11⟩
     exact ⟨⟨h7, h11⟩, r, hr, rfl⟩
 
+/--
+Rows in register blocks 7 and 11 are the two observed outputs `o1` and `o2`, so they are
+already known. This is why `guessesFromMask` skips them: guessing them gains nothing.
+-/
+lemma mem_obs_of_outputReg {r : Fin 768} (h : r.val / 64 = 7 ∨ r.val / 64 = 11) :
+    r ∈ xoroshiroSystem.obs := by
+  change r ∈ regIndices .o1 ++ regIndices .o2
+  rw [List.mem_append]
+  rcases h with h7 | h11
+  · left; exact List.mem_map.mpr ⟨⟨r.val % 64, by omega⟩, List.mem_finRange _,
+      Fin.ext (by dsimp [Reg.wire, Reg.idx]; omega)⟩
+  · right; exact List.mem_map.mpr ⟨⟨r.val % 64, by omega⟩, List.mem_finRange _,
+      Fin.ext (by dsimp [Reg.wire, Reg.idx]; omega)⟩
+
+/--
+Turning a guess list into a mask and reading it back only drops observed rows, so
+together with the observations it names the same rows as before. Left to right, a row
+read back from the mask was in `gs`. Right to left, a row of `gs` is either read back
+or lies in an output register, and then it is observed.
+-/
+lemma obs_or_mem_guessesFromMask_listToMask (gs : List (Fin 768)) (r : Fin 768) :
+    (r ∈ xoroshiroSystem.obs ∨ r ∈ guessesFromMask (listToMask gs)) ↔
+      (r ∈ xoroshiroSystem.obs ∨ r ∈ gs) := by
+  rw [mem_maskGuessIndices_listToMask]
+  refine ⟨Or.imp_right And.left, ?_⟩
+  rintro (h | hr)
+  · exact Or.inl h
+  · by_cases hobs : r.val / 64 = 7 ∨ r.val / 64 = 11
+    · exact Or.inl (mem_obs_of_outputReg hobs)
+    · exact Or.inr ⟨hr, fun h => hobs (Or.inl h), fun h => hobs (Or.inr h)⟩
+
 lemma solvesLCS_to_mask (k : Nat) (G : Finset (TraceVec 384))
     (hcard : G.card ≤ k) (hsol : SolvesLCS xoroshiroSystem G) :
     ∃ mask : BitVec 768,
@@ -544,32 +574,13 @@ lemma solvesLCS_to_mask (k : Nat) (G : Finset (TraceVec 384))
     named_mask_optimal_of_linear_guess xoroshiroSystem G hsol
   have hmem := mem_maskGuessIndices_listToMask gs
   refine ⟨listToMask gs, solvesNamedIndices_of_obs_equiv xoroshiroSystem
-    (fun r => by
-      rw [hmem r]
-      refine ⟨Or.imp_right And.left, ?_⟩
-      rintro (h | hr)
-      · exact Or.inl h
-      · by_cases hobs : r.val / 64 = 7 ∨ r.val / 64 = 11
-        · left
-          change r ∈ regIndices .o1 ++ regIndices .o2
-          rw [List.mem_append]
-          rcases hobs with h7 | h11
-          · left; exact List.mem_map.mpr ⟨⟨r.val % 64, by omega⟩, List.mem_finRange _,
-              Fin.ext (by dsimp [Reg.wire, Reg.idx]; omega)⟩
-          · right; exact List.mem_map.mpr ⟨⟨r.val % 64, by omega⟩, List.mem_finRange _,
-              Fin.ext (by dsimp [Reg.wire, Reg.idx]; omega)⟩
-        · exact Or.inr ⟨hr, fun h => hobs (Or.inl h), fun h => hobs (Or.inr h)⟩)
-    hnamed, ?_⟩
+    (obs_or_mem_guessesFromMask_listToMask gs) hnamed, ?_⟩
   have hcard_eq : (guessesFromMask (listToMask gs)).length =
       (guessesFromMask (listToMask gs)).toFinset.card :=
     (List.toFinset_card_of_nodup ((List.nodup_finRange 768).filter _)).symm
   have hle : (guessesFromMask (listToMask gs)).toFinset.card ≤ gs.toFinset.card :=
     Finset.card_le_card fun r hr => List.mem_toFinset.mpr ((hmem r).mp (List.mem_toFinset.mp hr)).1
   exact hcard_eq.le.trans (hle.trans ((List.toFinset_card_le gs).trans (hlen.trans hcard)))
-
-lemma iff_and_iff_of_cycle {P Q R : Prop} (h1 : P → Q) (h2 : Q → R) (h3 : R → P) :
-    (P ↔ Q) ∧ (Q ↔ R) :=
-  ⟨⟨h1, h3 ∘ h2⟩, ⟨h2, h1 ∘ h3⟩⟩
 
 lemma solvesLCS_of_checkedCircuit (sys : ArxGf2System nRows nCols) {k : Nat}
     (circ : Circuit nRows) (hcheck : circ.check sys = true)
@@ -594,34 +605,37 @@ lemma padNamedGuesses_xoroshiro {gs : List (Fin 768)} {k : Nat} (hlen : gs.lengt
       hnamed⟩
 
 /--
-If a 39-bit linear-carry solution exists at all,
-then a 39-bit `BitVec 768` mask exists too.
-In every bit in the two-round trace is represented as a list of bits
-telling you which basis bits are XORed together to produce that wire.
-For xoroshiroSystem, there are 768 trace rows over 384 basis columns:
-the 128 seed bits plus four 64-bit carry registers.
+Three ways to say "the seed can be recovered with at most `k` guessed bits" are
+equivalent:
+1. some `k` linear combinations of trace wires, together with the outputs, let the
+   carries fire until the seed is determined;
+2. some `BitVec 768` mask over the trace rows, with at most `k` unobserved bits set,
+   does the same;
+3. some circuit with at most `k` guesses passes `Circuit.check`.
 
-We want to see why this mask of 768 is sufficient for us to cover all
-possible non-pruning, global solutions to the problem.
+Each wire of the two-round trace is a vector saying which of the 384 basis bits
+(128 seed bits plus four 64-bit carry registers) are XORed together to produce it.
+(1) → (2) is `named_mask_optimal_of_linear_guess`: arbitrary combinations are no better
+than single wires. (2) → (3) builds the circuit step by step, and (3) → (1) reads the
+carries back off a checked circuit. So searching masks of the 768 rows covers every
+non-pruning, global solution, and a checked circuit is a certificate for all three.
 -/
 public theorem xoroshiroMaskSufficiency (k : Nat) :
-    ((∃ G : Finset (TraceVec 384),
-      G.card ≤ k ∧ SolvesLCS xoroshiroSystem G) ↔
-    (∃ mask : BitVec 768,
-      SolvesNamedIndices xoroshiroSystem (guessesFromMask mask) ∧
-      (guessesFromMask mask).length ≤ k)) ∧
-    ((∃ mask : BitVec 768,
-      SolvesNamedIndices xoroshiroSystem (guessesFromMask mask) ∧
-      (guessesFromMask mask).length ≤ k) ↔
-    (∃ circ : Circuit 768,
-      circ.check xoroshiroSystem = true ∧ circ.guesses.length ≤ k)) := by
-  refine iff_and_iff_of_cycle (fun ⟨G, hcard, hsol⟩ => solvesLCS_to_mask k G hcard hsol) ?_ ?_
-  · rintro ⟨mask, hsol, hlen⟩
-    obtain ⟨circ, hgs, hcheck⟩ :=
-      checkedCircuit_of_linearCarry xoroshiroSystem _ hsol
+    List.TFAE
+      [∃ G : Finset (TraceVec 384), G.card ≤ k ∧ SolvesLCS xoroshiroSystem G,
+       ∃ mask : BitVec 768,
+         SolvesNamedIndices xoroshiroSystem (guessesFromMask mask) ∧
+         (guessesFromMask mask).length ≤ k,
+       ∃ circ : Circuit 768, circ.check xoroshiroSystem = true ∧ circ.guesses.length ≤ k] := by
+  tfae_have 1 → 2
+  | ⟨G, hcard, hsol⟩ => solvesLCS_to_mask k G hcard hsol
+  tfae_have 2 → 3
+  | ⟨mask, hsol, hlen⟩ => by
+    obtain ⟨circ, hgs, hcheck⟩ := checkedCircuit_of_linearCarry xoroshiroSystem _ hsol
     exact ⟨circ, hcheck, hgs ▸ hlen⟩
-  · rintro ⟨circ, hcheck, hlen⟩
-    exact solvesLCS_of_checkedCircuit xoroshiroSystem circ hcheck hlen
+  tfae_have 3 → 1
+  | ⟨circ, hcheck, hlen⟩ => solvesLCS_of_checkedCircuit xoroshiroSystem circ hcheck hlen
+  tfae_finish
 
 public theorem haveToGuessXTimes_of_solvesLCS
     (k : Nat) (G : Finset (TraceVec 384))
