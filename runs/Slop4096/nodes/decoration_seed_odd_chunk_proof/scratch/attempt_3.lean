@@ -1,0 +1,294 @@
+import Minecraft.Decoration.Definition
+import Minecraft.Decoration.SeedSpace
+set_option maxHeartbeats 4000000
+
+def chunkMask (chunkX chunkZ : u64) : u64 :=
+  (16 : u64) * chunkX + (16 : u64) * chunkZ
+
+def High59Unranker (chunkX chunkZ : u64) (budget : Nat) : Prop :=
+  ∃ (rs : List Nat) (cHigh : LUTCircuit (64 + digitWidth rs) 59),
+    0 < rs.prod ∧ rs.prod ≤ 2 ^ 58 ∧
+    cHigh.program.cost affineLUTCost ≤ budget ∧
+    ∀ world : u64, ∃ g : Fin rs.prod,
+      bvOfFn (cHigh.eval affineLUTInterp
+        (inputWires rs (decorationSeed world chunkX chunkZ) g)) =
+        world.extractLsb' 5 59
+
+/-- Peel off one bit at a time by induction on `k`, mirroring `u64_divisible_by_pow2_of_ctz`. -/
+lemma pow2_dvd_of_low_bits_false {x : u64} {k : Nat}
+    (h : ∀ j < k, x.getLsbD j = false) : 2 ^ k ∣ x.toNat := by
+  induction k with
+  | zero => exact Nat.one_dvd x.toNat
+  | succ k ih =>
+    have h_factor : 2 ^ k * (x.toNat / 2 ^ k) = x.toNat :=
+      Nat.mul_div_cancel' (ih (fun j hj => h j (by omega)))
+    have h_even : 2 ∣ x.toNat / 2 ^ k := by
+      have h_bit_zero : x.getLsbD k = false := h k (by omega)
+      simp only [BitVec.getLsbD, Nat.testBit_eq_decide_div_mod_eq,
+        decide_eq_false_iff_not] at h_bit_zero
+      omega
+    rw [Nat.pow_succ, ← h_factor]
+    exact Nat.mul_dvd_mul_left (2 ^ k) h_even
+
+/-- Inductive converse: divisibility by `2 ^ k` forces the bottom `k` bits to be `false`. -/
+lemma low_bits_false_of_pow2_dvd {x : u64} {k : Nat}
+    (hdvd : 2 ^ k ∣ x.toNat) : ∀ j < k, x.getLsbD j = false := by
+  induction k with
+  | zero => intro j hj; omega
+  | succ k ih =>
+    have hdvd_k : 2 ^ k ∣ x.toNat := dvd_trans (by rw [Nat.pow_succ]; exact Nat.dvd_mul_right _ _) hdvd
+    intro j hj
+    by_cases hjk : j < k
+    · exact ih hdvd_k j hjk
+    · have hjeq : j = k := by omega
+      rw [hjeq]
+      have h_even : 2 ∣ x.toNat / 2 ^ k := by
+        obtain ⟨q, hq⟩ := hdvd
+        have hpos : 0 < 2 ^ k := Nat.two_pow_pos k
+        have hdiv : x.toNat / 2 ^ k = 2 * q := by
+          rw [hq, Nat.pow_succ, Nat.mul_assoc, Nat.mul_div_cancel_left _ hpos]
+        exact ⟨q, hdiv⟩
+      simp only [BitVec.getLsbD, Nat.testBit_eq_decide_div_mod_eq, decide_eq_false_iff_not]
+      omega
+
+/--
+Inductive bit-by-bit congruence modulo `2 ^ k`: if two bitvectors agree on bits `0..k-1`,
+then their natural values agree modulo `2 ^ k`.
+-/
+lemma toNat_mod_pow2_eq_of_low_bits {w : Nat} {x y : BitVec w} {k : Nat}
+    (h : ∀ j < k, x.getLsbD j = y.getLsbD j) :
+    x.toNat % 2 ^ k = y.toNat % 2 ^ k := by
+  induction k with
+  | zero => simp [Nat.mod_one]
+  | succ k ih =>
+    have hlow : x.toNat % 2 ^ k = y.toNat % 2 ^ k := ih (fun j hj => h j (by omega))
+    have hbit : (x.toNat / 2 ^ k) % 2 = (y.toNat / 2 ^ k) % 2 := by
+      have hk := h k (by omega)
+      simp only [BitVec.getLsbD, Nat.testBit_eq_decide_div_mod_eq, decide_eq_decide] at hk
+      omega
+    have hsplit : ∀ n : Nat,
+        n % 2 ^ (k + 1) = n % 2 ^ k + 2 ^ k * ((n / 2 ^ k) % 2) := fun n => by
+      have h1 : n = 2 ^ k * (n / 2 ^ k) + n % 2 ^ k := (Nat.div_add_mod n (2 ^ k)).symm
+      have h2 : n / 2 ^ k = 2 * ((n / 2 ^ k) / 2) + (n / 2 ^ k) % 2 :=
+        (Nat.div_add_mod (n / 2 ^ k) 2).symm
+      have hlt : n % 2 ^ k + 2 ^ k * ((n / 2 ^ k) % 2) < 2 ^ (k + 1) := by
+        have hlt1 : n % 2 ^ k < 2 ^ k := Nat.mod_lt n (Nat.two_pow_pos k)
+        have hlt2 : (n / 2 ^ k) % 2 ≤ 1 := by omega
+        have hmul : 2 ^ k * ((n / 2 ^ k) % 2) ≤ 2 ^ k := by
+          simpa using Nat.mul_le_mul_left (2 ^ k) hlt2
+        rw [Nat.pow_succ]
+        omega
+      have hdecomp : n = n % 2 ^ k + 2 ^ k * ((n / 2 ^ k) % 2) +
+          2 ^ (k + 1) * ((n / 2 ^ k) / 2) := by
+        rw [Nat.pow_succ]
+        calc n = 2 ^ k * (n / 2 ^ k) + n % 2 ^ k := h1
+          _ = 2 ^ k * (2 * ((n / 2 ^ k) / 2) + (n / 2 ^ k) % 2) + n % 2 ^ k := by rw [← h2]
+          _ = n % 2 ^ k + 2 ^ k * ((n / 2 ^ k) % 2) + 2 ^ k * 2 * ((n / 2 ^ k) / 2) := by ring
+      conv_lhs => rw [hdecomp]
+      rw [Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hlt]
+    rw [hsplit x.toNat, hsplit y.toNat, hlow, hbit]
+
+/-- Bitvector equality deduced from the inductive `toNat` congruence at `k = w`. -/
+lemma bitvec_eq_of_inductive_bits {w : Nat} {x y : BitVec w}
+    (h : ∀ j < w, x.getLsbD j = y.getLsbD j) : x = y := by
+  apply BitVec.eq_of_toNat_eq
+  have hmod := toNat_mod_pow2_eq_of_low_bits h
+  rwa [Nat.mod_eq_of_lt x.isLt, Nat.mod_eq_of_lt y.isLt] at hmod
+
+lemma mask_low_bits_spec (chunkX chunkZ : u64) :
+    (∀ j < 4, (chunkMask chunkX chunkZ).getLsbD j = false) ∧
+    (chunkMask chunkX chunkZ).getLsbD 4 = (chunkX.getLsbD 0 ^^ chunkZ.getLsbD 0) ∧
+    (chunkX.getLsbD 0 = false → 2 ∣ chunkX.toNat) ∧
+    (chunkZ.getLsbD 0 = false → 2 ∣ chunkZ.toNat) := by
+  have h16 : (16 : u64).toNat = 16 := rfl
+  have hmod32 : (chunkMask chunkX chunkZ).toNat % 32 =
+      (16 * (chunkX.toNat % 2 + chunkZ.toNat % 2)) % 32 := by
+    simp only [chunkMask, BitVec.toNat_add, BitVec.toNat_mul, h16]
+    have h1 : ((16 * chunkX.toNat % 2 ^ 64 + 16 * chunkZ.toNat % 2 ^ 64) % 2 ^ 64) % 32 =
+        (16 * chunkX.toNat % 2 ^ 64 + 16 * chunkZ.toNat % 2 ^ 64) % 32 :=
+      Nat.mod_mod_of_dvd _ (by decide)
+    rw [h1, Nat.add_mod,
+      Nat.mod_mod_of_dvd (16 * chunkX.toNat) (by decide : 32 ∣ 2 ^ 64),
+      Nat.mod_mod_of_dvd (16 * chunkZ.toNat) (by decide : 32 ∣ 2 ^ 64),
+      ← Nat.add_mod]
+    omega
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · have hdvd16 : 2 ^ 4 ∣ (chunkMask chunkX chunkZ).toNat :=
+      Nat.dvd_of_mod_eq_zero (by omega)
+    exact low_bits_false_of_pow2_dvd hdvd16
+  · have hdiv16 : ((chunkMask chunkX chunkZ).toNat / 16) % 2 =
+        (chunkX.toNat % 2 + chunkZ.toNat % 2) % 2 := by
+      have hdiv : ((chunkMask chunkX chunkZ).toNat % 32) / 16 =
+          ((chunkMask chunkX chunkZ).toNat / 16) % 2 := by omega
+      omega
+    simp only [BitVec.getLsbD, Nat.testBit_eq_decide_div_mod_eq, show (2 ^ 4 : Nat) = 16 by decide,
+      Nat.pow_zero, Nat.div_one, hdiv16]
+    have hx2 : chunkX.toNat % 2 = 0 ∨ chunkX.toNat % 2 = 1 := by omega
+    have hz2 : chunkZ.toNat % 2 = 0 ∨ chunkZ.toNat % 2 = 1 := by omega
+    rcases hx2 with hx | hx <;> rcases hz2 with hz | hz <;> simp [hx, hz]
+  · intro hx
+    simpa using pow2_dvd_of_low_bits_false (x := chunkX) (k := 1) (fun j hj => by
+      have : j = 0 := by omega
+      subst this; exact hx)
+  · intro hz
+    simpa using pow2_dvd_of_low_bits_false (x := chunkZ) (k := 1) (fun j hj => by
+      have : j = 0 := by omega
+      subst this; exact hz)
+
+lemma decoration_seed_of_high59_unranker (chunkX chunkZ : u64)
+    (hmask : ∀ j < 4, (chunkMask chunkX chunkZ).getLsbD j = false)
+    (hunrank : High59Unranker chunkX chunkZ
+      (if (chunkMask chunkX chunkZ).getLsbD 4 then 4094 else 4096)) :
+    DecorationSeedTheorem chunkX chunkZ 4096 ((2 : ℝ) ^ (58 : ℕ)) := by
+  obtain ⟨rs, cHigh, hpos, hle, hcost, hsurj⟩ := hunrank
+  let low5 : LUTCircuit (64 + digitWidth rs) 5 :=
+    Cslib.Circuits.Circuit.wiring _ fun i : Fin 5 =>
+      Fin.castAdd (digitWidth rs) ⟨i.val, by omega⟩
+  let base64 : LUTCircuit (64 + digitWidth rs) 64 := low5.append cHigh
+  let c64 : LUTCircuit (64 + digitWidth rs) 64 :=
+    if (chunkMask chunkX chunkZ).getLsbD 4 then
+      (xorConstInto true (4 : Fin 64)).comp base64
+    else base64
+  have hcost64 : c64.program.cost affineLUTCost ≤ 4096 := by
+    dsimp only [c64, base64, low5]
+    cases hb4 : (chunkMask chunkX chunkZ).getLsbD 4
+    · simp only [hb4, Bool.false_eq_true, ↓reduceIte] at hcost
+      rw [if_neg Bool.false_ne_true,
+        Cslib.Circuits.Circuit.cost_append, Cslib.Circuits.Circuit.cost_wiring, Nat.zero_add]
+      exact hcost
+    · simp only [hb4, ↓reduceIte] at hcost
+      rw [if_pos rfl,
+        Cslib.Circuits.Circuit.cost_comp, Cslib.Circuits.Circuit.cost_append,
+        Cslib.Circuits.Circuit.cost_wiring, cost_xorConstInto, Nat.zero_add]
+      omega
+  let spec : AffineLUTSpec u64 rs 64 := ⟨c64⟩
+  have hex : ∀ world : u64, ∃ g : Fin rs.prod,
+      spec.eval (decorationObs chunkX chunkZ world) g = world := by
+    intro world
+    obtain ⟨g, hg⟩ := hsurj world
+    refine ⟨g, ?_⟩
+    have hlow := decorationSeed_xor_mask_setWidth world chunkX chunkZ (k := 0)
+      (Nat.one_dvd _) (Nat.one_dvd _)
+    apply bitvec_eq_of_inductive_bits
+    intro j hj
+    simp only [spec, AffineLUTSpec.eval, decorationObs, getLsbD_bvOfFn, hj, ↓reduceDIte]
+    have hbase : ∀ (i : Nat) (hi : i < 64),
+        base64.eval affineLUTInterp (inputWires rs (decorationSeed world chunkX chunkZ) g) ⟨i, hi⟩ =
+          if hi5 : i < 5 then (decorationSeed world chunkX chunkZ).getLsbD i
+          else cHigh.eval affineLUTInterp
+            (inputWires rs (decorationSeed world chunkX chunkZ) g) ⟨i - 5, by omega⟩ := by
+      intro i hi
+      dsimp only [base64, low5]
+      rw [Cslib.Circuits.Circuit.eval_append]
+      by_cases hi5 : i < 5
+      · simp only [hi5, ↓reduceDIte]
+        rw [append_val_lt _ _ i hi hi5, Cslib.Circuits.Circuit.eval_wiring, Function.comp_apply,
+          inputWires_castAdd]
+        rfl
+      · simp only [hi5, ↓reduceDIte]
+        exact append_val_ge _ _ i hi (by omega)
+    by_cases hj5 : j < 5
+    · have hbit : (decorationSeed world chunkX chunkZ ^^^ chunkMask chunkX chunkZ).getLsbD j =
+          world.getLsbD j := by
+        have h' := congrArg (fun v => v.getLsbD j) hlow
+        simpa [chunkMask, BitVec.getLsbD_setWidth, hj5] using h'
+      by_cases hj4 : j = 4
+      · subst hj4
+        dsimp only [c64]
+        cases hb4 : (chunkMask chunkX chunkZ).getLsbD 4
+        · simp only [Bool.false_eq_true, ↓reduceIte, hbase 4 hj, hj5, ↓reduceDIte]
+          rw [← hbit, BitVec.getLsbD_xor, hb4, Bool.xor_false]
+        · simp only [↓reduceIte, Cslib.Circuits.Circuit.eval_comp, eval_xorConstInto]
+          change (Function.update _ (4 : Fin 64) _) (4 : Fin 64) = _
+          rw [Function.update_self]
+          have h4 := hbase 4 hj
+          simp only [hj5, ↓reduceDIte] at h4
+          change (true ^^ base64.eval affineLUTInterp
+            (inputWires rs (decorationSeed world chunkX chunkZ) g) ⟨4, hj⟩) = world.getLsbD 4
+          rw [h4, ← hbit, BitVec.getLsbD_xor, hb4, Bool.xor_comm]
+      · have hne4 : (⟨j, hj⟩ : Fin 64) ≠ (4 : Fin 64) := fun h => by
+          have := congrArg Fin.val h; exact hj4 this
+        have hmj : (chunkMask chunkX chunkZ).getLsbD j = false := hmask j (by omega)
+        dsimp only [c64]
+        cases hb4 : (chunkMask chunkX chunkZ).getLsbD 4
+        · simp only [Bool.false_eq_true, ↓reduceIte, hbase j hj, hj5, ↓reduceDIte]
+          rw [← hbit, BitVec.getLsbD_xor, hmj, Bool.xor_false]
+        · simp only [↓reduceIte, Cslib.Circuits.Circuit.eval_comp, eval_xorConstInto,
+            Function.update_of_ne hne4, hbase j hj, hj5, ↓reduceDIte]
+          rw [← hbit, BitVec.getLsbD_xor, hmj, Bool.xor_false]
+    · have hne4 : (⟨j, hj⟩ : Fin 64) ≠ (4 : Fin 64) := fun h => by
+        have hv : j = 4 := congrArg Fin.val h
+        omega
+      have hhigh : cHigh.eval affineLUTInterp
+          (inputWires rs (decorationSeed world chunkX chunkZ) g) ⟨j - 5, by omega⟩ =
+          world.getLsbD j := by
+        have h' := congrArg (fun v => v.getLsbD (j - 5)) hg
+        simp only [getLsbD_bvOfFn, show j - 5 < 59 by omega, ↓reduceDIte,
+          BitVec.getLsbD_extractLsb', decide_true, Bool.true_and] at h'
+        rwa [show 5 + (j - 5) = j by omega] at h'
+      dsimp only [c64]
+      cases hb4 : (chunkMask chunkX chunkZ).getLsbD 4
+      · simp only [Bool.false_eq_true, ↓reduceIte, hbase j hj, hj5, ↓reduceDIte, hhigh]
+      · simp only [↓reduceIte, Cslib.Circuits.Circuit.eval_comp, eval_xorConstInto,
+          Function.update_of_ne hne4, hbase j hj, hj5, ↓reduceDIte, hhigh]
+  refine ⟨fun N decode => ConcreteUFast u64 4096 N 64 decode, rfl, rs.prod, hpos, ?_, ?_⟩
+  · have hcast : (rs.prod : ℝ) ≤ ((2 ^ 58 : Nat) : ℝ) := Nat.cast_le.mpr hle
+    have hpow : ((2 ^ 58 : Nat) : ℝ) = (2 : ℝ) ^ (58 : ℕ) := by
+      rw [Nat.cast_pow, Nat.cast_ofNat]
+    exact hcast.trans_eq hpow
+  · let R : GuessInversion (decorationObs chunkX chunkZ) (Fin rs.prod) :=
+      { reconstruct := spec.eval
+        witness := fun w => Classical.choose (hex w)
+        complete := fun w => Classical.choose_spec (hex w) }
+    exact ⟨R, rs, rfl, spec, hcost64, fun o g => rfl⟩
+
+lemma even_even_high59_unranker (chunkX chunkZ : u64)
+    (hx : 2 ∣ chunkX.toNat) (hz : 2 ∣ chunkZ.toNat) :
+    High59Unranker chunkX chunkZ 4096 := by
+  have hwidth : digitWidth [2 ^ 58] = 58 := by
+    simp [digitWidth, Nat.clog_pow, -Nat.reducePow]
+  let wireEvenHigh : Fin 59 → Fin (64 + digitWidth [2 ^ 58]) := fun i =>
+    if i.val = 0 then Fin.castAdd (digitWidth [2 ^ 58]) (5 : Fin 64)
+    else Fin.natAdd 64 ⟨i.val - 1, by rw [hwidth]; omega⟩
+  let cHigh : LUTCircuit (64 + digitWidth [2 ^ 58]) 59 :=
+    (xorConstInto ((chunkMask chunkX chunkZ).getLsbD 5) (0 : Fin 59)).comp
+      (Cslib.Circuits.Circuit.wiring _ wireEvenHigh)
+  refine ⟨[2 ^ 58], cHigh, ?_, ?_, ?_, ?_⟩
+  · simp
+  · simp
+  · dsimp only [cHigh]
+    rw [Cslib.Circuits.Circuit.cost_comp, Cslib.Circuits.Circuit.cost_wiring, cost_xorConstInto]
+    omega
+  · intro world
+    have hlt : world.toNat / 64 < [2 ^ 58].prod := by
+      have hw := world.isLt
+      simp only [List.prod_singleton]
+      omega
+    refine ⟨⟨world.toNat / 64, hlt⟩, ?_⟩
+    have hlow := decorationSeed_xor_mask_setWidth world chunkX chunkZ (k := 1)
+      (by simpa using hx) (by simpa using hz)
+    apply bitvec_eq_of_inductive_bits
+    intro i hi
+    simp only [getLsbD_bvOfFn, hi, ↓reduceDIte, BitVec.getLsbD_extractLsb', decide_true,
+      Bool.true_and, cHigh, Cslib.Circuits.Circuit.eval_comp, eval_xorConstInto,
+      Cslib.Circuits.Circuit.eval_wiring]
+    by_cases hi0 : i = 0
+    · subst hi0
+      change (Function.update _ (0 : Fin 59) _) (0 : Fin 59) = _
+      rw [Function.update_self]
+      have hw0 : wireEvenHigh (0 : Fin 59) = Fin.castAdd (digitWidth [2 ^ 58]) (5 : Fin 64) := rfl
+      rw [Function.comp_apply, hw0, inputWires_castAdd]
+      have hbit5 := congrArg (fun v => v.getLsbD 5) hlow
+      simp only [BitVec.getLsbD_setWidth, show (5 : Nat) < 1 + 5 by omega, decide_true,
+        Bool.true_and, BitVec.getLsbD_xor] at hbit5
+      change ((chunkMask chunkX chunkZ).getLsbD 5 ^^
+        (decorationSeed world chunkX chunkZ).getLsbD 5) = world.getLsbD (5 + 0)
+      rw [Bool.xor_comm, show 5 + 0 = 5 by omega]
+      exact hbit5
+    · have hne0 : (⟨i, hi⟩ : Fin 59) ≠ (0 : Fin 59) := fun h => hi0 (congrArg Fin.val h)
+      rw [Function.update_of_ne hne0]
+      simp only [Function.comp_apply, wireEvenHigh, hi0, ↓reduceIte, inputWires_natAdd,
+        digitBits_singleton]
+      change (world.toNat / 2 ^ 6).testBit (i - 1) = world.getLsbD (5 + i)
+      rw [← Nat.shiftRight_eq_div_pow, Nat.testBit_shiftRight,
+        ← BitVec.testBit_toNat, show 6 + (i - 1) = 5 + i by omega]

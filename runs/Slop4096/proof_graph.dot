@@ -1,0 +1,9 @@
+digraph ProofGraph {
+  "decoration_seed_odd_chunk_proof" [label="decoration_seed_odd_chunk_proof\nphase: review\n(h: 5.0, P: 0.70)", style="filled", fillcolor="#FFF59D", fontcolor="black"];
+  "decoration_seed_odd_chunk_proof" -> "odd_even_high59_unranker" [color="black"];
+  "decoration_seed_odd_chunk_proof" -> "even_odd_high59_unranker" [color="black"];
+  "decoration_seed_odd_chunk_proof" -> "odd_odd_high59_unranker" [color="black"];
+  "odd_even_high59_unranker" [label="odd_even_high59_unranker\nleft the machine\n(h: 5.0, P: 0.70)", style="filled", fillcolor="#FFFFFF", fontcolor="black"];
+  "even_odd_high59_unranker" [label="even_odd_high59_unranker\nleft the machine\n(h: 5.0, P: 0.70)", style="filled", fillcolor="#FFFFFF", fontcolor="black"];
+  "odd_odd_high59_unranker" [label="odd_odd_high59_unranker\nleft the machine\n(h: 5.0, P: 0.70)", style="filled", fillcolor="#FFFFFF", fontcolor="black"];
+}

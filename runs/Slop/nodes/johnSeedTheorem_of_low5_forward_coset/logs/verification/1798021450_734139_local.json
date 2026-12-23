@@ -1,0 +1,15 @@
+{
+  "phase": "local",
+  "node_id": "johnSeedTheorem_of_low5_forward_coset",
+  "target_name": "johnSeedTheorem_of_low5_forward_coset",
+  "is_valid": true,
+  "used_axioms": [
+    "propext",
+    "Classical.choice",
+    "Quot.sound"
+  ],
+  "error_message": null,
+  "info_messages": "[INFORMATION] Line 768 ('#print axioms johnSeedTheorem_of_low5_forward_coset'): 'johnSeedTheorem_of_low5_forward_coset' depends on axioms: [propext, Classical.choice, Quot.sound]",
+  "code_line_count": 766,
+  "sorry_occurrences": 1
+}

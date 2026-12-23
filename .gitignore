@@ -9,7 +9,6 @@
 /lakefile.olean
 /lake-packages/*
 lib
-runs
 
 # Documentation
 docs/build
