@@ -94,6 +94,9 @@ jobs:
             cp -r .lake/build/doc _site/docs
           fi
 
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
       - name: Upload site
         uses: actions/upload-pages-artifact@v3
         with:
