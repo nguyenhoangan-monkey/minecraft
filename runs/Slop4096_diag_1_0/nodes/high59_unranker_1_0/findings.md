@@ -65,3 +65,12 @@ From frozen `runs/Slop/nodes/mixed_parity_high59_unranker/findings.md` (full scr
 ## 4. Open Territory to Explore
 - **Non-Strategy-A reductions** for `High59Unranker 1 0 4094` (e.g., mixed-radix `rs`, non-XOR pairings, multi-output / algebraic inversion structure, or lossless normal forms specific to `D(w) = (16 * a(w)) ^^^ w`).
 - **Sharpest lossless reduction or formal obstruction**: If no sub-4094-gate circuit exists via known techniques, identify and formalize the sharpest lossless equivalence (without Strategy A's one-way lock-in) or exact formal obstruction.
+
+---
+
+## 5. Diagnostic Run `Slop4096_diag_1_0` (Started 2026-12-23)
+
+### Startup and Skills Log
+- Invoked `leap-smoke-test`: all three LEAP binaries resolved at `/Users/nguyenhoangan/.local/bin/{state_manager_bin,lean_verifier_tool_bin,lean_search_tool_bin}`. The single prescribed subagent dispatch failed at the host boundary (`Subagent type "lemma-informal-prover" is not allowed for this agent`; allowed types are `coder`, `explore`, `plan`), so `subagent: NONE` and smoke `verdict: FAIL`. Per the smoke skill, there was no retry and no substitute probe.
+- Invoked/applied `orchestrator-lemma` for workspace inspection, graph lifecycle, claims, and submissions (graph inspected via `describe_workspace`, `get_node_report`, and `inspect`: 1 node, `high59_unranker_1_0`, phase `informal`, initially unclaimed). Subsequent role dispatches use allowed `coder` subagents instructed to invoke the corresponding phase `Skill`.
+- Read salvaged context and archived results: `Minecraft/Reference.lean`, `Minecraft/Decoration/Definition.lean`, `Minecraft/Decoration/SeedSpace.lean`, `Minecraft/Computability/Unranker.lean`, `problem.lean`, existing `findings.md`, and the archived `mixed_parity_high59_unranker` findings and scaffold (`hnorm_anf` proof).
