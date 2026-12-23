@@ -45,10 +45,12 @@ The following approaches have been investigated and **ruled out**:
      - Simple symmetries (`~w`, `-w`, `w ^ 32`, `w ^ 2^63`, `w + 32`, `w ^ kSilver`): max bit deviation `≤ 0.0152` on `K = 10,000`.
 3. **Direct Xoroshiro128++ `From2NextLongs` inversion**: `From2NextLongs : (lo, hi) ↦ (r1, r2)` is a bijection on `u64 × u64`, so `a[1..59]` (59 bits from the top halves of `r1, r2`) has zero constraints from Xoroshiro128++ alone; the 40-bit circuit in `Minecraft/Xoroshiro/` requires all 128 bits of `(r1, r2)` as input, whereas `decorationSeed` exposes only 64 bits XORed with `w` and hides 68 bits of `(r1, r2)`.
 4. **Forward-evaluation pairing (`if D(w_0) == o then w_0 else w_1`)**: Fails for two independent reasons:
-   - Gate budget: `kMix1 = 0xbf58476d1ce4e5b9` (popcount 36, NAF nonzero 23) and `kMix2 = 0x94d049bb133111eb` (popcount 29, NAF nonzero 23) are each applied twice in `xSetSeed`, requiring 4 full 64-bit constant multiplications plus `next64` additions (`~6,000–10,000+` GF(2) gates, far above `4096`).
+   - Gate budget: a full forward `decorationSeed` circuit was planned in `runs/Slop` at `29,932` gates, already far above `4096`. Stage costs there: `mix64 = 8,916`, `xSetSeed = 18,210`, `nextLongJ = 1,794`.
    - Collisions: For any fixed nonzero `Δ` divisible by 32, there are `2^63` pairs `(w_0, w_0 ⊕ Δ)` mapping into the same `2^59`-element coset, yielding ~16 expected colliding pairs `D(w_0) = D(w_0 ⊕ Δ)` where any binary test on `D(w_0) == o` misses `w_0 ⊕ Δ`.
 5. **Hardcoded pair elimination (generalizing `Minecraft/Decoration/Naive.lean`)**: Eliminating `K` seeds by tabulating pairs requires storing `Ω(K)` seeds; reaching `N = 2^58` requires `K = 2^58`, impossible within `4096` gates.
-6. **Direct kernel refutation (`--action=refute`)**: Not currently viable. Information-theoretically `max_o |D⁻¹(o)| ≈ 15 << 2^58`, so no counting/pigeonhole counterexample exists. Refuting `DecorationSeedTheorem 1 0 4096 (2^58)` requires proving that NO `≤ 4094`-gate single-output GF(2) circuit on `122` inputs recovers `w[5]` from `(D(w, 1, 0), w[6..63])`, an unconditional `> 33n` non-uniform Boolean circuit lower bound over `{const, xor, and}` (far beyond the known `3.1n` barrier).
+6. **Guessing 58 bits of `a[1..59]`**: On one 5-bit coset the image of `a(w)[1..59]` has size about `(1 - 1/e) · 2^59 ≈ 0.632 · 2^59 > 2^58`, so those 59 bits are not a `2^58` guess space.
+7. **Guessing 58 bits of `lo` or `hi`**: `mix64` mixes high bits into bit 0, `s[0..4]` determines no bits of `lo`, and `mix64⁻¹` itself needs two 64-bit constant multiplies.
+8. **Direct kernel refutation (`--action=refute`)**: Not currently viable. Information-theoretically `max_o |D⁻¹(o)| ≈ 15 << 2^58`, so no counting/pigeonhole counterexample exists. Refuting `DecorationSeedTheorem 1 0 4096 (2^58)` requires proving that NO `≤ 4094`-gate single-output GF(2) circuit on `122` inputs recovers `w[5]` from `(D(w, 1, 0), w[6..63])`, an unconditional `> 33n` non-uniform Boolean circuit lower bound over `{const, xor, and}` (far beyond the known `3.1n` barrier).
 
 ## 4. Literature Context Checked
 - SplitMix64 (`mix64` with Stafford Mix13 constants `0xbf58476d1ce4e5b9`, `0x94d049bb133111eb`) is bijective and invertible from its 64-bit output, with near-optimal avalanche designed to eliminate linear/differential biases.
@@ -61,7 +63,7 @@ The following approaches have been investigated and **ruled out**:
 ## 5. Formal Prover Decomposition, Inductive Proofs & Divergence
 
 ### 5.1 Mathematical Strategy
-Following the 2-adic structure of `decorationSeed` (`Minecraft/Decoration/SeedSpace.lean`), we discharge the three provable components of `scratch/blueprint.md` (`[s1]` mask low bits, `[s2]` exact 59-bit-to-64-bit `LUTCircuit` lifting, and `[s3]` the complete 2-gate even-even quadrant) **directly inline** inside `-- [START_PROOF]`, using bit-by-bit `k`-induction inspired by `u64_divisible_by_pow2_of_ctz` (proving `2^k ∣ x.toNat`, its converse, and `x.toNat % 2^k = y.toNat % 2^k` inductively on `k`, avoiding `BitVec.eq_of_getLsbD_eq` extensionality).
+Following the 2-adic structure of `decorationSeed` (`Minecraft/Decoration/SeedSpace.lean`), the three provable components (`[s1]` mask low bits, `[s2]` exact 59-bit-to-64-bit `LUTCircuit` lifting, and `[s3]` the complete 2-gate even-even quadrant) are already proved inline in `proof_scaffold.lean`, using `BitVec.eq_of_getLsbD_eq` for the bitwise reconstructions.
 
 This eliminates 25% of `u64 × u64` (`even-even`, proved with a 2-gate circuit), strips the low 5 bits (`64 → 59` bits), strips all wrapper definitions (`DecorationSeedTheorem`, `JohnSeedTheorem`, `DecorationCostClass`, `InversionBound`, `HaveToGuessXTimes`, `GuessInversion`, `ConcreteUFast`, `ℝ`), and resolves `mask.getLsbD 4 = (chunkX.getLsbD 0 ^^ chunkZ.getLsbD 0)` across all four parity quadrants so that each remaining odd-chunk quadrant has a clean fixed constant gate budget.
 
@@ -77,7 +79,7 @@ In `-- [START_SUBGOALS]` (two remaining odd-chunk regimes):
 
 ### 5.3 Integration Plan
 Inside `-- [START_PROOF]`:
-1. Establish the three inductive 2-adic bit helpers (`hpow2_dvd`, `hlow_false`, `hmod_pow2_eq` -> `hbv_eq`), `hmask_spec`, the lifting helper `hlift`, and the 2-gate even-even constructor `heven_even`.
+1. The live scaffold already contains `hmask_spec`, the lifting helper `hlift`, and the 2-gate even-even constructor `heven_even`.
 2. Fix `chunkX, chunkZ : u64`, extract `hmask`, `hbit4`, `hdivX`, `hdivZ` from `hmask_spec chunkX chunkZ`, and case-split on `(chunkX.getLsbD 0, chunkZ.getLsbD 0)`:
    - `(false, false)`: `hbit4` evaluates `mask.getLsbD 4 = false` (budget `4096`), discharged inline by `hlift` + `heven_even`.
    - `(true, false)`: `hbit4` evaluates `mask.getLsbD 4 = true` (budget `4094`), discharged by `hlift` + `mixed_parity_high59_unranker`.
@@ -85,9 +87,9 @@ Inside `-- [START_PROOF]`:
    - `(true, true)`: `hbit4` evaluates `mask.getLsbD 4 = false` (budget `4096`), discharged by `hlift` + `odd_odd_high59_unranker`.
 
 ### 5.4 Divergence from Blueprint
-- **Steps `[s1]` (`mask_low_bits_spec`), `[s2]` (`decoration_seed_of_high59_unranker`), and `[s3]` (`even_even_high59_unranker`)**: Instead of delegating these three solved `[LEMMA]` steps as separate child dispatches, we proved all three completely inline inside `-- [START_PROOF]` using `u64_divisible_by_pow2_of_ctz`-style induction on `k` (avoiding `BitVec.eq_of_getLsbD_eq` extensionality). This saves three dispatches and immediately certifies the entire even-even quadrant and lifting layer at the root.
+- **Steps `[s1]` (`mask_low_bits_spec`), `[s2]` (`decoration_seed_of_high59_unranker`), and `[s3]` (`even_even_high59_unranker`)**: These three reductions are proved inline in `-- [START_PROOF]`. They certify the even-even quadrant and the lifting layer at the root.
 - **Where the `[CRUX]` `[s4]` (`odd_chunk_high59_unranker`) went**: The `[CRUX]` now resides in the two remaining child lemmas `mixed_parity_high59_unranker` and `odd_odd_high59_unranker`. Opposite-parity chunks share the 4094-gate budget because `mask.getLsbD 4 = true` on both, while odd-odd keeps the exact zero-slack `4096`-gate budget. The mixed-parity child may still split internally on which coordinate is odd, since bit 5 mixes with `a[1]` in one quadrant and `b[1]` in the other.
-- **Lean-verified odd-chunk bit-5 obstruction (`scratch/attempt_4.lean`)**: Confirmed in Lean (`decide`) that `(decorationSeed w chunkX chunkZ ^^^ mask).getLsbD 5 ≠ w.getLsbD 5` for `(1, 0)` at `w = 0`, `(0, 1)` at `w = 2`, and `(1, 1)` at `w = 1`, verifying directly that 2-adic bit-5 extraction terminates at `k = 0` on all three odd-chunk regimes.
+- **Lean-verified odd-chunk bit-5 obstruction**: Confirmed in Lean (`decide`) that `(decorationSeed w chunkX chunkZ ^^^ mask).getLsbD 5 ≠ w.getLsbD 5` for `(1, 0)` at `w = 0`, `(0, 1)` at `w = 2`, and `(1, 1)` at `w = 1`, verifying directly that 2-adic bit-5 extraction terminates at `k = 0` on all three odd-chunk regimes.
 
 ## 6. External Log Extract: Semantics, Footholds, and Dead Ends
 Only a small part of the source log applies to a single-chunk, odd-coordinate `≤ 2^58` LUT-circuit bound (`4094`/`4096` gates). BOINC operations, repeating-seed GPU/FPGA sweeps, `from2nextlongs` engineering, and in-game noise/bedrock oracles are omitted.
@@ -131,3 +133,14 @@ Recording these prevents rediscovering failed routes.
 - **Linear approximations / LPN**: Single-bit avalanche of `xSetSeed` is indistinguishable from noise (50/50). The best linear approximation of `rotl(lo + hi, 17) + lo` has noise rate `1/3` (~67% accuracy), and LPN decoding for `decorationSeed` was analyzed and rejected as a dead end.
 - **Brute SAT / Divide-and-conquer cubes**: Divide-and-conquer into cubes + UNSAT solving was too large for `decorationSeed`, and kissat timed out even on 12 raw consecutive `nextLong` calls.
 - **Multi-chunk shortcuts**: Collinear doubling (`(X, Z) + (2X, 2Z)`) and 3-decoration-seed lattice/2-adic solvers require multiple chunk observations and do not apply to single-chunk `High59Unranker`.
+
+## 7. Institutional Knowledge from `runs/Slop`
+`runs/Slop` is the same `2^58` inversion problem at `65536` gates. Its constructive decoder is real, and it does not fit in `4096` gates.
+
+- Even-even recovers 6 bits at `k = 1`. On even-even, `mask` bit 5 is `chunkX[1] ^^ chunkZ[1]`. One even coordinate is not enough, because bit 5 then depends on `b mod 4`.
+- Forward circuit plan: `29,932` gates. `addCost 64 = 314`, `mulConstCost 64 = 4,362`, `mulConstCost 60 = 3,887`, `mix64 = 8,916`, `xSetSeed = 18,210`, `next64 = 820`, `nextLongJ = 1,794`. Wiring is free. Useful identities: signed `nextLongJ` combine equals `(hi32 + signMask) ++ lo32`, and the `16 * chunk` products drop to width 60 with four trailing zeros.
+- The Slop odd-chunk decoder evaluates that forward circuit twice and costs `63,154` gates after the abstract coset theorem was proved. Two forward evaluations already exceed `4096`.
+- The leftover Slop crux is `∑_o |fiber(o)|.choose 3 < 2^114`. Random-map expectation is about `2^61.42`. The bound is unproved. `|fiber(o)| ≤ 2^58` remains necessary for any `2^58`-guess unranker.
+- Black-box barrier: an arbitrary bijection in place of `mix64`, or a balanced 2-to-1 map in place of `nextLongJ`, can make `|S(0)| > 2^58`. Fiber bounds need the concrete `mix64` and Xoroshiro algebra jointly with `^^^ w`.
+- Failed fiber-bound routes: Walsh, additive combinatorics, 2-adic polynomials, carry-tetrahedron / `SolvesLCS` polytopes, low-bit buckets, Fubini fixing, Sidon cubes, ANF, impossible differentials, `s + kGolden` slides, rotational-XOR, and averaging over chunk coordinates. The trivial subspace `u1 = u2 = 0` has 3-collisions at reduced widths `n = 10, 12, 14`.
+- Lean notes: `Fintype (BitVec n)` is unavailable from `Definition`; use `bvUniv`. Constant flips are `xorConstInto true`. Import `SeedSpace` rather than re-proving the 2-adic lemmas. Do not `decide` large circuits. Keep `2^58` sealed under `simp` when computing `digitWidth`.
