@@ -82,11 +82,11 @@ def decorationSel (j : Fin 64) : Fin (64 + digitWidth [2 ^ 59]) :=
 def decorationWiring : LUTCircuit (64 + digitWidth [2 ^ 59]) 64 :=
   Cslib.Circuits.Circuit.wiring _ decorationSel
 
-theorem decorationWiring_eval (o : u64) (g : Fin [2 ^ 59].prod) (j : Nat) (hj : j < 64) :
-    decorationWiring.eval affineLUTInterp (inputWires [2 ^ 59] o g) ⟨j, hj⟩ =
-      if j < 5 then o.getLsbD j else g.val.testBit (j - 5) := by
+theorem decorationWiring_eval (o : u64) (g : Fin [2 ^ 59].prod) (i : Fin 64) :
+    decorationWiring.eval affineLUTInterp (inputWires [2 ^ 59] o g) i =
+      if i.val < 5 then o.getLsbD i.val else g.val.testBit (i.val - 5) := by
   rw [decorationWiring, Cslib.Circuits.Circuit.eval_wiring, Function.comp_apply]
-  by_cases h : j < 5
+  by_cases h : i.val < 5
   · simp only [decorationSel, h, ↓reduceIte]
     exact Fin.append_left _ _ _
   · simp only [decorationSel, h, ↓reduceIte]
@@ -95,8 +95,6 @@ theorem decorationWiring_eval (o : u64) (g : Fin [2 ^ 59].prod) (j : Nat) (hj : 
 public theorem decorationCandidate_concreteUFast (chunkX chunkZ : u64) :
     ConcreteUFast u64 65536 (2 ^ 59) 64
       (fun o (g : Fin (2 ^ 59)) => decorationCandidate chunkX chunkZ o g.val) := by
-  have hidx : ∀ j (hj : j < 64), ((⟨j, hj⟩ : Fin 64) = 4) ↔ j = 4 := by
-    intro j hj; simp [Fin.ext_iff]
   let c := chunkX.getLsbD 0 ^^ chunkZ.getLsbD 0
   refine ⟨[2 ^ 59], by simp, ⟨(xorConstInto c (4 : Fin 64)).comp decorationWiring⟩, ?_,
     fun o g => ?_⟩
@@ -111,11 +109,11 @@ public theorem decorationCandidate_concreteUFast (chunkX chunkZ : u64) :
     simp only [AffineLUTSpec.eval, getLsbD_bvOfFn, hj, dite_true]
     rw [decorationCandidate_getLsbD _ _ _ _ j hj, Fin.val_cast,
       Cslib.Circuits.Circuit.eval_comp, eval_xorConstInto, Function.update_apply]
-    simp only [hidx j hj]
     by_cases hj4 : j = 4
     · subst hj4
-      have h4 : (4 : Fin 64) = ⟨4, by norm_num⟩ := rfl
-      rw [h4, decorationWiring_eval]
+      -- After substituting `j = 4`, the updated wire is index `4`, whose wiring bit is `o[4]`.
+      rw [decorationWiring_eval]
       simp [c, Bool.xor_comm]
-    · simp only [hj4, ↓reduceIte, decorationWiring_eval]
-      by_cases h : j < 5 <;> simp [h]
+    · have hi4 : (⟨j, hj⟩ : Fin 64) ≠ 4 := fun h => hj4 (congrArg Fin.val h)
+      simp only [hi4, ↓reduceIte, decorationWiring_eval]
+      by_cases h : j < 5 <;> simp [h, hj4]
