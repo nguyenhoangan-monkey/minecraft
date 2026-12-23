@@ -72,16 +72,15 @@ theorem decorationWiring_eval (o : u64) (g : Fin [2 ^ 59].prod) (i : Fin 64) :
     rw [inputWires_natAdd, digitBits_singleton]
 
 public theorem decorationCandidate_concreteUFast (chunkX chunkZ : u64) :
-    ConcreteUFast u64 65536 (2 ^ 59) 64
+    ConcreteUFast u64 2 (2 ^ 59) 64
       (fun o (g : Fin (2 ^ 59)) => decorationCandidate chunkX chunkZ o g.val) := by
   let mask : u64 := (16 : u64) * chunkX + (16 : u64) * chunkZ
   refine ⟨[2 ^ 59], by simp, ⟨(xorConstInto (mask.getLsbD 4) (4 : Fin 64)).comp decorationWiring⟩,
     ?_, fun o g => ?_⟩
   · show ((xorConstInto (mask.getLsbD 4) (4 : Fin 64)).comp decorationWiring).program.cost
-      affineLUTCost ≤ 65536
+      affineLUTCost ≤ 2
     rw [Cslib.Circuits.Circuit.cost_comp, decorationWiring, Cslib.Circuits.Circuit.cost_wiring,
       cost_xorConstInto]
-    omega
   · apply BitVec.eq_of_getLsbD_eq
     intro j hj
     simp only [AffineLUTSpec.eval, getLsbD_bvOfFn, hj, ↓reduceDIte, Fin.val_cast,
@@ -324,13 +323,13 @@ public def decorationAlmostInversion (chunkX chunkZ : u64) :
     exact decorationCandidate_world w chunkX chunkZ
 
 public theorem decorationAlmostInversion_concreteUFast (chunkX chunkZ : u64) :
-    ConcreteUFast u64 65536 (2 ^ 59 - 1) 64 (decorationAlmostInversion chunkX chunkZ).reconstruct := by
+    ConcreteUFast u64 32576 (2 ^ 59 - 1) 64 (decorationAlmostInversion chunkX chunkZ).reconstruct := by
   let tables : Fin 64 → BitVec (2 ^ 7) := fun k =>
     lutTableOf fun y => outBit chunkX chunkZ k.val y
   have htables : ∀ k y, (tables k).getLsbD (bitsToNat y) = outBit chunkX chunkZ k.val y :=
     fun k => getLsbD_lutTableOf _
   refine ⟨[2 ^ 59 - 1], by simp, ⟨lutLayer 64 lutInputs tables⟩, ?_, fun o g => ?_⟩
-  · show (lutLayer 64 lutInputs tables).program.cost affineLUTCost ≤ 65536
+  · show (lutLayer 64 lutInputs tables).program.cost affineLUTCost ≤ 32576
     have := cost_lutLayer_le 64 lutInputs tables
     omega
   · apply BitVec.eq_of_getLsbD_eq

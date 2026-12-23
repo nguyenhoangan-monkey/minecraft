@@ -149,6 +149,11 @@ theorem lutCost_add_three_le {w : ℕ} (t : BitVec (2 ^ w)) : lutCost t + 3 ≤ 
     rw [lutCost.eq_2, hpow]
     split_ifs <;> grind
 
+/-- A `w`-input LUT costs at most `2^(w+2) - 3` gates. For seven inputs this is 509. -/
+theorem lutCost_le {w : ℕ} (t : BitVec (2 ^ w)) : lutCost t ≤ 2 ^ (w + 2) - 3 := by
+  have := lutCost_add_three_le t
+  omega
+
 theorem getLsbD_bitsToNat_succ {w : Nat} (t : BitVec (2 ^ (w + 1))) (x : Fin (w + 1) → Bool) :
     t.getLsbD (bitsToNat x) =
       if x (Fin.last w) then (lutHi t).getLsbD (bitsToNat (Fin.init x))
@@ -451,16 +456,20 @@ lemma cost_lutGate {n w : Nat} (sel : Fin w → Fin n) (T : BitVec (2 ^ w)) :
     (lutGate sel T).program.cost affineLUTCost = lutCost T := by
   simp [lutGate, affineLUTCost]
 
+/--
+Each table in a layer costs at most `2^(w+2) - 3` gates, so `k` tables cost at most
+`k * (2^(w+2) - 3)`.
+-/
 public theorem cost_lutLayer_le {n w : Nat} :
     ∀ (k : Nat) (sel : Fin k → Fin w → Fin n) (T : Fin k → BitVec (2 ^ w)),
-      (lutLayer k sel T).program.cost affineLUTCost ≤ k * 2 ^ (w + 2)
+      (lutLayer k sel T).program.cost affineLUTCost ≤ k * (2 ^ (w + 2) - 3)
   | 0, _, _ => by
     rw [lutLayer, Cslib.Circuits.Circuit.cost_wiring]
     omega
   | k + 1, sel, T => by
     rw [lutLayer, Cslib.Circuits.Circuit.cost_append, cost_lutGate, Nat.succ_mul]
     have := cost_lutLayer_le k (fun j => sel j.castSucc) fun j => T j.castSucc
-    have := lutCost_add_three_le (T (Fin.last k))
+    have := lutCost_le (T (Fin.last k))
     omega
 
 
