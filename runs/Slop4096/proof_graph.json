@@ -48,8 +48,8 @@
       "search_metadata": {
         "live_heuristic_cost": 5.0,
         "live_success_probability": 0.7,
-        "processing": true,
-        "dispatch_count": 3,
+        "processing": false,
+        "dispatch_count": 4,
         "informal_dispatches": 1,
         "phase": "review",
         "last_action": "decomposed",
@@ -57,8 +57,7 @@
         "last_error": "",
         "decomp_attempts": 1,
         "decomposition_failed": false,
-        "infra_failures": 0,
-        "claim_timestamp": 1798025174.874149
+        "infra_failures": 0
       }
     },
     "mixed_parity_high59_unranker": {
