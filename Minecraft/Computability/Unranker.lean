@@ -291,9 +291,13 @@ lemma eval_updateWire {g : Nat} (k : Fin m)
 @[expose] public def xorInto (i k : Fin m) : LUTCircuit m m :=
   updateWire k (.gate .empty ⟨.gate .xor, pairWires (.input i) (.input k)⟩)
 
-@[expose] public def notInto (k : Fin m) : LUTCircuit m m :=
+/--
+XOR the constant bit `b` into wire `k`: the new value of that wire is `b ^^ x k`.
+When `b` is false the wire is unchanged; when `b` is true the wire is flipped.
+-/
+@[expose] public def xorConstInto (b : Bool) (k : Fin m) : LUTCircuit m m :=
   updateWire k
-    (.gate (.gate .empty ⟨.gate (.const true), Fin.elim0⟩)
+    (.gate (.gate .empty ⟨.gate (.const b), Fin.elim0⟩)
       ⟨.gate .xor, pairWires (.gate 0) (.input k)⟩)
 
 @[expose] public def andXorInto (i j k : Fin m) : LUTCircuit m m :=
@@ -306,12 +310,10 @@ theorem eval_xorInto (i k : Fin m) (x : Fin m → Bool) :
   rw [xorInto, eval_updateWire]
   rfl
 
-public theorem eval_notInto (k : Fin m) (x : Fin m → Bool) :
-    (notInto k).eval affineLUTInterp x = Function.update x k (!x k) := by
-  rw [notInto, eval_updateWire]
-  congr 1
-  show (true ^^ x k) = !x k
-  simp
+public theorem eval_xorConstInto (b : Bool) (k : Fin m) (x : Fin m → Bool) :
+    (xorConstInto b k).eval affineLUTInterp x = Function.update x k (b ^^ x k) := by
+  rw [xorConstInto, eval_updateWire]
+  rfl
 
 public theorem eval_andXorInto (i j k : Fin m) (x : Fin m → Bool) :
     (andXorInto i j k).eval affineLUTInterp x = Function.update x k ((x i && x j) ^^ x k) := by

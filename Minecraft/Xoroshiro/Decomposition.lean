@@ -242,7 +242,7 @@ lemma gf2Dot_effMask (st : ShearStep) (out : TwoOutputs) (v : GuessBits) :
   (maskTerms st.form.obsMask).map obsWire ++ (maskTerms st.form.guessMask).map guessWire
 
 @[expose] public def affineCircuit (st : ShearStep) : LUTCircuit 168 168 :=
-  if st.form.const then (notInto (guessWire st.p)).comp (xorList st.terms (guessWire st.p))
+  if st.form.const then (xorConstInto true (guessWire st.p)).comp (xorList st.terms (guessWire st.p))
   else xorList st.terms (guessWire st.p)
 
 @[expose] public def circuit (st : ShearStep) : LUTCircuit 168 168 :=
@@ -275,8 +275,8 @@ lemma eval_affineCircuit (st : ShearStep) (out : TwoOutputs) (v : GuessBits) :
     st.form.eval_zeroGuess out
   unfold affineCircuit
   split_ifs with hc
-  · rw [Cslib.Circuits.Circuit.eval_comp, hx, eval_notInto]
-    simp only [Function.update_self, Function.update_idem, stateWires_guess, hpar, ← Bool.xor_true]
+  · rw [Cslib.Circuits.Circuit.eval_comp, hx, eval_xorConstInto]
+    simp only [Function.update_self, Function.update_idem, stateWires_guess, hpar]
     rw [hoff, hc]
     congr 1
     ac_rfl

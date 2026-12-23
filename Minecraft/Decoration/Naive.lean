@@ -97,32 +97,25 @@ public theorem decorationCandidate_concreteUFast (chunkX chunkZ : u64) :
       (fun o (g : Fin (2 ^ 59)) => decorationCandidate chunkX chunkZ o g.val) := by
   have hidx : ∀ j (hj : j < 64), ((⟨j, hj⟩ : Fin 64) = 4) ↔ j = 4 := by
     intro j hj; simp [Fin.ext_iff]
-  by_cases hc : (chunkX.getLsbD 0 ^^ chunkZ.getLsbD 0) = true
-  · refine ⟨[2 ^ 59], by simp, ⟨(notInto (4 : Fin 64)).comp decorationWiring⟩, ?_,
-      fun o g => ?_⟩
-    · show ((notInto (4 : Fin 64)).comp decorationWiring).program.cost affineLUTCost ≤ 65536
-      rw [Cslib.Circuits.Circuit.cost_comp, decorationWiring, Cslib.Circuits.Circuit.cost_wiring]
-      decide
-    · apply BitVec.eq_of_getLsbD_eq
-      intro j hj
-      simp only [AffineLUTSpec.eval, getLsbD_bvOfFn, hj, dite_true]
-      rw [decorationCandidate_getLsbD _ _ _ _ j hj, Fin.val_cast, hc,
-        Cslib.Circuits.Circuit.eval_comp, eval_notInto, Function.update_apply]
-      simp only [hidx j hj]
-      by_cases hj4 : j = 4
-      · subst hj4
-        have h4 : (4 : Fin 64) = ⟨4, by norm_num⟩ := rfl
-        rw [h4, decorationWiring_eval]
-        simp
-      · simp only [hj4, ↓reduceIte, decorationWiring_eval]
-        by_cases h : j < 5 <;> simp [h]
-  · refine ⟨[2 ^ 59], by simp, ⟨decorationWiring⟩, ?_, fun o g => ?_⟩
-    · show decorationWiring.program.cost affineLUTCost ≤ 65536
-      rw [decorationWiring, Cslib.Circuits.Circuit.cost_wiring]
-      omega
-    · apply BitVec.eq_of_getLsbD_eq
-      intro j hj
-      simp only [AffineLUTSpec.eval, getLsbD_bvOfFn, hj, dite_true]
-      simp only [Bool.not_eq_true] at hc
-      rw [decorationCandidate_getLsbD _ _ _ _ j hj, Fin.val_cast, hc, decorationWiring_eval]
+  let c := chunkX.getLsbD 0 ^^ chunkZ.getLsbD 0
+  refine ⟨[2 ^ 59], by simp, ⟨(xorConstInto c (4 : Fin 64)).comp decorationWiring⟩, ?_,
+    fun o g => ?_⟩
+  · show ((xorConstInto c (4 : Fin 64)).comp decorationWiring).program.cost affineLUTCost ≤ 65536
+    rw [Cslib.Circuits.Circuit.cost_comp, decorationWiring, Cslib.Circuits.Circuit.cost_wiring]
+    -- `xorConstInto` always emits a `const` gate and an `xor` gate, so the cost is 2
+    -- whether `c` is true or false.
+    change (xorConstInto c (4 : Fin 64)).program.cost affineLUTCost + 0 ≤ 65536
+    simp [xorConstInto, updateWire, affineLUTCost]
+  · apply BitVec.eq_of_getLsbD_eq
+    intro j hj
+    simp only [AffineLUTSpec.eval, getLsbD_bvOfFn, hj, dite_true]
+    rw [decorationCandidate_getLsbD _ _ _ _ j hj, Fin.val_cast,
+      Cslib.Circuits.Circuit.eval_comp, eval_xorConstInto, Function.update_apply]
+    simp only [hidx j hj]
+    by_cases hj4 : j = 4
+    · subst hj4
+      have h4 : (4 : Fin 64) = ⟨4, by norm_num⟩ := rfl
+      rw [h4, decorationWiring_eval]
+      simp [c, Bool.xor_comm]
+    · simp only [hj4, ↓reduceIte, decorationWiring_eval]
       by_cases h : j < 5 <;> simp [h]
