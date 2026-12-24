@@ -1,27 +1,15 @@
 module
 
+public import Batteries.Data.BitVec.Lemmas
+
 variable {nRows nCols : Nat}
 
-@[expose] public def bvOfFn {n : Nat} (f : Fin n → Bool) : BitVec n :=
-  (BitVec.ofBoolListLE (List.ofFn f)).cast List.length_ofFn
-
-@[simp] public theorem getLsbD_bvOfFn {n : Nat} (f : Fin n → Bool) (i : Nat) :
-    (bvOfFn f).getLsbD i = if h : i < n then f ⟨i, h⟩ else false := by
-  simp only [bvOfFn, BitVec.getLsbD_cast, BitVec.getLsbD_ofBoolListLE,
-    List.getD_eq_getElem?_getD, List.getElem?_ofFn]
-  by_cases h : i < n <;> simp [h]
-
-public theorem getElem_bvOfFn {n : Nat} (f : Fin n → Bool) (i : Nat) (hi : i < n) :
-    (bvOfFn f)[i] = f ⟨i, hi⟩ := by
-  rw [← BitVec.getLsbD_eq_getElem, getLsbD_bvOfFn]
-  simp [hi]
-
 /-- Bits `0, 1, …` of `d` assemble back into `d`, provided `d` fits in `n` bits. -/
-public theorem toNat_bvOfFn_eq {n d : Nat} (f : Fin n → Bool) (hf : ∀ i, f i = d.testBit i.val)
-    (hd : d < 2 ^ n) : (bvOfFn f).toNat = d := by
-  have hb : bvOfFn f = BitVec.ofNat n d := by
+public theorem toNat_ofFnLE_eq {n d : Nat} (f : Fin n → Bool) (hf : ∀ i, f i = d.testBit i.val)
+    (hd : d < 2 ^ n) : (BitVec.ofFnLE f).toNat = d := by
+  have hb : BitVec.ofFnLE f = BitVec.ofNat n d := by
     refine BitVec.eq_of_getLsbD_eq fun i hi => ?_
-    simp only [getLsbD_bvOfFn, hi, ↓reduceDIte, hf, BitVec.getLsbD_ofNat, decide_true,
+    simp only [BitVec.getLsbD_ofFnLE, hi, ↓reduceDIte, hf, BitVec.getLsbD_ofNat, decide_true,
       Bool.true_and]
   rw [hb, BitVec.toNat_ofNat, Nat.mod_eq_of_lt hd]
 
@@ -184,7 +172,7 @@ def Circuit.evalState
 
 public def packTrace (trace : Fin nRows → Bool)
     (rs : List (Fin nRows)) : BitVec rs.length :=
-  bvOfFn fun i => trace rs[i]
+  BitVec.ofFnLE fun i => trace rs[i]
 
 public def Circuit.evalBool
     (sys : ArxGf2System nRows nCols) (c : Circuit nRows)
@@ -196,12 +184,12 @@ public def Circuit.evalBool
 theorem packTrace_agree (f g : Fin nRows → Bool) (rs : List (Fin nRows))
     (h : ∀ r ∈ rs, f r = g r) :
     packTrace f rs = packTrace g rs :=
-  congrArg bvOfFn (funext fun i => h _ (List.getElem_mem i.isLt))
+  congrArg BitVec.ofFnLE (funext fun i => h _ (List.getElem_mem i.isLt))
 
 public theorem getLsbD_packTrace (trace : Fin nRows → Bool)
     (rs : List (Fin nRows)) (j : Nat) (hj : j < rs.length) :
     (packTrace trace rs).getLsbD j = trace rs[j] := by
-  rw [packTrace, getLsbD_bvOfFn]
+  rw [packTrace, BitVec.getLsbD_ofFnLE]
   simp [hj]
 
 @[expose] public def maskOfList (n : Nat) : List (Fin n) → BitVec n
@@ -353,4 +341,6 @@ public theorem Circuit.check_sound
   have ha2 := loadBitsGo_agrees trace (packTrace trace c.guesses).getLsbD
     c.guesses 0 _ _ ha1 fun j hj => by simpa using getLsbD_packTrace trace c.guesses j hj
   have ha3 := checkSteps_agrees sys basis hcarries c.steps _ _ k3 ha2 h3
+  -- Unfold `evalBool` first; otherwise unification unfolds the bit-vector fold in `packTrace`.
+  rw [Circuit.evalBool]
   exact packTrace_agree _ trace sys.targets fun r hr => ha3 r (htargets r hr)

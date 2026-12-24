@@ -75,7 +75,7 @@ public abbrev gf2Sig : Signature where
   | .xor, x => x 0 ^^ x 1
   | .and, x => x 0 && x 1
 
-public def bitsToNat : {w : Nat} → (Fin w → Bool) → Nat
+@[expose] public def bitsToNat : {w : Nat} → (Fin w → Bool) → Nat
   | 0, _ => 0
   | w + 1, x => bitsToNat (Fin.init x) + 2 ^ w * (x (Fin.last w)).toNat
 
@@ -119,10 +119,10 @@ public abbrev Gf2Circuit (n m : Nat) := Cslib.Circuits.Circuit gf2Sig n m
 public abbrev LUTCircuit (n m : Nat) := Cslib.Circuits.Circuit affineLUTSig n m
 
 
-public def lutLo {w : Nat} (t : BitVec (2 ^ (w + 1))) : BitVec (2 ^ w) :=
+@[expose] public def lutLo {w : Nat} (t : BitVec (2 ^ (w + 1))) : BitVec (2 ^ w) :=
   t.extractLsb' 0 (2 ^ w)
 
-public def lutHi {w : Nat} (t : BitVec (2 ^ (w + 1))) : BitVec (2 ^ w) :=
+@[expose] public def lutHi {w : Nat} (t : BitVec (2 ^ (w + 1))) : BitVec (2 ^ w) :=
   t.extractLsb' (2 ^ w) (2 ^ w)
 
 def evalLut {w n : Nat} (t : BitVec (2 ^ w)) (select : Fin w → Fin n)
@@ -470,6 +470,180 @@ public theorem cost_lutLayer_le {n w : Nat} :
     have := lutCost_le (T (Fin.last k))
     omega
 
+public lemma sum_map_finRange_succ {k : Nat} (f : Fin (k + 1) → Nat) :
+    ((List.finRange (k + 1)).map f).sum =
+      ((List.finRange k).map fun j => f j.castSucc).sum + f (Fin.last k) := by
+  rw [List.finRange_succ_last, List.map_append, List.map_map, List.sum_append]
+  simp [Function.comp_def]
+
+/--
+The cost of a lookup-table layer is exactly the sum of the `lutCost` of its tables.
+The uniform bound `cost_lutLayer_le` replaces every table by the worst-case
+`2^(w+2) - 3`; this identity keeps the actual table costs.
+-/
+public theorem cost_lutLayer_eq {n w : Nat} :
+    ∀ (k : Nat) (sel : Fin k → Fin w → Fin n) (T : Fin k → BitVec (2 ^ w)),
+      (lutLayer k sel T).program.cost affineLUTCost =
+        ((List.finRange k).map fun j => lutCost (T j)).sum
+  | 0, _, _ => by
+    rw [lutLayer, Cslib.Circuits.Circuit.cost_wiring]
+    simp
+  | k + 1, sel, T => by
+    rw [lutLayer, Cslib.Circuits.Circuit.cost_append, cost_lutGate, cost_lutLayer_eq,
+      sum_map_finRange_succ]
+
+lemma bitsToNat_testBit : ∀ {w : Nat} (i : Nat), i < 2 ^ w →
+    bitsToNat (fun a : Fin w => i.testBit a.val) = i
+  | 0, i, hi => by
+    have : i = 0 := by
+      have : i < 1 := by simpa using hi
+      omega
+    simp [bitsToNat, this]
+  | w + 1, i, hi => by
+    have hmod : i % 2 ^ w < 2 ^ w := Nat.mod_lt _ (Nat.two_pow_pos w)
+    have hdiv2 : i / 2 ^ w < 2 :=
+      Nat.div_lt_of_lt_mul (by simpa [Nat.pow_succ, Nat.mul_comm] using hi)
+    have hinit :
+        bitsToNat (Fin.init fun a : Fin (w + 1) => i.testBit a.val) = i % 2 ^ w := by
+      have hfun : Fin.init (fun a : Fin (w + 1) => i.testBit a.val) =
+          fun a : Fin w => (i % 2 ^ w).testBit a.val := by
+        funext a
+        simp [Fin.init, Nat.testBit_mod_two_pow, a.isLt]
+      rw [hfun, bitsToNat_testBit _ hmod]
+    have hlast : ((fun a : Fin (w + 1) => i.testBit a.val) (Fin.last w)).toNat = i / 2 ^ w := by
+      change (i.testBit w).toNat = i / 2 ^ w
+      have hcases : i / 2 ^ w = 0 ∨ i / 2 ^ w = 1 :=
+        Nat.le_one_iff_eq_zero_or_eq_one.mp (Nat.le_of_lt_succ hdiv2)
+      have hbit : i.testBit w = decide (i / 2 ^ w = 1) := by
+        rw [Nat.testBit, Nat.shiftRight_eq_div_pow]
+        rcases hcases with h | h <;> simp [h]
+      rw [hbit]
+      rcases hcases with h | h <;> simp [h]
+    rw [bitsToNat, hinit, hlast, Nat.mod_add_div]
+
+lemma eq_of_getLsbD_bitsToNat {w : Nat} {t u : BitVec (2 ^ w)}
+    (h : ∀ x : Fin w → Bool, t.getLsbD (bitsToNat x) = u.getLsbD (bitsToNat x)) : t = u := by
+  apply BitVec.eq_of_getLsbD_eq
+  intro i hi
+  have hx := h fun a : Fin w => i.testBit a.val
+  rwa [bitsToNat_testBit i hi] at hx
+
+lemma bitsToNat_snoc {w : Nat} (x : Fin w → Bool) (b : Bool) :
+    bitsToNat (Fin.snoc (α := fun _ => Bool) x b) =
+      bitsToNat x + 2 ^ w * b.toNat := by
+  simp [bitsToNat, Fin.init_snoc, Fin.snoc_last]
+
+lemma getLsbD_lutLo_bitsToNat {w : Nat} (t : BitVec (2 ^ (w + 1))) (x : Fin w → Bool) :
+    (lutLo t).getLsbD (bitsToNat x) =
+      t.getLsbD (bitsToNat (Fin.snoc (α := fun _ => Bool) x false)) := by
+  have h := getLsbD_bitsToNat_succ t (Fin.snoc (α := fun _ => Bool) x false)
+  simpa [Fin.snoc_last, Fin.init_snoc, bitsToNat_snoc] using h.symm
+
+lemma getLsbD_lutHi_bitsToNat {w : Nat} (t : BitVec (2 ^ (w + 1))) (x : Fin w → Bool) :
+    (lutHi t).getLsbD (bitsToNat x) =
+      t.getLsbD (bitsToNat (Fin.snoc (α := fun _ => Bool) x true)) := by
+  have h := getLsbD_bitsToNat_succ t (Fin.snoc (α := fun _ => Bool) x true)
+  simpa [Fin.snoc_last, Fin.init_snoc, bitsToNat_snoc] using h.symm
+
+lemma lutCost_allOnes : ∀ w : Nat, lutCost (BitVec.allOnes (2 ^ w)) = 1
+  | 0 => by simp [lutCost.eq_1]
+  | w + 1 => by
+    have hlo : lutLo (BitVec.allOnes (2 ^ (w + 1))) = BitVec.allOnes (2 ^ w) := by
+      apply BitVec.eq_of_getLsbD_eq
+      intro i hi
+      have hi' : i < 2 ^ (w + 1) :=
+        Nat.lt_trans hi (Nat.pow_lt_pow_right (by decide) (Nat.lt_succ_self w))
+      simp [lutLo, hi, hi']
+    have hhi : lutHi (BitVec.allOnes (2 ^ (w + 1))) = BitVec.allOnes (2 ^ w) := by
+      apply BitVec.eq_of_getLsbD_eq
+      intro i hi
+      have hlt : 2 ^ w + i < 2 ^ (w + 1) := by
+        rw [Nat.pow_succ]
+        omega
+      simp [lutHi, hi, hlt]
+    rw [lutCost.eq_2, hlo, hhi]
+    simp [lutCost_allOnes w]
+
+/--
+A table that simply copies one input bit is free: the Shannon expansion never
+branches, and the remaining 1-input table is the identity, which `lutCost` scores as 0.
+-/
+public theorem lutCost_eq_zero_of_proj {w : Nat} (t : BitVec (2 ^ w)) (i : Fin w)
+    (ht : ∀ x : Fin w → Bool, t.getLsbD (bitsToNat x) = x i) : lutCost t = 0 := by
+  induction w with
+  | zero => exact i.elim0
+  | succ w ih =>
+    rw [lutCost.eq_2]
+    by_cases hi : i = Fin.last w
+    · subst hi
+      have hlo : lutLo t = 0 := by
+        apply eq_of_getLsbD_bitsToNat
+        intro x
+        rw [getLsbD_lutLo_bitsToNat, ht]
+        simp [Fin.snoc_last]
+      have hhi : lutHi t = BitVec.allOnes _ := by
+        apply eq_of_getLsbD_bitsToNat
+        intro x
+        rw [getLsbD_lutHi_bitsToNat, ht]
+        simp [Fin.snoc_last, bitsToNat_lt x]
+      simp [hlo, hhi]
+    · have hne : i.val ≠ w := fun h => hi (Fin.eq_of_val_eq h)
+      have hlt : i.val < w := Nat.lt_of_le_of_ne (Nat.le_of_lt_succ i.isLt) hne
+      let j : Fin w := ⟨i.val, hlt⟩
+      have ij : i = Fin.castSucc j := Fin.eq_of_val_eq rfl
+      have hlo : ∀ x, (lutLo t).getLsbD (bitsToNat x) = x j := by
+        intro x
+        rw [getLsbD_lutLo_bitsToNat, ht, ij, Fin.snoc_castSucc]
+      have hhi : ∀ x, (lutHi t).getLsbD (bitsToNat x) = x j := by
+        intro x
+        rw [getLsbD_lutHi_bitsToNat, ht, ij, Fin.snoc_castSucc]
+      have heq : lutLo t = lutHi t :=
+        eq_of_getLsbD_bitsToNat fun x => (hlo x).trans (hhi x).symm
+      simp [← heq]
+      exact ih (lutLo t) j hlo
+
+/--
+A table that copies the complement of one input bit costs 2. After the unused
+inputs are stripped away, the remaining table is Boolean negation, which the
+LUT compiler realises with two gates.
+-/
+public theorem lutCost_eq_two_of_not_proj {w : Nat} (t : BitVec (2 ^ w)) (i : Fin w)
+    (ht : ∀ x : Fin w → Bool, t.getLsbD (bitsToNat x) = !x i) : lutCost t = 2 := by
+  induction w with
+  | zero => exact i.elim0
+  | succ w ih =>
+    rw [lutCost.eq_2]
+    by_cases hi : i = Fin.last w
+    · subst hi
+      have hlo : lutLo t = BitVec.allOnes _ := by
+        apply eq_of_getLsbD_bitsToNat
+        intro x
+        rw [getLsbD_lutLo_bitsToNat, ht]
+        simp [Fin.snoc_last, bitsToNat_lt x]
+      have hhi : lutHi t = 0 := by
+        apply eq_of_getLsbD_bitsToNat
+        intro x
+        rw [getLsbD_lutHi_bitsToNat, ht]
+        simp [Fin.snoc_last]
+      have hxor : lutHi t = ~~~lutLo t := by
+        rw [hlo, hhi]
+        simp
+      simp [hxor, hlo, lutCost_allOnes]
+    · have hne : i.val ≠ w := fun h => hi (Fin.eq_of_val_eq h)
+      have hlt : i.val < w := Nat.lt_of_le_of_ne (Nat.le_of_lt_succ i.isLt) hne
+      let j : Fin w := ⟨i.val, hlt⟩
+      have ij : i = Fin.castSucc j := Fin.eq_of_val_eq rfl
+      have hlo : ∀ x, (lutLo t).getLsbD (bitsToNat x) = !x j := by
+        intro x
+        rw [getLsbD_lutLo_bitsToNat, ht, ij, Fin.snoc_castSucc]
+      have hhi : ∀ x, (lutHi t).getLsbD (bitsToNat x) = !x j := by
+        intro x
+        rw [getLsbD_lutHi_bitsToNat, ht, ij, Fin.snoc_castSucc]
+      have heq : lutLo t = lutHi t :=
+        eq_of_getLsbD_bitsToNat fun x => (hlo x).trans (hhi x).symm
+      simp [← heq]
+      exact ih (lutLo t) j hlo
+
 
 public class RawBits (α : Type) (width : outParam Nat) where
   toBits : α → BitVec width
@@ -507,7 +681,7 @@ public theorem append_val_ge {m n : Nat} {α : Type} (u : Fin m → α) (v : Fin
 
 @[expose] public def DigitsFit : (rs : List Nat) → (Fin (digitWidth rs) → Bool) → Prop
   | [], _ => True
-  | r :: rs, t => (bvOfFn fun i : Fin (Nat.clog 2 r) => t (Fin.castAdd _ i)).toNat < r ∧
+  | r :: rs, t => (BitVec.ofFnLE fun i : Fin (Nat.clog 2 r) => t (Fin.castAdd _ i)).toNat < r ∧
       DigitsFit rs fun j => t (Fin.natAdd _ j)
 
 public theorem exists_digitBits_eq :
@@ -515,7 +689,7 @@ public theorem exists_digitBits_eq :
   | [], t, _ => ⟨⟨0, Nat.one_pos⟩, funext fun l => l.elim0⟩
   | r :: rs, t, ⟨hx, hrest⟩ => by
     obtain ⟨g', hg'⟩ := exists_digitBits_eq rs _ hrest
-    set x := (bvOfFn fun i : Fin (Nat.clog 2 r) => t (Fin.castAdd _ i)).toNat with hxdef
+    set x := (BitVec.ofFnLE fun i : Fin (Nat.clog 2 r) => t (Fin.castAdd _ i)).toNat with hxdef
     let g : Fin (r * rs.prod) := finProdFinEquiv (⟨x, hx⟩, g')
     have h1 : g.val / rs.prod = x :=
       congrArg (fun p : Fin r × Fin rs.prod => p.1.val) (finProdFinEquiv.symm_apply_apply (⟨x, hx⟩, g'))
@@ -524,18 +698,18 @@ public theorem exists_digitBits_eq :
     refine ⟨g, funext fun l => ?_⟩
     refine Fin.addCases (fun i => ?_) (fun j => ?_) l
     · refine (digitBits_cons_castAdd r rs g i).trans ?_
-      rw [h1, hxdef, BitVec.testBit_toNat, getLsbD_bvOfFn]
+      rw [h1, hxdef, BitVec.testBit_toNat, BitVec.getLsbD_ofFnLE]
       simp
     · refine (digitBits_cons_natAdd r rs g j).trans ?_
       rw [h2, hg']
 
 public theorem digitFit_three (f : Fin (Nat.clog 2 3) → Bool)
-    (h : (!(f ⟨0, by decide⟩ && f ⟨1, by decide⟩)) = true) : (bvOfFn f).toNat < 3 := by
+    (h : (!(f ⟨0, by decide⟩ && f ⟨1, by decide⟩)) = true) : (BitVec.ofFnLE f).toNat < 3 := by
   revert f; decide
 
 public theorem digitFit_seven (f : Fin (Nat.clog 2 7) → Bool)
     (h : (!(f ⟨0, by decide⟩ && f ⟨1, by decide⟩ && f ⟨2, by decide⟩)) = true) :
-    (bvOfFn f).toNat < 7 := by
+    (BitVec.ofFnLE f).toNat < 7 := by
   revert f; decide
 
 @[expose] public def filterList {n : Nat} (p : BitVec n → Bool) : List (BitVec n) :=
@@ -593,14 +767,14 @@ variable {Obs : Type} {w : Nat} [RawBits Obs w] {rs : List Nat} {k : Nat}
   s.circuit.program.cost affineLUTCost
 
 @[expose] public def eval (s : AffineLUTSpec Obs rs k) (o : Obs) (g : Fin rs.prod) : BitVec k :=
-  bvOfFn (s.circuit.eval affineLUTInterp (inputWires rs o g))
+  BitVec.ofFnLE (s.circuit.eval affineLUTInterp (inputWires rs o g))
 
 end AffineLUTSpec
 
 @[expose] public def Gf2Fast (Obs : Type) {w : Nat} [RawBits Obs w] (G : Nat) :
     UnrankerClass Obs :=
   fun N k f => ∃ (rs : List Nat) (h : rs.prod = N) (c : Gf2Circuit (w + digitWidth rs) k),
-    c.size ≤ G ∧ ∀ o g, bvOfFn (c.eval gf2Interp (inputWires rs o g)) = f o (g.cast h)
+    c.size ≤ G ∧ ∀ o g, BitVec.ofFnLE (c.eval gf2Interp (inputWires rs o g)) = f o (g.cast h)
 
 public abbrev ConcreteUFast (Obs : Type) {w : Nat} [RawBits Obs w] (maxGates : Nat) :
     UnrankerClass Obs :=
@@ -634,7 +808,7 @@ theorem allowsRawUnrank_concreteUFast (maxGates : Nat) :
   · simp [AffineLUTSpec.gateCost, Cslib.Circuits.Circuit.wiring]
   · apply BitVec.eq_of_getLsbD_eq
     intro i hi
-    simp only [AffineLUTSpec.eval, getLsbD_bvOfFn, hi, ↓reduceDIte,
+    simp only [AffineLUTSpec.eval, BitVec.getLsbD_ofFnLE, hi, ↓reduceDIte,
       Cslib.Circuits.Circuit.eval_wiring, Function.comp_apply, inputWires_natAdd,
       digitBits_singleton]
     rfl
@@ -752,3 +926,4 @@ public theorem haveToGuessXTimes_of_verifiedUnranker (model : traceBitModel sys 
     (hfast : UFast N k U.unrank) :
     HaveToGuessXTimes f (PrunedCircuitIRFast sys model UFast) N :=
   haveToGuessXTimes_of_unrankedDecoder model circ h hk U ⟨k, circ, h, hk, U.unrank, hfast, rfl⟩
+

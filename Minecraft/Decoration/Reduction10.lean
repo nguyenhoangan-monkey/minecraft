@@ -415,7 +415,7 @@ public theorem high59Unranker_of_multAHi59 (budget : Nat)
     (hpos : 0 < rs.prod) (hN : rs.prod ≤ 2 ^ 58)
     (hcost : cA.program.cost affineLUTCost + 59 ≤ budget)
     (hcA : ∀ world : u64, ∃ g : Fin rs.prod,
-      bvOfFn (cA.eval affineLUTInterp
+      BitVec.ofFnLE (cA.eval affineLUTInterp
         (inputWires rs (decorationSeed world 1 0) g)) = multAHi59 world) :
     High59Unranker 1 0 budget := by
   refine ⟨rs, high59XorObs (Nat.le_add_right 64 _) cA, hpos, hN, ?_, ?_⟩
@@ -427,10 +427,10 @@ public theorem high59Unranker_of_multAHi59 (budget : Nat)
     intro i hi
     have hi64 : i + 5 < 64 := by omega
     have hiN : i + 5 < 64 + digitWidth rs := by omega
-    simp only [getLsbD_bvOfFn, hi, ↓reduceDIte]
+    simp only [BitVec.getLsbD_ofFnLE, hi, ↓reduceDIte]
     rw [eval_high59XorObs]
     have hca_bit := congrArg (fun v : BitVec 59 => v.getLsbD i) hg
-    simp only [getLsbD_bvOfFn, hi, ↓reduceDIte] at hca_bit
+    simp only [BitVec.getLsbD_ofFnLE, hi, ↓reduceDIte] at hca_bit
     rw [hca_bit]
     have hobs : (inputWires rs (decorationSeed world 1 0) g)
         (⟨(⟨i, hi⟩ : Fin 59).val + 5, by omega⟩ : Fin (64 + digitWidth rs)) =
@@ -458,7 +458,7 @@ public theorem multAHi59_of_high59Unranker (budget : Nat) :
       0 < rs.prod ∧ rs.prod ≤ 2 ^ 58 ∧
       cA.program.cost affineLUTCost ≤ budget + 59 ∧
       ∀ world : u64, ∃ g : Fin rs.prod,
-        bvOfFn (cA.eval affineLUTInterp
+        BitVec.ofFnLE (cA.eval affineLUTInterp
           (inputWires rs (decorationSeed world 1 0) g)) = multAHi59 world := by
   rintro ⟨rs, cHigh, hpos, hN, hcost, hc⟩
   refine ⟨rs, high59XorObs (Nat.le_add_right 64 _) cHigh, hpos, hN, ?_, ?_⟩
@@ -470,10 +470,10 @@ public theorem multAHi59_of_high59Unranker (budget : Nat) :
     intro i hi
     have hi64 : i + 5 < 64 := by omega
     have hiN : i + 5 < 64 + digitWidth rs := by omega
-    simp only [getLsbD_bvOfFn, hi, ↓reduceDIte]
+    simp only [BitVec.getLsbD_ofFnLE, hi, ↓reduceDIte]
     rw [eval_high59XorObs]
     have hc_bit := congrArg (fun v : BitVec 59 => v.getLsbD i) hg
-    simp only [getLsbD_bvOfFn, hi, ↓reduceDIte] at hc_bit
+    simp only [BitVec.getLsbD_ofFnLE, hi, ↓reduceDIte] at hc_bit
     rw [hc_bit]
     have hobs : (inputWires rs (decorationSeed world 1 0) g)
         (⟨(⟨i, hi⟩ : Fin 59).val + 5, by omega⟩ : Fin (64 + digitWidth rs)) =
@@ -583,14 +583,14 @@ all guesses `g : Fin rs.prod` is a `Finset` of cardinality at most `rs.prod`.
 public def attainableImage (rs : List Nat) (cHigh : LUTCircuit (64 + digitWidth rs) 59)
     (o : u64) : Finset (BitVec 59) :=
   Finset.image (fun g : Fin rs.prod =>
-    bvOfFn (cHigh.eval affineLUTInterp (inputWires rs o g))) Finset.univ
+    BitVec.ofFnLE (cHigh.eval affineLUTInterp (inputWires rs o g))) Finset.univ
 
 /-- The attainable image has at most `rs.prod` elements, one per guess. -/
 public theorem attainableImage_card_le (rs : List Nat)
     (cHigh : LUTCircuit (64 + digitWidth rs) 59) (o : u64) :
     (attainableImage rs cHigh o).card ≤ rs.prod := by
   have h := Finset.card_image_le (s := Finset.univ) (f := fun g : Fin rs.prod =>
-    bvOfFn (cHigh.eval affineLUTInterp (inputWires rs o g)))
+    BitVec.ofFnLE (cHigh.eval affineLUTInterp (inputWires rs o g)))
   simpa [attainableImage] using h
 
 /--
@@ -616,5 +616,5 @@ public theorem high59Unranker_fiber_subset (chunkX chunkZ : u64) (budget : Nat)
 public theorem mem_attainableImage_iff (rs : List Nat)
     (cHigh : LUTCircuit (64 + digitWidth rs) 59) (o : u64) (u : BitVec 59) :
     u ∈ attainableImage rs cHigh o ↔
-      ∃ g : Fin rs.prod, bvOfFn (cHigh.eval affineLUTInterp (inputWires rs o g)) = u := by
+      ∃ g : Fin rs.prod, BitVec.ofFnLE (cHigh.eval affineLUTInterp (inputWires rs o g)) = u := by
   simp [attainableImage]

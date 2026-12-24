@@ -713,7 +713,7 @@ public theorem no_unit_guess_unranker :
     ¬ ∃ (rs : List Nat) (cHigh : LUTCircuit (64 + digitWidth rs) 59),
       rs.prod ≤ 1 ∧
       ∀ world : u64, ∃ g : Fin rs.prod,
-        bvOfFn (cHigh.eval affineLUTInterp
+        BitVec.ofFnLE (cHigh.eval affineLUTInterp
           (inputWires rs (decorationSeed world 1 0) g)) = world.extractLsb' 5 59 := by
   rintro ⟨rs, cHigh, hN, hspec⟩
   obtain ⟨g₁, hg₁⟩ := hspec (colW1List.getD 0 0)
@@ -748,26 +748,26 @@ public theorem high59Unranker_output_parity_must_vary (budget : Nat)
     ∃ (rs : List Nat) (cHigh : LUTCircuit (64 + digitWidth rs) 59),
       0 < rs.prod ∧ rs.prod ≤ 2 ^ 58 ∧ cHigh.program.cost affineLUTCost ≤ budget ∧
       (∃ o : u64, ∃ g₁ g₂ : Fin rs.prod,
-        gf2InnerProduct m (bvOfFn (cHigh.eval affineLUTInterp (inputWires rs o g₁))) ≠
-        gf2InnerProduct m (bvOfFn (cHigh.eval affineLUTInterp (inputWires rs o g₂)))) ∧
+        gf2InnerProduct m (BitVec.ofFnLE (cHigh.eval affineLUTInterp (inputWires rs o g₁))) ≠
+        gf2InnerProduct m (BitVec.ofFnLE (cHigh.eval affineLUTInterp (inputWires rs o g₂)))) ∧
       ¬ (∃ b : u64 → Bool, ∀ o : u64, ∀ g : Fin rs.prod,
-          gf2InnerProduct m (bvOfFn (cHigh.eval affineLUTInterp (inputWires rs o g))) = b o) := by
+          gf2InnerProduct m (BitVec.ofFnLE (cHigh.eval affineLUTInterp (inputWires rs o g))) = b o) := by
   obtain ⟨rs, cHigh, hpos, hN, hcost, hspec⟩ := h
   obtain ⟨w₁, w₂, hD, wne, hpar_ne⟩ := exists_colliding_pair_diff_parity m hm
   obtain ⟨g₁, hg₁⟩ := hspec w₁
   obtain ⟨g₂, hg₂⟩ := hspec w₂
-  have hg₂' : bvOfFn (cHigh.eval affineLUTInterp
+  have hg₂' : BitVec.ofFnLE (cHigh.eval affineLUTInterp
       (inputWires rs (decorationSeed w₁ 1 0) g₂)) = w₂.extractLsb' 5 59 := by
     rw [hD]; exact hg₂
-  have hF1 : gf2InnerProduct m (bvOfFn (cHigh.eval affineLUTInterp
+  have hF1 : gf2InnerProduct m (BitVec.ofFnLE (cHigh.eval affineLUTInterp
       (inputWires rs (decorationSeed w₁ 1 0) g₁))) =
       gf2InnerProduct m (w₁.extractLsb' 5 59) := by rw [hg₁]
-  have hF2 : gf2InnerProduct m (bvOfFn (cHigh.eval affineLUTInterp
+  have hF2 : gf2InnerProduct m (BitVec.ofFnLE (cHigh.eval affineLUTInterp
       (inputWires rs (decorationSeed w₁ 1 0) g₂))) =
       gf2InnerProduct m (w₂.extractLsb' 5 59) := by rw [hg₂']
-  have hFne : gf2InnerProduct m (bvOfFn (cHigh.eval affineLUTInterp
+  have hFne : gf2InnerProduct m (BitVec.ofFnLE (cHigh.eval affineLUTInterp
       (inputWires rs (decorationSeed w₁ 1 0) g₁))) ≠
-      gf2InnerProduct m (bvOfFn (cHigh.eval affineLUTInterp
+      gf2InnerProduct m (BitVec.ofFnLE (cHigh.eval affineLUTInterp
       (inputWires rs (decorationSeed w₁ 1 0) g₂))) := by
     rw [hF1, hF2]; exact hpar_ne
   refine ⟨rs, cHigh, hpos, hN, hcost, ⟨decorationSeed w₁ 1 0, g₁, g₂, hFne⟩, ?_⟩

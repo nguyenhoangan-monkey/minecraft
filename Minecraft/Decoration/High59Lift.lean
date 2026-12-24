@@ -135,7 +135,7 @@ public theorem decoration_seed_of_high59_unranker (chunkX chunkZ : u64) {budget 
           simp only [Function.update_of_ne hne4, ite_eq_right hi4, Bool.false_xor]
     apply BitVec.eq_of_getLsbD_eq
     intro j hj
-    simp only [spec, AffineLUTSpec.eval, decorationObs, getLsbD_bvOfFn, hj, ↓reduceDIte]
+    simp only [spec, AffineLUTSpec.eval, decorationObs, BitVec.getLsbD_ofFnLE, hj, ↓reduceDIte]
     rw [hc64 j hj, hbase j hj]
     by_cases hj5 : j < 5
     · simp only [hj5, ↓reduceDIte]
@@ -150,7 +150,7 @@ public theorem decoration_seed_of_high59_unranker (chunkX chunkZ : u64) {budget 
     · have hj4 : j ≠ 4 := by omega
       simp only [hj5, hj4, ↓reduceDIte, ↓reduceIte, Bool.false_xor]
       have h' := congrArg (fun v => v.getLsbD (j - 5)) hg
-      simp only [getLsbD_bvOfFn, show j - 5 < 59 by omega, ↓reduceDIte,
+      simp only [BitVec.getLsbD_ofFnLE, show j - 5 < 59 by omega, ↓reduceDIte,
         BitVec.getLsbD_extractLsb', decide_true, Bool.true_and] at h'
       rwa [show 5 + (j - 5) = j by omega] at h'
   refine ⟨fun N decode => ConcreteUFast u64 maxGates N 64 decode, rfl, rs.prod, hpos, ?_, ?_⟩
@@ -197,7 +197,7 @@ public theorem even_even_high59_unranker (chunkX chunkZ : u64)
       (by simpa using hx) (by simpa using hz)
     apply BitVec.eq_of_getLsbD_eq
     intro i hi
-    simp only [getLsbD_bvOfFn, hi, ↓reduceDIte, BitVec.getLsbD_extractLsb', decide_true,
+    simp only [BitVec.getLsbD_ofFnLE, hi, ↓reduceDIte, BitVec.getLsbD_extractLsb', decide_true,
       Bool.true_and, cHigh, Circuit.eval_comp, eval_xorConstInto,
       Circuit.eval_wiring]
     by_cases hi0 : i = 0

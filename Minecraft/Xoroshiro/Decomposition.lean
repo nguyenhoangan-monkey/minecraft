@@ -374,18 +374,18 @@ def permOfList {n : Nat} (xs : List Nat)
   right_inv j := Fin.ext (h j).2.2.2
 
 def bvPermEquiv {n : Nat} (σ : Fin n ≃ Fin n) : BitVec n ≃ BitVec n where
-  toFun v := bvOfFn fun i => v.getLsbD (σ i).val
-  invFun v := bvOfFn fun i => v.getLsbD (σ.symm i).val
-  left_inv v := BitVec.eq_of_getLsbD_eq fun i hi => by simp [getElem_bvOfFn, hi]
-  right_inv v := BitVec.eq_of_getLsbD_eq fun i hi => by simp [getElem_bvOfFn, hi]
+  toFun v := BitVec.ofFnLE fun i => v.getLsbD (σ i).val
+  invFun v := BitVec.ofFnLE fun i => v.getLsbD (σ.symm i).val
+  left_inv v := BitVec.eq_of_getLsbD_eq fun i hi => by simp [BitVec.getElem_ofFnLE, hi]
+  right_inv v := BitVec.eq_of_getLsbD_eq fun i hi => by simp [BitVec.getElem_ofFnLE, hi]
 
 lemma getLsbD_bvPermEquiv {n : Nat} (σ : Fin n ≃ Fin n) (v : BitVec n) (i : Nat) (hi : i < n) :
     (bvPermEquiv σ v).getLsbD i = v.getLsbD (σ ⟨i, hi⟩).val := by
-  simp [bvPermEquiv, hi, getElem_bvOfFn]
+  simp [bvPermEquiv, hi, BitVec.getElem_ofFnLE]
 
 lemma getLsbD_bvPermEquiv_symm {n : Nat} (σ : Fin n ≃ Fin n) (v : BitVec n) (i : Nat)
     (hi : i < n) : ((bvPermEquiv σ).symm v).getLsbD i = v.getLsbD (σ.symm ⟨i, hi⟩).val := by
-  simp [bvPermEquiv, hi, getElem_bvOfFn]
+  simp [bvPermEquiv, hi, BitVec.getElem_ofFnLE]
 
 def guessSplit (a b : Nat) (hab : a + b = 40) : GuessBits ≃ BitVec a × BitVec b where
   toFun v := (v.extractLsb' 0 a, v.extractLsb' a b)
@@ -447,13 +447,13 @@ lemma SplitPlan.getLsbD_equiv_fst (out : TwoOutputs) (w : GuessBits) (j : Nat)
 
 def SplitPlan.decodeFn (out : TwoOutputs) (q : Fin P.tailRadices.prod) :
     BitVec P.decodedWidth :=
-  bvOfFn (P.decode.eval affineLUTInterp (inputWires P.tailRadices out q))
+  BitVec.ofFnLE (P.decode.eval affineLUTInterp (inputWires P.tailRadices out q))
 
 lemma SplitPlan.getLsbD_decodeFn (out : TwoOutputs) (q : Fin P.tailRadices.prod) (i : Nat)
     (hi : i < P.decodedWidth) :
     (P.decodeFn out q).getLsbD i =
       P.decode.eval affineLUTInterp (inputWires P.tailRadices out q) ⟨i, hi⟩ := by
-  simp [SplitPlan.decodeFn, hi, getElem_bvOfFn]
+  simp [SplitPlan.decodeFn, hi, BitVec.getElem_ofFnLE]
 
 def SplitPlan.unrank (out : TwoOutputs) (g : Fin P.N) : GuessBits :=
   (P.equiv out).symm (P.decodeFn out (Fin.modNat g), BitVec.ofFin (Fin.divNat g))
@@ -500,7 +500,7 @@ lemma SplitPlan.exists_decodeFn_wired (h : P.decodedWidth = digitWidth P.tailRad
     ∃ q, P.decodeFn out q = u := by
   obtain ⟨q, hdigits⟩ := exists_digitBits_eq P.tailRadices (fun l => u.getLsbD l) hu
   refine ⟨q, BitVec.eq_of_getLsbD_eq fun i hi => ?_⟩
-  simp only [SplitPlan.decodeFn, hdec, SplitPlan.wiredDecode, getLsbD_bvOfFn, hi, ↓reduceDIte,
+  simp only [SplitPlan.decodeFn, hdec, SplitPlan.wiredDecode, BitVec.getLsbD_ofFnLE, hi, ↓reduceDIte,
     Cslib.Circuits.Circuit.eval_wiring, Function.comp_apply, inputWires_natAdd, hdigits]
   rfl
 
@@ -552,7 +552,7 @@ lemma SplitPlan.splitBitSource_getLsbD (out : TwoOutputs) (g : Fin P.N) (k : Fin
   by_cases hka : k.val < P.decodedWidth
   · simp only [hka, ↓reduceDIte, ↓reduceIte]
     rw [append_val_ge _ _ _ _ (by omega)]
-    simp only [SplitPlan.decodeFn, getLsbD_bvOfFn, hka, ↓reduceDIte, Nat.add_sub_cancel_left]
+    simp only [SplitPlan.decodeFn, BitVec.getLsbD_ofFnLE, hka, ↓reduceDIte, Nat.add_sub_cancel_left]
   · have hhead : k.val - P.decodedWidth < Nat.clog 2 (2 ^ P.rawWidth) := by
       rw [P.clog_two_pow]
       omega
@@ -609,7 +609,7 @@ theorem SplitPlan.concreteUFast : ConcreteUFastXoro P.cost P.N 40 P.unrank := by
       Cslib.Circuits.Circuit.eval_comp, Cslib.Circuits.Circuit.eval_wiring,
       SplitPlan.eval_stateWiresCircuit, eval_applyShearsInvCircuit]
     refine BitVec.eq_of_getLsbD_eq fun i hi => ?_
-    simp only [getLsbD_bvOfFn, hi, ↓reduceDIte, Function.comp_apply, stateWires_guess]
+    simp only [BitVec.getLsbD_ofFnLE, hi, ↓reduceDIte, Function.comp_apply, stateWires_guess]
     rfl
 
 end SplitPlanSpec
@@ -1001,7 +1001,7 @@ lemma lut12Lists_getD (o : BitVec 4) (d : Nat) :
   simp [lut12Lists, filterUnrank, List.getD_eq_getElem?_getD, o.isLt]
 
 def lut12Table (j : Fin 12) : BitVec (2 ^ 15) :=
-  bvOfFn fun idx => ((lut12Lists.getD (idx.val % 16) []).getD (idx.val / 16) 0).getLsbD j
+  BitVec.ofFnLE fun idx => ((lut12Lists.getD (idx.val % 16) []).getD (idx.val / 16) 0).getLsbD j
 
 abbrev coupled18Qs : List Nat := [3, 3, 3, 1311]
 
@@ -1071,7 +1071,7 @@ observation `o`. -/
 lemma lut12Table_getLsbD (o : BitVec 4) (d : Nat) (hd : d < 2 ^ 11) (j : Fin 12) :
     (lut12Table j).getLsbD (o.toNat + 16 * d) = (filterUnrank (lut12Valid o) d).getLsbD j := by
   have := o.isLt
-  simp only [lut12Table, getLsbD_bvOfFn, show o.toNat + 16 * d < 2 ^ 15 by omega, ↓reduceDIte]
+  simp only [lut12Table, BitVec.getLsbD_ofFnLE, show o.toNat + 16 * d < 2 ^ 15 by omega, ↓reduceDIte]
   rw [show (o.toNat + 16 * d) % 16 = o.toNat by omega,
     show (o.toNat + 16 * d) / 16 = d by omega, lut12Lists_getD]
 
@@ -1086,7 +1086,7 @@ lemma decode18_surj (out : TwoOutputs) (u : BitVec 18)
   simp only [tri3Valid, Bool.and_eq_true] at h6
   have ht : DigitsFit coupled18Qs t :=
     ⟨digitFit_three _ h6.1.1, digitFit_three _ h6.1.2, digitFit_three _ h6.2,
-      (toNat_bvOfFn_eq _
+      (toNat_ofFnLE_eq _
         (fun i => by
           simp [t, Fin.natAdd, Fin.castAdd, show Nat.clog 2 3 = 2 by decide, ← Nat.add_assoc])
         (by rw [show Nat.clog 2 1311 = 11 by decide]; omega)).trans_lt hd, trivial⟩

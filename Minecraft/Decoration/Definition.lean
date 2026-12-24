@@ -28,6 +28,6 @@ that remain after the low 5 bits are known.
     0 < rs.prod ∧ rs.prod ≤ 2 ^ 58 ∧
     cHigh.program.cost affineLUTCost ≤ budget ∧
     ∀ world : u64, ∃ g : Fin rs.prod,
-      bvOfFn (cHigh.eval affineLUTInterp
+      BitVec.ofFnLE (cHigh.eval affineLUTInterp
         (inputWires rs (decorationSeed world chunkX chunkZ) g)) =
         world.extractLsb' 5 59

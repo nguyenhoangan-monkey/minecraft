@@ -7,6 +7,7 @@ import Minecraft.Decoration.Naive
 public import Minecraft.Decoration.OddOddBits
 public import Minecraft.Decoration.Reduction10
 
+/- black box proof -/
 public theorem decoration_seed_2adic_proof :
     ∀ chunkX chunkZ : u64,
       DecorationSeedTheorem chunkX chunkZ 2 ((2 : ℝ) ^ (59 : ℕ)) := by
@@ -17,14 +18,15 @@ public theorem decoration_seed_2adic_proof :
 public theorem decoration_seed_minus_1_proof :
     ∃ ε : ℝ, 0 < ε ∧
       ∀ chunkX chunkZ : u64,
-        DecorationSeedTheorem chunkX chunkZ 32576 ((2 : ℝ) ^ ((59 : ℝ) - ε)) := by
+        DecorationSeedTheorem chunkX chunkZ 317 ((2 : ℝ) ^ ((59 : ℝ) - ε)) := by
   obtain ⟨ε, hε, hN⟩ :=
     exists_eps_of_lt_rpow (x := ((2 ^ 59 - 1 : ℕ) : ℝ)) (t := 59) (by norm_num) (by norm_num)
   refine ⟨ε, hε, fun chunkX chunkZ => ?_⟩
-  exact ⟨fun N d => ConcreteUFast u64 32576 N 64 d, rfl, 2 ^ 59 - 1, by norm_num, hN.le,
+  exact ⟨fun N d => ConcreteUFast u64 317 N 64 d, rfl, 2 ^ 59 - 1, by norm_num, hN.le,
     decorationAlmostInversion chunkX chunkZ,
     decorationAlmostInversion_concreteUFast chunkX chunkZ⟩
 
+/- why white box proof is so fucking hard -/
 public theorem decoration_seed_of_high59_unranker_proof (chunkX chunkZ : u64) {budget maxGates : Nat}
     (hfit : budget + (if ((16 : u64) * chunkX + (16 : u64) * chunkZ).getLsbD 4 then 2 else 0) ≤
       maxGates)
@@ -52,7 +54,7 @@ public theorem high59Unranker_of_multAHi59_proof (budget : Nat)
     (hpos : 0 < rs.prod) (hN : rs.prod ≤ 2 ^ 58)
     (hcost : cA.program.cost affineLUTCost + 59 ≤ budget)
     (hcA : ∀ world : u64, ∃ g : Fin rs.prod,
-      bvOfFn (cA.eval affineLUTInterp
+      BitVec.ofFnLE (cA.eval affineLUTInterp
         (inputWires rs (decorationSeed world 1 0) g)) = multAHi59 world) :
     High59Unranker 1 0 budget := by
   exact high59Unranker_of_multAHi59 budget rs cA hpos hN hcost hcA
@@ -63,7 +65,7 @@ public theorem multAHi59_of_high59Unranker_proof (budget : Nat) :
       0 < rs.prod ∧ rs.prod ≤ 2 ^ 58 ∧
       cA.program.cost affineLUTCost ≤ budget + 59 ∧
       ∀ world : u64, ∃ g : Fin rs.prod,
-        bvOfFn (cA.eval affineLUTInterp
+        BitVec.ofFnLE (cA.eval affineLUTInterp
           (inputWires rs (decorationSeed world 1 0) g)) = multAHi59 world := by
   exact multAHi59_of_high59Unranker budget
 
@@ -104,7 +106,7 @@ public theorem no_unit_guess_unranker_proof :
     ¬ ∃ (rs : List Nat) (cHigh : LUTCircuit (64 + digitWidth rs) 59),
       rs.prod ≤ 1 ∧
       ∀ world : u64, ∃ g : Fin rs.prod,
-        bvOfFn (cHigh.eval affineLUTInterp
+        BitVec.ofFnLE (cHigh.eval affineLUTInterp
           (inputWires rs (decorationSeed world 1 0) g)) = world.extractLsb' 5 59 := by
   exact no_unit_guess_unranker
 
@@ -113,10 +115,10 @@ public theorem high59Unranker_output_parity_must_vary_proof (budget : Nat)
     ∃ (rs : List Nat) (cHigh : LUTCircuit (64 + digitWidth rs) 59),
       0 < rs.prod ∧ rs.prod ≤ 2 ^ 58 ∧ cHigh.program.cost affineLUTCost ≤ budget ∧
       (∃ o : u64, ∃ g₁ g₂ : Fin rs.prod,
-        gf2InnerProduct m (bvOfFn (cHigh.eval affineLUTInterp (inputWires rs o g₁))) ≠
-        gf2InnerProduct m (bvOfFn (cHigh.eval affineLUTInterp (inputWires rs o g₂)))) ∧
+        gf2InnerProduct m (BitVec.ofFnLE (cHigh.eval affineLUTInterp (inputWires rs o g₁))) ≠
+        gf2InnerProduct m (BitVec.ofFnLE (cHigh.eval affineLUTInterp (inputWires rs o g₂)))) ∧
       ¬ (∃ b : u64 → Bool, ∀ o : u64, ∀ g : Fin rs.prod,
-          gf2InnerProduct m (bvOfFn (cHigh.eval affineLUTInterp (inputWires rs o g))) = b o) := by
+          gf2InnerProduct m (BitVec.ofFnLE (cHigh.eval affineLUTInterp (inputWires rs o g))) = b o) := by
   exact high59Unranker_output_parity_must_vary budget h m hm
 
 public theorem unranker_function_parity_must_vary_proof (N : Nat) (F : u64 → Fin N → BitVec 59)
@@ -140,6 +142,7 @@ public theorem odd_odd_bit5_proof (world chunkX chunkZ : u64)
         oddOddRngBit1Parity world) := by
   exact odd_odd_bit5 world chunkX chunkZ hx hz
 
+/- holy grail -/
 public theorem decoration_seed_odd_chunk_proof :
     ∀ chunkX chunkZ : u64,
       DecorationSeedTheorem chunkX chunkZ 4096 ((2 : ℝ) ^ (58 : ℕ)) := by
