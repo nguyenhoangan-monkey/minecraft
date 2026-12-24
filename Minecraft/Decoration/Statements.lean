@@ -1,6 +1,7 @@
 module
 
 public import Minecraft.Decoration.Definition
+import Minecraft.Decoration.High59Lift
 import Minecraft.Decoration.Naive
 
 public theorem decoration_seed_2adic_proof :
@@ -20,6 +21,17 @@ public theorem decoration_seed_minus_1_proof :
   exact ⟨fun N d => ConcreteUFast u64 32576 N 64 d, rfl, 2 ^ 59 - 1, by norm_num, hN.le,
     decorationAlmostInversion chunkX chunkZ,
     decorationAlmostInversion_concreteUFast chunkX chunkZ⟩
+
+/--
+When both chunk coordinates are even, bits `0..5` of the world seed are
+readable from `decorationSeed`. Guessing the remaining 58 bits then recovers
+the world seed with two affine gates, well inside the `4096`-gate budget.
+-/
+public theorem decoration_seed_even_even_proof :
+    ∀ chunkX chunkZ : u64,
+      2 ∣ chunkX.toNat → 2 ∣ chunkZ.toNat →
+        DecorationSeedTheorem chunkX chunkZ 4096 ((2 : ℝ) ^ (58 : ℕ)) :=
+  fun chunkX chunkZ => decoration_seed_even_even chunkX chunkZ
 
 public theorem decoration_seed_odd_chunk_proof :
     ∀ chunkX chunkZ : u64,

@@ -14,8 +14,7 @@
       "search_metadata": {
         "live_heuristic_cost": 5.0,
         "live_success_probability": 0.7,
-        "claim_timestamp": 1798044912.750756,
-        "processing": true,
+        "processing": false,
         "dispatch_count": 1,
         "informal_dispatches": 1
       }

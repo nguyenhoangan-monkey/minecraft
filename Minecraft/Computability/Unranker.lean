@@ -72,7 +72,7 @@ public abbrev gf2Sig : Signature where
     | .const _ => 0
     | .xor | .and => 2
 
-public def gf2Interp : Interpretation gf2Sig Bool
+@[expose] public def gf2Interp : Interpretation gf2Sig Bool
   | .const b, _ => b
   | .xor, x => x 0 ^^ x 1
   | .and, x => x 0 && x 1
@@ -113,7 +113,7 @@ public abbrev affineLUTSig : Signature where
     | .gate op => gf2Sig.Arity op
     | .lut w _ => w
 
-public def affineLUTInterp : Interpretation affineLUTSig Bool
+@[expose] public def affineLUTInterp : Interpretation affineLUTSig Bool
   | .gate op, x => gf2Interp op x
   | .lut _ t, x => t.getLsbD (bitsToNat x)
 
