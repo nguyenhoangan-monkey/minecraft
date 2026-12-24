@@ -12,6 +12,7 @@ public import Minecraft.Decoration.OddOddBits
 public import Minecraft.Decoration.Reduction10
 public import Minecraft.Decoration.SeedSpace
 public import Minecraft.Decoration.Statements
+public import Minecraft.Decoration.TwoOfFour
 public import Minecraft.Reference
 public import Minecraft.Xoroshiro.CircuitSynth
 public import Minecraft.Xoroshiro.Decomposition

@@ -29,7 +29,7 @@ theorem odd_mul_add_bit1 : ∀ x z a b : BitVec 2,
       (!(x.getLsbD 1 ^^ z.getLsbD 1) ^^ (a.getLsbD 1 ^^ b.getLsbD 1)) := by
   decide
 
-private theorem mask_bit5_of_odd {x z a b : u64} (hx : x.getLsbD 0 = true) (hz : z.getLsbD 0 = true)
+theorem mask_bit5_of_odd {x z a b : u64} (hx : x.getLsbD 0 = true) (hz : z.getLsbD 0 = true)
     (ha : a.getLsbD 0 = true) (hb : b.getLsbD 0 = true) :
     (16 * x * a + 16 * z * b).getLsbD 5 =
       (!(x.getLsbD 1 ^^ z.getLsbD 1) ^^ (a.getLsbD 1 ^^ b.getLsbD 1)) := by
