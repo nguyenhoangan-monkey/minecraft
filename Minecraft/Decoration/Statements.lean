@@ -23,5 +23,5 @@ public theorem decoration_seed_minus_1_proof :
 
 public theorem decoration_seed_odd_chunk_proof :
     ∀ chunkX chunkZ : u64,
-      DecorationSeedTheorem chunkX chunkZ 4096 ((2 : ℝ) ^ (58 : ℕ)) := by
+      DecorationSeedTheorem chunkX chunkZ 36000 ((2 : ℝ) ^ (58 : ℕ)) := by
   sorry
