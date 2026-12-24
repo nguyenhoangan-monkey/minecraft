@@ -106,12 +106,12 @@ def lutTableOf {w : ℕ} (F : (Fin w → Bool) → Bool) : BitVec (2 ^ w) :=
   BitVec.ofFnLE fun r : Fin (2 ^ w) => F fun a => r.val.testBit a.val
 
 theorem getLsbD_lutTableOf {w : ℕ} (F : (Fin w → Bool) → Bool) (y : Fin w → Bool) :
-    (lutTableOf F).getLsbD (bitsToNat y) = F y := by
+    (lutTableOf F).getLsbD (Nat.ofBits y) = F y := by
   rw [lutTableOf, BitVec.getLsbD_ofFnLE]
-  simp only [bitsToNat_lt y, ↓reduceDIte]
+  simp only [Nat.ofBits_lt_two_pow y, ↓reduceDIte]
   congr 1
   funext a
-  simp [testBit_bitsToNat]
+  simp
 
 def decorationMultipliers (worldSeed : u64) : u64 × u64 :=
   (do
@@ -238,7 +238,7 @@ theorem missing_lt (chunkX chunkZ o : u64) : missing chunkX chunkZ o < 2 ^ 59 :=
   split_ifs <;> omega
 
 def lowOf (chunkX chunkZ : u64) (y : Fin 7 → Bool) : ℕ :=
-  bitsToNat fun a : Fin 5 => y (Fin.castLE (by omega) a) ^^ (16 * chunkX + 16 * chunkZ).getLsbD a
+  Nat.ofBits fun a : Fin 5 => y (Fin.castLE (by omega) a) ^^ (16 * chunkX + 16 * chunkZ).getLsbD a
 
 def outBit (chunkX chunkZ : u64) (k : ℕ) (y : Fin 7 → Bool) : Bool :=
   if h : k < 5 then y ⟨k, by omega⟩ ^^ (16 * chunkX + 16 * chunkZ).getLsbD k
@@ -258,7 +258,7 @@ theorem lowOf_inBits (chunkX chunkZ o : u64) (g k : ℕ) :
       (o ^^^ (16 * chunkX + 16 * chunkZ)).toNat % 32 := by
   apply Nat.eq_of_testBit_eq
   intro i
-  rw [lowOf, testBit_bitsToNat, show (32 : ℕ) = 2 ^ 5 by norm_num,
+  rw [lowOf, Nat.testBit_ofBits, show (32 : ℕ) = 2 ^ 5 by norm_num,
     Nat.testBit_mod_two_pow, BitVec.testBit_toNat, BitVec.getLsbD_xor]
   by_cases hi : i < 5
   · simp [hi, inBits, show i < 6 by omega]
@@ -310,7 +310,7 @@ public def decorationAlmostInversion (chunkX chunkZ : u64) :
     exact decorationCandidate_world w chunkX chunkZ
 
 lemma lowOf_lt (chunkX chunkZ : u64) (y : Fin 7 → Bool) : lowOf chunkX chunkZ y < 32 := by
-  simpa [lowOf] using bitsToNat_lt (fun a : Fin 5 =>
+  simpa [lowOf] using Nat.ofBits_lt_two_pow (fun a : Fin 5 =>
     y (Fin.castLE (by omega) a) ^^ (16 * chunkX + 16 * chunkZ).getLsbD a)
 
 lemma missOf_le_29 (chunkX chunkZ : u64) {L : Nat} (hL : L < 32) (b5 : Bool) :
@@ -419,7 +419,7 @@ lemma lowOf_mod4 (chunkX chunkZ : u64) (y : Fin 7 → Bool) :
     lowOf chunkX chunkZ y = lowOf (chunkMod4 chunkX) (chunkMod4 chunkZ) y := by
   apply Nat.eq_of_testBit_eq
   intro i
-  rw [lowOf, lowOf, testBit_bitsToNat, testBit_bitsToNat]
+  rw [lowOf, lowOf, Nat.testBit_ofBits, Nat.testBit_ofBits]
   by_cases hi : i < 5
   · simp [hi]
     exact mask_getLsbD_mod4 chunkX chunkZ hi
@@ -473,7 +473,7 @@ Bit `L` records whether the tabulated world for low-5 residue `L` has
 without recomputing the RNG at every lookup-table entry.
 -/
 def missMask (chunkX chunkZ : u64) : Nat :=
-  bitsToNat fun L : Fin 32 =>
+  Nat.ofBits fun L : Fin 32 =>
     (decorationSeed (BitVec.ofNat 64 (L.val + 32 * hTab L.val)) chunkX chunkZ).getLsbD 5
 
 set_option maxRecDepth 100000 in
@@ -484,7 +484,7 @@ lemma missMask_eq (rx rz : Fin 4) :
 lemma missMask_testBit (chunkX chunkZ : u64) {L : Nat} (hL : L < 32) :
     (missMask chunkX chunkZ).testBit L =
       (decorationSeed (BitVec.ofNat 64 (L + 32 * hTab L)) chunkX chunkZ).getLsbD 5 := by
-  rw [missMask, testBit_bitsToNat]
+  rw [missMask, Nat.testBit_ofBits]
   simp [hL]
 
 lemma missOf_eq_missMask (chunkX chunkZ : u64) {L : Nat} (hL : L < 32) (b5 : Bool) :
@@ -538,7 +538,7 @@ public theorem decorationAlmostInversion_concreteUFast (chunkX chunkZ : u64) :
     ConcreteUFast u64 317 (2 ^ 59 - 1) 64 (decorationAlmostInversion chunkX chunkZ).reconstruct := by
   let tables : Fin 64 → BitVec (2 ^ 7) := fun k =>
     lutTableOf fun y => outBit chunkX chunkZ k.val y
-  have htables : ∀ k y, (tables k).getLsbD (bitsToNat y) = outBit chunkX chunkZ k.val y :=
+  have htables : ∀ k y, (tables k).getLsbD (Nat.ofBits y) = outBit chunkX chunkZ k.val y :=
     fun k => getLsbD_lutTableOf _
   refine ⟨[2 ^ 59 - 1], by simp, ⟨lutLayer 64 lutInputs tables⟩, ?_, fun o g => ?_⟩
   · show (lutLayer 64 lutInputs tables).program.cost affineLUTCost ≤ 317
@@ -564,7 +564,7 @@ public theorem decorationAlmostInversion_concreteUFast (chunkX chunkZ : u64) :
       else 2
     have hbound : ∀ k : Fin 64, lutCost (tables k) ≤ bound k := by
       intro k
-      have htab : ∀ y, (tables k).getLsbD (bitsToNat y) = outBit chunkX chunkZ k.val y :=
+      have htab : ∀ y, (tables k).getLsbD (Nat.ofBits y) = outBit chunkX chunkZ k.val y :=
         htables k
       by_cases h0 : k.val < 4
       · have : lutCost (tables k) = 0 :=

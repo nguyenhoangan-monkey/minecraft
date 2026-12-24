@@ -1043,12 +1043,12 @@ lemma satisfiesCoupled18_iff (out : TwoOutputs) (w : GuessBits) :
   exact ⟨fun ⟨h01, h23, h45, h67, rest⟩ => ⟨h01, h45, h67, h23, rest⟩,
          fun ⟨h01, h45, h67, h23, rest⟩ => ⟨h01, h23, h45, h67, rest⟩⟩
 
-lemma bitsToNat_sel18 (out : TwoOutputs) (q : Fin coupled18Qs.prod) (d : Nat) (hd : d < 2 ^ 11)
+lemma ofBits_sel18 (out : TwoOutputs) (q : Fin coupled18Qs.prod) (d : Nat) (hd : d < 2 ^ 11)
     (hq : ∀ l : Fin (digitWidth coupled18Qs), 6 ≤ l.val →
       digitBits coupled18Qs q l = d.testBit (l.val - 6)) :
-    bitsToNat (inputWires coupled18Qs out q ∘ sel18) = (obs4 out).toNat + 16 * d := by
+    Nat.ofBits (inputWires coupled18Qs out q ∘ sel18) = (obs4 out).toNat + 16 * d := by
   refine Nat.eq_of_testBit_eq fun k => ?_
-  rw [testBit_bitsToNat, show (obs4 out).toNat + 16 * d = 2 ^ 4 * d + (obs4 out).toNat by omega,
+  rw [Nat.testBit_ofBits, show (obs4 out).toNat + 16 * d = 2 ^ 4 * d + (obs4 out).toNat by omega,
     Nat.testBit_two_pow_mul_add _ (obs4 out).isLt]
   by_cases hk4 : k < 4
   · simp only [show k < 15 by omega, ↓reduceDIte, hk4, ↓reduceIte, Function.comp_apply, sel18]
@@ -1091,7 +1091,7 @@ lemma decode18_surj (out : TwoOutputs) (u : BitVec 18)
           simp [t, Fin.natAdd, Fin.castAdd, show Nat.clog 2 3 = 2 by decide, ← Nat.add_assoc])
         (by rw [show Nat.clog 2 1311 = 11 by decide]; omega)).trans_lt hd, trivial⟩
   obtain ⟨q, hq⟩ := exists_digitBits_eq coupled18Qs t ht
-  have hidx := bitsToNat_sel18 out q d (by omega) fun l hl => by
+  have hidx := ofBits_sel18 out q d (by omega) fun l hl => by
     rw [hq]; simp [t, show ¬l.val < 6 by omega]
   refine ⟨q, BitVec.eq_of_getLsbD_eq fun i hi => ?_⟩
   have hi18 : i < 18 := hi
