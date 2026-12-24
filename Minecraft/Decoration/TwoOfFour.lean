@@ -222,9 +222,12 @@ public theorem inputWires_guessCoset (o : u64) (g : Fin [2 ^ 57, 2].prod)
       (guessCoset g).getLsbD i := by
   have hi : (i : Nat) < 57 := by
     have := i.isLt
-    rwa [Nat.clog_pow _ _ (by norm_num)] at this
-  rw [inputWires_natAdd, digitBits_cons_castAdd]
-  simp [guessCoset, List.prod, hi]
+    have h57 : Nat.clog 2 (2 ^ 57) = 57 := Nat.clog_pow 2 57 (by norm_num)
+    omega
+  refine (inputWires_natAdd [2 ^ 57, 2] o g _).trans ?_
+  refine (digitBits_cons_castAdd _ _ g i).trans ?_
+  simp only [guessCoset, BitVec.getLsbD_ofNat, hi, decide_true, Bool.true_and]
+  rfl
 
 /-- The last guess wire carries the selector bit. -/
 public theorem inputWires_guessSel (o : u64) (g : Fin [2 ^ 57, 2].prod)
@@ -233,10 +236,14 @@ public theorem inputWires_guessSel (o : u64) (g : Fin [2 ^ 57, 2].prod)
       guessSel g := by
   have hj : (j : Nat) = 0 := by
     have := j.isLt
-    simp [digitWidth] at this
+    have h1 : Nat.clog 2 2 = 1 := by simpa using Nat.clog_pow 2 1 (by norm_num)
+    simp only [digitWidth] at this
     omega
-  rw [inputWires_natAdd, digitBits_cons_natAdd, digitBits_singleton, hj]
-  simp [guessSel, Nat.testBit_zero]
+  refine (inputWires_natAdd [2 ^ 57, 2] o g _).trans ?_
+  refine (digitBits_cons_natAdd _ _ g j).trans ?_
+  rw [digitBits_singleton, hj]
+  show (g.val % 2).testBit 0 = (g.val % 2 == 1)
+  rcases Nat.mod_two_eq_zero_or_one g.val with h | h <;> simp [h]
 
 /--
 Any circuit computing `twoOfFour` from the observation and a guess is a `High59Unranker`
