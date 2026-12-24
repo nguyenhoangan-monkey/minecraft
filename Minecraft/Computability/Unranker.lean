@@ -181,12 +181,12 @@ theorem synthesis_const (b : Bool) :
   have h := Synthesis.gate (I := gf2Interp) (s := s) (Gf2Op.const b) Fin.elim0 (fun i => i.elim0)
   simpa [gf2Interp] using h
 
-theorem synthesis_xor (hf : f ∈ s) (hg : g ∈ s) :
+public theorem synthesis_xor (hf : f ∈ s) (hg : g ∈ s) :
     Synthesis gf2Interp s {fun x => f x ^^ g x} 1 := by
   simpa [gf2Interp] using
     Synthesis.binary (I := gf2Interp) (Synthesis.of_mem hf) (Synthesis.of_mem hg) Gf2Op.xor
 
-theorem synthesis_and (hf : f ∈ s) (hg : g ∈ s) :
+public theorem synthesis_and (hf : f ∈ s) (hg : g ∈ s) :
     Synthesis gf2Interp s {fun x => f x && g x} 1 := by
   simpa [gf2Interp] using
     Synthesis.binary (I := gf2Interp) (Synthesis.of_mem hf) (Synthesis.of_mem hg) Gf2Op.and
