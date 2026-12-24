@@ -32,7 +32,7 @@ stated in `Minecraft/Decoration/Statements.lean`:
 | `decoration_seed_minus_1_proof` | 2^(59 − ε) = 2^59 − 1 | 317 | none | proved |
 | `decoration_seed_even_even_proof` | 2^58 | 4,096 | both chunk coordinates even | proved |
 | `decoration_seed_odd_chunk_proof` | 2^58 | 4,096 | none | `sorry` |
-| `decoration_seed_1_0_v0` | 2^58 | 42,002 | chunk `(1, 0)` and `NoV0Triple` | in progress |
+| `decoration_seed_1_0_v0` | 2^58 | 42,002 | chunk `(1, 0)` and `NoV0Triple` | proved (`Minecraft/Decoration/V0Unranker.lean`) |
 
 ## What counts as whitebox
 

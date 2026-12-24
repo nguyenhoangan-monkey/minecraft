@@ -1,0 +1,28 @@
+# Prover Log: prefix27
+
+## 1. Lifecycle Checklist
+- [x] [PHASE 1: CONTEXT] Read context.md and scratch/blueprint.md — target, plan of record, findings, reusable lemmas
+- [x] [PHASE 2: STRATEGY] Closed informal proof in scratch/prover_notes.md
+- [x] [PHASE 3: SEARCH] Mathlib discovery via lean_search_tool_bin (tool down; local read-only Mathlib/core source lookups and #check probes instead)
+- [x] [PHASE 4: LEAN] Scaffold verified with lean_verifier_tool_bin (`sorry` only as the `:= sorry` ending a subgoal declaration; none anywhere else)
+- [ ] [PHASE 5: COMMIT] state_manager_bin answered `success: true`
+
+## 2. Diagnostic Log & Bottlenecks
+- [INIT] Workspace opened for prefix27 in phase formal. Blueprint rev 1: 8 [LEMMA] children (s1, s2, s4, s5, s8, s9, s13, s15), [ELEM] glue s3, s6, s7, s10, s11, s12, s14, s16 at the root. No [CRUX] tag (difficulty distributed).
+- [SEARCH] lean_search_tool_bin reported down (HTTP 500) by orchestrator; names settled with #check probes (scratch/probe2.lean): eq_of_getLsbD_eq, union_product, filter_union, image_union, insert_eq, union_nonempty, filter_congr, card_le_two, getLsbD_one, setWidth_mul all present with expected shapes; `kMix1 * 0x96DE1B173F119089#64 = 1` and the kMix2 analogue close by `decide +kernel`.
+- [ERROR] verifier run 1 (glue + 8 subgoals): "maximum recursion depth has been reached" at every use of a hypothesis `t ∈ carryRunFrom .. 27`, at `obtain` destructuring a triple next to `p ∈ univ.filter ..`, at the final `exact`, plus `linter.constructorNameAsVariable failed`.
+- [DIAG] Isolated in scratch/header.lean: `exact ht` with `ht : t ∈ carryRunFrom {(false,g)} a A 27` fails (n = 3 fine); isDefEq trace is a one-step success; diagnostics show carryRunFrom/carryStep/Multiset.* unfolded ~55x. Cause: elabAppArgs (`fTypeIsForall` -> whnfForall, `fTypeHasOptAutoParams` -> forallTelescopeReducing) and the constructorNameAsVariable linter whnf the *type* of any term/binder at default transparency, which evaluates the Finset. For carryRunFrom at 27 it is finite (passes with maxRecDepth 100000); for `univ`-based memberships (paperAccepted, image over u64) it is effectively infinite.
+- [ERROR] `simp [h0]` left `d[0] = false` (simp normal form changes getLsbD to getElem) -> Fix: `simpa using h0`. Double `rw [hone i hi, hone i hi]` failed (first rw rewrites both) -> single rw.
+- [PIVOT] Restructured the glue so deep memberships occur only as goals and inside simp/rw: s5 at n = 27 packaged as an iff `mem_run27` used as a simp lemma; s4 consumed through `congrArg (fun F => x ∈ F)` + simp (`hpre`, an existential); completeness proved inside `hPaper : PaperEnumeration` with `obtain` after the membership goal is simp'd away; s14 `intro p` then simp before `rintro`.
+- [LEAN] verifier run 4: glue compiles against the 8 subgoals (is_valid true; only sorryAx from the subgoal declarations).
+- [PROBE] s9 `dpTable_pair_values` closes by `decide +kernel` in ~5 s (scratch/test_s9.lean): the Finset-valued pair DP is kernel-feasible as stated; the encoding fallback is unnecessary.
+- [LEAN] s1 (mul_setWidth_iff), s2 (xorShift27 propagation), s15 (end-to-end bound, via a generic `card_le_of_factor`) proved in scratch tests (test_s12.lean, test_s15.lean; `norm_num` is NOT available under the problem imports -> `omega`). Inlined at the root together with s9; verifier run: is_valid true with 4 remaining subgoals (s4, s5, s8, s13).
+- [TIMEOUT] lean_verifier_tool_bin timed out (550 s) on the s4 core identity via toNat + omega (2^64-scale literals) -> [PIVOT] bitwise carry-chain route (blueprint's alternative).
+- [LEAN] s4 proved (scratch/test_s4c.lean): bitwise carry-chain identity hK, carry27 -> carry30 through bits 27..29 of G, converse witness x = xl + 2^27 c + 2^30 xh with small-number omega (fix: omega ignores a hypothesis whose other disjunct is `false = true` -> resolve_left first). Inlined; verifier: is_valid true, 3 subgoals left (s5, s8, s13).
+- [LEAN] s5 proved (scratch/test_s5.lean) by induction on n with step lemma H1, prefixMap bit formulas H2, carry locality H3, bit replacement H4 (fix: `rw ... at h1 h2 ⊢` fails when one location lacks the pattern -> separate rewrites). Inlined; 2 subgoals left (s8, s13). Replaced deprecated if_true/if_false by ite_true/ite_false.
+- [LEAN] s8 proved (scratch/test_s8.lean): D1/D2 weighted-count identities, D3 run of a cons'd pair, D5 Bool split (fixes: Finset ∪ needs DecidableEq Y; embedding coercions did not simp -> image + card_image_of_injective; base case by explicit filter_true/false_of_mem since simp left an ill-typed Decidable instance). Inlined; only s13 left.
+- [PROBE] s13 unit-vector certificate: all 4 x 64 checks of the two decoder identities close by `decide +kernel` in ~45 s (scratch/test_s13k.lean).
+- [LEAN] s13 attempt 1 (scratch/test_s13.lean): linearity of observe (OA) and decode (DA), unit-vector extension (ext0) compiled; two errors: (a) parity64 induction -- `simp only [getLsbD_xor, ih]` rewrote inside the fold lambda so `ih` no longer matched -> Fix: rw [ih] before getLsbD_xor; (b) final `xor_eq_zero_iff.mp h1` hit a whnf heartbeat timeout because h1 had an unexpected shape after rw/simp -> Fix: state h1/h2 explicitly.
+- [ERROR] s13 attempt 2: rw [BitVec.xor_zero] does not match `d ^^^ 0` (OfNat literal vs 0#w) -> Fix: local e1/e2 by simp.
+- [LEAN] s13 proved (scratch/test_s13.lean). Inlined into proof_scaffold.lean as `decode_observe`; subgoal block now empty (direct proof). s8 likewise inlined as `card_filter_autRun`.
+- [LEAN] Final verify (target prefix27): is_valid true, 70 s, axioms [propext, Classical.choice, Quot.sound], empty subgoal block, no sorry. Only remaining warning: a <;> style lint in s8 D1.
