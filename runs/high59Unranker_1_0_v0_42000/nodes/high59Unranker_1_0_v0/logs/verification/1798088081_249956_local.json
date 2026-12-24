@@ -1,0 +1,33 @@
+{
+  "phase": "local",
+  "node_id": "high59Unranker_1_0_v0",
+  "target_name": "high59Unranker_1_0_v0",
+  "is_valid": true,
+  "used_axioms": [
+    "propext",
+    "synth_hi3",
+    "synth_lo3",
+    "synth_matchBit",
+    "synth_pickOut",
+    "synth_xorConstWord",
+    "synth_xorWord",
+    "Classical.choice",
+    "Quot.sound",
+    "candidate_cosetIndex._native.bv_decide.ax_1_10\u271d",
+    "candidate_inj._native.bv_decide.ax_1_13\u271d",
+    "candidate_inj._native.bv_decide.ax_1_8\u271d",
+    "cosetRep_x0_pinned._native.bv_decide.ax_1_8\u271d",
+    "worldOf_candidate._native.bv_decide.ax_1_10\u271d",
+    "worldOf_decorationSeed._native.bv_decide.ax_1_6\u271d",
+    "worldOf_getLsbD_low._native.bv_decide.ax_1_11\u271d",
+    "worldOf_getLsbD_low._native.bv_decide.ax_1_16\u271d",
+    "worldOf_getLsbD_low._native.bv_decide.ax_1_21\u271d",
+    "worldOf_getLsbD_low._native.bv_decide.ax_1_26\u271d",
+    "worldOf_getLsbD_low._native.bv_decide.ax_1_6\u271d",
+    "worldOf_high59._native.bv_decide.ax_1_6\u271d"
+  ],
+  "error_message": null,
+  "info_messages": "[INFORMATION] Line 509 ('#print axioms high59Unranker_1_0_v0'): 'high59Unranker_1_0_v0' depends on axioms: [propext,\n synth_hi3,\n synth_lo3,\n synth_matchBit,\n synth_pickOut,\n synth_xorConstWord,\n synth_xorWord,\n Classical.choice,\n Quot.sound,\n candidate_cosetIndex._native.bv_decide.ax_1_10\u271d,\n candidate_inj._native.bv_decide.ax_1_13\u271d,\n candidate_inj._native.bv_decide.ax_1_8\u271d,\n cosetRep_x0_pinned._native.bv_decide.ax_1_8\u271d,\n worldOf_candidate._native.bv_decide.ax_1_10\u271d,\n worldOf_decorationSeed._native.bv_decide.ax_1_6\u271d,\n worldOf_getLsbD_low._native.bv_decide.ax_1_11\u271d,\n worldOf_getLsbD_low._native.bv_decide.ax_1_16\u271d,\n worldOf_getLsbD_low._native.bv_decide.ax_1_21\u271d,\n worldOf_getLsbD_low._native.bv_decide.ax_1_26\u271d,\n worldOf_getLsbD_low._native.bv_decide.ax_1_6\u271d,\n worldOf_high59._native.bv_decide.ax_1_6\u271d]",
+  "code_line_count": 507,
+  "sorry_occurrences": 0
+}

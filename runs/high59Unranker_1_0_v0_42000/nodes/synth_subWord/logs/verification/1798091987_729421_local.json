@@ -1,0 +1,17 @@
+{
+  "phase": "local",
+  "node_id": "synth_subWord",
+  "target_name": "synth_subWord",
+  "is_valid": true,
+  "used_axioms": [
+    "propext",
+    "synth_adc",
+    "synth_xorConstWord",
+    "Classical.choice",
+    "Quot.sound"
+  ],
+  "error_message": null,
+  "info_messages": "[INFORMATION] Line 136 ('#print axioms synth_subWord'): 'synth_subWord' depends on axioms: [propext, synth_adc, synth_xorConstWord, Classical.choice, Quot.sound]",
+  "code_line_count": 134,
+  "sorry_occurrences": 0
+}

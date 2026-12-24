@@ -1,0 +1,17 @@
+{
+  "phase": "local",
+  "node_id": "synth_mulConst",
+  "target_name": "synth_mulConst",
+  "is_valid": true,
+  "used_axioms": [
+    "propext",
+    "synth_adc",
+    "synth_subWord",
+    "Classical.choice",
+    "Quot.sound"
+  ],
+  "error_message": null,
+  "info_messages": "[INFORMATION] Line 232 ('#print axioms synth_mulConst'): 'synth_mulConst' depends on axioms: [propext, synth_adc, synth_subWord, Classical.choice, Quot.sound]",
+  "code_line_count": 230,
+  "sorry_occurrences": 0
+}

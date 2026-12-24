@@ -1,0 +1,15 @@
+{
+  "phase": "local",
+  "node_id": "synth_adc",
+  "target_name": "synth_adc",
+  "is_valid": true,
+  "used_axioms": [
+    "propext",
+    "Classical.choice",
+    "Quot.sound"
+  ],
+  "error_message": null,
+  "info_messages": "[INFORMATION] Line 177 ('#print axioms synth_adc'): 'synth_adc' depends on axioms: [propext, Classical.choice, Quot.sound]",
+  "code_line_count": 175,
+  "sorry_occurrences": 1
+}

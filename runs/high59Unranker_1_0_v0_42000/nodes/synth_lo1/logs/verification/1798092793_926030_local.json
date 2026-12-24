@@ -1,0 +1,19 @@
+{
+  "phase": "local",
+  "node_id": "synth_lo1",
+  "target_name": "synth_lo1",
+  "is_valid": true,
+  "used_axioms": [
+    "propext",
+    "synth_adc",
+    "synth_mulConst",
+    "synth_xorConstWord",
+    "synth_xorWord",
+    "Classical.choice",
+    "Quot.sound"
+  ],
+  "error_message": null,
+  "info_messages": "[INFORMATION] Line 313 ('#print axioms synth_lo1'): 'synth_lo1' depends on axioms: [propext,\n synth_adc,\n synth_mulConst,\n synth_xorConstWord,\n synth_xorWord,\n Classical.choice,\n Quot.sound]",
+  "code_line_count": 311,
+  "sorry_occurrences": 0
+}
