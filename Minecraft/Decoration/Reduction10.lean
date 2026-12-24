@@ -490,52 +490,6 @@ public theorem multAHi59_of_high59Unranker (budget : Nat) :
     generalize ((decorationSeed world 1 0).getLsbD (i + 5)) = r
     cases q <;> cases r <;> rfl
 
-/-! ## Raw PRNG slice decomposition of `multAHi59` -/
-
-/-- First RNG output `r1` (top 32 bits feed `hi32` of `a`). -/
-def firstR1 (w : u64) : u64 := mixedParityXoroOut (xSetSeed w)
-
-/-- Second RNG output `r2` (top 32 bits feed `lo32` of `a`). -/
-public def secondR2 (w : u64) : u64 :=
-  mixedParityXoroOut (mixedParityXoroStep (xSetSeed w))
-
-theorem multA_eq_norm_or (w : u64) :
-    (mixedParityNormMultipliers w).1 =
-      mixedParityNextLongJNorm ((firstR1 w).extractLsb' 32 32)
-        ((secondR2 w).extractLsb' 32 32) ||| 1 := rfl
-
-/-- Borrow-adjusted high 32 bits `hiAdj = hi32 - lo32[31]` used in `a`. -/
-public def hiAdj10 (w : u64) : BitVec 32 :=
-  (firstR1 w).extractLsb' 32 32 -
-    (if ((secondR2 w).extractLsb' 32 32).getLsbD 31 then 1#32 else 0#32)
-
-/--
-Bits `0..30` of `multAHi59` (that is, `a[1..31]`) equal `r2[33..63]` alone.
-The first RNG output does not enter these bits: they are the top 31 bits of
-the second `next64` output, which `nextLongJ` copies into the low half of `a`
-and then `||| 1` leaves bits `1..31` unchanged.
--/
-public theorem multAHi59_low31 (w : u64) :
-    (multAHi59 w).extractLsb' 0 31 = (secondR2 w).extractLsb' 33 31 := by
-  apply BitVec.eq_of_getLsbD_eq
-  intro i hi
-  have hi31 : i < 31 := by omega
-  interval_cases i <;>
-    simp [multAHi59, multA_eq_norm_or, mixedParityNextLongJNorm]
-
-/--
-Bits `31..58` of `multAHi59` (that is, `a[32..59]`) equal `hiAdj[0..27]`.
-Those 28 bits are the low 28 bits of `r1[32..63] - r2[63]`; `lo32` enters
-only through the single borrow bit.
--/
-public theorem multAHi59_high28 (w : u64) :
-    (multAHi59 w).extractLsb' 31 28 = (hiAdj10 w).extractLsb' 0 28 := by
-  apply BitVec.eq_of_getLsbD_eq
-  intro i hi
-  have hi28 : i < 28 := by omega
-  interval_cases i <;>
-    simp [multAHi59, multA_eq_norm_or, mixedParityNextLongJNorm, hiAdj10]
-
 /-! ## Fiber injectivity and half-space cardinality boundary -/
 
 /--
