@@ -1,0 +1,18 @@
+{
+  "phase": "global",
+  "node_id": "prefix27",
+  "target_name": "prefix27",
+  "is_valid": true,
+  "used_axioms": [
+    "propext",
+    "sorryAx",
+    "Classical.choice",
+    "Quot.sound"
+  ],
+  "error_message": null,
+  "info_messages": "[WARNING] Line 245 ('theorem prefix27 :'): declaration uses `sorry`\n[INFORMATION] Line 250 ('#print axioms prefix27'): 'prefix27' depends on axioms: [propext, sorryAx, Classical.choice, Quot.sound]",
+  "code_line_count": 248,
+  "sorry_occurrences": 1,
+  "assembled_from_root": "prefix27",
+  "global_check_mode": "smoke"
+}

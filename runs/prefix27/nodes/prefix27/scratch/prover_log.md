@@ -5,7 +5,7 @@
 - [x] [PHASE 2: STRATEGY] Closed informal proof in scratch/prover_notes.md
 - [x] [PHASE 3: SEARCH] Mathlib discovery via lean_search_tool_bin (tool down; local read-only Mathlib/core source lookups and #check probes instead)
 - [x] [PHASE 4: LEAN] Scaffold verified with lean_verifier_tool_bin (`sorry` only as the `:= sorry` ending a subgoal declaration; none anywhere else)
-- [ ] [PHASE 5: COMMIT] state_manager_bin answered `success: true`
+- [x] [PHASE 5: COMMIT] state_manager_bin answered `success: true`
 
 ## 2. Diagnostic Log & Bottlenecks
 - [INIT] Workspace opened for prefix27 in phase formal. Blueprint rev 1: 8 [LEMMA] children (s1, s2, s4, s5, s8, s9, s13, s15), [ELEM] glue s3, s6, s7, s10, s11, s12, s14, s16 at the root. No [CRUX] tag (difficulty distributed).
@@ -26,3 +26,4 @@
 - [ERROR] s13 attempt 2: rw [BitVec.xor_zero] does not match `d ^^^ 0` (OfNat literal vs 0#w) -> Fix: local e1/e2 by simp.
 - [LEAN] s13 proved (scratch/test_s13.lean). Inlined into proof_scaffold.lean as `decode_observe`; subgoal block now empty (direct proof). s8 likewise inlined as `card_filter_autRun`.
 - [LEAN] Final verify (target prefix27): is_valid true, 70 s, axioms [propext, Classical.choice, Quot.sound], empty subgoal block, no sorry. Only remaining warning: a <;> style lint in s8 D1.
+- [COMMIT] state_manager_bin submit: 'Successfully recorded and verified formal theorem for prefix27' (direct proof, no children).
