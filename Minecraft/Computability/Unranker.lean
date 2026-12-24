@@ -3,9 +3,7 @@ module
 public import Minecraft.Computability.CircuitIR
 public import Minecraft.Computability.Reconstructor
 public import Cslib.Computability.Circuit.Simulation
-import Mathlib.Tactic.Linter.Style
 import Mathlib.Tactic.Lemma
-import Mathlib.Tactic.Ring
 
 
 open Cslib.Circuits (Signature Interpretation Program Synthesis Wire Line)

@@ -2,9 +2,7 @@ module
 
 public import Mathlib.Algebra.Field.ZMod
 public import Minecraft.Xoroshiro.Definition
-public import Mathlib.Data.List.TFAE
 import Mathlib.Tactic.Lemma
-import Mathlib.Tactic.TFAE
 import Mathlib.Tactic.TypeStar
 
 variable {nRows nCols : Nat}

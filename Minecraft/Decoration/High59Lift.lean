@@ -1,8 +1,7 @@
 module
 
-public import Minecraft.Decoration.Reduction10
+public import Minecraft.Decoration.Definition
 import Minecraft.Decoration.SeedSpace
-import Mathlib.Tactic.Lemma
 
 open Cslib.Circuits
 

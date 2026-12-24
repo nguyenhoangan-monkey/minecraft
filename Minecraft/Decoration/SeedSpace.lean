@@ -2,8 +2,9 @@ module
 
 public import Minecraft.Reference
 public import Mathlib.Algebra.Group.Nat.Defs
-import Mathlib.Tactic.Ring
+import Mathlib.Algebra.GroupWithZero.Divisibility
 import Mathlib.Tactic.Lemma
+import Mathlib.Tactic.Ring.RingNF
 
 /-- same as `x | 1LL`: force the low bit on, so the multiplier is odd -/
 lemma odd_or_one (x : u64) : Odd (x ||| 1).toNat := by

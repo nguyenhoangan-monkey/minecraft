@@ -2,29 +2,10 @@ module
 
 public import Minecraft.Decoration.Definition
 import Minecraft.Decoration.SeedSpace
-import Std.Tactic.BVDecide
-import Mathlib.Tactic.Lemma
-
-set_option maxHeartbeats 4000000
+import Std.Tactic.BVDecide.Normalize.BitVec
+import Std.Tactic.BVDecide.Normalize.Prop
 
 open Cslib.Circuits
-
-/--
-A decoder for the high 59 bits of the world seed, at a fixed chunk and gate budget.
-
-The observation is `decorationSeed`. The low 5 bits of the world seed are already
-readable from that observation, so the remaining target is `world.extractLsb' 5 59`.
-The guess list `rs` may name at most `2^58` candidates: half of the `2^59` strings
-that remain after the low 5 bits are known.
--/
-@[expose] public def High59Unranker (chunkX chunkZ : u64) (budget : Nat) : Prop :=
-  ∃ (rs : List Nat) (cHigh : LUTCircuit (64 + digitWidth rs) 59),
-    0 < rs.prod ∧ rs.prod ≤ 2 ^ 58 ∧
-    cHigh.program.cost affineLUTCost ≤ budget ∧
-    ∀ world : u64, ∃ g : Fin rs.prod,
-      bvOfFn (cHigh.eval affineLUTInterp
-        (inputWires rs (decorationSeed world chunkX chunkZ) g)) =
-        world.extractLsb' 5 59
 
 /-- One `next64` output, written without the `StateM` wrapper. -/
 def mixedParityXoroOut (st : u64 × u64) : u64 :=

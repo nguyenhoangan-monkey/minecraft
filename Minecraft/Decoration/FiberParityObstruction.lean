@@ -1,9 +1,6 @@
 module
 
-public import Minecraft.Decoration.Reduction10
-import Mathlib.Tactic.Lemma
-
-set_option maxHeartbeats 4000000
+public import Minecraft.Decoration.Definition
 
 open Cslib.Circuits
 
@@ -385,6 +382,7 @@ theorem diff_ok_56 : diffVecList.getD 56 0 = (colW1List.getD 56 0).extractLsb' 5
 theorem diff_ok_57 : diffVecList.getD 57 0 = (colW1List.getD 57 0).extractLsb' 5 59 ^^^ (colW2List.getD 57 0).extractLsb' 5 59 := by decide
 theorem diff_ok_58 : diffVecList.getD 58 0 = (colW1List.getD 58 0).extractLsb' 5 59 ^^^ (colW2List.getD 58 0).extractLsb' 5 59 := by decide
 
+set_option maxHeartbeats 1000000 in
 theorem colW1_all : ∀ k : Fin 59, decorationSeed (colW1List.getD k.val 0) 1 0 =
     decorationSeed (colW2List.getD k.val 0) 1 0 := by
   intro k
@@ -450,6 +448,7 @@ theorem colW1_all : ∀ k : Fin 59, decorationSeed (colW1List.getD k.val 0) 1 0 
     | exact (col_ok_57).1
     | exact (col_ok_58).1
 
+set_option maxHeartbeats 1000000 in
 theorem colW_ne_all : ∀ k : Fin 59, colW1List.getD k.val 0 ≠ colW2List.getD k.val 0 := by
   intro k
   fin_cases k <;>
@@ -514,6 +513,7 @@ theorem colW_ne_all : ∀ k : Fin 59, colW1List.getD k.val 0 ≠ colW2List.getD 
     | exact (col_ok_57).2
     | exact (col_ok_58).2
 
+set_option maxHeartbeats 1000000 in
 theorem diffVec_all : ∀ k : Fin 59, diffVecList.getD k.val 0 =
     (colW1List.getD k.val 0).extractLsb' 5 59 ^^^ (colW2List.getD k.val 0).extractLsb' 5 59 := by
   intro k

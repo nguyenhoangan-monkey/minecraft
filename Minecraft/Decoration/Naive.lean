@@ -2,8 +2,6 @@ module
 
 public import Minecraft.Decoration.Definition
 import Minecraft.Decoration.SeedSpace
-import Minecraft.Computability.Unranker
-import Minecraft.Reference
 import Mathlib.Analysis.SpecialFunctions.Log.Base
 
 @[expose] public def decorationCandidate (chunkX chunkZ : u64) (o : u64) (g : Nat) : u64 :=

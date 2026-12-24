@@ -1,7 +1,8 @@
 module
 
-public import Minecraft.Decoration.Definition
+public import Minecraft.Reference
 import Minecraft.Decoration.SeedSpace
+import Mathlib.Tactic.Conv
 import Mathlib.Tactic.Lemma
 
 /-- Four consecutive `next64` outputs produced from `xSetSeed world`. -/
