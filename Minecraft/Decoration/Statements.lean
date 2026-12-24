@@ -75,14 +75,14 @@ public theorem eq_of_D_eq_of_high59_eq_proof {w₁ w₂ : u64}
     w₁ = w₂ := by
   exact eq_of_D_eq_of_high59_eq hD hhigh
 
-public theorem high59Unranker_fiber_subset_proof (chunkX chunkZ : u64) (budget : Nat)
-    (h : High59Unranker chunkX chunkZ budget) :
-    ∃ (rs : List Nat) (cHigh : LUTCircuit (64 + digitWidth rs) 59),
-      0 < rs.prod ∧ rs.prod ≤ 2 ^ 58 ∧
-      cHigh.program.cost affineLUTCost ≤ budget ∧
-      ∀ world : u64,
-        world.extractLsb' 5 59 ∈ attainableImage rs cHigh (decorationSeed world chunkX chunkZ) := by
-  exact high59Unranker_fiber_subset chunkX chunkZ budget h
+public theorem high59Unranker_iff_mem_attainableImage_proof (chunkX chunkZ : u64) (budget : Nat) :
+    High59Unranker chunkX chunkZ budget ↔
+      ∃ (rs : List Nat) (cHigh : LUTCircuit (64 + digitWidth rs) 59),
+        0 < rs.prod ∧ rs.prod ≤ 2 ^ 58 ∧
+        cHigh.program.cost affineLUTCost ≤ budget ∧
+        ∀ world : u64,
+          world.extractLsb' 5 59 ∈ attainableImage rs cHigh (decorationSeed world chunkX chunkZ) := by
+  exact high59Unranker_iff_mem_attainableImage chunkX chunkZ budget
 
 public theorem exists_colliding_pair_diff_parity_proof (m : BitVec 59) (hm : m ≠ 0) :
     ∃ w₁ w₂ : u64,

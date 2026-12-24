@@ -593,28 +593,25 @@ public theorem attainableImage_card_le (rs : List Nat)
     BitVec.ofFnLE (cHigh.eval affineLUTInterp (inputWires rs o g)))
   simpa [attainableImage] using h
 
-/--
-Every `High59Unranker` forces each fiber's target set to sit inside the
-attainable image of size at most `rs.prod ≤ 2^58`: at most half of the `2^59`
-possible 59-bit values. Combined with fiber injectivity, a successful decoder
-must cover every distinct high-59 target that appears on a fiber.
--/
-public theorem high59Unranker_fiber_subset (chunkX chunkZ : u64) (budget : Nat)
-    (h : High59Unranker chunkX chunkZ budget) :
-    ∃ (rs : List Nat) (cHigh : LUTCircuit (64 + digitWidth rs) 59),
-      0 < rs.prod ∧ rs.prod ≤ 2 ^ 58 ∧
-      cHigh.program.cost affineLUTCost ≤ budget ∧
-      ∀ world : u64,
-        world.extractLsb' 5 59 ∈ attainableImage rs cHigh (decorationSeed world chunkX chunkZ) := by
-  obtain ⟨rs, cHigh, hpos, hN, hcost, hspec⟩ := h
-  refine ⟨rs, cHigh, hpos, hN, hcost, fun world => ?_⟩
-  obtain ⟨g, hg⟩ := hspec world
-  rw [attainableImage, Finset.mem_image]
-  exact ⟨g, Finset.mem_univ g, hg⟩
-
 /-- Membership in the attainable image is exact `∃ g` output equality. -/
 public theorem mem_attainableImage_iff (rs : List Nat)
     (cHigh : LUTCircuit (64 + digitWidth rs) 59) (o : u64) (u : BitVec 59) :
     u ∈ attainableImage rs cHigh o ↔
       ∃ g : Fin rs.prod, BitVec.ofFnLE (cHigh.eval affineLUTInterp (inputWires rs o g)) = u := by
   simp [attainableImage]
+
+/--
+A `High59Unranker` is the same as a decoder whose attainable image contains the
+true high 59 bits of every world. Forward: each world's correct guess `g` puts
+its target in the image. Backward: membership in the image is exactly a guess
+that produces the target. With `attainableImage_card_le`, this means all the
+targets on one fiber must fit in at most `rs.prod ≤ 2^58` values, half of `2^59`.
+-/
+public theorem high59Unranker_iff_mem_attainableImage (chunkX chunkZ : u64) (budget : Nat) :
+    High59Unranker chunkX chunkZ budget ↔
+      ∃ (rs : List Nat) (cHigh : LUTCircuit (64 + digitWidth rs) 59),
+        0 < rs.prod ∧ rs.prod ≤ 2 ^ 58 ∧
+        cHigh.program.cost affineLUTCost ≤ budget ∧
+        ∀ world : u64,
+          world.extractLsb' 5 59 ∈ attainableImage rs cHigh (decorationSeed world chunkX chunkZ) := by
+  simp only [High59Unranker, mem_attainableImage_iff]
