@@ -1,7 +1,7 @@
 module
 
 public import Minecraft.Reference
-public import Mathlib.Algebra.Group.Nat.Defs
+import Mathlib.Algebra.Group.Nat.Defs
 import Mathlib.Algebra.GroupWithZero.Divisibility
 import Mathlib.Tactic.Lemma
 import Mathlib.Tactic.Ring.RingNF

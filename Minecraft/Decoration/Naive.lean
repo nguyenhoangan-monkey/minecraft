@@ -2,10 +2,9 @@ module
 
 public import Minecraft.Decoration.Definition
 import Minecraft.Decoration.SeedSpace
-import Mathlib.Analysis.SpecialFunctions.Log.Base
 import Mathlib.Tactic.FinCases
 
-@[expose] public def decorationCandidate (chunkX chunkZ : u64) (o : u64) (g : Nat) : u64 :=
+def decorationCandidate (chunkX chunkZ : u64) (o : u64) (g : Nat) : u64 :=
   let mask := (16 : u64) * chunkX + (16 : u64) * chunkZ
   BitVec.ofFnLE fun j : Fin 64 =>
     if j.val < 5 then (o ^^^ mask).getLsbD j.val else g.testBit (j.val - 5)
@@ -17,7 +16,7 @@ theorem decorationCandidate_getLsbD (chunkX chunkZ o : u64) (g j : Nat) (hj : j 
   rw [decorationCandidate, BitVec.getLsbD_ofFnLE]
   simp [hj]
 
-public theorem decorationCandidate_world (world chunkX chunkZ : u64) :
+theorem decorationCandidate_world (world chunkX chunkZ : u64) :
     decorationCandidate chunkX chunkZ (decorationSeed world chunkX chunkZ) (world.toNat / 32) =
       world := by
   have hlow := decorationSeed_xor_mask_setWidth world chunkX chunkZ (k := 0) (one_dvd _) (one_dvd _)
@@ -34,7 +33,7 @@ public theorem decorationCandidate_world (world chunkX chunkZ : u64) :
     congr 1
     omega
 
-@[expose] public def decorationInversion (chunkX chunkZ : u64) :
+def twoAdicInversion (chunkX chunkZ : u64) :
     GuessInversion (decorationObs chunkX chunkZ) (Fin (2 ^ 59)) where
   reconstruct o g := decorationCandidate chunkX chunkZ o g.val
   witness x := ⟨x.toNat / 32, by have := x.isLt; omega⟩
@@ -70,20 +69,19 @@ theorem decorationWiring_eval (o : u64) (g : Fin [2 ^ 59].prod) (i : Fin 64) :
   · simp only [decorationBitWire, hlow, ↓reduceIte]
     rw [inputWires_natAdd, digitBits_singleton]
 
-public theorem decorationCandidate_concreteUFast (chunkX chunkZ : u64) :
-    ConcreteUFast u64 2 (2 ^ 59) 64
-      (fun o (g : Fin (2 ^ 59)) => decorationCandidate chunkX chunkZ o g.val) := by
+public theorem decorationSeedTheorem_twoAdic (chunkX chunkZ : u64) :
+    DecorationSeedTheorem chunkX chunkZ 2 (2 ^ 59) := by
   let mask : u64 := (16 : u64) * chunkX + (16 : u64) * chunkZ
-  refine ⟨[2 ^ 59], by simp, ⟨(xorConstInto (mask.getLsbD 4) (4 : Fin 64)).comp decorationWiring⟩,
-    ?_, fun o g => ?_⟩
+  refine ⟨2 ^ 59, le_rfl, twoAdicInversion chunkX chunkZ, [2 ^ 59], by simp,
+    ⟨(xorConstInto (mask.getLsbD 4) (4 : Fin 64)).comp decorationWiring⟩, ?_, fun o g => ?_⟩
   · show ((xorConstInto (mask.getLsbD 4) (4 : Fin 64)).comp decorationWiring).program.cost
       affineLUTCost ≤ 2
     rw [Cslib.Circuits.Circuit.cost_comp, decorationWiring, Cslib.Circuits.Circuit.cost_wiring,
       cost_xorConstInto]
   · apply BitVec.eq_of_getLsbD_eq
     intro j hj
-    simp only [AffineLUTSpec.eval, BitVec.getLsbD_ofFnLE, hj, ↓reduceDIte, Fin.val_cast,
-      Cslib.Circuits.Circuit.eval_comp, eval_xorConstInto, Function.update_apply]
+    simp only [twoAdicInversion, AffineLUTSpec.eval, BitVec.getLsbD_ofFnLE, hj, ↓reduceDIte,
+      Fin.val_cast, Cslib.Circuits.Circuit.eval_comp, eval_xorConstInto, Function.update_apply]
     rw [decorationCandidate_getLsbD _ _ _ _ j hj]
     by_cases hj4 : j = 4
     · subst hj4
@@ -95,12 +93,6 @@ public theorem decorationCandidate_concreteUFast (chunkX chunkZ : u64) :
       · simp only [hlow, ↓reduceIte, BitVec.getLsbD_xor,
           mask_getLsbD_lt_four chunkX chunkZ j (by omega), Bool.xor_false]
       · simp only [hlow, ↓reduceIte]
-
-public theorem exists_eps_of_lt_rpow {x t : ℝ} (hx : 0 < x) (hxt : x < 2 ^ t) :
-    ∃ ε : ℝ, 0 < ε ∧ x = 2 ^ (t - ε) := by
-  refine ⟨t - Real.logb 2 x, sub_pos.mpr ?_, ?_⟩
-  · exact (Real.logb_lt_iff_lt_rpow (b := 2) one_lt_two hx).2 hxt
-  · rw [sub_sub_cancel, Real.rpow_logb (b := 2) two_pos (by norm_num) hx]
 
 def lutTableOf {w : ℕ} (F : (Fin w → Bool) → Bool) : BitVec (2 ^ w) :=
   BitVec.ofFnLE fun r : Fin (2 ^ w) => F fun a => r.val.testBit a.val
@@ -294,7 +286,7 @@ theorem inputWires_comp_lutInputs (o : u64) (g : Fin [2 ^ 59 - 1].prod) (k : Fin
   · simp only [Function.comp_apply, lutInputs, ha, ↓reduceIte, inBits]
     rw [inputWires_natAdd, digitBits_singleton]
 
-public def decorationAlmostInversion (chunkX chunkZ : u64) :
+def minusOneInversion (chunkX chunkZ : u64) :
     GuessInversion (decorationObs chunkX chunkZ) (Fin (2 ^ 59 - 1)) where
   reconstruct := decode chunkX chunkZ
   witness w :=
@@ -534,13 +526,14 @@ lemma expensive_lutCost_eq (rx rz : Fin 4) {k : Nat} (hk : 5 ≤ k) (hk' : k ≤
   rw [hfun]
   fin_cases rx <;> fin_cases rz <;> interval_cases k <;> decide
 
-public theorem decorationAlmostInversion_concreteUFast (chunkX chunkZ : u64) :
-    ConcreteUFast u64 317 (2 ^ 59 - 1) 64 (decorationAlmostInversion chunkX chunkZ).reconstruct := by
+public theorem decorationSeedTheorem_minusOne (chunkX chunkZ : u64) :
+    DecorationSeedTheorem chunkX chunkZ 317 (2 ^ 59 - 1) := by
   let tables : Fin 64 → BitVec (2 ^ 7) := fun k =>
     lutTableOf fun y => outBit chunkX chunkZ k.val y
   have htables : ∀ k y, (tables k).getLsbD (Nat.ofBits y) = outBit chunkX chunkZ k.val y :=
     fun k => getLsbD_lutTableOf _
-  refine ⟨[2 ^ 59 - 1], by simp, ⟨lutLayer 64 lutInputs tables⟩, ?_, fun o g => ?_⟩
+  refine ⟨2 ^ 59 - 1, le_rfl, minusOneInversion chunkX chunkZ, [2 ^ 59 - 1], by simp,
+    ⟨lutLayer 64 lutInputs tables⟩, ?_, fun o g => ?_⟩
   · show (lutLayer 64 lutInputs tables).program.cost affineLUTCost ≤ 317
     -- Bits 0..3 copy observation bits. Bit 4 is a projection or a negation.
     -- Bits 10..63 only complement the guess bit, because the missing guess is ≤ 29.
