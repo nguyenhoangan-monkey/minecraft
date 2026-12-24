@@ -1,9 +1,0 @@
-{
-  "is_valid": true,
-  "error_message": null,
-  "used_axioms": null,
-  "info_messages": "[TOOL WARNING] Verification ran without --target_name argument. The tool only verified if the code compiles natively, it did NOT cryptographically check for sorryAx or other cheat axioms. To verify axiom safety, provide --target_name.\n[WARNING] Line 257 ('theorem mul_setWidth_iff_of_mul_eq_one (m m' : u64) (hm : m * m' = 1) (r : Nat) (c c' : u64) :'): declaration uses `sorry`\n[WARNING] Line 260 ('theorem xorShift27_setWidth_propagate (r : Nat) (b b' : u64)'): declaration uses `sorry`\n[WARNING] Line 265 ('theorem seedPrefix_image_eq :'): declaration uses `sorry`\n[WARNING] Line 271 ('theorem mem_carryRunFrom_iff (g : Bool) (a A : BitVec 27) (n : Nat) (hn : n ≤ 27)'): declaration uses `sorry`\n[WARNING] Line 280 ('theorem card_filter_autRun {S : Type} [DecidableEq S] (δ : Nat → S → Bool × Bool → S) (s₀ : S)'): declaration uses `sorry`\n[WARNING] Line 285 ('theorem dpTable_pair_values :'): declaration uses `sorry`\n[WARNING] Line 289 ('theorem decode_observe (d D : u64) :'): declaration uses `sorry`\n[WARNING] Line 294 ('theorem endToEnd_of_parts (hLB : LowBitPropagation) (hE : ExactPrefixCount)'): declaration uses `sorry`",
-  "is_infra_failure": false,
-  "backend": "local",
-  "remote_error": null
-}

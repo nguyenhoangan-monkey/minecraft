@@ -1,9 +1,0 @@
-{
-  "is_valid": false,
-  "error_message": "Lean Verifier Error: Lean compile timeout after 550s",
-  "used_axioms": null,
-  "info_messages": "",
-  "is_infra_failure": true,
-  "backend": "local",
-  "remote_error": null
-}
