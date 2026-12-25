@@ -4,43 +4,60 @@ import Minecraft.Computability.Reconstructor
 import Minecraft.Computability.Unranker
 
 /-!
-# Context & Guidance for Proving the Uniform 3-Gate Lower Bound
+# Proof Plan: `decoration_seed_no_single_bit_match` (Stepping Stone 2)
 
-A complete proof for the fixed coordinate pair `(chunkX, chunkZ) = (1, 0)`
-(`¬ DecorationSeedTheorem 1 0 3 (2 ^ 58)`) establishes a clean architecture you can
-reuse as a template:
-- LUT-to-GF(2) simulation (`ConcreteUFast → Gf2Circuit` of size `≤ 3`),
-- Syntactic wire-support partitioning (`Program.wireSupport` into const / obs / guess / mixed),
-- Mixed-radix `digitBits` bijectivity (`rs.prod = 2 ^ M`) and all-ones capacity forcing
-  (`rs.prod ≤ 2 ^ (M + 1)`),
-- An abstract observation interface (`DecObsProps obs`) that decouples the cryptographic
-  properties of `decorationSeed` from the circuit lower bound.
+Two-layer kernel-checked strategy: uniform arithmetic discharging (Layer 1) +
+reflected `Bool` witness verification (Layer 2).
+Hard constraints: NO circuit/LUT/mixed-radix imports (`Gf2Circuit`,
+`Program.wireSupport`, `DecObsProps`), NO unverified scripts, NO `native_decide`,
+NO `decide` over `WorldBorder`, and NO unfolding `mix64`/`xoroshiro128++` into
+`bv_decide`. Confirm results axiom-free with `#print axioms`.
 
-When moving from `(1, 0)` to general `(chunkX, chunkZ)` with `NotEvenChunkCoords`,
-keep three structural differences in mind:
-1. **Keep the `DecObsProps` separation.** Cleanly separate the circuit + mixed-radix
-   lower bound from the arithmetic/cryptographic properties of `decorationSeed · chunkX chunkZ`.
-2. **Both-odd `(chunkX, chunkZ)` gives 5 free obs bits (`o_0..o_4 = w_0..w_4`).**
-   Unlike `(1, 0)` (where `o_4 = !w_4` costs 2 gates), when both coordinates are odd
-   `16 * (chunkX + chunkZ)` has bit 4 = `0`, leaving all 3 gates free for obs-only and
-   mixed combinations — so the circuit case analysis and mixed-radix forcing bounds must
-   be strengthened beyond `(1, 0)` (including general 3-gate obs-only formulas and the
-   `|S_guess| = 56` regime).
-3. **Do NOT try to copy-paste the finite 64-seed `decide` trick to universal `(chunkX, chunkZ)`.**
-   Evaluating `decorationSeed` on 64 concrete seeds via `decide` only certifies a *fixed*
-   `(chunkX, chunkZ)`. Proving the observation properties uniformly over `WorldBorder`
-   (or unrestricted `u64 × u64`) requires a fundamentally different uniform argument over
-   `(16 * chunkX * a(w) + 16 * chunkZ * b(w)) ^^^ w`. If you hit a genuine mathematical
-   barrier on uniform certification, report it clearly rather than spinning on naive
-   `decide` / `bv_decide` attempts.
+## Setup
+Let `a(w), b(w)` be the coordinate-independent odd `u64` multipliers in
+`D(w) := decorationSeed w chunkX chunkZ = (16 * S(w)) ^^^ w`, where
+`S(w) := chunkX * a(w) + chunkZ * b(w)`. For `i ≥ 4` and `t := i - 4`:
+`D(w).getLsbD i = w.getLsbD k ↔ S(w).getLsbD t = (w.getLsbD i ^^ w.getLsbD k)`.
+
+## Layer 1: Uniform Arithmetic Discharging (Zero Concrete Seeds)
+Prove these coordinate-uniform lemmas before introducing any witness tables:
+
+1. **Low bits `i < 5` (no `WorldBorder` needed):**
+   - `i < 4`: `D(w)_i = w_i`; witness `w = 1 <<< k` (since `k ≥ 5 > i`).
+   - `i = 4`: `a(w), b(w)` odd ⇒ `D(w)_4 = w_4 ^^ chunkX_0 ^^ chunkZ_0`; refute
+     with `w = 0` and `w = 1 <<< k`.
+2. **Exact Antipodal-Pair Lemma (unrestricted `u64 × u64`, targets `5 ≤ i ≤ 28`):**
+   - For odd `chunkX` (symmetrically odd `chunkZ`), if `(w₁, w₂)` satisfies
+     `a(w₂) - a(w₁) ≡ 2^t (mod 2^(t+1))`, `b(w₂) - b(w₁) ≡ 0 (mod 2^(t+1))`, and
+     `(w₁ ^^^ w₂)_k = (w₁ ^^^ w₂)_i`, then `S(w₂)_t ≠ S(w₁)_t`, so one of
+     `w₁, w₂` witnesses `D(w)_i ≠ w_k`.
+   - Each pair kills `k = i` and ~half of `k ∈ [5..63]` (~8–10 pairs per `i`).
+3. **Bounded-Error 4-Seed Tuple Lemma (`WorldBorder`, targets `i ≥ 29`):**
+   - `|chunkX.toInt| + |chunkZ.toInt| ≤ 3_750_000 < 2^22` ⇒ for `t ≥ 24` and
+     `|δ_a|, |δ_b| ≤ 2^(t-24)`, `|chunkX * δ_a + chunkZ * δ_b| < 2^(t-2)`.
+   - For odd `chunkX` (sym. odd `chunkZ`), if `(w₁, w₂, w₃, w₄)` agree on
+     `w_i ^^ w_k` and satisfy mod `2^(t+1)` with all `|δ| ≤ 2^(t-24)`:
+     - `a(w₂) - a(w₁) ≡  2^t     + δ_a1`, `b(w₂) - b(w₁) ≡ δ_b1`
+     - `a(w₃) - a(w₁) ≡  2^(t-1) + δ_a2`, `b(w₃) - b(w₁) ≡ δ_b2`
+     - `a(w₄) - a(w₁) ≡ -2^(t-1) + δ_a3`, `b(w₄) - b(w₁) ≡ δ_b3`
+     then `S(w₁..w₄)` cannot all share bit `t` (covers all signs and
+     `chunkX ≡ 1, 3 (mod 4)`).
+
+## Layer 2: Proof by Reflection & Stop Condition
+- Write computable `Bool` checkers + soundness lemmas (`check = true → Prop`)
+  for both exact pairs and `WorldBorder` 4-seed tuples, discharged via
+  `rfl` / `decide` / `decide +kernel`.
+- Prove `i < 5` completely and certify feasible low/mid `i` (e.g., `5 ≤ i ≤ 20`,
+  birthday cost `≤ ~2^16`) with reflected witness tables.
+- Do NOT spin searching in Lean for high-bit tuples (`i ≥ 29` requires
+  `~2^32`–`2^36` external search): finish Layer 1, both reflected checkers, and
+  feasible low bits, then isolate ungenerated high-bit witness tables cleanly.
 -/
 
-/-- Stepping Stone 2 (isolates uniform quantification over `chunkX, chunkZ`):
-Strips away all circuit and mixed-radix machinery and asks for the simplest
-uniform bit-nondegeneracy property of `decorationSeed` across all non-even
-world-border chunk coordinates: no single output bit `i` can identically equal
-any world-seed bit `k ≥ 5`. (This is the exact arithmetic core of the 0-gate
-theorem `¬ DecorationSeedTheorem chunkX chunkZ 0 (2 ^ 58)`.) -/
+/-- Stepping Stone 2 (uniform over non-even `WorldBorder` coordinates):
+Layer 1 reduces all `(chunkX, chunkZ)` via uniform arithmetic to antipodal seed
+pairs (`5 ≤ i ≤ 28`) and bounded-error 4-seed tuples (`i ≥ 29`); Layer 2 checks
+witnesses in-kernel by reflection. -/
 theorem decoration_seed_no_single_bit_match
     (chunkX chunkZ : u64)
     (hX : WorldBorder chunkX) (hZ : WorldBorder chunkZ)

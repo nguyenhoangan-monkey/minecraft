@@ -1,0 +1,18 @@
+{
+  "phase": "global",
+  "node_id": "decorationSeed_empirical_props",
+  "target_name": "decoration_seed_3_2pow58_impossible",
+  "is_valid": true,
+  "used_axioms": [
+    "propext",
+    "sorryAx",
+    "Classical.choice",
+    "Quot.sound"
+  ],
+  "error_message": null,
+  "info_messages": "[WARNING] Line 148 ('theorem decoration_seed_3_2pow58_impossible :'): declaration uses `sorry`\n[INFORMATION] Line 152 ('#print axioms decoration_seed_3_2pow58_impossible'): 'decoration_seed_3_2pow58_impossible' depends on axioms: [propext, sorryAx, Classical.choice, Quot.sound]",
+  "code_line_count": 150,
+  "sorry_occurrences": 1,
+  "assembled_from_root": "decoration_seed_3_2pow58_impossible",
+  "global_check_mode": "smoke"
+}

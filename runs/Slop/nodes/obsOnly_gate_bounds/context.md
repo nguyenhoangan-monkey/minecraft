@@ -1,12 +1,6 @@
 # Mathematical Context Briefing for Subgoal: `obsOnly_gate_bounds`
 
-You are the **lemma_informal_prover** and this node is in phase **`informal`**.
-
-## 1. Global Problem Specification
-```lean
-theorem decoration_seed_3_2pow58_impossible :
-  ¬ DecorationSeedTheorem 1 0 3 (2 ^ 58)
-```
+You are the **lemma_decomposition_reviewer** and this node is in phase **`review`**.
 
 ## 2. Active Target Goal
 - **Node ID**: `obsOnly_gate_bounds`
@@ -28,6 +22,9 @@ theorem obsOnly_gate_bounds (obs : u64 → u64) (hobs : DecObsProps obs)
       (S_guess c).card = 57 ∧ (S_mix c).card = 3 ∧ (G_mix c).card = 3 ∧
       (G_const c).card = 0 ∧ (G_obs c).card = 0 ∧ (G_guess c).card = 0))
 ```
+
+> [!IMPORTANT]
+> **Why you were called: a prover just submitted this decomposition.** Nothing has been built on it — the children are held and none of them has run. Retiring it costs one planning pass and nothing else, so be demanding.
 
 ## 3. Parent Plan & Upstream Ancestry
 - **Parent Goal**: `theorem decoration_seed_3_2pow58_impossible :
@@ -164,47 +161,183 @@ by
 
 ## 5. Prior Attempt Diagnostics & History
 - **Proof Attempts**: 0
-- **Decomposition Attempts**: 0
-
-## 7. Established Findings
-- **Your own**: `nodes/obsOnly_gate_bounds/findings.md` — every fact established or refuted on this node so far. Read it before you start; append to it as you learn things. It is the only thing that survives to the next attempt.
-- **Others'**: `nodes/<other_id>/findings.md`, same format. Read freely; write to no directory but your own.
+- **Decomposition Attempts**: 1
 
 ## 8. Plan of Record
-- Write your plan to `nodes/obsOnly_gate_bounds/scratch/blueprint.md`. Everything downstream of you reads it there, and nothing else you produce is kept.
+- `nodes/obsOnly_gate_bounds/scratch/blueprint.md` holds the informal proof this node is being worked against.
 
 ## 9. Subtree Ledger
 
-*No live decomposition.*
+The live decomposition of this node: these statements were accepted as sufficient to close the target above.
+
+```lean
+theorem circuitInverts_basic (obs : u64 → u64) (rs : List ℕ)
+    (c : Gf2Circuit (64 + digitWidth rs) 64) (hinv : CircuitInverts obs rs c) :
+    Function.Injective c.outputs ∧
+    (∀ k : Fin 64, (c.program.wireSupport (c.outputs k)).Nonempty) ∧
+    2 ^ (S_guess c).card ≤ rs.prod
+theorem obsInput_output_lt_four (obs : u64 → u64) (hobs : DecObsProps obs) (rs : List ℕ)
+    (c : Gf2Circuit (64 + digitWidth rs) 64) (hinv : CircuitInverts obs rs c)
+    (k : Fin 64) (i : Fin (64 + digitWidth rs))
+    (hk : c.outputs k = Cslib.Circuits.Wire.input i) (hi : i.val < 64) : k.val < 4
+theorem obsGate_cone_output_four (obs : u64 → u64) (hobs : DecObsProps obs) (rs : List ℕ)
+    (c : Gf2Circuit (64 + digitWidth rs) 64) (hinv : CircuitInverts obs rs c)
+    (k : Fin 64) (hk : 4 ≤ k.val) (r : Fin c.size)
+    (hout : c.outputs k = Cslib.Circuits.Wire.gate r) (hr : r ∈ G_obs c)
+    (hsmall : ((G_const c ∪ G_obs c).filter (fun s => s < r)).card ≤ 1) :
+    k.val = 4 ∧ ∃ s ∈ G_const c, s < r
+theorem output_class_card_bounds {D : ℕ} (c : Gf2Circuit (64 + D) 64)
+    (hinj : Function.Injective c.outputs)
+    (hne : ∀ k : Fin 64, (c.program.wireSupport (c.outputs k)).Nonempty)
+    (hlow : ∀ (k : Fin 64) (i : Fin (64 + D)), c.outputs k = Cslib.Circuits.Wire.input i →
+      i.val < 64 → k.val < 4) :
+    (S_obs c).card + (S_guess c).card + (S_mix c).card = 64 ∧
+    (S_mix c).card ≤ (G_mix c).card ∧
+    ((S_obs c).filter (fun k => 4 ≤ k.val)).card ≤ (G_obs c).card ∧
+    (S_obs c).card ≤ 4 + ((S_obs c).filter (fun k => 4 ≤ k.val)).card ∧
+    (∀ k ∈ (S_obs c).filter (fun k => 4 ≤ k.val),
+      ∃ r ∈ G_obs c, c.outputs k = Cslib.Circuits.Wire.gate r) ∧
+    (G_const c).card + (G_obs c).card + (G_guess c).card + (G_mix c).card = c.size
+theorem obsGates_three_high_card_le_one (obs : u64 → u64) (hobs : DecObsProps obs)
+    (rs : List ℕ) (c : Gf2Circuit (64 + digitWidth rs) 64) (hsize : c.size ≤ 3)
+    (hinv : CircuitInverts obs rs c) (hinj : Function.Injective c.outputs)
+    (hlow : ∀ (k : Fin 64) (i : Fin (64 + digitWidth rs)),
+      c.outputs k = Cslib.Circuits.Wire.input i → i.val < 64 → k.val < 4)
+    (h3 : 3 ≤ (G_const c).card + (G_obs c).card) :
+    ((S_obs c).filter (fun k => 4 ≤ k.val)).card ≤ 1
+```
+
+Combined into the target by this sketch:
+
+```lean
+by
+  obtain ⟨hinj, hne, hcap⟩ := circuitInverts_basic obs rs c hinv
+  have hlow : ∀ (k : Fin 64) (i : Fin (64 + digitWidth rs)),
+      c.outputs k = Cslib.Circuits.Wire.input i → i.val < 64 → k.val < 4 :=
+    fun k i hk hi => obsInput_output_lt_four obs hobs rs c hinv k i hk hi
+  obtain ⟨hsum, hmix, hT, hobsT, hTgate, hG⟩ := output_class_card_bounds c hinj hne hlow
+  
+  have hS58 : (S_guess c).card ≤ 58 :=
+    (Nat.pow_le_pow_iff_right (by norm_num : 1 < 2)).mp (hcap.trans hle)
+  refine ⟨hinj, hne, hcap, ?_⟩
+  set T := (S_obs c).filter (fun k => 4 ≤ k.val) with hTdef
+  
+  have hlowObs : ∀ k ∈ S_obs c, k ∉ T → k.val < 4 := by
+    intro k hk hkT
+    by_contra h
+    exact hkT (Finset.mem_filter.mpr ⟨hk, by omega⟩)
+  by_cases hA : 3 ≤ (G_const c).card + (G_obs c).card
+  · 
+    exfalso
+    have hT1 : T.card ≤ 1 :=
+      obsGates_three_high_card_le_one obs hobs rs c hsize hinv hinj hlow hA
+    omega
+  · 
+    
+    have hC1 : ∀ k ∈ T, k.val = 4 ∧ 1 ≤ (G_const c).card := by
+      intro k hk
+      obtain ⟨r, hr, hout⟩ := hTgate k hk
+      have hk4 : 4 ≤ k.val := (Finset.mem_filter.mp hk).2
+      have hsub : (G_const c ∪ G_obs c).filter (fun s => s < r) ⊆
+          (G_const c ∪ G_obs c).erase r := by
+        intro s hs
+        rw [Finset.mem_filter] at hs
+        exact Finset.mem_erase.mpr ⟨ne_of_lt hs.2, hs.1⟩
+      have hrmem : r ∈ G_const c ∪ G_obs c := Finset.mem_union_right _ hr
+      have hcard1 := Finset.card_le_card hsub
+      rw [Finset.card_erase_of_mem hrmem] at hcard1
+      have hunion := Finset.card_union_le (G_const c) (G_obs c)
+      have hpos' := Finset.card_pos.mpr ⟨r, hrmem⟩
+      obtain ⟨hk4', s, hs, _⟩ :=
+        obsGate_cone_output_four obs hobs rs c hinv k hk4 r hout hr (by omega)
+      exact ⟨hk4', Finset.card_pos.mpr ⟨s, hs⟩⟩
+    by_cases hTne : T.Nonempty
+    · 
+      obtain ⟨k₀, hk₀⟩ := hTne
+      have hnc : 1 ≤ (G_const c).card := (hC1 k₀ hk₀).2
+      have hT1 : T.card ≤ 1 := by
+        rw [Finset.card_le_one]
+        intro a ha b hb
+        exact Fin.ext (by rw [(hC1 a ha).1, (hC1 b hb).1])
+      have hTpos : 1 ≤ T.card := Finset.card_pos.mpr ⟨k₀, hk₀⟩
+      have hsub : S_obs c ⊆ ({0, 1, 2, 3, 4} : Finset (Fin 64)) := by
+        intro k hk
+        by_cases hkT : k ∈ T
+        · have h4 := (hC1 k hkT).1
+          have : k = 4 := Fin.ext h4
+          simp [this]
+        · have h4 := hlowObs k hk hkT
+          have : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 := by omega
+          rcases this with h | h | h | h <;> simp [h]
+      have hcard5 : ({0, 1, 2, 3, 4} : Finset (Fin 64)).card = 5 := by decide
+      have hSobs5 : (S_obs c).card = 5 := by
+        have := Finset.card_le_card hsub
+        omega
+      left
+      refine ⟨by omega, Or.inl ⟨?_, by omega, by omega, by omega, by omega, by omega⟩⟩
+      exact Finset.eq_of_subset_of_card_le hsub (by omega)
+    · 
+      rw [Finset.not_nonempty_iff_eq_empty] at hTne
+      have hTcard : T.card = 0 := by rw [hTne]; rfl
+      have hsub : S_obs c ⊆ ({0, 1, 2, 3} : Finset (Fin 64)) := by
+        intro k hk
+        have hkT : k ∉ T := by rw [hTne]; exact Finset.notMem_empty k
+        have h4 := hlowObs k hk hkT
+        have : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 := by omega
+        rcases this with h | h | h | h <;> simp [h]
+      have hcard4 : ({0, 1, 2, 3} : Finset (Fin 64)).card = 4 := by decide
+      by_cases h58 : (S_guess c).card = 58
+      · left
+        exact ⟨h58, Or.inr ⟨hsub, by omega⟩⟩
+      · right
+        have hSobs4 : (S_obs c).card = 4 := by
+          have := Finset.card_le_card hsub
+          omega
+        refine ⟨Finset.eq_of_subset_of_card_le hsub (by omega), by omega, by omega, by omega,
+          by omega, by omega, by omega⟩
+```
+
+| Child | Status | Findings |
+|---|---|---|
+| `circuitInverts_basic` | formal_statement | `nodes/circuitInverts_basic/findings.md` |
+| `obsInput_output_lt_four` | formal_statement | `nodes/obsInput_output_lt_four/findings.md` |
+| `obsGate_cone_output_four` | formal_statement | `nodes/obsGate_cone_output_four/findings.md` |
+| `output_class_card_bounds` | formal_statement | `nodes/output_class_card_bounds/findings.md` |
+| `obsGates_three_high_card_le_one` | formal_statement | `nodes/obsGates_three_high_card_le_one/findings.md` |
 
 ## 10. Reusable Proved Lemmas
 
-*Nothing proved elsewhere is in scope for this node yet.*
+Already proved and callable as black-box signatures. Use them rather than re-proving or re-deriving:
+
+```lean
+theorem concreteUFast_to_gf2Fast (maxGates N k : ℕ) (f : u64 → Fin N → BitVec k) :
+    ConcreteUFast u64 maxGates N k f → Gf2Fast u64 maxGates N k f
+theorem digitBits_allOnes_forcing (rs : List ℕ) (M : ℕ) (J : Finset (Fin (digitWidth rs)))
+    (hpos : 0 < rs.prod) (hle : rs.prod ≤ 2 ^ (M + 1)) (hcard : J.card = M)
+    (hsurj : Function.Surjective (fun g : Fin rs.prod => fun j : J => digitBits rs g j.val)) :
+    digitWidth rs ≤ M + 1 ∨
+      ∀ g : Fin rs.prod, (∀ j ∈ J, digitBits rs g j = true) →
+        ∀ e : Fin (digitWidth rs), e ∉ J → digitBits rs g e = false
+theorem digitBits_pow_two_bijective (rs : List ℕ) (M : ℕ) (h : rs.prod = 2 ^ M) :
+    digitWidth rs = M ∧ Function.Bijective (digitBits rs)
+```
 
 ## How To Submit
 
 Exactly one of these ends your turn. Every path below is absolute, so it does not matter what directory you run from. Anything else you do here is not recorded.
 
-**`--action=planned`** — You have written a complete, rigorous plan to `scratch/blueprint.md` — every case discharged, nothing hand-waved. The node moves to formalization and a prover works from that file.
+**`--action=approved`** — The decomposition is sound: the children close the target, none of them restates an ancestor, and each is a genuinely easier problem. They are dispatched.
 
 ```
-timeout 900s state_manager_bin --root_dir=/Users/nguyenhoangan/Documents/GitHub/minecraft/runs/Slop --action=planned --node_id=obsOnly_gate_bounds --reason="<one or two full sentences>"
-```
-
-No file is read, so the reason is the only thing the next agent inherits. A one-word reason is treated as no reason and the command is refused.
-
-**`--action=refute`** — You have concrete evidence the target is FALSE — a specific witness, not a suspicion. Name the witness in `--reason`. The node moves to disproof, where the next agent must derive `False` from the target taken as an axiom.
-
-```
-timeout 900s state_manager_bin --root_dir=/Users/nguyenhoangan/Documents/GitHub/minecraft/runs/Slop --action=refute --node_id=obsOnly_gate_bounds --reason="<one or two full sentences>"
+timeout 900s state_manager_bin --root_dir=/Users/nguyenhoangan/Documents/GitHub/minecraft/runs/Slop --action=approved --node_id=obsOnly_gate_bounds --reason="<one or two full sentences>"
 ```
 
 No file is read, so the reason is the only thing the next agent inherits. A one-word reason is treated as no reason and the command is refused.
 
-**`--action=failed`** — The route you planned is closed: you established that this particular approach cannot reach the target. This does NOT kill the node and it is NOT a verdict on the target — the target may well still be true, and saying so is the point. The node comes straight back to planning with your reason attached, so `--reason` must say what you ruled out and what it leaves open, in enough detail that the next planner does not walk the same route. Nothing you can do ends a node except `refute`, which needs a witness and a kernel-checked derivation of `False`.
+**`--action=replan`** — The decomposition is unsound, circular, or has drifted from the plan. The branch is retired and the node re-plans from scratch. This throws away work its author believed in, so say exactly what is wrong.
 
 ```
-timeout 900s state_manager_bin --root_dir=/Users/nguyenhoangan/Documents/GitHub/minecraft/runs/Slop --action=failed --node_id=obsOnly_gate_bounds --reason="<one or two full sentences>"
+timeout 900s state_manager_bin --root_dir=/Users/nguyenhoangan/Documents/GitHub/minecraft/runs/Slop --action=replan --node_id=obsOnly_gate_bounds --reason="<one or two full sentences>"
 ```
 
 No file is read, so the reason is the only thing the next agent inherits. A one-word reason is treated as no reason and the command is refused.

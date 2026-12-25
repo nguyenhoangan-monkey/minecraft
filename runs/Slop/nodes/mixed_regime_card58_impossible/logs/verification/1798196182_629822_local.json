@@ -1,0 +1,20 @@
+{
+  "phase": "local",
+  "node_id": "mixed_regime_card58_impossible",
+  "target_name": "mixed_regime_card58_impossible",
+  "is_valid": true,
+  "used_axioms": [
+    "card58_firstMixedOutput_impossible",
+    "card58_oneGuessGate_impossible",
+    "card58_regimeA_impossible",
+    "card58_secondGateOutput_impossible",
+    "propext",
+    "wire_class_facts",
+    "Classical.choice",
+    "Quot.sound"
+  ],
+  "error_message": null,
+  "info_messages": "[WARNING] Line 187 ('push_neg at hout0'): `push_neg` has been deprecated. Prefer using `push Not` instead.\nIf you'd rather continue using `push_neg` in your project, you can implement it as follows:\n```\nopen Lean.Parser.Tactic in\nmacro \"push_neg\" cfg:optConfig loc:(location)? : tactic =>\n  `(tactic| push $cfg:optConfig Not $[$loc]?)\n```\n[WARNING] Line 203 ('push_neg at hno'): `push_neg` has been deprecated. Prefer using `push Not` instead.\nIf you'd rather continue using `push_neg` in your project, you can implement it as follows:\n```\nopen Lean.Parser.Tactic in\nmacro \"push_neg\" cfg:optConfig loc:(location)? : tactic =>\n  `(tactic| push $cfg:optConfig Not $[$loc]?)\n```\n[WARNING] Line 235 ('push_neg at hno'): `push_neg` has been deprecated. Prefer using `push Not` instead.\nIf you'd rather continue using `push_neg` in your project, you can implement it as follows:\n```\nopen Lean.Parser.Tactic in\nmacro \"push_neg\" cfg:optConfig loc:(location)? : tactic =>\n  `(tactic| push $cfg:optConfig Not $[$loc]?)\n```\n[WARNING] Line 144 ('(rs : List \u2115) (hrs : rs.prod = 2 ^ 58) (hw : digitWidth rs = 58)'): Variable name `hrs` is not explicitly referenced.\n\nHint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:\n  [apply] _hrs\n\nNote: This linter can be disabled with `set_option linter.unusedVariables false`\n[WARNING] Line 145 ('(hbij : Function.Bijective (digitBits rs))'): Variable name `hbij` is not explicitly referenced.\n\nHint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:\n  [apply] _hbij\n\nNote: This linter can be disabled with `set_option linter.unusedVariables false`\n[INFORMATION] Line 242 ('#print axioms mixed_regime_card58_impossible'): 'mixed_regime_card58_impossible' depends on axioms: [card58_firstMixedOutput_impossible,\n card58_oneGuessGate_impossible,\n card58_regimeA_impossible,\n card58_secondGateOutput_impossible,\n propext,\n wire_class_facts,\n Classical.choice,\n Quot.sound]",
+  "code_line_count": 240,
+  "sorry_occurrences": 0
+}

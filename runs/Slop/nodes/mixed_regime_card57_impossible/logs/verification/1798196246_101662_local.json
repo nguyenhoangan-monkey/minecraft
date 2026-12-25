@@ -1,0 +1,23 @@
+{
+  "phase": "local",
+  "node_id": "mixed_regime_card57_impossible",
+  "target_name": "mixed_regime_card57_impossible",
+  "is_valid": true,
+  "used_axioms": [
+    "card57_close",
+    "card57_gate0_extra",
+    "card57_gate1_extra",
+    "card57_gf2_gate_cases",
+    "card57_obs_and_highBit",
+    "card57_obs_eq_highBits",
+    "card57_obs_pair_highBits",
+    "card57_output_structure",
+    "propext",
+    "Classical.choice",
+    "Quot.sound"
+  ],
+  "error_message": null,
+  "info_messages": "[WARNING] Line 187 ('(rs : List \u2115) (hpos : 0 < rs.prod) (hle : rs.prod \u2264 2 ^ 58)'): Variable name `hpos` is not explicitly referenced.\n\nHint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:\n  [apply] _hpos\n\nNote: This linter can be disabled with `set_option linter.unusedVariables false`\n[WARNING] Line 187 ('(rs : List \u2115) (hpos : 0 < rs.prod) (hle : rs.prod \u2264 2 ^ 58)'): Variable name `hle` is not explicitly referenced.\n\nHint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:\n  [apply] _hle\n\nNote: This linter can be disabled with `set_option linter.unusedVariables false`\n[WARNING] Line 194 ('(hGmix : (G_mix c).card = 3)'): Variable name `hGmix` is not explicitly referenced.\n\nHint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:\n  [apply] _hGmix\n\nNote: This linter can be disabled with `set_option linter.unusedVariables false`\n[WARNING] Line 195 ('(hGconst : (G_const c).card = 0)'): Variable name `hGconst` is not explicitly referenced.\n\nHint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:\n  [apply] _hGconst\n\nNote: This linter can be disabled with `set_option linter.unusedVariables false`\n[WARNING] Line 196 ('(hGobs : (G_obs c).card = 0)'): Variable name `hGobs` is not explicitly referenced.\n\nHint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:\n  [apply] _hGobs\n\nNote: This linter can be disabled with `set_option linter.unusedVariables false`\n[INFORMATION] Line 417 ('#print axioms mixed_regime_card57_impossible'): 'mixed_regime_card57_impossible' depends on axioms: [card57_close,\n card57_gate0_extra,\n card57_gate1_extra,\n card57_gf2_gate_cases,\n card57_obs_and_highBit,\n card57_obs_eq_highBits,\n card57_obs_pair_highBits,\n card57_output_structure,\n propext,\n Classical.choice,\n Quot.sound]",
+  "code_line_count": 415,
+  "sorry_occurrences": 0
+}

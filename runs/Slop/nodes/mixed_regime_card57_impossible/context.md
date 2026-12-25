@@ -1,12 +1,6 @@
 # Mathematical Context Briefing for Subgoal: `mixed_regime_card57_impossible`
 
-You are the **lemma_informal_prover** and this node is in phase **`informal`**.
-
-## 1. Global Problem Specification
-```lean
-theorem decoration_seed_3_2pow58_impossible :
-  ¬ DecorationSeedTheorem 1 0 3 (2 ^ 58)
-```
+You are the **lemma_decomposition_reviewer** and this node is in phase **`review`**.
 
 ## 2. Active Target Goal
 - **Node ID**: `mixed_regime_card57_impossible`
@@ -29,6 +23,9 @@ theorem mixed_regime_card57_impossible (obs : u64 → u64) (hobs : DecObsProps o
         ∀ e : Fin (digitWidth rs), e ∉ guessInIndices c → digitBits rs g e = false) :
     False
 ```
+
+> [!IMPORTANT]
+> **Why you were called: a prover just submitted this decomposition.** Nothing has been built on it — the children are held and none of them has run. Retiring it costs one planning pass and nothing else, so be demanding.
 
 ## 3. Parent Plan & Upstream Ancestry
 - **Parent Goal**: `theorem decoration_seed_3_2pow58_impossible :
@@ -165,47 +162,368 @@ by
 
 ## 5. Prior Attempt Diagnostics & History
 - **Proof Attempts**: 0
-- **Decomposition Attempts**: 0
-
-## 7. Established Findings
-- **Your own**: `nodes/mixed_regime_card57_impossible/findings.md` — every fact established or refuted on this node so far. Read it before you start; append to it as you learn things. It is the only thing that survives to the next attempt.
-- **Others'**: `nodes/<other_id>/findings.md`, same format. Read freely; write to no directory but your own.
+- **Decomposition Attempts**: 1
 
 ## 8. Plan of Record
-- Write your plan to `nodes/mixed_regime_card57_impossible/scratch/blueprint.md`. Everything downstream of you reads it there, and nothing else you produce is kept.
+- `nodes/mixed_regime_card57_impossible/scratch/blueprint.md` holds the informal proof this node is being worked against.
 
 ## 9. Subtree Ledger
 
-*No live decomposition.*
+The live decomposition of this node: these statements were accepted as sufficient to close the target above.
+
+```lean
+theorem card57_obs_and_highBit (obs : u64 → u64) (hobs : DecObsProps obs) :
+    ∀ (i x : Fin 64), 4 ≤ x.val → ∀ Y : u64 → Bool,
+      ¬ ∀ w : u64, ((obs w).getLsbD i.val && Y w) = w.getLsbD x.val
+theorem card57_obs_eq_highBits (obs : u64 → u64) (hobs : DecObsProps obs) :
+    (∀ (i p : Fin 64), 4 ≤ p.val →
+       ¬ ∀ w : u64, (obs w).getLsbD i.val = w.getLsbD p.val) ∧
+    (∀ (i p q : Fin 64), 4 ≤ p.val → 4 ≤ q.val → p ≠ q →
+       ¬ ∀ w : u64, (obs w).getLsbD i.val = (w.getLsbD p.val ^^ w.getLsbD q.val))
+theorem card57_obs_pair_highBits (obs : u64 → u64) (hobs : DecObsProps obs) :
+    ∀ (i₀ i₁ a b : Fin 64), 4 ≤ a.val → 4 ≤ b.val → a ≠ b →
+      ¬ ∀ w : u64, ((obs w).getLsbD i₀.val ^^ (obs w).getLsbD i₁.val) =
+        (w.getLsbD a.val ^^ w.getLsbD b.val)
+theorem card57_gf2_gate_cases {n g : ℕ} (p : Cslib.Circuits.Program gf2Sig n g) (r : Fin g) :
+    (p.wireSupport (Cslib.Circuits.Wire.gate r) = ∅ ∧
+      ∃ b : Bool, ∀ x : Fin n → Bool, p.trace gf2Interp x (Cslib.Circuits.Wire.gate r) = b) ∨
+    ∃ (isXor : Bool) (v v' : Cslib.Circuits.Wire n g),
+      (∀ k : Fin g, v = Cslib.Circuits.Wire.gate k → k.val < r.val) ∧
+      (∀ k : Fin g, v' = Cslib.Circuits.Wire.gate k → k.val < r.val) ∧
+      p.wireSupport (Cslib.Circuits.Wire.gate r) = p.wireSupport v ∪ p.wireSupport v' ∧
+      ∀ x : Fin n → Bool, p.trace gf2Interp x (Cslib.Circuits.Wire.gate r) =
+        (if isXor then (p.trace gf2Interp x v ^^ p.trace gf2Interp x v')
+         else (p.trace gf2Interp x v && p.trace gf2Interp x v'))
+theorem card57_output_structure {D : ℕ} (c : Gf2Circuit (64 + D) 64) (hsize : c.size = 3)
+    (hinj : Function.Injective c.outputs)
+    (hobsSet : S_obs c = ({0, 1, 2, 3} : Finset (Fin 64)))
+    (hguessCard : (S_guess c).card = 57)
+    (hmixCard : (S_mix c).card = 3)
+    (hGguess : (G_guess c).card = 0) :
+    (∀ r : Fin c.size, ∃ x : Fin 64, 4 ≤ x.val ∧
+        c.outputs x = Cslib.Circuits.Wire.gate r ∧
+        wireUsesObs c (Cslib.Circuits.Wire.gate r) ∧
+        wireUsesGuess c (Cslib.Circuits.Wire.gate r)) ∧
+    (∀ j ∈ guessInIndices c, ∃ m : Fin 64, 4 ≤ m.val ∧
+        c.outputs m = Cslib.Circuits.Wire.input (Fin.natAdd 64 j)) ∧
+    57 ≤ (guessInIndices c).card
+theorem card57_gate0_extra (obs : u64 → u64) {D : ℕ}
+    (hAnd : ∀ (i x : Fin 64), 4 ≤ x.val → ∀ Y : u64 → Bool,
+      ¬ ∀ w : u64, ((obs w).getLsbD i.val && Y w) = w.getLsbD x.val)
+    (hTwo : ∀ (i p q : Fin 64), 4 ≤ p.val → 4 ≤ q.val → p ≠ q →
+      ¬ ∀ w : u64, (obs w).getLsbD i.val = (w.getLsbD p.val ^^ w.getLsbD q.val))
+    (J : Finset (Fin D)) (U : u64 → Fin D → Bool) (a : Fin 64) (ha : 4 ≤ a.val)
+    (hJ : ∀ j ∈ J, ∃ m : Fin 64, 4 ≤ m.val ∧ m ≠ a ∧ ∀ w : u64, U w j = w.getLsbD m.val)
+    (isXor : Bool) (i : Fin 64) (j : Fin D)
+    (hval : ∀ w : u64, w.getLsbD a.val =
+      (if isXor then ((obs w).getLsbD i.val ^^ U w j)
+       else ((obs w).getLsbD i.val && U w j))) :
+    ∃ i₀ : Fin 64, ∃ α₀ : Fin D, α₀ ∉ J ∧
+      ∀ w : u64, U w α₀ = (w.getLsbD a.val ^^ (obs w).getLsbD i₀.val)
+theorem card57_gate1_extra (obs : u64 → u64) {D : ℕ}
+    (hAnd : ∀ (i x : Fin 64), 4 ≤ x.val → ∀ Y : u64 → Bool,
+      ¬ ∀ w : u64, ((obs w).getLsbD i.val && Y w) = w.getLsbD x.val)
+    (hTwo : ∀ (i p q : Fin 64), 4 ≤ p.val → 4 ≤ q.val → p ≠ q →
+      ¬ ∀ w : u64, (obs w).getLsbD i.val = (w.getLsbD p.val ^^ w.getLsbD q.val))
+    (J : Finset (Fin D)) (U : u64 → Fin D → Bool) (a b : Fin 64)
+    (ha : 4 ≤ a.val) (hb : 4 ≤ b.val) (hab : a ≠ b)
+    (hJ : ∀ j ∈ J, ∃ m : Fin 64, 4 ≤ m.val ∧ m ≠ b ∧ ∀ w : u64, U w j = w.getLsbD m.val)
+    (V : u64 → Option (Fin 64 ⊕ Fin D) → Bool)
+    (hVnone : ∀ w : u64, V w none = w.getLsbD a.val)
+    (hVobs : ∀ (w : u64) (i : Fin 64), V w (some (Sum.inl i)) = (obs w).getLsbD i.val)
+    (hVguess : ∀ (w : u64) (j : Fin D), V w (some (Sum.inr j)) = U w j)
+    (isXor : Bool) (d d' : Option (Fin 64 ⊕ Fin D))
+    (hobsUse : d = none ∨ d' = none ∨ (∃ i, d = some (Sum.inl i)) ∨ (∃ i, d' = some (Sum.inl i)))
+    (hguessUse : d = none ∨ d' = none ∨ (∃ j, d = some (Sum.inr j)) ∨ (∃ j, d' = some (Sum.inr j)))
+    (hval : ∀ w : u64, w.getLsbD b.val =
+      (if isXor then (V w d ^^ V w d') else (V w d && V w d'))) :
+    ∃ α₁ : Fin D, α₁ ∉ J ∧
+      ((∃ i₁ : Fin 64, ∀ w : u64, U w α₁ = (w.getLsbD b.val ^^ (obs w).getLsbD i₁.val)) ∨
+       (∀ w : u64, U w α₁ = (w.getLsbD b.val ^^ w.getLsbD a.val)))
+theorem card57_close (obs : u64 → u64) {D : ℕ}
+    (hOne : ∀ (i p : Fin 64), 4 ≤ p.val →
+      ¬ ∀ w : u64, (obs w).getLsbD i.val = w.getLsbD p.val)
+    (hPair : ∀ (i₀ i₁ a b : Fin 64), 4 ≤ a.val → 4 ≤ b.val → a ≠ b →
+      ¬ ∀ w : u64, ((obs w).getLsbD i₀.val ^^ (obs w).getLsbD i₁.val) =
+        (w.getLsbD a.val ^^ w.getLsbD b.val))
+    (hB1 : ∀ i : Fin 64, ∃ r : Fin 16,
+      (obs (BitVec.allOnes 64 ^^^ BitVec.ofNat 64 r.val)).getLsbD i.val = false)
+    (J : Finset (Fin D)) (hJcard : 57 ≤ J.card) (U : u64 → Fin D → Bool)
+    (hJ : ∀ j ∈ J, ∃ m : Fin 64, 4 ≤ m.val ∧ ∀ w : u64, U w j = w.getLsbD m.val)
+    (a b : Fin 64) (ha : 4 ≤ a.val) (hb : 4 ≤ b.val) (hab : a ≠ b)
+    (i₀ : Fin 64) (α₀ α₁ : Fin D) (hα₀ : α₀ ∉ J) (hα₁ : α₁ ∉ J)
+    (h0 : ∀ w : u64, U w α₀ = (w.getLsbD a.val ^^ (obs w).getLsbD i₀.val))
+    (h1 : (∃ i₁ : Fin 64, ∀ w : u64, U w α₁ = (w.getLsbD b.val ^^ (obs w).getLsbD i₁.val)) ∨
+          (∀ w : u64, U w α₁ = (w.getLsbD b.val ^^ w.getLsbD a.val)))
+    (hforce : D ≤ 58 ∨
+      ∀ w : u64, (∀ j ∈ J, U w j = true) → ∀ e : Fin D, e ∉ J → U w e = false) :
+    False
+```
+
+Combined into the target by this sketch:
+
+```lean
+by
+  classical
+  
+  choose g hg using hinv
+  
+  have hbit : ∀ (w : u64) (k : Fin 64),
+      c.program.trace gf2Interp (inputWires rs (obs w) (g w)) (c.outputs k) =
+        w.getLsbD k.val := by
+    intro w k
+    have h := congrArg (fun bv : u64 => bv.getLsbD k.val) (hg w)
+    simp only [BitVec.getLsbD_ofFnLE, k.isLt, ↓reduceDIte] at h
+    exact h
+  
+  have hobsIn : ∀ (w : u64) (i : Fin 64),
+      inputWires rs (obs w) (g w) (Fin.castAdd (digitWidth rs) i) = (obs w).getLsbD i.val := by
+    intro w i
+    rw [inputWires_castAdd]
+    rfl
+  have hguessIn : ∀ (w : u64) (j : Fin (digitWidth rs)),
+      inputWires rs (obs w) (g w) (Fin.natAdd 64 j) = digitBits rs (g w) j :=
+    fun w j => inputWires_natAdd _ _ _ _
+  have hsupp_in : ∀ ι : Fin (64 + digitWidth rs),
+      c.program.wireSupport (Cslib.Circuits.Wire.input ι) = {ι} :=
+    fun ι => Cslib.Circuits.Program.wireSupport_input _ _
+  
+  have hsplit : ∀ ι : Fin (64 + digitWidth rs),
+      (∃ i : Fin 64, ι = Fin.castAdd (digitWidth rs) i) ∨
+        ∃ j : Fin (digitWidth rs), ι = Fin.natAdd 64 j := by
+    intro ι
+    by_cases h : ι.val < 64
+    · exact Or.inl ⟨⟨ι.val, h⟩, Fin.ext (by simp)⟩
+    · exact Or.inr ⟨⟨ι.val - 64, by omega⟩, Fin.ext (by simp; omega)⟩
+  
+  obtain ⟨hgates, hJm, hJcard⟩ :=
+    card57_output_structure c hsize hinj hobsSet hguessCard hmixCard hGguess
+  have h0lt : 0 < c.size := by omega
+  have h1lt : 1 < c.size := by omega
+  obtain ⟨a, ha, hoa, hO₀, hG₀⟩ := hgates ⟨0, h0lt⟩
+  obtain ⟨b, hb, hob, hO₁, hG₁⟩ := hgates ⟨1, h1lt⟩
+  have hab : a ≠ b := by
+    intro h
+    subst h
+    rw [hoa] at hob
+    have := congrArg Fin.val (Cslib.Circuits.Wire.gate.inj hob)
+    simp at this
+  
+  have hgv0 : ∀ w : u64, c.program.trace gf2Interp (inputWires rs (obs w) (g w))
+      (Cslib.Circuits.Wire.gate ⟨0, h0lt⟩) = w.getLsbD a.val := by
+    intro w
+    rw [← hoa]
+    exact hbit w a
+  have hgv1 : ∀ w : u64, c.program.trace gf2Interp (inputWires rs (obs w) (g w))
+      (Cslib.Circuits.Wire.gate ⟨1, h1lt⟩) = w.getLsbD b.val := by
+    intro w
+    rw [← hob]
+    exact hbit w b
+  
+  have hJw : ∀ j ∈ guessInIndices c, ∃ m : Fin 64, 4 ≤ m.val ∧ m ≠ a ∧ m ≠ b ∧
+      ∀ w : u64, digitBits rs (g w) j = w.getLsbD m.val := by
+    intro j hj
+    obtain ⟨m, hm4, hmo⟩ := hJm j hj
+    refine ⟨m, hm4, ?_, ?_, ?_⟩
+    · rintro rfl
+      rw [hoa] at hmo
+      cases hmo
+    · rintro rfl
+      rw [hob] at hmo
+      cases hmo
+    · intro w
+      rw [← hbit w m, hmo, Cslib.Circuits.Program.trace_input, hguessIn]
+  
+  have hAnd := card57_obs_and_highBit obs hobs
+  obtain ⟨hOne, hTwo⟩ := card57_obs_eq_highBits obs hobs
+  have hPair := card57_obs_pair_highBits obs hobs
+  
+  obtain ⟨i₀, α₀, hα₀, h0⟩ : ∃ i₀ : Fin 64, ∃ α₀ : Fin (digitWidth rs),
+      α₀ ∉ guessInIndices c ∧
+      ∀ w : u64, digitBits rs (g w) α₀ = (w.getLsbD a.val ^^ (obs w).getLsbD i₀.val) := by
+    rcases card57_gf2_gate_cases c.program ⟨0, h0lt⟩ with
+      ⟨hemp, _⟩ | ⟨isXor, v, v', hvlt, hv'lt, hsupp, htr⟩
+    · obtain ⟨t, ht, _⟩ := hO₀
+      rw [hemp] at ht
+      simp at ht
+    · obtain ⟨ι, rfl⟩ : ∃ ι, v = Cslib.Circuits.Wire.input ι := by
+        cases v with
+        | input ι => exact ⟨ι, rfl⟩
+        | gate k => exact absurd (hvlt k rfl) (by simp)
+      obtain ⟨ι', rfl⟩ : ∃ ι', v' = Cslib.Circuits.Wire.input ι' := by
+        cases v' with
+        | input ι => exact ⟨ι, rfl⟩
+        | gate k => exact absurd (hv'lt k rfl) (by simp)
+      simp only [wireUsesObs, wireUsesGuess, hsupp, hsupp_in] at hO₀ hG₀
+      have hval : ∀ w : u64, w.getLsbD a.val =
+          (if isXor then (inputWires rs (obs w) (g w) ι ^^ inputWires rs (obs w) (g w) ι')
+           else (inputWires rs (obs w) (g w) ι && inputWires rs (obs w) (g w) ι')) := by
+        intro w
+        rw [← hgv0 w, htr]
+        simp only [Cslib.Circuits.Program.trace_input]
+      have hJa : ∀ j ∈ guessInIndices c, ∃ m : Fin 64, 4 ≤ m.val ∧ m ≠ a ∧
+          ∀ w : u64, digitBits rs (g w) j = w.getLsbD m.val := by
+        intro j hj
+        obtain ⟨m, hm4, hma, _, hmw⟩ := hJw j hj
+        exact ⟨m, hm4, hma, hmw⟩
+      rcases hsplit ι with ⟨i, rfl⟩ | ⟨j, rfl⟩ <;>
+        rcases hsplit ι' with ⟨i', rfl⟩ | ⟨j', rfl⟩
+      · 
+        exfalso
+        obtain ⟨t, ht, hge⟩ := hG₀
+        simp only [Finset.mem_union, Finset.mem_singleton] at ht
+        rcases ht with rfl | rfl <;> simp at hge <;> omega
+      · exact card57_gate0_extra obs hAnd hTwo (guessInIndices c)
+          (fun w j => digitBits rs (g w) j) a ha hJa isXor i j' (fun w => by
+            rw [hval w, hobsIn, hguessIn])
+      · exact card57_gate0_extra obs hAnd hTwo (guessInIndices c)
+          (fun w j => digitBits rs (g w) j) a ha hJa isXor i' j (fun w => by
+            rw [hval w, hobsIn, hguessIn]
+            cases isXor <;> simp [Bool.xor_comm, Bool.and_comm])
+      · 
+        exfalso
+        obtain ⟨t, ht, hlt⟩ := hO₀
+        simp only [Finset.mem_union, Finset.mem_singleton] at ht
+        rcases ht with rfl | rfl <;> simp at hlt
+  
+  let V : u64 → Option (Fin 64 ⊕ Fin (digitWidth rs)) → Bool := fun w e =>
+    e.elim (w.getLsbD a.val)
+      (Sum.elim (fun i => (obs w).getLsbD i.val) (fun j => digitBits rs (g w) j))
+  have desc : ∀ v : Cslib.Circuits.Wire (64 + digitWidth rs) c.size,
+      (∀ k : Fin c.size, v = Cslib.Circuits.Wire.gate k → k.val < 1) →
+      ∃ e : Option (Fin 64 ⊕ Fin (digitWidth rs)),
+        (∀ w : u64, c.program.trace gf2Interp (inputWires rs (obs w) (g w)) v = V w e) ∧
+        ((∃ t ∈ c.program.wireSupport v, t.val < 64) → e = none ∨ ∃ i, e = some (Sum.inl i)) ∧
+        ((∃ t ∈ c.program.wireSupport v, 64 ≤ t.val) → e = none ∨ ∃ j, e = some (Sum.inr j)) := by
+    intro v hv
+    cases v with
+    | gate k =>
+      have hk : k = ⟨0, h0lt⟩ := Fin.ext (by have := hv k rfl; simp; omega)
+      subst hk
+      exact ⟨none, fun w => hgv0 w, fun _ => Or.inl rfl, fun _ => Or.inl rfl⟩
+    | input ι =>
+      rcases hsplit ι with ⟨i, rfl⟩ | ⟨j, rfl⟩
+      · refine ⟨some (Sum.inl i), fun w => ?_, fun _ => Or.inr ⟨i, rfl⟩, fun h => ?_⟩
+        · show c.program.trace gf2Interp _ _ = (obs w).getLsbD i.val
+          rw [Cslib.Circuits.Program.trace_input, hobsIn]
+        · exfalso
+          obtain ⟨t, ht, hge⟩ := h
+          rw [hsupp_in, Finset.mem_singleton] at ht
+          subst ht
+          simp at hge
+          omega
+      · refine ⟨some (Sum.inr j), fun w => ?_, fun h => ?_, fun _ => Or.inr ⟨j, rfl⟩⟩
+        · show c.program.trace gf2Interp _ _ = digitBits rs (g w) j
+          rw [Cslib.Circuits.Program.trace_input, hguessIn]
+        · exfalso
+          obtain ⟨t, ht, hlt⟩ := h
+          rw [hsupp_in, Finset.mem_singleton] at ht
+          subst ht
+          simp at hlt
+  have hJb : ∀ j ∈ guessInIndices c, ∃ m : Fin 64, 4 ≤ m.val ∧ m ≠ b ∧
+      ∀ w : u64, digitBits rs (g w) j = w.getLsbD m.val := by
+    intro j hj
+    obtain ⟨m, hm4, _, hmb, hmw⟩ := hJw j hj
+    exact ⟨m, hm4, hmb, hmw⟩
+  obtain ⟨α₁, hα₁, h1⟩ : ∃ α₁ : Fin (digitWidth rs), α₁ ∉ guessInIndices c ∧
+      ((∃ i₁ : Fin 64, ∀ w : u64,
+          digitBits rs (g w) α₁ = (w.getLsbD b.val ^^ (obs w).getLsbD i₁.val)) ∨
+       (∀ w : u64, digitBits rs (g w) α₁ = (w.getLsbD b.val ^^ w.getLsbD a.val))) := by
+    rcases card57_gf2_gate_cases c.program ⟨1, h1lt⟩ with
+      ⟨hemp, _⟩ | ⟨isXor, v, v', hvlt, hv'lt, hsupp, htr⟩
+    · obtain ⟨t, ht, _⟩ := hO₁
+      rw [hemp] at ht
+      simp at ht
+    · obtain ⟨d, hd1, hd2, hd3⟩ := desc v hvlt
+      obtain ⟨d', hd1', hd2', hd3'⟩ := desc v' hv'lt
+      have hobsUse : d = none ∨ d' = none ∨ (∃ i, d = some (Sum.inl i)) ∨
+          (∃ i, d' = some (Sum.inl i)) := by
+        obtain ⟨t, ht, hlt⟩ := hO₁
+        rw [hsupp, Finset.mem_union] at ht
+        rcases ht with ht | ht
+        · rcases hd2 ⟨t, ht, hlt⟩ with h | h
+          · exact Or.inl h
+          · exact Or.inr (Or.inr (Or.inl h))
+        · rcases hd2' ⟨t, ht, hlt⟩ with h | h
+          · exact Or.inr (Or.inl h)
+          · exact Or.inr (Or.inr (Or.inr h))
+      have hguessUse : d = none ∨ d' = none ∨ (∃ j, d = some (Sum.inr j)) ∨
+          (∃ j, d' = some (Sum.inr j)) := by
+        obtain ⟨t, ht, hge⟩ := hG₁
+        rw [hsupp, Finset.mem_union] at ht
+        rcases ht with ht | ht
+        · rcases hd3 ⟨t, ht, hge⟩ with h | h
+          · exact Or.inl h
+          · exact Or.inr (Or.inr (Or.inl h))
+        · rcases hd3' ⟨t, ht, hge⟩ with h | h
+          · exact Or.inr (Or.inl h)
+          · exact Or.inr (Or.inr (Or.inr h))
+      have hval : ∀ w : u64, w.getLsbD b.val =
+          (if isXor then (V w d ^^ V w d') else (V w d && V w d')) := by
+        intro w
+        rw [← hgv1 w, htr, hd1, hd1']
+      exact card57_gate1_extra obs hAnd hTwo (guessInIndices c)
+        (fun w j => digitBits rs (g w) j) a b ha hb hab hJb V (fun _ => rfl) (fun _ _ => rfl)
+        (fun _ _ => rfl) isXor d d' hobsUse hguessUse hval
+  
+  have hJ8 : ∀ j ∈ guessInIndices c, ∃ m : Fin 64, 4 ≤ m.val ∧
+      ∀ w : u64, digitBits rs (g w) j = w.getLsbD m.val := by
+    intro j hj
+    obtain ⟨m, hm4, _, _, hmw⟩ := hJw j hj
+    exact ⟨m, hm4, hmw⟩
+  have hforce' : digitWidth rs ≤ 58 ∨
+      ∀ w : u64, (∀ j ∈ guessInIndices c, digitBits rs (g w) j = true) →
+        ∀ e : Fin (digitWidth rs), e ∉ guessInIndices c → digitBits rs (g w) e = false :=
+    hforce.imp id (fun h w => h (g w))
+  exact card57_close obs hOne hPair hobs.not_one_B1_16 (guessInIndices c) hJcard
+    (fun w j => digitBits rs (g w) j) hJ8 a b ha hb hab i₀ α₀ α₁ hα₀ hα₁ h0 h1 hforce'
+```
+
+| Child | Status | Findings |
+|---|---|---|
+| `card57_obs_and_highBit` | formal_statement | `nodes/card57_obs_and_highBit/findings.md` |
+| `card57_obs_eq_highBits` | formal_statement | `nodes/card57_obs_eq_highBits/findings.md` |
+| `card57_obs_pair_highBits` | formal_statement | `nodes/card57_obs_pair_highBits/findings.md` |
+| `card57_gf2_gate_cases` | formal_statement | `nodes/card57_gf2_gate_cases/findings.md` |
+| `card57_output_structure` | formal_statement | `nodes/card57_output_structure/findings.md` |
+| `card57_gate0_extra` | formal_statement | `nodes/card57_gate0_extra/findings.md` |
+| `card57_gate1_extra` | formal_statement | `nodes/card57_gate1_extra/findings.md` |
+| `card57_close` | formal_statement | `nodes/card57_close/findings.md` |
 
 ## 10. Reusable Proved Lemmas
 
-*Nothing proved elsewhere is in scope for this node yet.*
+Already proved and callable as black-box signatures. Use them rather than re-proving or re-deriving:
+
+```lean
+theorem concreteUFast_to_gf2Fast (maxGates N k : ℕ) (f : u64 → Fin N → BitVec k) :
+    ConcreteUFast u64 maxGates N k f → Gf2Fast u64 maxGates N k f
+theorem decorationSeed_empirical_props : DecObsProps (decorationObs 1 0)
+theorem digitBits_allOnes_forcing (rs : List ℕ) (M : ℕ) (J : Finset (Fin (digitWidth rs)))
+    (hpos : 0 < rs.prod) (hle : rs.prod ≤ 2 ^ (M + 1)) (hcard : J.card = M)
+    (hsurj : Function.Surjective (fun g : Fin rs.prod => fun j : J => digitBits rs g j.val)) :
+    digitWidth rs ≤ M + 1 ∨
+      ∀ g : Fin rs.prod, (∀ j ∈ J, digitBits rs g j = true) →
+        ∀ e : Fin (digitWidth rs), e ∉ J → digitBits rs g e = false
+theorem digitBits_pow_two_bijective (rs : List ℕ) (M : ℕ) (h : rs.prod = 2 ^ M) :
+    digitWidth rs = M ∧ Function.Bijective (digitBits rs)
+```
 
 ## How To Submit
 
 Exactly one of these ends your turn. Every path below is absolute, so it does not matter what directory you run from. Anything else you do here is not recorded.
 
-**`--action=planned`** — You have written a complete, rigorous plan to `scratch/blueprint.md` — every case discharged, nothing hand-waved. The node moves to formalization and a prover works from that file.
+**`--action=approved`** — The decomposition is sound: the children close the target, none of them restates an ancestor, and each is a genuinely easier problem. They are dispatched.
 
 ```
-timeout 900s state_manager_bin --root_dir=/Users/nguyenhoangan/Documents/GitHub/minecraft/runs/Slop --action=planned --node_id=mixed_regime_card57_impossible --reason="<one or two full sentences>"
-```
-
-No file is read, so the reason is the only thing the next agent inherits. A one-word reason is treated as no reason and the command is refused.
-
-**`--action=refute`** — You have concrete evidence the target is FALSE — a specific witness, not a suspicion. Name the witness in `--reason`. The node moves to disproof, where the next agent must derive `False` from the target taken as an axiom.
-
-```
-timeout 900s state_manager_bin --root_dir=/Users/nguyenhoangan/Documents/GitHub/minecraft/runs/Slop --action=refute --node_id=mixed_regime_card57_impossible --reason="<one or two full sentences>"
+timeout 900s state_manager_bin --root_dir=/Users/nguyenhoangan/Documents/GitHub/minecraft/runs/Slop --action=approved --node_id=mixed_regime_card57_impossible --reason="<one or two full sentences>"
 ```
 
 No file is read, so the reason is the only thing the next agent inherits. A one-word reason is treated as no reason and the command is refused.
 
-**`--action=failed`** — The route you planned is closed: you established that this particular approach cannot reach the target. This does NOT kill the node and it is NOT a verdict on the target — the target may well still be true, and saying so is the point. The node comes straight back to planning with your reason attached, so `--reason` must say what you ruled out and what it leaves open, in enough detail that the next planner does not walk the same route. Nothing you can do ends a node except `refute`, which needs a witness and a kernel-checked derivation of `False`.
+**`--action=replan`** — The decomposition is unsound, circular, or has drifted from the plan. The branch is retired and the node re-plans from scratch. This throws away work its author believed in, so say exactly what is wrong.
 
 ```
-timeout 900s state_manager_bin --root_dir=/Users/nguyenhoangan/Documents/GitHub/minecraft/runs/Slop --action=failed --node_id=mixed_regime_card57_impossible --reason="<one or two full sentences>"
+timeout 900s state_manager_bin --root_dir=/Users/nguyenhoangan/Documents/GitHub/minecraft/runs/Slop --action=replan --node_id=mixed_regime_card57_impossible --reason="<one or two full sentences>"
 ```
 
 No file is read, so the reason is the only thing the next agent inherits. A one-word reason is treated as no reason and the command is refused.

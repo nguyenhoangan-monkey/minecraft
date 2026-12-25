@@ -34,3 +34,107 @@
 - [RETURN] a3f0ebd46ef9de69d -> `digitBits_allOnes_forcing` recorded `planned` (popcount invariant; hsurj/hpos unused).
 - [DISPATCH] aa38d356f9563cd4b -> `digitBits_allOnes_forcing`, formal, lemma_proof_worker.
 - [RETURN] aa38d356f9563cd4b -> `digitBits_allOnes_forcing` recorded `submit` (no subgoals) — node proved.
+- [RETURN] a2809efe09888bcbc -> `decorationSeed_empirical_props` recorded `planned` (tables + dual certificate; 4 children proposed).
+- [DISPATCH] a5e4345549137e0b6 -> `decorationSeed_empirical_props`, formal, lemma_proof_worker.
+- [CRASH_RECOVERY: mixed_regime_card57_impossible] a716ab763d60aa330 died on API rate limit (5-hour cap); claim released.
+- [CRASH_RECOVERY: decorationSeed_empirical_props] a5e4345549137e0b6 died on API rate limit; claim released.
+- [DISPATCH] af19d3329b90d68fc -> `decorationSeed_empirical_props`, formal, lemma_proof_worker.
+- [DISPATCH] aa9b79f180a7a0201 -> `mixed_regime_card57_impossible`, informal, lemma_informal_prover.
+- [RETURN] ab04314506e484ec6 -> `obsOnly_gate_bounds` recorded `planned` (7 child lemmas + elementary close).
+- [DISPATCH] a138d5e500dbe954c -> `obsOnly_gate_bounds`, formal, lemma_proof_worker.
+- [RETURN] aa9b79f180a7a0201 -> `mixed_regime_card57_impossible` recorded `planned` (8 children + elementary close; reused prior rev-1 blueprint).
+- [DISPATCH] ad5d88465242c6678 -> `mixed_regime_card57_impossible`, formal, lemma_proof_worker.
+- [RETURN] aa2cb3db3ec159dee -> `mixed_regime_card58_impossible` recorded `planned` (9 children + elementary close; hrs/hbij unused).
+- [DISPATCH] a1f92f9ae6d5d1fbd -> `mixed_regime_card58_impossible`, formal, lemma_proof_worker.
+- [RETURN] a138d5e500dbe954c -> `obsOnly_gate_bounds` recorded `submit` with 5 subgoals (circuitInverts_basic, obsInput_output_lt_four, obsGate_cone_output_four, output_class_card_bounds, obsGates_three_high_card_le_one); moved to review.
+- [DISPATCH] ab3506c2bde87f6d3 -> `obsOnly_gate_bounds`, review, lemma_decomposition_reviewer.
+- [RETURN] a1f92f9ae6d5d1fbd -> `mixed_regime_card58_impossible` recorded `submit` with 5 subgoals (wire_class_facts, card58_regimeA_impossible, card58_firstMixedOutput_impossible, card58_oneGuessGate_impossible, card58_secondGateOutput_impossible); moved to review.
+- [DISPATCH] acfe463353826ecfa -> `mixed_regime_card58_impossible`, review, lemma_decomposition_reviewer.
+- [REVIEW] ab3506c2bde87f6d3 -> `obsOnly_gate_bounds` `approved`; 5 children released.
+- [DISPATCH] a73f78c6960fc5aa5 -> `circuitInverts_basic`, informal, lemma_informal_prover.
+- [DISPATCH] ab09a2a6a9b49811a -> `obsInput_output_lt_four`, informal, lemma_informal_prover.
+- [DISPATCH] aa6f3c42368ac18c5 -> `obsGate_cone_output_four`, informal, lemma_informal_prover.
+- [DISPATCH] a3a0e68c10a9424f0 -> `output_class_card_bounds`, informal, lemma_informal_prover.
+- [DISPATCH] a054275093b351371 -> `obsGates_three_high_card_le_one`, informal, lemma_informal_prover.
+- [RETURN] ad5d88465242c6678 -> `mixed_regime_card57_impossible` recorded `submit` with 8 subgoals (card57_obs_and_highBit, card57_obs_eq_highBits, card57_obs_pair_highBits, card57_gf2_gate_cases, card57_output_structure, card57_gate0_extra, card57_gate1_extra, card57_close); moved to review.
+- [RETURN] af19d3329b90d68fc -> `decorationSeed_empirical_props` recorded `submit` (no subgoals) — node proved.
+- [DISPATCH] ad57b40d65efe325a -> `mixed_regime_card57_impossible`, review, lemma_decomposition_reviewer.
+- [REVIEW] acfe463353826ecfa -> `mixed_regime_card58_impossible` `approved`; 5 children released.
+- [DISPATCH] a4c1f87b2ab2291d3 -> `wire_class_facts`, informal, lemma_informal_prover.
+- [DISPATCH] a56fa5a09d7287450 -> `card58_regimeA_impossible`, informal, lemma_informal_prover.
+- [REVIEW] ad57b40d65efe325a -> `mixed_regime_card57_impossible` `approved`; 8 children released.
+- [DISPATCH] a21808516e3b87d84 -> `card58_firstMixedOutput_impossible`, informal, lemma_informal_prover.
+- [RETURN] ab09a2a6a9b49811a -> `obsInput_output_lt_four` recorded `planned` (direct, no children; uses not_zero_B0_16).
+- [DISPATCH] a248eb62f8ea3634d -> `obsInput_output_lt_four`, formal, lemma_proof_worker.
+- [RETURN] a4c1f87b2ab2291d3 -> `wire_class_facts` recorded `planned` (direct, no children).
+- [DISPATCH] a3b80ed9d9c1c674f -> `wire_class_facts`, formal, lemma_proof_worker.
+- [RETURN] a248eb62f8ea3634d -> `obsInput_output_lt_four` recorded `submit` (no subgoals) — node proved.
+- [RETURN] a73f78c6960fc5aa5 -> `circuitInverts_basic` recorded `planned` (3 children proposed: injective, support nonempty, capacity [CRUX]).
+- [DISPATCH] a5416f0d44df4039e -> `circuitInverts_basic`, formal, lemma_proof_worker.
+- [DISPATCH] af3adb2660f4a17ad -> `card58_oneGuessGate_impossible`, informal, lemma_informal_prover.
+- [RETURN] a3b80ed9d9c1c674f -> `wire_class_facts` recorded `submit` (no subgoals) — node proved.
+- [RETURN] a3a0e68c10a9424f0 -> `output_class_card_bounds` recorded `planned` (depends on wire_class_facts).
+- [RETURN] a5416f0d44df4039e -> `circuitInverts_basic` recorded `submit` (no subgoals) — node proved.
+- [DISPATCH] ac15ec9ab38151e9e -> `output_class_card_bounds`, formal; a8ccfa5852ce08b0c -> `card58_secondGateOutput_impossible`, informal.
+- [USER_STOP] User interrupted; all running workers killed (obsGate_cone_output_four, obsGates_three_high_card_le_one, card58_regimeA, card58_firstMixedOutput, card58_oneGuessGate, output_class_card_bounds, card58_secondGateOutput). card57_obs_and_highBit claimed but dispatch rejected.
+- [CRASH_RECOVERY] Released all 9 stranded claims (incl. card57_obs_eq_highBits, claimed by a stray probe). inspect: 26 nodes, 7 proved, 0 claimed.
+- [RESUME] User asked to run again. Dispatched:
+  - ab037e17788545f58 -> `obsGate_cone_output_four`, informal
+  - a90c917d88aed82b2 -> `output_class_card_bounds`, formal
+  - acd1da66952a4ff77 -> `obsGates_three_high_card_le_one`, informal
+  - ac01a5237eda7a76c -> `card58_regimeA_impossible`, informal
+  - a3c91da436be099e5 -> `card58_firstMixedOutput_impossible`, informal
+  - acb66e45f137b115a -> `card58_oneGuessGate_impossible`, informal
+  - a64133c365ec2fcc2 -> `card58_secondGateOutput_impossible`, informal
+  - a8aff248879206add -> `card57_obs_and_highBit`, informal
+- [RETURN] acd1da66952a4ff77 -> `obsGates_three_high_card_le_one` recorded `planned` (children: program_trace_gate_lines, obsGate_cone_output_four [existing], obsGate_after_w4_not_high).
+- [RETURN] a90c917d88aed82b2 -> `output_class_card_bounds` recorded `submit` (no subgoals) — node proved. Note: peer `wire_class_facts` not in scaffold header, re-proved inline.
+- [RETURN] a8aff248879206add -> `card57_obs_and_highBit` recorded `planned` (direct, one witness).
+- [DISPATCH] a07198ee4a6cc296b -> `obsGates_three_high_card_le_one`, formal.
+- [DISPATCH] a24b6ec95447f7b80 -> `card57_obs_and_highBit`, formal.
+- [DISPATCH] a692d80773a781f10 -> `card57_obs_eq_highBits`, informal.
+- [RETURN] a24b6ec95447f7b80 -> `card57_obs_and_highBit` recorded `submit` (no subgoals) — node proved.
+- [DISPATCH] ab4806e2f7b5b66d8 -> `card57_obs_pair_highBits`, informal.
+- [RETURN] a692d80773a781f10 -> `card57_obs_eq_highBits` recorded `planned` (direct, not_zero_B0_16).
+- [DISPATCH] ad061bb5971b87e79 -> `card57_obs_eq_highBits`, formal.
+- [RETURN] ad061bb5971b87e79 -> `card57_obs_eq_highBits` recorded `submit` (no subgoals) — node proved.
+- [DISPATCH] a319f47c7a9d51553 -> `card57_gf2_gate_cases`, informal.
+- [RETURN] ac01a5237eda7a76c -> `card58_regimeA_impossible` recorded `planned` (5 children incl. existing card57_gf2_gate_cases).
+- [RETURN] a07198ee4a6cc296b -> `obsGates_three_high_card_le_one` submitted decomposition (seen via claim_next; report pending); moved to review.
+- [DISPATCH] a3f8bb400e1af5f99 -> `obsGates_three_high_card_le_one`, review.
+- [RETURN] a07198ee4a6cc296b report: 2 subgoals (obsGate_cone_output_four [shared], obsGate_after_w4_not_high [new]).
+- [RETURN] ab037e17788545f58 -> `obsGate_cone_output_four` recorded `planned` (children: card57_gf2_gate_cases [shared], obsGate_small_cone_shapes, obs_affine_ne_bit, card57_obs_and_highBit [shared], obs_and_xor_ne_bit).
+- [DISPATCH] af75788a4ab0b463a -> `obsGate_cone_output_four`, formal.
+- [DISPATCH] a19f1b721bbcb9c84 -> `card58_regimeA_impossible`, formal.
+- [RETURN] ab4806e2f7b5b66d8 -> `card57_obs_pair_highBits` recorded `planned` (3 small children).
+- [RETURN] a3c91da436be099e5 -> `card58_firstMixedOutput_impossible` recorded `planned` (8 children incl. shared ones).
+- [REVIEW] a3f8bb400e1af5f99 -> `obsGates_three_high_card_le_one` `approved`; child `obsGate_after_w4_not_high` released.
+- [RETURN] a64133c365ec2fcc2 -> `card58_secondGateOutput_impossible` recorded `planned` (s5 card58_gate01_table CRUX).
+- [RETURN] acb66e45f137b115a -> `card58_oneGuessGate_impossible` recorded `planned` (7 children).
+- [DISPATCH] a6b00821c6afb89c9 -> `obsGate_after_w4_not_high`, informal.
+- [DISPATCH] abb3627531975d29a -> `card58_firstMixedOutput_impossible`, formal.
+- [DISPATCH] a874c1a0273e51fab -> `card58_oneGuessGate_impossible`, formal.
+- [DISPATCH] a50ab9dcd28b2a641 -> `card58_secondGateOutput_impossible`, formal.
+- [DISPATCH] a4d5c7eabe9ec95b5 -> `card57_obs_pair_highBits`, formal.
+- [RETURN] a319f47c7a9d51553 -> `card57_gf2_gate_cases` recorded `planned` (children: program_lines_wire_lt, program_trace_gate_lines).
+- [DISPATCH] afb3430e8f82ccc83 -> `card57_gf2_gate_cases`, formal.
+- [RETURN] a4d5c7eabe9ec95b5 -> `card57_obs_pair_highBits` recorded `submit` (no subgoals) — node proved.
+- [DISPATCH] ae5c6b9c95e018e95 -> `card57_output_structure`, informal.
+- [RETURN] afb3430e8f82ccc83 -> `card57_gf2_gate_cases` recorded `submit` (no subgoals) — node proved.
+- [DISPATCH] a3825acd1a4477fb8 -> `card57_gate0_extra`, informal.
+- [RETURN] a3825acd1a4477fb8 -> `card57_gate0_extra` recorded `planned` (direct, no children).
+- [DISPATCH] a7f769e2730ab05df -> `card57_gate0_extra`, formal.
+- [RETURN] a50ab9dcd28b2a641 -> `card58_secondGateOutput_impossible` recorded `submit` with subgoals (links to card57_gf2_gate_cases, card57_obs_pair_highBits — both already proved); moved to review.
+- [DISPATCH] aec77e75107fd885e -> `card57_gate1_extra`, informal.
+- [RETURN] a7f769e2730ab05df -> `card57_gate0_extra` recorded `submit` (no subgoals) — node proved.
+- [DISPATCH] a1a98464ee13abd1d -> `card57_close`, informal.
+- [RETURN] a19f1b721bbcb9c84 -> `card58_regimeA_impossible` recorded `submit` (no subgoals) — node proved.
+- [RETURN] a874c1a0273e51fab -> `card58_oneGuessGate_impossible` recorded `submit` with subgoal link to card57_gf2_gate_cases (already proved).
+- [RETURN] af75788a4ab0b463a -> `obsGate_cone_output_four` recorded `submit` with subgoal (new child obsGate_small_cone_shapes); moved to review.
+- [DISPATCH] a4391acca5c22a65a -> `obsGate_cone_output_four`, review.
+- [RETURN] a6b00821c6afb89c9 -> `obsGate_after_w4_not_high` recorded `planned` (children obs_affine_ne_bit, card57_obs_and_highBit, gf2Gate_atoms_ne_highBit, w4ConstGate_arg_atoms).
+- [DISPATCH] a20bf5f6d8c301f2a -> `obsGate_after_w4_not_high`, formal.
+- [RETURN] ae5c6b9c95e018e95 -> `card57_output_structure` recorded `planned` (children card57_mix_outputs_onto_gates, card57_guess_outputs_card_le).
+- [DISPATCH] a7b7f142ef6309e72 -> `card57_output_structure`, formal.
+- [RETURN] abb3627531975d29a -> `card58_firstMixedOutput_impossible` recorded `submit` with subgoal links to card57_gf2_gate_cases, card57_obs_pair_highBits (both proved).
+- [MILESTONE] `mixed_regime_card58_impossible` resolved to formal_proved (all 5 children proved).

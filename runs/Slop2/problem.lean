@@ -2,6 +2,7 @@ import Minecraft.Decoration.Definition
 import Minecraft.Decoration.SeedSpace
 import Minecraft.Computability.Reconstructor
 import Minecraft.Computability.Unranker
+set_option maxHeartbeats 4000000
 
 /-!
 # Context & Guidance for Proving the Uniform 3-Gate Lower Bound

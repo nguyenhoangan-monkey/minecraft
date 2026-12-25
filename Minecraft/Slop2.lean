@@ -4,41 +4,55 @@ import Minecraft.Computability.Reconstructor
 import Minecraft.Computability.Unranker
 
 /-!
-# Context & Guidance for Proving the Uniform 3-Gate Lower Bound
+# Proof Plan: `decoration_seed_1_1_3_2pow58_impossible` (`(1, 1)`, `G = 3`)
 
-A complete proof for the fixed coordinate pair `(chunkX, chunkZ) = (1, 0)`
-(`¬ DecorationSeedTheorem 1 0 3 (2 ^ 58)`) establishes a clean architecture you can
-reuse as a template:
-- LUT-to-GF(2) simulation (`ConcreteUFast → Gf2Circuit` of size `≤ 3`),
-- Syntactic wire-support partitioning (`Program.wireSupport` into const / obs / guess / mixed),
-- Mixed-radix `digitBits` bijectivity (`rs.prod = 2 ^ M`) and all-ones capacity forcing
-  (`rs.prod ≤ 2 ^ (M + 1)`),
-- An abstract observation interface (`DecObsProps obs`) that decouples the cryptographic
-  properties of `decorationSeed` from the circuit lower bound.
+Two-layer kernel-checked strategy: coordinate-independent discharging (Layer 1)
++ reflected `Bool` witness certification (Layer 2).
+Hard constraints: NO unverified scripts, NO `native_decide`, NO extra axioms,
+NO brute-force 3-gate circuit enumeration in `decide`, and NO unfolding `mix64`
+/ `xoroshiro128++` into `bv_decide`. Confirm axiom-free with `#print axioms`.
 
-When moving from `(1, 0)` to general `(chunkX, chunkZ)` with `NotEvenChunkCoords`,
-keep three structural differences in mind:
-1. **Keep the `DecObsProps` separation.** Cleanly separate the circuit + mixed-radix
-   lower bound from the arithmetic/cryptographic properties of `decorationSeed · chunkX chunkZ`.
-2. **Both-odd `(chunkX, chunkZ)` gives 5 free obs bits (`o_0..o_4 = w_0..w_4`).**
-   Unlike `(1, 0)` (where `o_4 = !w_4` costs 2 gates), when both coordinates are odd
-   `16 * (chunkX + chunkZ)` has bit 4 = `0`, leaving all 3 gates free for obs-only and
-   mixed combinations — so the circuit case analysis and mixed-radix forcing bounds must
-   be strengthened beyond `(1, 0)` (including general 3-gate obs-only formulas and the
-   `|S_guess| = 56` regime).
-3. **Do NOT try to copy-paste the finite 64-seed `decide` trick to universal `(chunkX, chunkZ)`.**
-   Evaluating `decorationSeed` on 64 concrete seeds via `decide` only certifies a *fixed*
-   `(chunkX, chunkZ)`. Proving the observation properties uniformly over `WorldBorder`
-   (or unrestricted `u64 × u64`) requires a fundamentally different uniform argument over
-   `(16 * chunkX * a(w) + 16 * chunkZ * b(w)) ^^^ w`. If you hit a genuine mathematical
-   barrier on uniform certification, report it clearly rather than spinning on naive
-   `decide` / `bv_decide` attempts.
+Reuse `(1, 0)` infrastructure: `ConcreteUFast → Gf2Circuit` (size `≤ 3`),
+`Program.wireSupport`, mixed-radix `digitBits` bijectivity (`rs.prod = 2 ^ M`),
+and all-ones capacity forcing (`rs.prod ≤ 2 ^ (M + 1)`).
+Key difference from `(1, 0)`: `(1, 0)` spent 2 gates on `o_4 = !w_4`, whereas
+`(1, 1)` gives `o_0..o_4 = w_0..w_4` for free (0 gates), leaving all 3 gates
+available for general 3-gate obs-only/mixed formulas and opening `|S_guess| = 56`.
+
+## Layer 1: Symbolic Discharging & Minimal `DecObsProps` (Coordinate-Independent)
+Parameterize by abstract `obs : u64 → u64` satisfying minimal `DecObsProps obs`
+(zero mention of `decorationSeed`, `1`, or concrete seeds):
+
+1. **Exploit wire/gate symmetry:** Use `xor`/`and` commutativity and dead or
+   constant-gate elimination (via `wlog` / small helpers, not heavy quotients)
+   to avoid redundant case splits.
+2. **Discharge via cardinality & fiber bounds:** Use wire-support partitions
+   (`G_const`, `G_obs`, `G_guess`, `G_mix`; `S_obs`, `S_guess`, `S_mix`) and
+   mixed-radix `rs.prod = 2 ^ M` / `rs.prod ≤ 2 ^ (M + 1)` bounds across
+   `|S_guess| ∈ {56, 57, 58}` without per-topology enumeration.
+3. **Freeze guess wires:** When a surviving allocation forces a guess bijection
+   or freezes mixed gates, collapse onto a pure `obs`-only target bit `k ≥ 5`
+   (handling general 3-gate obs-only formulas or a single `AND`/`XOR`
+   implication invariant).
+4. **Minimize `DecObsProps`:** Keep only strictly necessary, primitive
+   non-degeneracy properties of `obs` (for future uniform reuse over
+   `WorldBorder`). Prefer stronger Layer 1 lemmas over extra predicates, and
+   factor shared helpers (gate ordering, GF(2) inner-product linearity).
+
+## Layer 2: Reflected Reducibility (`decorationSeed · 1 1` Only)
+Isolate all `decorationSeed · 1 1` reasoning at the end of the file to discharge
+`DecObsProps (decorationSeed · 1 1)`:
+- **Proof by reflection:** Small concrete `u64` witness tables + computable
+  `Bool` checkers + soundness lemmas (`check = true → Prop`), verified in-kernel
+  via `rfl` / `decide` / `decide +kernel`.
+- **Algebraic `lin_indep` certificate:** Certify GF(2) linear independence via
+  an explicit dual/inverse matrix (`V_inv` on concrete seeds), not low-weight
+  mask enumeration.
 -/
 
-/-- Stepping Stone 1 (isolates the harder "both odd" circuit combinatorics):
-When `chunkX = 1, chunkZ = 1`, `o_0..o_4 = w_0..w_4` with 0 gates, leaving all
-3 gates free for obs-only/mixed combinations (including `|S_guess| = 56`), while
-still permitting a finite seed certificate for `decorationSeed · 1 1`. -/
+/-- Both-odd `G = 3` lower bound: Layer 1 discharges 3-gate circuits
+(`o_0..o_4 = w_0..w_4` free, `|S_guess| ≥ 56`) to a minimal `DecObsProps obs`;
+Layer 2 verifies `DecObsProps (decorationSeed · 1 1)` in-kernel by reflection. -/
 theorem decoration_seed_1_1_3_2pow58_impossible :
     ¬ DecorationSeedTheorem 1 1 3 (2 ^ 58) := by
   sorry

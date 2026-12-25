@@ -1,0 +1,17 @@
+{
+  "phase": "local",
+  "node_id": "card58_secondGateOutput_impossible",
+  "target_name": "card58_secondGateOutput_impossible",
+  "is_valid": true,
+  "used_axioms": [
+    "card57_gf2_gate_cases",
+    "card57_obs_pair_highBits",
+    "propext",
+    "Classical.choice",
+    "Quot.sound"
+  ],
+  "error_message": null,
+  "info_messages": "[INFORMATION] Line 539 ('#print axioms card58_secondGateOutput_impossible'): 'card58_secondGateOutput_impossible' depends on axioms: [card57_gf2_gate_cases,\n card57_obs_pair_highBits,\n propext,\n Classical.choice,\n Quot.sound]",
+  "code_line_count": 537,
+  "sorry_occurrences": 0
+}

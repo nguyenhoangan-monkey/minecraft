@@ -1,0 +1,15 @@
+{
+  "phase": "local",
+  "node_id": "card57_obs_and_highBit",
+  "target_name": "card57_obs_and_highBit",
+  "is_valid": true,
+  "used_axioms": [
+    "propext",
+    "Classical.choice",
+    "Quot.sound"
+  ],
+  "error_message": null,
+  "info_messages": "[INFORMATION] Line 183 ('#print axioms card57_obs_and_highBit'): 'card57_obs_and_highBit' depends on axioms: [propext, Classical.choice, Quot.sound]",
+  "code_line_count": 181,
+  "sorry_occurrences": 1
+}

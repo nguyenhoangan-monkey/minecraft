@@ -9,9 +9,6 @@
 - [ ] [PHASE 6: RECORD] state_manager_bin answered `success: true` for planned / refute / failed
 
 ## 2. Operational Notes
-- [INIT] Planning started for mixed_regime_card57_impossible (Revision 1; no own findings.md existed; no §6/§9 entries; peers card58/obsOnly/empirical have no findings.md yet).
-- [TOOL-UNAVAILABLE] Web search not used: the target is a bespoke finite circuit case analysis with no literature counterpart; all mechanisms come from the parent blueprint [s7] and local Lean definitions.
-- [MATHLIB] Two #check probe runs (scratch/probe.lean) confirmed every cited name; no unknown identifiers.
-- [AUDIT] Caught: proof-graph scaffold does NOT import CircuitIR, so gf2Dot_* lemmas are unavailable; s3 must prove inner-product linearity inline.
-- [AUDIT] Caught: target does not give |guessInIndices c| = 57; derived 57 <= |J| inside s5 from hGguess + hinj + hguessCard.
-- [AUDIT] Caught: children may not cite siblings; s6/s7/s8 take the DecObsProps consequences (s1-s3) as explicit hypotheses.
+- [INIT] Resumed planning; previous planner's Revision 1 blueprint (cut off by API limit before recording) found complete in scratch/. Re-verifying it rather than restarting.
+- [MATHLIB] One #check probe run (scratch/probe.lean): all 33 names resolved, no errors.
+- [TOOL-UNAVAILABLE] Web search skipped: bespoke finite circuit case analysis, no literature counterpart.

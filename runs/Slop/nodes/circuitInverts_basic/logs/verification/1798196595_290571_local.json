@@ -1,0 +1,15 @@
+{
+  "phase": "local",
+  "node_id": "circuitInverts_basic",
+  "target_name": "circuitInverts_basic",
+  "is_valid": true,
+  "used_axioms": [
+    "propext",
+    "Classical.choice",
+    "Quot.sound"
+  ],
+  "error_message": null,
+  "info_messages": "[INFORMATION] Line 239 ('#print axioms circuitInverts_basic'): 'circuitInverts_basic' depends on axioms: [propext, Classical.choice, Quot.sound]",
+  "code_line_count": 237,
+  "sorry_occurrences": 1
+}

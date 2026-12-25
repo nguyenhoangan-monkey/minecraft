@@ -15,3 +15,17 @@
    definitions block (copy from `Minecraft/Slop.lean` lines 147–191).
 5. **Witnesses for the weight argument** (indices < 62 where the forced mask bit is 1): case (mask62,chi)=(T,F):
    {1,3,7,9,10,15,16}; (F,T): {2,3,4,5,8,9,10}; (T,T): {1,2,4,5,7,8,11}.
+
+## Formal proof (prover, direct)
+- **Proved directly; no subgoals.** All four blueprint children (`obsTable_eq`, `obsTable_lin_indep`,
+  `obsTable_bit_facts`, `obsTable_pair_facts`) are discharged inline as `have`s in one theorem; verified with axioms
+  `propext, Classical.choice, Quot.sound` only.
+- **Divergence:** blueprint steps s2–s5 (marked [LEMMA]/[CRUX]) were not split out, because every closed check
+  (`hTab`, T1–T4, P1–P3, C1–C3) passes `decide +kernel` (with `maxRecDepth 100000`) inside the single declaration
+  within the heartbeat budget. The [CRUX] (`lin_indep`) lives in the `lin_indep` bullet of `-- [START_PROOF]`:
+  sum-swap `swap` (induction on k with an 8-variable Bool tautology `taut`), certificate `key`, then the
+  `(mask[62], chi)` weight case split via `hweight`.
+- Lean gotchas met: `simp` on `setWidth 5 (x ^^^ 16#64)` normalises to `16#5`, so use `simp only [getLsbD_setWidth,
+  getLsbD_xor]`; `simp only [gf2DotAux]` unfolds `gf2DotAux 64` completely, so state the one-step unfold by `show`;
+  `(0 : u64)` is not syntactically `0#64` for `BitVec.getLsbD_zero`; `simp` turns `getLsbD` into `x[i]` in card
+  filters, breaking `omega` atom matching — use `simp only [Bool.toNat_true]`.

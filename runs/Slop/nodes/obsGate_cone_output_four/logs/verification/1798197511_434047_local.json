@@ -1,0 +1,16 @@
+{
+  "phase": "local",
+  "node_id": "obsGate_cone_output_four",
+  "target_name": "obsGate_cone_output_four",
+  "is_valid": true,
+  "used_axioms": [
+    "obsGate_small_cone_shapes",
+    "propext",
+    "Classical.choice",
+    "Quot.sound"
+  ],
+  "error_message": null,
+  "info_messages": "[INFORMATION] Line 367 ('#print axioms obsGate_cone_output_four'): 'obsGate_cone_output_four' depends on axioms: [obsGate_small_cone_shapes, propext, Classical.choice, Quot.sound]",
+  "code_line_count": 365,
+  "sorry_occurrences": 0
+}

@@ -1,12 +1,6 @@
 # Mathematical Context Briefing for Subgoal: `mixed_regime_card58_impossible`
 
-You are the **lemma_informal_prover** and this node is in phase **`informal`**.
-
-## 1. Global Problem Specification
-```lean
-theorem decoration_seed_3_2pow58_impossible :
-  ¬ DecorationSeedTheorem 1 0 3 (2 ^ 58)
-```
+You are the **lemma_decomposition_reviewer** and this node is in phase **`review`**.
 
 ## 2. Active Target Goal
 - **Node ID**: `mixed_regime_card58_impossible`
@@ -27,6 +21,9 @@ theorem mixed_regime_card58_impossible (obs : u64 → u64) (hobs : DecObsProps o
       (S_obs c ⊆ ({0, 1, 2, 3} : Finset (Fin 64)) ∧ 2 ≤ (G_mix c).card)) :
     False
 ```
+
+> [!IMPORTANT]
+> **Why you were called: a prover just submitted this decomposition.** Nothing has been built on it — the children are held and none of them has run. Retiring it costs one planning pass and nothing else, so be demanding.
 
 ## 3. Parent Plan & Upstream Ancestry
 - **Parent Goal**: `theorem decoration_seed_3_2pow58_impossible :
@@ -163,47 +160,191 @@ by
 
 ## 5. Prior Attempt Diagnostics & History
 - **Proof Attempts**: 0
-- **Decomposition Attempts**: 0
-
-## 7. Established Findings
-- **Your own**: `nodes/mixed_regime_card58_impossible/findings.md` — every fact established or refuted on this node so far. Read it before you start; append to it as you learn things. It is the only thing that survives to the next attempt.
-- **Others'**: `nodes/<other_id>/findings.md`, same format. Read freely; write to no directory but your own.
+- **Decomposition Attempts**: 1
 
 ## 8. Plan of Record
-- Write your plan to `nodes/mixed_regime_card58_impossible/scratch/blueprint.md`. Everything downstream of you reads it there, and nothing else you produce is kept.
+- `nodes/mixed_regime_card58_impossible/scratch/blueprint.md` holds the informal proof this node is being worked against.
 
 ## 9. Subtree Ledger
 
-*No live decomposition.*
+The live decomposition of this node: these statements were accepted as sufficient to close the target above.
+
+```lean
+theorem wire_class_facts {D : ℕ} (c : Gf2Circuit (64 + D) 64) :
+    (∀ k ∈ S_mix c, ∃ r ∈ G_mix c, c.outputs k = .gate r) ∧
+    (∀ k ∈ S_guess c, (∃ j : Fin D, c.outputs k = .input (Fin.natAdd 64 j)) ∨
+        ∃ r ∈ G_guess c, c.outputs k = .gate r) ∧
+    (∀ k ∈ S_obs c, (∃ i : Fin 64, c.outputs k = .input (Fin.castAdd D i)) ∨
+        ∃ r ∈ G_obs c, c.outputs k = .gate r) ∧
+    (G_const c).card + (G_obs c).card + (G_guess c).card + (G_mix c).card = c.size ∧
+    ((∀ k : Fin 64, (c.program.wireSupport (c.outputs k)).Nonempty) →
+        (S_obs c).card + (S_guess c).card + (S_mix c).card = 64) ∧
+    (Function.Injective c.outputs → ∀ R : Finset (Fin c.size), R ⊆ G_mix c →
+        (∀ r ∈ R, ∀ k, c.outputs k ≠ .gate r) →
+        (S_mix c).card + R.card ≤ (G_mix c).card)
+theorem card58_regimeA_impossible (obs : u64 → u64) (hobs : DecObsProps obs) (rs : List ℕ)
+    (c : Gf2Circuit (64 + digitWidth rs) 64) (hinv : CircuitInverts obs rs c)
+    (hinj : Function.Injective c.outputs) (hguessD : (S_guess c).card = digitWidth rs)
+    (hobsSet : S_obs c = ({0, 1, 2, 3, 4} : Finset (Fin 64)))
+    (hGobs : (G_obs c).card = 1) (hGguess : (G_guess c).card = 0)
+    (hGmix : (G_mix c).card = 1) (hSmix : (S_mix c).card = 1) : False
+theorem card58_firstMixedOutput_impossible (obs : u64 → u64) (hobs : DecObsProps obs)
+    (rs : List ℕ) (c : Gf2Circuit (64 + digitWidth rs) 64) (hinv : CircuitInverts obs rs c)
+    (hinj : Function.Injective c.outputs) (hguessD : (S_guess c).card = digitWidth rs)
+    (hcount : (S_obs c).card + (S_mix c).card = 6)
+    (hobsSub : S_obs c ⊆ ({0, 1, 2, 3} : Finset (Fin 64)))
+    (hsum3 : (G_const c).card + (G_obs c).card + (G_guess c).card + (G_mix c).card ≤ 3)
+    (hGguess : (G_guess c).card = 0) (hGmix2 : 2 ≤ (G_mix c).card)
+    (hmixle : (S_mix c).card ≤ (G_mix c).card)
+    (r₀ : Fin c.size) (hr₀ : r₀ ∈ G_mix c) (hmin : ∀ r ∈ G_mix c, r₀ ≤ r)
+    (a : Fin 64) (ha : c.outputs a = .gate r₀) : False
+theorem card58_oneGuessGate_impossible (obs : u64 → u64) (hobs : DecObsProps obs)
+    (rs : List ℕ) (c : Gf2Circuit (64 + digitWidth rs) 64) (hinv : CircuitInverts obs rs c)
+    (hinj : Function.Injective c.outputs) (hguessD : (S_guess c).card = digitWidth rs)
+    (hobsSet : S_obs c = ({0, 1, 2, 3} : Finset (Fin 64)))
+    (hGconst : (G_const c).card = 0) (hGobs : (G_obs c).card = 0)
+    (hGguess : (G_guess c).card = 1) (hGmix : (G_mix c).card = 2)
+    (hhit : ∀ r ∈ G_mix c, ∃ k, c.outputs k = .gate r) : False
+theorem card58_secondGateOutput_impossible (obs : u64 → u64) (hobs : DecObsProps obs)
+    (rs : List ℕ) (c : Gf2Circuit (64 + digitWidth rs) 64) (hinv : CircuitInverts obs rs c)
+    (hinj : Function.Injective c.outputs) (hguessD : (S_guess c).card = digitWidth rs)
+    (hobsSet : S_obs c = ({0, 1, 2, 3} : Finset (Fin 64)))
+    (hGguess : (G_guess c).card = 0)
+    (r₀ r₁ : Fin c.size) (hr₀ : r₀.val = 0) (hr₁ : r₁.val = 1)
+    (hr₀mix : r₀ ∈ G_mix c) (hr₁mix : r₁ ∈ G_mix c)
+    (a : Fin 64) (ha : c.outputs a = .gate r₁) : False
+```
+
+Combined into the target by this sketch:
+
+```lean
+by
+  obtain ⟨-, -, -, hsum, hout, hcnt⟩ := wire_class_facts c
+  have hcount64 := hout hnonconst
+  have hguessD : (S_guess c).card = digitWidth rs := by rw [hguess, hw]
+  have hcount : (S_obs c).card + (S_mix c).card = 6 := by omega
+  
+  have hmixle : (S_mix c).card ≤ (G_mix c).card := by
+    have h0 := hcnt hinj ∅ (Finset.empty_subset _) (by simp)
+    simpa using h0
+  rcases hreg with ⟨hobsSet, -, hGobs, hGguess, hGmix, hSmix⟩ | ⟨hobsSub, hGmix2⟩
+  · exact card58_regimeA_impossible obs hobs rs c hinv hinj hguessD hobsSet hGobs hGguess
+      hGmix hSmix
+  · have h4 : ({0, 1, 2, 3} : Finset (Fin 64)).card = 4 := by decide
+    have hobs4 : (S_obs c).card ≤ 4 := by
+      have := Finset.card_le_card hobsSub
+      omega
+    
+    have hobsEq : (S_obs c).card = 4 → S_obs c = ({0, 1, 2, 3} : Finset (Fin 64)) := by
+      intro h
+      exact Finset.eq_of_subset_of_card_le hobsSub (by omega)
+    by_cases hG : (G_guess c).card = 0
+    · have hne : (G_mix c).Nonempty := Finset.card_pos.mp (by omega)
+      have hr₀ : (G_mix c).min' hne ∈ G_mix c := Finset.min'_mem _ _
+      have hmin : ∀ r ∈ G_mix c, (G_mix c).min' hne ≤ r := fun r hr => Finset.min'_le _ r hr
+      by_cases hout0 : ∃ a, c.outputs a = .gate ((G_mix c).min' hne)
+      · 
+        obtain ⟨a, ha⟩ := hout0
+        exact card58_firstMixedOutput_impossible obs hobs rs c hinv hinj hguessD hcount hobsSub
+          (by omega) hG hGmix2 hmixle _ hr₀ hmin a ha
+      · 
+        push_neg at hout0
+        have h1 := hcnt hinj {(G_mix c).min' hne} (by simpa using hr₀) (by simpa using hout0)
+        rw [Finset.card_singleton] at h1
+        have hGmix3 : (G_mix c).card = 3 := by omega
+        have hsize3 : c.size = 3 := by omega
+        have hobsSet := hobsEq (by omega)
+        have huniv : G_mix c = Finset.univ :=
+          Finset.eq_univ_of_card _ (by rw [hGmix3, Fintype.card_fin, hsize3])
+        have hr₀val : ((G_mix c).min' hne).val = 0 := by
+          have hle := hmin ⟨0, by omega⟩ (by rw [huniv]; exact Finset.mem_univ _)
+          have hle' : ((G_mix c).min' hne).val ≤ 0 := hle
+          omega
+        have hz1 : (⟨1, by omega⟩ : Fin c.size) ∈ G_mix c := by
+          rw [huniv]; exact Finset.mem_univ _
+        have hz1out : ∃ a, c.outputs a = .gate (⟨1, by omega⟩ : Fin c.size) := by
+          by_contra hno
+          push_neg at hno
+          have hne01 : (G_mix c).min' hne ≠ (⟨1, by omega⟩ : Fin c.size) := by
+            intro h
+            have := congrArg Fin.val h
+            simp only at this
+            omega
+          have h2 := hcnt hinj {(G_mix c).min' hne, (⟨1, by omega⟩ : Fin c.size)}
+            (by
+              intro r hr
+              rcases Finset.mem_insert.mp hr with rfl | hr
+              · exact hr₀
+              · rw [Finset.mem_singleton.mp hr]; exact hz1)
+            (by
+              intro r hr
+              rcases Finset.mem_insert.mp hr with rfl | hr
+              · exact hout0
+              · rw [Finset.mem_singleton.mp hr]; exact hno)
+          rw [Finset.card_pair hne01] at h2
+          omega
+        obtain ⟨a, ha⟩ := hz1out
+        exact card58_secondGateOutput_impossible obs hobs rs c hinv hinj hguessD hobsSet hG
+          _ _ hr₀val rfl hr₀ hz1 a ha
+    · 
+      have hGg1 : (G_guess c).card = 1 := by omega
+      have hGm2 : (G_mix c).card = 2 := by omega
+      have hGc0 : (G_const c).card = 0 := by omega
+      have hGo0 : (G_obs c).card = 0 := by omega
+      have hSobs4 : (S_obs c).card = 4 := by omega
+      have hobsSet := hobsEq hSobs4
+      have hhit : ∀ r ∈ G_mix c, ∃ k, c.outputs k = .gate r := by
+        intro r hr
+        by_contra hno
+        push_neg at hno
+        have h1 := hcnt hinj {r} (by simpa using hr) (by simpa using hno)
+        rw [Finset.card_singleton] at h1
+        omega
+      exact card58_oneGuessGate_impossible obs hobs rs c hinv hinj hguessD hobsSet hGc0 hGo0
+        hGg1 hGm2 hhit
+```
+
+| Child | Status | Findings |
+|---|---|---|
+| `wire_class_facts` | formal_statement | `nodes/wire_class_facts/findings.md` |
+| `card58_regimeA_impossible` | formal_statement | `nodes/card58_regimeA_impossible/findings.md` |
+| `card58_firstMixedOutput_impossible` | formal_statement | `nodes/card58_firstMixedOutput_impossible/findings.md` |
+| `card58_oneGuessGate_impossible` | formal_statement | `nodes/card58_oneGuessGate_impossible/findings.md` |
+| `card58_secondGateOutput_impossible` | formal_statement | `nodes/card58_secondGateOutput_impossible/findings.md` |
 
 ## 10. Reusable Proved Lemmas
 
-*Nothing proved elsewhere is in scope for this node yet.*
+Already proved and callable as black-box signatures. Use them rather than re-proving or re-deriving:
+
+```lean
+theorem concreteUFast_to_gf2Fast (maxGates N k : ℕ) (f : u64 → Fin N → BitVec k) :
+    ConcreteUFast u64 maxGates N k f → Gf2Fast u64 maxGates N k f
+theorem digitBits_allOnes_forcing (rs : List ℕ) (M : ℕ) (J : Finset (Fin (digitWidth rs)))
+    (hpos : 0 < rs.prod) (hle : rs.prod ≤ 2 ^ (M + 1)) (hcard : J.card = M)
+    (hsurj : Function.Surjective (fun g : Fin rs.prod => fun j : J => digitBits rs g j.val)) :
+    digitWidth rs ≤ M + 1 ∨
+      ∀ g : Fin rs.prod, (∀ j ∈ J, digitBits rs g j = true) →
+        ∀ e : Fin (digitWidth rs), e ∉ J → digitBits rs g e = false
+theorem digitBits_pow_two_bijective (rs : List ℕ) (M : ℕ) (h : rs.prod = 2 ^ M) :
+    digitWidth rs = M ∧ Function.Bijective (digitBits rs)
+```
 
 ## How To Submit
 
 Exactly one of these ends your turn. Every path below is absolute, so it does not matter what directory you run from. Anything else you do here is not recorded.
 
-**`--action=planned`** — You have written a complete, rigorous plan to `scratch/blueprint.md` — every case discharged, nothing hand-waved. The node moves to formalization and a prover works from that file.
+**`--action=approved`** — The decomposition is sound: the children close the target, none of them restates an ancestor, and each is a genuinely easier problem. They are dispatched.
 
 ```
-timeout 900s state_manager_bin --root_dir=/Users/nguyenhoangan/Documents/GitHub/minecraft/runs/Slop --action=planned --node_id=mixed_regime_card58_impossible --reason="<one or two full sentences>"
-```
-
-No file is read, so the reason is the only thing the next agent inherits. A one-word reason is treated as no reason and the command is refused.
-
-**`--action=refute`** — You have concrete evidence the target is FALSE — a specific witness, not a suspicion. Name the witness in `--reason`. The node moves to disproof, where the next agent must derive `False` from the target taken as an axiom.
-
-```
-timeout 900s state_manager_bin --root_dir=/Users/nguyenhoangan/Documents/GitHub/minecraft/runs/Slop --action=refute --node_id=mixed_regime_card58_impossible --reason="<one or two full sentences>"
+timeout 900s state_manager_bin --root_dir=/Users/nguyenhoangan/Documents/GitHub/minecraft/runs/Slop --action=approved --node_id=mixed_regime_card58_impossible --reason="<one or two full sentences>"
 ```
 
 No file is read, so the reason is the only thing the next agent inherits. A one-word reason is treated as no reason and the command is refused.
 
-**`--action=failed`** — The route you planned is closed: you established that this particular approach cannot reach the target. This does NOT kill the node and it is NOT a verdict on the target — the target may well still be true, and saying so is the point. The node comes straight back to planning with your reason attached, so `--reason` must say what you ruled out and what it leaves open, in enough detail that the next planner does not walk the same route. Nothing you can do ends a node except `refute`, which needs a witness and a kernel-checked derivation of `False`.
+**`--action=replan`** — The decomposition is unsound, circular, or has drifted from the plan. The branch is retired and the node re-plans from scratch. This throws away work its author believed in, so say exactly what is wrong.
 
 ```
-timeout 900s state_manager_bin --root_dir=/Users/nguyenhoangan/Documents/GitHub/minecraft/runs/Slop --action=failed --node_id=mixed_regime_card58_impossible --reason="<one or two full sentences>"
+timeout 900s state_manager_bin --root_dir=/Users/nguyenhoangan/Documents/GitHub/minecraft/runs/Slop --action=replan --node_id=mixed_regime_card58_impossible --reason="<one or two full sentences>"
 ```
 
 No file is read, so the reason is the only thing the next agent inherits. A one-word reason is treated as no reason and the command is refused.

@@ -1,0 +1,37 @@
+{
+  "nodes": {
+    "decoration_seed_1_1_3_2pow58_impossible": {
+      "id": "decoration_seed_1_1_3_2pow58_impossible",
+      "informal_problem": {
+        "statement": "theorem decoration_seed_1_1_3_2pow58_impossible :\n    ¬ DecorationSeedTheorem 1 1 3 (2 ^ 58)"
+      },
+      "informal_proof": null,
+      "formal_theorem": null,
+      "formal_sketch": null,
+      "definitions": "",
+      "and_nodes": [],
+      "reverse_dependency_ids": [],
+      "search_metadata": {
+        "live_heuristic_cost": 5.0,
+        "live_success_probability": 0.7,
+        "processing": true,
+        "dispatch_count": 2,
+        "informal_dispatches": 1,
+        "phase": "formal",
+        "last_action": "planned",
+        "revision": 1,
+        "last_error": "Completed full bedrock blueprint decomposing ¬ DecorationSeedTheorem 1 1 3 (2 ^ 58) into five mutually independent lemmas: DecObsProps (decorationObs 1 1) certified on 128 concrete seeds with an explicit GF(2) inverse matrix V_inv, the mixed-radix all-ones fiber bound and initial-segment structure lemma for k <= 4, the unified 3-gate single-output obstruction (covering both obs-pure J_obs <= 5 and M = 58), the two-output M = 57 K = 2 obstruction (k = 1 and k = 2), and the three-output K = 3 zero-hidden-gate obstruction (M = 57 |J_obs| = 4 and M = 56 |J_obs| = 5).",
+        "claim_timestamp": 1798197186.111926
+      }
+    }
+  },
+  "environment": {
+    "imports": [],
+    "open_namespaces": [],
+    "shared_definitions": "import Minecraft.Decoration.Definition\nimport Minecraft.Decoration.SeedSpace\nimport Minecraft.Computability.Reconstructor\nimport Minecraft.Computability.Unranker\nset_option maxHeartbeats 4000000\n\n/-!\n# Context & Guidance for Proving the Uniform 3-Gate Lower Bound\n\nA complete proof for the fixed coordinate pair `(chunkX, chunkZ) = (1, 0)`\n(`¬ DecorationSeedTheorem 1 0 3 (2 ^ 58)`) establishes a clean architecture you can\nreuse as a template:\n- LUT-to-GF(2) simulation (`ConcreteUFast → Gf2Circuit` of size `≤ 3`),\n- Syntactic wire-support partitioning (`Program.wireSupport` into const / obs / guess / mixed),\n- Mixed-radix `digitBits` bijectivity (`rs.prod = 2 ^ M`) and all-ones capacity forcing\n  (`rs.prod ≤ 2 ^ (M + 1)`),\n- An abstract observation interface (`DecObsProps obs`) that decouples the cryptographic\n  properties of `decorationSeed` from the circuit lower bound.\n\nWhen moving from `(1, 0)` to general `(chunkX, chunkZ)` with `NotEvenChunkCoords`,\nkeep three structural differences in mind:\n1. **Keep the `DecObsProps` separation.** Cleanly separate the circuit + mixed-radix\n   lower bound from the arithmetic/cryptographic properties of `decorationSeed · chunkX chunkZ`.\n2. **Both-odd `(chunkX, chunkZ)` gives 5 free obs bits (`o_0..o_4 = w_0..w_4`).**\n   Unlike `(1, 0)` (where `o_4 = !w_4` costs 2 gates), when both coordinates are odd\n   `16 * (chunkX + chunkZ)` has bit 4 = `0`, leaving all 3 gates free for obs-only and\n   mixed combinations — so the circuit case analysis and mixed-radix forcing bounds must\n   be strengthened beyond `(1, 0)` (including general 3-gate obs-only formulas and the\n   `|S_guess| = 56` regime).\n3. **Do NOT try to copy-paste the finite 64-seed `decide` trick to universal `(chunkX, chunkZ)`.**\n   Evaluating `decorationSeed` on 64 concrete seeds via `decide` only certifies a *fixed*\n   `(chunkX, chunkZ)`. Proving the observation properties uniformly over `WorldBorder`\n   (or unrestricted `u64 × u64`) requires a fundamentally different uniform argument over\n   `(16 * chunkX * a(w) + 16 * chunkZ * b(w)) ^^^ w`. If you hit a genuine mathematical\n   barrier on uniform certification, report it clearly rather than spinning on naive\n   `decide` / `bv_decide` attempts.\n-/\n\n/-- Stepping Stone 1 (isolates the harder \"both odd\" circuit combinatorics):\nWhen `chunkX = 1, chunkZ = 1`, `o_0..o_4 = w_0..w_4` with 0 gates, leaving all\n3 gates free for obs-only/mixed combinations (including `|S_guess| = 56`), while\nstill permitting a finite seed certificate for `decorationSeed · 1 1`. -/",
+    "dynamic_headers": []
+  },
+  "allowed_axioms": [],
+  "global_informal_proof": null,
+  "graph_metadata": {}
+}

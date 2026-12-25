@@ -1,0 +1,9 @@
+import Minecraft.Slop
+#check @DecObsProps.not_zero_B0_16
+#check @BitVec.getLsbD_ofNat
+#check @BitVec.getLsbD_xor
+#check @Nat.testBit_lt_two_pow
+#check @Nat.pow_le_pow_right
+#check @Bool.false_xor
+#check @Bool.xor_false
+#check @Bool.false_ne_true

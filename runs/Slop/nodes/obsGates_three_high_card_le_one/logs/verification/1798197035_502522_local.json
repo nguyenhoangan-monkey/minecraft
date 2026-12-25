@@ -1,0 +1,17 @@
+{
+  "phase": "local",
+  "node_id": "obsGates_three_high_card_le_one",
+  "target_name": "obsGates_three_high_card_le_one",
+  "is_valid": true,
+  "used_axioms": [
+    "obsGate_after_w4_not_high",
+    "obsGate_cone_output_four",
+    "propext",
+    "Classical.choice",
+    "Quot.sound"
+  ],
+  "error_message": null,
+  "info_messages": "[WARNING] Line 177 ('(h3 : 3 \u2264 (G_const c).card + (G_obs c).card) :'): Variable name `h3` is not explicitly referenced.\n\nHint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:\n  [apply] _h3\n\nNote: This linter can be disabled with `set_option linter.unusedVariables false`\n[INFORMATION] Line 328 ('#print axioms obsGates_three_high_card_le_one'): 'obsGates_three_high_card_le_one' depends on axioms: [obsGate_after_w4_not_high,\n obsGate_cone_output_four,\n propext,\n Classical.choice,\n Quot.sound]",
+  "code_line_count": 326,
+  "sorry_occurrences": 0
+}

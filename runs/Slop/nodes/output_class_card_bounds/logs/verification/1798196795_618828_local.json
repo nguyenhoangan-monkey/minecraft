@@ -1,0 +1,15 @@
+{
+  "phase": "local",
+  "node_id": "output_class_card_bounds",
+  "target_name": "output_class_card_bounds",
+  "is_valid": true,
+  "used_axioms": [
+    "propext",
+    "Classical.choice",
+    "Quot.sound"
+  ],
+  "error_message": null,
+  "info_messages": "[INFORMATION] Line 293 ('#print axioms output_class_card_bounds'): 'output_class_card_bounds' depends on axioms: [propext, Classical.choice, Quot.sound]",
+  "code_line_count": 291,
+  "sorry_occurrences": 1
+}

@@ -1,0 +1,15 @@
+{
+  "phase": "local",
+  "node_id": "card57_gate0_extra",
+  "target_name": "card57_gate0_extra",
+  "is_valid": true,
+  "used_axioms": [
+    "propext",
+    "Classical.choice",
+    "Quot.sound"
+  ],
+  "error_message": null,
+  "info_messages": "[INFORMATION] Line 202 ('#print axioms card57_gate0_extra'): 'card57_gate0_extra' depends on axioms: [propext, Classical.choice, Quot.sound]",
+  "code_line_count": 200,
+  "sorry_occurrences": 1
+}

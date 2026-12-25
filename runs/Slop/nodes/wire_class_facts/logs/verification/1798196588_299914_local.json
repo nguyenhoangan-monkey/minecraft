@@ -1,0 +1,15 @@
+{
+  "phase": "local",
+  "node_id": "wire_class_facts",
+  "target_name": "wire_class_facts",
+  "is_valid": true,
+  "used_axioms": [
+    "propext",
+    "Classical.choice",
+    "Quot.sound"
+  ],
+  "error_message": null,
+  "info_messages": "[INFORMATION] Line 289 ('#print axioms wire_class_facts'): 'wire_class_facts' depends on axioms: [propext, Classical.choice, Quot.sound]",
+  "code_line_count": 287,
+  "sorry_occurrences": 1
+}

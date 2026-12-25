@@ -4,40 +4,56 @@ import Minecraft.Computability.Reconstructor
 import Minecraft.Computability.Unranker
 
 /-!
-# Context & Guidance for Proving the Uniform 3-Gate Lower Bound
+# Proof Plan: `decoration_seed_3_2pow58_impossible_uniform`
 
-A complete proof for the fixed coordinate pair `(chunkX, chunkZ) = (1, 0)`
-(`¬ DecorationSeedTheorem 1 0 3 (2 ^ 58)`) establishes a clean architecture you can
-reuse as a template:
-- LUT-to-GF(2) simulation (`ConcreteUFast → Gf2Circuit` of size `≤ 3`),
-- Syntactic wire-support partitioning (`Program.wireSupport` into const / obs / guess / mixed),
-- Mixed-radix `digitBits` bijectivity (`rs.prod = 2 ^ M`) and all-ones capacity forcing
-  (`rs.prod ≤ 2 ^ (M + 1)`),
-- An abstract observation interface (`DecObsProps obs`) that decouples the cryptographic
-  properties of `decorationSeed` from the circuit lower bound.
+Two-layer kernel-checked strategy (4CT / Gonthier style): structural discharging
+(Layer 1) + reflected/whitebox reducibility (Layer 2).
+Hard constraints: NO unverified pruning scripts, NO `native_decide`, NO
+brute-force `decide`/`bv_decide` over `WorldBorder`, and NO unfolding `mix64` /
+`xoroshiro128++` into `bv_decide`. Verify final results axiom-free (`#print axioms`).
 
-When moving from `(1, 0)` to general `(chunkX, chunkZ)` with `NotEvenChunkCoords`,
-keep three structural differences in mind:
-1. **Keep the `DecObsProps` separation.** Cleanly separate the circuit + mixed-radix
-   lower bound from the arithmetic/cryptographic properties of `decorationSeed · chunkX chunkZ`.
-2. **Both-odd `(chunkX, chunkZ)` gives 5 free obs bits (`o_0..o_4 = w_0..w_4`).**
-   Unlike `(1, 0)` (where `o_4 = !w_4` costs 2 gates), when both coordinates are odd
-   `16 * (chunkX + chunkZ)` has bit 4 = `0`, leaving all 3 gates free for obs-only and
-   mixed combinations — so the circuit case analysis and mixed-radix forcing bounds must
-   be strengthened beyond `(1, 0)` (including general 3-gate obs-only formulas and the
-   `|S_guess| = 56` regime).
-3. **Do NOT try to copy-paste the finite 64-seed `decide` trick to universal `(chunkX, chunkZ)`.**
-   Evaluating `decorationSeed` on 64 concrete seeds via `decide` only certifies a *fixed*
-   `(chunkX, chunkZ)`. Proving the observation properties uniformly over `WorldBorder`
-   (or unrestricted `u64 × u64`) requires a fundamentally different uniform argument over
-   `(16 * chunkX * a(w) + 16 * chunkZ * b(w)) ^^^ w`. If you hit a genuine mathematical
-   barrier on uniform certification, report it clearly rather than spinning on naive
-   `decide` / `bv_decide` attempts.
+## Layer 1: Discharging & Minimal Unavoidable Set (`DecObsProps`)
+Split `NotEvenChunkCoords chunkX chunkZ` once on `bit4Flip := chunkX_0 ^^ chunkZ_0`
+with zero concrete seeds:
+- `bit4Flip = true` (mixed parity, generalizes `(1, 0)`): `o_0..o_3 = w_0..w_3`,
+  `o_4 = !w_4`. Reuse `(1, 0)`'s `DecObsProps obs → ¬ DecorationSeedTheorem ...`.
+- `bit4Flip = false` (both odd, generalizes `(1, 1)`): `o_0..o_4 = w_0..w_4`
+  (`|S_guess| = 56`). Reuse `(1, 1)`'s reduction.
+
+Aggressively minimize `DecObsProps` before Layer 2: use circuit / wire-support /
+mixed-radix algebra to collapse multi-bit obligations into single-bit or
+low-arity ones.
+
+## Layer 2: Uniform Reducibility over `WorldBorder`
+Write `decorationSeed w chunkX chunkZ = (16 * S(w)) ^^^ w`, where
+`S(w) = chunkX * a(w) + chunkZ * b(w)` and `a(w), b(w)` are coordinate-independent
+odd `u64` multipliers. Respect the blackbox/whitebox boundary:
+
+1. **Single-bit / low-bit (Blackbox Reflection works — `check = true → Prop` via `rfl`/`decide`/`decide +kernel`):**
+   - `i < 5`: 2-adic algebra (no witnesses).
+   - `5 ≤ i ≤ 28`: exact antipodal pairs `(w₁, w₂)` mod `2^(t+1)` (`t = i - 4`),
+     unrestricted in `(chunkX, chunkZ)`.
+   - `i ≥ 29`: bounded-error 4-seed tuples using `WorldBorder`
+     (`|chunkX.toInt| + |chunkZ.toInt| ≤ 3_750_000 < 2^22`). Untrusted external
+     search finds `~2^32`–`2^36` collisions; Lean's kernel only checks them.
+2. **Multi-bit across distant positions `i₁..i₄` (Blackbox Wall):**
+   - Fixed `V_inv` tables (64/128-seed trick) and approx `WorldBorder` tuples fail
+     across `~1.4 × 10^13` pairs (~48 bits/position).
+   - Requires a whitebox property of `w ↦ (a(w), b(w))` (via `xSetSeed` / `mix64` /
+     `xoroshiro128++` / 32-bit clip) surviving linear combination by any non-even
+     `WorldBorder` pair `(chunkX, chunkZ)`.
+
+## Stop Condition
+1. Complete Layer 1 fully, reducing the theorem to the minimal uniform `DecObsProps`.
+2. Prove all algebraically or reflectedly tractable `DecObsProps` obligations in-kernel.
+3. Isolate any genuine whitebox barrier in `mix64`/`xoroshiro128++` or external
+   `~2^32+` witness search as a named lemma stating the weakest needed property of
+   `w ↦ (a(w), b(w))` — do not spin on `decide`, `bv_decide`, or `native_decide`.
 -/
 
-/-- Final Conjecture: no 3-gate `CircuitDecoder` can invert `decorationSeed`
-within `2 ^ 58` guesses for any non-even chunk coordinates within the world
-border. (Drop `hX` and `hZ` for the unrestricted `u64 × u64` version.) -/
+/-- No 3-gate `CircuitDecoder` inverts `decorationSeed` within `2 ^ 58` guesses
+for any non-even `WorldBorder` coordinates `(chunkX, chunkZ)`.
+(Drop `hX` and `hZ` for the unrestricted `u64 × u64` version.) -/
 theorem decoration_seed_3_2pow58_impossible_uniform
     (chunkX chunkZ : u64)
     (hX : WorldBorder chunkX) (hZ : WorldBorder chunkZ)

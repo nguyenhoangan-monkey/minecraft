@@ -1,0 +1,15 @@
+{
+  "phase": "local",
+  "node_id": "card57_obs_pair_highBits",
+  "target_name": "card57_obs_pair_highBits",
+  "is_valid": true,
+  "used_axioms": [
+    "propext",
+    "Classical.choice",
+    "Quot.sound"
+  ],
+  "error_message": null,
+  "info_messages": "[WARNING] Line 243 ('push_neg at hne'): `push_neg` has been deprecated. Prefer using `push Not` instead.\nIf you'd rather continue using `push_neg` in your project, you can implement it as follows:\n```\nopen Lean.Parser.Tactic in\nmacro \"push_neg\" cfg:optConfig loc:(location)? : tactic =>\n  `(tactic| push $cfg:optConfig Not $[$loc]?)\n```\n[WARNING] Line 279 ('push_neg at hne'): `push_neg` has been deprecated. Prefer using `push Not` instead.\nIf you'd rather continue using `push_neg` in your project, you can implement it as follows:\n```\nopen Lean.Parser.Tactic in\nmacro \"push_neg\" cfg:optConfig loc:(location)? : tactic =>\n  `(tactic| push $cfg:optConfig Not $[$loc]?)\n```\n[WARNING] Line 225 ('simp [BitVec.getLsbD_twoPow, hab'] at this'): This simp argument is unused:\n  BitVec.getLsbD_twoPow\n\nHint: Omit it from the simp argument list.\n  [apply] simp [hab'] at this\n\nNote: This linter can be disabled with `set_option linter.unusedSimpArgs false`\n[WARNING] Line 225 ('simp [BitVec.getLsbD_twoPow, hab'] at this'): This simp argument is unused:\n  hab'\n\nHint: Omit it from the simp argument list.\n  [apply] simp [BitVec.getLsbD_twoPow] at this\n\nNote: This linter can be disabled with `set_option linter.unusedSimpArgs false`\n[WARNING] Line 293 ('simp [BitVec.getLsbD_twoPow, hi'.symm] at this'): This simp argument is unused:\n  BitVec.getLsbD_twoPow\n\nHint: Omit it from the simp argument list.\n  [apply] simp [hi'.symm] at this\n\nNote: This linter can be disabled with `set_option linter.unusedSimpArgs false`\n[WARNING] Line 293 ('simp [BitVec.getLsbD_twoPow, hi'.symm] at this'): This simp argument is unused:\n  hi'.symm\n\nHint: Omit it from the simp argument list.\n  [apply] simp [BitVec.getLsbD_twoPow] at this\n\nNote: This linter can be disabled with `set_option linter.unusedSimpArgs false`\n[INFORMATION] Line 296 ('#print axioms card57_obs_pair_highBits'): 'card57_obs_pair_highBits' depends on axioms: [propext, Classical.choice, Quot.sound]",
+  "code_line_count": 294,
+  "sorry_occurrences": 1
+}
