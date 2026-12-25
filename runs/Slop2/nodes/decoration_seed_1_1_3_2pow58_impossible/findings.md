@@ -118,3 +118,92 @@ are the same as in the rewritten `(1, 0)` proof:
 
 A full all-ones fiber classification is optional. Use it only if a surviving
 `|S_guess| = 56` regime needs the extra active bits.
+
+
+## Additional Verified Findings for Full 4-Layer `(1, 1)` Proof (Revision 1)
+
+Independent verification scripts are in `scratch/verify_all_props.py`,
+`scratch/verify_triples_and_3gate.py`, and `scratch/adversarial_check.py`.
+
+### 1. Full-Rank Dual-Basis 7-Bit Witnesses
+
+Because the 64×64 observation matrix on `seed64` has full GF(2) rank 64,
+`obsRowCombAux dualRows[j] 0 obsTable.toList 0#64 = BitVec.twoPow 64 j.val` for
+every `j : Fin 64` (no `j = 62`/`63` special cases). Each of the three nonzero
+target masks has weight ≥ 28; explicit 7-bit witnesses suffice for weight-≤6
+linear independence:
+
+- `onesMask = 0x3f5b2c08dc204ae4#64` (weight 28): set bits `{2, 5, 6, 7, 9, 11, 14}`.
+- `vHiMask  = 0x7128f21c65f8eef5#64` (weight 35): set bits `{0, 2, 4, 5, 6, 7, 9}`.
+- `xorMask  = 0x4e73de14b9d8a411#64` (weight 31): set bits `{0, 4, 10, 13, 15, 19, 20}`.
+
+### 2. Three-Gate Obs-Only Exclusion (`S_obs ⊆ {0, 1, 2, 3, 4}`)
+
+Unlike `(1, 0)`, bits `0..4` cost 0 gates at `(1, 1)`, so a 3-gate obs-only
+circuit outputting a single bit `w_k` (`k ≥ 5`) must be ruled out directly.
+Exhaustive enumeration over all symbolic 3-gate GF(2) circuits on 4 variables
+(244 distinct truth tables) confirms that **every** ≤3-gate obs-only gate
+satisfies one of five semantic shapes (`ObsCone3Shape`):
+
+1. Obs-affine of length `≤ 4` plus optional constant `b` (killed by `lin_indep`, weight `≤ 6`).
+2. Zero whenever `o_a = false` (killed by `pair_pattern_hi`, giving `o_a = false` on `32..63`).
+3. Zero whenever `o_a = o_b` (killed by `pair_pattern_hi`, giving `o_a = o_b` on `32..63`).
+4. Whenever `o_a = false`, equals an obs-affine form `(L, b)` with either `|L| ≤ 1` (`b ∈ Bool`) or `|L| = 2, b = false` (killed by `pair_pattern_lo`/`pair_pattern_hi`, `pair_not_imp_hi_b`, and `triple_not_imp_hi`).
+5. Zero whenever `o_a = false ∧ o_c = false` (killed by `pair_pattern_hi`, giving `(0, 0)` on `32..63`).
+
+Verified on `obsTable` via `orMaskList`:
+- `pair_pattern_lo` and `pair_pattern_hi`: all 4 Boolean patterns for every `i ≠ j` on `0..31` and `32..63` (512 passes of length 32).
+- `pair_not_imp_hi_b`: for every `b : Bool`, `l i : Fin 64`, some `r : Fin 64` has `(o_l(r) ^^ b ^^ [r ≥ 32]) = true ∧ o_i(r) = false` (128 passes).
+- `triple_not_imp_hi`: for every `c d i : Fin 64`, some `r : Fin 64` has `(o_c(r) ^^ o_d(r) ^^ [r ≥ 32]) = true ∧ o_i(r) = false` (2080 passes for `c ≤ d`).
+
+### 3. Triple-AND / Triple-AND-XOR Table Facts & 6 Separating Seeds `sep6`
+
+In the `(|S_obs|, |S_guess|, |S_mix|) = (5, 58, 1)` regime with `g0, g1 ∈ G_obs`,
+`g2 = g1 ⊕ w_m = w_b` (`b, m ≥ 5, b ≠ m`) requires refuting `o_i ∧ (o_p ⊕ o_q) = w_b ⊕ w_m`
+and `o_i ∧ o_p ∧ o_q = w_b ⊕ w_m`:
+
+- `triple_and_xor_not_zero`: for all `i, p, q : Fin 64` with `p ≠ q`, some `r : Fin 64` has `o_i(seed64 r) = true ∧ o_p(seed64 r) ≠ o_q(seed64 r)` (0 misses, 2016 `orMaskList` passes).
+- On `seed64` alone, exactly **7** unordered triples have `o_i ∧ o_p ∧ o_q = false` on all 64 rows:
+  `(1, 22, 56), (5, 55, 61), (10, 25, 50), (22, 35, 56), (27, 35, 49), (45, 54, 60), (54, 55, 61)`.
+- Adding **6 separating seeds** `sep6 : Fin 6 → u64` whose bits `k ≥ 5` equal `k.testBit t` separates every pair `b ≠ m` (`5 ≤ b, m < 64`), and on all 6 seeds every one of the 7 zero-triples still evaluates to `false`:
+  - `sep6 0 = 0xaaaaaaaaaaaaaaa1#64`, `obs = 0x683842ecc1def541#64`
+  - `sep6 1 = 0xccccccccccccccc0#64`, `obs = 0xc62127be0350b560#64`
+  - `sep6 2 = 0xf0f0f0f0f0f0f0e0#64`, `obs = 0xc6c4a914500d5020#64`
+  - `sep6 3 = 0xff00ff00ff00ff01#64`, `obs = 0x91b99eb6655a9da1#64`
+  - `sep6 4 = 0xffff0000ffff0000#64`, `obs = 0x8e353bdc39ec48a0#64`
+  - `sep6 5 = 0xffffffff00000003#64`, `obs = 0xc8b15c3c21af2b83#64`
+  Certified across all `64^3` triples via 2080 `orMaskList` checks (`m6 &&& ~~~m64 = 0#64`).
+
+### 4. New Structural Circuit & Mixed-Radix Mechanisms for `(1, 1)`
+
+- **`digitBits_allOnes_forcing_plus2`**: If `|J| = M` and `rs.prod ≤ 2 ^ (M + 2)`, then either `digitWidth rs ≤ M + 2`, or any guess setting all of `J` to `true` sets **at most one** bit outside `J` to `true` (proved directly from `digitBits_support_bound`).
+- **`guessOnly_zero_on_S_guess`**: Whenever `G_const c = ∅` and `|S_guess c| = digitWidth rs`, the evaluation map `Φ : (Fin D → Bool) → (S_guess c → Bool)` is surjective between equal-size finite sets, hence injective; since `G_const = ∅`, `Φ 0 = 0`, so clearing all bits in `S_guess` forces every guess digit and every gate in `G_guess` to `false` (handles `|G_guess| = 1, 2` uniformly).
+- **Pigeonhole Injection (`2 ^ 58 + 1 ≤ rs.prod`)**: In `|S_guess| = 56` (when `α₁ = w_b ⊕ w_a`, `α₂ ∈ {w_c ⊕ w_a, w_c ⊕ w_b}`) and in `|S_guess| = 57, |G_guess| = 1` (Shapes (ii) and (iii.1)), the 58 pure-seed linear coordinates surject onto `{0, 1}^{58}` while `α₀ = w_a ⊕ o_{i₀}` takes both `0` and `1` on the zero fiber `r ∈ 0..31`, giving an explicit injection from `Option (Fin 58 → Bool)` into `Fin rs.prod`, contradicting `rs.prod ≤ 2 ^ 58`.
+- **Low-bit `u ∈ {0..4} \ S_obs` handling**: In `|S_obs| = 4` (`R57a` and `R58b`), if the unique missing low bit `u` lies in `S_guess` and `α₀ = w_a ⊕ o_u`, all-ones forcing at `w = allOnes ^^^ 2^a` (where `w_u = 1 = o_u`, `w_a = 0`, and all `S_guess` bits are `1`) yields `α₀ = 1`, while `i₀ ≠ u` uses `pair_pattern_hi` `(1, 0)`. In `R58b` (`|G_mix| = 3`, `r₀` unused), the sole case where `r₁` can output a low bit `u < 5` (`r₀ = o_u ⊕ w_{m₀}`, `r₁ = r₀ ⊕ w_{m₀} = o_u`) forces `r₂` to output a high bit `b ≥ 5` with `r₁` acting as an obs wire, killed immediately by `gate1_covered_impossible`.
+
+
+## Formal Decomposition Plan (`formal` Phase)
+
+### 1. Mathematical Strategy
+Reduce `DecorationSeedTheorem 1 1 3 (2 ^ 58)` via `circuitDecoder_bitVec_iff` and `concreteUFast_gf2Fast` to a GF(2) circuit `c` of size `≤ 3` inverting `decorationObs 1 1` over mixed-radix bases `rs` with `rs.prod ≤ 2 ^ 58`. Factor the refutation into six mutually independent, orthogonal lemmas matching `scratch/blueprint.md` Revision 2:
+1. Empirical 64+6-seed certificate `DecObsProps11 (decorationObs 1 1)` (2-adic `low5` truncation, full-rank GF(2) dual basis up to weight 6, `orMaskList` pairwise/triple checks, and the 6 separating seeds `sep6` verified in-kernel against `decorationObs 1 1`).
+2. Pure natural-number mixed-radix support bounds (`rs.prod = 2 ^ M → digitWidth rs = M` and strict/non-strict `2 ^ |trueBits rs g| ≤ rs.prod`).
+3. Basic circuit invariants (`Injective c.outputs`, nonempty wire supports, `2 ^ |S_guess| ≤ rs.prod`, output partition, `|S_mix| ≤ |G_mix|`) plus the 5-shape 3-gate obs-only exclusion pinning `S_obs c ⊆ {0, 1, 2, 3, 4}`.
+4. Disjoint impossibility proofs for the three forced guess-cardinality regimes `|S_guess c| = 58`, `57` (`[CRUX]`), and `56`, using equal-cardinality bijection `Φ`, all-ones forcing (`+1` and `+2`), unified linear/AND exclusion, and the `Option (Fin 58 → Bool) ↪ Fin rs.prod` pigeonhole injection.
+
+### 2. Proposed Lemmas
+Hoisted shared vocabulary in `-- [START_DEFINITIONS]`: `boolBin`, `seed64`, `sep6`, `DecObsProps11`, `trueBits`, `wireUsesObs`, `wireUsesGuess`, `G_const`, `G_obs`, `G_guess`, `G_mix`, `S_obs`, `S_guess`, `S_mix`, `CircuitInverts`.
+
+Subgoals in `-- [START_SUBGOALS]` (all six mutually independent):
+- `decorationObs_1_1_props : DecObsProps11 (decorationObs 1 1)` — finite empirical & 2-adic certificate (no circuits or mixed-radix).
+- `mixed_radix_bounds (rs : List ℕ) : (∀ M : ℕ, rs.prod = 2 ^ M → digitWidth rs = M) ∧ (∀ g : Fin rs.prod, 2 ^ (trueBits rs g).card ≤ rs.prod ∧ ((trueBits rs g).card < digitWidth rs → 2 ^ (trueBits rs g).card < rs.prod))` — pure mixed-radix arithmetic.
+- `circuit_basic_and_obs_lt_five` — basic invariants + 3-gate obs-only exclusion (`S_obs c ⊆ {0, 1, 2, 3, 4}`).
+- `regime_card58_impossible` — refutes `(S_guess c).card = 58` with `digitWidth rs = 58`.
+- `regime_card57_impossible` — **`[CRUX]`** refutes `(S_guess c).card = 57` with `rs.prod ≤ 2 ^ 58` and the support bound `hsupp`.
+- `regime_card56_impossible` — refutes `(S_guess c).card = 56` with `rs.prod ≤ 2 ^ 58` and `hsupp`.
+
+### 3. Integration Plan
+In `-- [START_PROOF]`, unpack `DecorationSeedTheorem 1 1 3 (2 ^ 58)` via `circuitDecoder_bitVec_iff.mp` and `concreteUFast_gf2Fast` to obtain `rs, c` with `rs.prod ≤ 2 ^ 58`, `c.size ≤ 3`, and `CircuitInverts (decorationObs 1 1) rs c`. Cite `decorationObs_1_1_props`, `mixed_radix_bounds rs`, and `circuit_basic_and_obs_lt_five`. From `S_obs c ⊆ {0, 1, 2, 3, 4}`, `(S_mix c).card ≤ (G_mix c).card ≤ c.size ≤ 3`, `2 ^ (S_guess c).card ≤ rs.prod ≤ 2 ^ 58`, and `(S_obs c).card + (S_guess c).card + (S_mix c).card = 64`, deduce `(S_guess c).card ∈ {56, 57, 58}` by `omega`. Dispatch `56` to `regime_card56_impossible`, `57` to `regime_card57_impossible`, and `58` (first deriving `digitWidth rs = 58` from `mixed_radix_bounds` and `rs.prod = 2 ^ 58`) to `regime_card58_impossible`.
+
+### 4. Divergence
+None — `scratch/blueprint.md` Revision 2 is realized verbatim: `[s1]` and `[s8]` are proved inline in `-- [START_PROOF]`, `[s2]`–`[s7]` become the six subgoals in `-- [START_SUBGOALS]`, and the `[CRUX]` step `[s6]` is carried directly by `regime_card57_impossible`. Early decomposition applies cleanly here because each of the six subgoals is an independent mathematical theorem of a separate domain (mirroring the 4-layer architecture of `Example_1_0.lean`), verified in-kernel (`sep6` and `decorationObs 1 1 (sep6 t)` checked via `decide +kernel`).

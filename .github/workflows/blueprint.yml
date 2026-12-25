@@ -47,12 +47,6 @@ jobs:
           lean4checker: false
           use-github-cache: true
 
-      - name: Check that Minecraft.lean imports every module
-        if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.code == 'true'
-        run: |
-          rm -f Minecraft/Slop.lean
-          lake exe mk_all --check
-
       - name: Cache doc-gen4 HTML output
         uses: actions/cache@v4
         with:

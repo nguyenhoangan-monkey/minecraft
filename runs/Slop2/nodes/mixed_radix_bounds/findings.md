@@ -1,0 +1,8 @@
+# Findings: mixed_radix_bounds
+
+- (Rev 1, informal) Target verified exhaustively in Python (`scratch/test_cases.py`, mirrors Lean `digitWidth`/`digitBits`): all lists of length ≤ 3 over radices {0..9,12,16}, 394420 (rs,g) pairs, no counterexample.
+- Decomposition: `digitWidth_of_prod_eq_two_pow` (Part 1, prime-power divisors), `two_pow_count_testBit_le` (2^#{i<c | d.testBit i} ≤ d+1, induction on c via testBit_succ), `trueBits_card_cons` (card split via card_filter + Fin.sum_univ_add + digitBits_cons_castAdd/natAdd); one-digit bound and Part 2 induction are elementary.
+- Mathlib names confirmed by #check: Nat.dvd_prime_pow, Nat.clog_pow, Nat.pow_pred_clog_lt_self, Nat.clog_of_right_le_one, Fin.sum_univ_add, Fin.sum_univ_eq_sum_range, Finset.card_filter, Finset.sum_range_succ', Nat.testBit_succ, Nat.testBit_zero, Fin.coe_modNat, Nat.mul_lt_mul_of_lt_of_le, Nat.mul_lt_mul_of_le_of_lt. `(r :: rs).prod = r * rs.prod` holds by rfl.
+- (Formal, proved directly) Full proof compiles with an empty subgoal block; axioms: propext, Classical.choice, Quot.sound.
+- Divergence: the blueprint's three [LEMMA]s (digitWidth_of_prod_eq_two_pow, two_pow_count_testBit_le, trueBits_card_cons) are proved inline as named `have`s (hpart1, hcount, hsplit) instead of being split out; there was no [CRUX].
+- Lean gotchas: do not `rw` on `List.prod_cons` or rewrite `r`/`rs.prod` to 0 in hypotheses while `g : Fin (r :: rs).prod` is in scope (motive is not type correct); use `show _ ≤ r * rs.prod ∧ ...` (defeq) and derive `r * rs.prod = 0` as a separate fact. `omega` does not see through `Nat.pred`; rewrite with `Nat.pred_eq_sub_one` first.

@@ -1,12 +1,6 @@
 # Mathematical Context Briefing for Subgoal: `decoration_seed_1_1_3_2pow58_impossible`
 
-You are the **lemma_informal_prover** and this node is in phase **`informal`**.
-
-## 1. Global Problem Specification
-```lean
-theorem decoration_seed_1_1_3_2pow58_impossible :
-    ¬ DecorationSeedTheorem 1 1 3 (2 ^ 58)
-```
+You are the **lemma_decomposition_reviewer** and this node is in phase **`review`**.
 
 ## 2. Active Target Goal
 - **Node ID**: `decoration_seed_1_1_3_2pow58_impossible`
@@ -16,37 +10,119 @@ theorem decoration_seed_1_1_3_2pow58_impossible :
     ¬ DecorationSeedTheorem 1 1 3 (2 ^ 58)
 ```
 
-> [!CAUTION]
-> **This node is the root of the whole problem, and `--action=failed` here ends the entire run.**
->
-> On any other node `failed` is cheap: the parent backtracks, tries a different split, and your findings survive to inform it. The root has no parent. Running `failed` here marks the problem itself defective, the orchestrator stops, and no proof is produced. Nothing retries after it.
->
-> `failed` on the root means one thing only: **the problem statement is ill-posed or defective** -- malformed, or contradicted by its own hypotheses. None of the following is that, and none of them is a reason to use it:
-> - The problem is famous, hard, or open-flavoured.
-> - You searched and found no published proof, or none that a human can check by hand.
-> - The known proof needs a library, solver, or tactic this environment does not have.
-> - You cannot see a full decomposition yet.
-> - Every previous attempt on this node failed.
->
-> **Not seeing the whole proof is the normal state at the root.** It is the hardest node in the graph by construction, and there is no attempt budget in this system and no clock -- a hard root is *supposed* to be re-planned many times. So split it further instead of ruling it out: the parts you can state precisely become subgoals, and the part carrying the difficulty becomes the `[CRUX] [LEMMA]`, whose sketch is allowed to say the argument is not yet known. A crux strictly smaller than the goal is progress even while it is still hard. Write what you established and what you ruled out into `findings.md` -- every later revision of this node reads it, so a round that ends without a finished plan still moves the problem forward.
+> [!IMPORTANT]
+> **Why you were called: a prover just submitted this decomposition.** Nothing has been built on it — the children are held and none of them has run. Retiring it costs one planning pass and nothing else, so be demanding.
 
 ## 3. Parent Plan & Upstream Ancestry
 *This is a top-level root goal.*
 
 ## 5. Prior Attempt Diagnostics & History
 - **Proof Attempts**: 0
-- **Decomposition Attempts**: 0
-
-## 7. Established Findings
-- **Your own**: `nodes/decoration_seed_1_1_3_2pow58_impossible/findings.md` — every fact established or refuted on this node so far. Read it before you start; append to it as you learn things. It is the only thing that survives to the next attempt.
-- **Others'**: `nodes/<other_id>/findings.md`, same format. Read freely; write to no directory but your own.
+- **Decomposition Attempts**: 1
 
 ## 8. Plan of Record
-- Write your plan to `nodes/decoration_seed_1_1_3_2pow58_impossible/scratch/blueprint.md`. Everything downstream of you reads it there, and nothing else you produce is kept.
+- `nodes/decoration_seed_1_1_3_2pow58_impossible/scratch/blueprint.md` holds the informal proof this node is being worked against.
 
 ## 9. Subtree Ledger
 
-*No live decomposition.*
+The live decomposition of this node: these statements were accepted as sufficient to close the target above.
+
+```lean
+theorem decorationObs_1_1_props : DecObsProps11 (decorationObs 1 1)
+theorem mixed_radix_bounds (rs : List ℕ) :
+    (∀ M : ℕ, rs.prod = 2 ^ M → digitWidth rs = M) ∧
+    (∀ g : Fin rs.prod,
+      2 ^ (trueBits rs g).card ≤ rs.prod ∧
+      ((trueBits rs g).card < digitWidth rs → 2 ^ (trueBits rs g).card < rs.prod))
+theorem circuit_basic_and_obs_lt_five {obs : u64 → u64} {rs : List ℕ}
+    {c : Gf2Circuit (64 + digitWidth rs) 64}
+    (hobs : DecObsProps11 obs) (hsize : c.size ≤ 3) (hinv : CircuitInverts obs rs c) :
+    Function.Injective c.outputs ∧
+    (∀ k : Fin 64, (c.program.wireSupport (c.outputs k)).Nonempty) ∧
+    2 ^ (S_guess c).card ≤ rs.prod ∧
+    (S_obs c).card + (S_guess c).card + (S_mix c).card = 64 ∧
+    (S_mix c).card ≤ (G_mix c).card ∧
+    S_obs c ⊆ ({0, 1, 2, 3, 4} : Finset (Fin 64))
+theorem regime_card58_impossible {obs : u64 → u64} {rs : List ℕ}
+    {c : Gf2Circuit (64 + digitWidth rs) 64}
+    (hobs : DecObsProps11 obs) (hw : digitWidth rs = 58) (hsize : c.size ≤ 3)
+    (hinv : CircuitInverts obs rs c) (hinj : Function.Injective c.outputs)
+    (hne : ∀ k : Fin 64, (c.program.wireSupport (c.outputs k)).Nonempty)
+    (hsum : (S_obs c).card + (S_guess c).card + (S_mix c).card = 64)
+    (hmixle : (S_mix c).card ≤ (G_mix c).card)
+    (hobsSub : S_obs c ⊆ ({0, 1, 2, 3, 4} : Finset (Fin 64)))
+    (hcard58 : (S_guess c).card = 58) : False
+theorem regime_card57_impossible {obs : u64 → u64} {rs : List ℕ}
+    {c : Gf2Circuit (64 + digitWidth rs) 64}
+    (hobs : DecObsProps11 obs) (hprod : rs.prod ≤ 2 ^ 58)
+    (hsupp : ∀ g : Fin rs.prod,
+      2 ^ (trueBits rs g).card ≤ rs.prod ∧
+      ((trueBits rs g).card < digitWidth rs → 2 ^ (trueBits rs g).card < rs.prod))
+    (hsize : c.size ≤ 3) (hinv : CircuitInverts obs rs c)
+    (hinj : Function.Injective c.outputs)
+    (hne : ∀ k : Fin 64, (c.program.wireSupport (c.outputs k)).Nonempty)
+    (hsum : (S_obs c).card + (S_guess c).card + (S_mix c).card = 64)
+    (hmixle : (S_mix c).card ≤ (G_mix c).card)
+    (hobsSub : S_obs c ⊆ ({0, 1, 2, 3, 4} : Finset (Fin 64)))
+    (hcard57 : (S_guess c).card = 57) : False
+theorem regime_card56_impossible {obs : u64 → u64} {rs : List ℕ}
+    {c : Gf2Circuit (64 + digitWidth rs) 64}
+    (hobs : DecObsProps11 obs) (hprod : rs.prod ≤ 2 ^ 58)
+    (hsupp : ∀ g : Fin rs.prod,
+      2 ^ (trueBits rs g).card ≤ rs.prod ∧
+      ((trueBits rs g).card < digitWidth rs → 2 ^ (trueBits rs g).card < rs.prod))
+    (hsize : c.size ≤ 3) (hinv : CircuitInverts obs rs c)
+    (hinj : Function.Injective c.outputs)
+    (hne : ∀ k : Fin 64, (c.program.wireSupport (c.outputs k)).Nonempty)
+    (hsum : (S_obs c).card + (S_guess c).card + (S_mix c).card = 64)
+    (hmixle : (S_mix c).card ≤ (G_mix c).card)
+    (hobsSub : S_obs c ⊆ ({0, 1, 2, 3, 4} : Finset (Fin 64)))
+    (hcard56 : (S_guess c).card = 56) : False
+```
+
+Combined into the target by this sketch:
+
+```lean
+by
+  rintro ⟨N, hNle, R, hdec⟩
+  obtain ⟨rs, hrs, c, hsize, heval⟩ :=
+    concreteUFast_gf2Fast (circuitDecoder_bitVec_iff.mp hdec)
+  have hprod_le : rs.prod ≤ 2 ^ 58 := by omega
+  have hinv : CircuitInverts (decorationObs 1 1) rs c := fun w => by
+    refine ⟨(R.witness w).cast hrs.symm, ?_⟩
+    rw [heval]
+    have hcast : ((R.witness w).cast hrs.symm).cast hrs = R.witness w := by
+      ext
+      rfl
+    rw [hcast]
+    exact R.complete w
+  have hobs : DecObsProps11 (decorationObs 1 1) := decorationObs_1_1_props
+  obtain ⟨hmr_pow, hsupp⟩ := mixed_radix_bounds rs
+  obtain ⟨hinj, hne, hcap, hsum, hmixle, hobsSub⟩ :=
+    circuit_basic_and_obs_lt_five hobs hsize hinv
+  have hobs_le : (S_obs c).card ≤ 5 :=
+    (Finset.card_le_card hobsSub).trans (by decide)
+  have hmix_le : (S_mix c).card ≤ 3 :=
+    hmixle.trans ((Finset.card_le_univ (G_mix c)).trans (by rw [Fintype.card_fin]; exact hsize))
+  have hguess_le : (S_guess c).card ≤ 58 :=
+    (Nat.pow_le_pow_iff_right (by decide : 1 < 2)).mp (hcap.trans hprod_le)
+  have hcases : (S_guess c).card = 56 ∨ (S_guess c).card = 57 ∨ (S_guess c).card = 58 := by
+    omega
+  rcases hcases with h56 | h57 | h58
+  · exact regime_card56_impossible hobs hprod_le hsupp hsize hinv hinj hne hsum hmixle hobsSub h56
+  · exact regime_card57_impossible hobs hprod_le hsupp hsize hinv hinj hne hsum hmixle hobsSub h57
+  · have hw58 : digitWidth rs = 58 := hmr_pow 58 (by rw [h58] at hcap; omega)
+    exact regime_card58_impossible hobs hw58 hsize hinv hinj hne hsum hmixle hobsSub h58
+```
+
+| Child | Status | Findings |
+|---|---|---|
+| `decorationObs_1_1_props` | formal_statement | `nodes/decorationObs_1_1_props/findings.md` |
+| `mixed_radix_bounds` | formal_statement | `nodes/mixed_radix_bounds/findings.md` |
+| `circuit_basic_and_obs_lt_five` | formal_statement | `nodes/circuit_basic_and_obs_lt_five/findings.md` |
+| `regime_card58_impossible` | formal_statement | `nodes/regime_card58_impossible/findings.md` |
+| `regime_card57_impossible` | formal_statement | `nodes/regime_card57_impossible/findings.md` |
+| `regime_card56_impossible` | formal_statement | `nodes/regime_card56_impossible/findings.md` |
 
 ## 10. Reusable Proved Lemmas
 
@@ -56,26 +132,18 @@ theorem decoration_seed_1_1_3_2pow58_impossible :
 
 Exactly one of these ends your turn. Every path below is absolute, so it does not matter what directory you run from. Anything else you do here is not recorded.
 
-**`--action=planned`** — You have written a complete, rigorous plan to `scratch/blueprint.md` — every case discharged, nothing hand-waved. The node moves to formalization and a prover works from that file.
+**`--action=approved`** — The decomposition is sound: the children close the target, none of them restates an ancestor, and each is a genuinely easier problem. They are dispatched.
 
 ```
-timeout 900s state_manager_bin --root_dir=/Users/nguyenhoangan/Documents/GitHub/minecraft/runs/Slop2 --action=planned --node_id=decoration_seed_1_1_3_2pow58_impossible --reason="<one or two full sentences>"
-```
-
-No file is read, so the reason is the only thing the next agent inherits. A one-word reason is treated as no reason and the command is refused.
-
-**`--action=refute`** — You have concrete evidence the target is FALSE — a specific witness, not a suspicion. Name the witness in `--reason`. The node moves to disproof, where the next agent must derive `False` from the target taken as an axiom.
-
-```
-timeout 900s state_manager_bin --root_dir=/Users/nguyenhoangan/Documents/GitHub/minecraft/runs/Slop2 --action=refute --node_id=decoration_seed_1_1_3_2pow58_impossible --reason="<one or two full sentences>"
+timeout 900s state_manager_bin --root_dir=/Users/nguyenhoangan/Documents/GitHub/minecraft/runs/Slop2 --action=approved --node_id=decoration_seed_1_1_3_2pow58_impossible --reason="<one or two full sentences>"
 ```
 
 No file is read, so the reason is the only thing the next agent inherits. A one-word reason is treated as no reason and the command is refused.
 
-**`--action=failed`** — The route you planned is closed: you established that this particular approach cannot reach the target. This does NOT kill the node and it is NOT a verdict on the target — the target may well still be true, and saying so is the point. The node comes straight back to planning with your reason attached, so `--reason` must say what you ruled out and what it leaves open, in enough detail that the next planner does not walk the same route. Nothing you can do ends a node except `refute`, which needs a witness and a kernel-checked derivation of `False`.
+**`--action=replan`** — The decomposition is unsound, circular, or has drifted from the plan. The branch is retired and the node re-plans from scratch. This throws away work its author believed in, so say exactly what is wrong.
 
 ```
-timeout 900s state_manager_bin --root_dir=/Users/nguyenhoangan/Documents/GitHub/minecraft/runs/Slop2 --action=failed --node_id=decoration_seed_1_1_3_2pow58_impossible --reason="<one or two full sentences>"
+timeout 900s state_manager_bin --root_dir=/Users/nguyenhoangan/Documents/GitHub/minecraft/runs/Slop2 --action=replan --node_id=decoration_seed_1_1_3_2pow58_impossible --reason="<one or two full sentences>"
 ```
 
 No file is read, so the reason is the only thing the next agent inherits. A one-word reason is treated as no reason and the command is refused.

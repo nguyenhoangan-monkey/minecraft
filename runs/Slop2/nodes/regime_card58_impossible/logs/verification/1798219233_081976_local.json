@@ -1,0 +1,20 @@
+{
+  "phase": "local",
+  "node_id": "regime_card58_impossible",
+  "target_name": "regime_card58_impossible",
+  "is_valid": true,
+  "used_axioms": [
+    "card58_guessOnly_zero_on_S_guess",
+    "card58_obs5_hasGuessGate_impossible",
+    "card58_obs5_noGuessGate_impossible",
+    "card58_obsLt5_hasGuessGate_impossible",
+    "card58_obsLt5_noGuessGate_impossible",
+    "propext",
+    "Classical.choice",
+    "Quot.sound"
+  ],
+  "error_message": null,
+  "info_messages": "[WARNING] Line 238 ('(hne : \u2200 k : Fin 64, (c.program.wireSupport (c.outputs k)).Nonempty)'): Variable name `hne` is not explicitly referenced.\n\nHint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:\n  [apply] _hne\n\nNote: This linter can be disabled with `set_option linter.unusedVariables false`\n[INFORMATION] Line 300 ('#print axioms regime_card58_impossible'): 'regime_card58_impossible' depends on axioms: [card58_guessOnly_zero_on_S_guess,\n card58_obs5_hasGuessGate_impossible,\n card58_obs5_noGuessGate_impossible,\n card58_obsLt5_hasGuessGate_impossible,\n card58_obsLt5_noGuessGate_impossible,\n propext,\n Classical.choice,\n Quot.sound]",
+  "code_line_count": 298,
+  "sorry_occurrences": 0
+}

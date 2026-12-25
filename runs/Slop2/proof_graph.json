@@ -7,21 +7,543 @@
       },
       "informal_proof": null,
       "formal_theorem": null,
-      "formal_sketch": null,
-      "definitions": "",
-      "and_nodes": [],
+      "formal_sketch": {
+        "signature": {
+          "name": "decoration_seed_1_1_3_2pow58_impossible",
+          "statement": "theorem decoration_seed_1_1_3_2pow58_impossible :\n    ¬ DecorationSeedTheorem 1 1 3 (2 ^ 58)"
+        },
+        "proof": {
+          "tactics": "by\n  rintro ⟨N, hNle, R, hdec⟩\n  obtain ⟨rs, hrs, c, hsize, heval⟩ :=\n    concreteUFast_gf2Fast (circuitDecoder_bitVec_iff.mp hdec)\n  have hprod_le : rs.prod ≤ 2 ^ 58 := by omega\n  have hinv : CircuitInverts (decorationObs 1 1) rs c := fun w => by\n    refine ⟨(R.witness w).cast hrs.symm, ?_⟩\n    rw [heval]\n    have hcast : ((R.witness w).cast hrs.symm).cast hrs = R.witness w := by\n      ext\n      rfl\n    rw [hcast]\n    exact R.complete w\n  have hobs : DecObsProps11 (decorationObs 1 1) := decorationObs_1_1_props\n  obtain ⟨hmr_pow, hsupp⟩ := mixed_radix_bounds rs\n  obtain ⟨hinj, hne, hcap, hsum, hmixle, hobsSub⟩ :=\n    circuit_basic_and_obs_lt_five hobs hsize hinv\n  have hobs_le : (S_obs c).card ≤ 5 :=\n    (Finset.card_le_card hobsSub).trans (by decide)\n  have hmix_le : (S_mix c).card ≤ 3 :=\n    hmixle.trans ((Finset.card_le_univ (G_mix c)).trans (by rw [Fintype.card_fin]; exact hsize))\n  have hguess_le : (S_guess c).card ≤ 58 :=\n    (Nat.pow_le_pow_iff_right (by decide : 1 < 2)).mp (hcap.trans hprod_le)\n  have hcases : (S_guess c).card = 56 ∨ (S_guess c).card = 57 ∨ (S_guess c).card = 58 := by\n    omega\n  rcases hcases with h56 | h57 | h58\n  · exact regime_card56_impossible hobs hprod_le hsupp hsize hinv hinj hne hsum hmixle hobsSub h56\n  · exact regime_card57_impossible hobs hprod_le hsupp hsize hinv hinj hne hsum hmixle hobsSub h57\n  · have hw58 : digitWidth rs = 58 := hmr_pow 58 (by rw [h58] at hcap; omega)\n    exact regime_card58_impossible hobs hw58 hsize hinv hinj hne hsum hmixle hobsSub h58"
+        },
+        "environment": null,
+        "lemmas": []
+      },
+      "definitions": "def boolBin (isXor x y : Bool) : Bool :=\n  if isXor then (x ^^ y) else (x && y)\n\ndef seed64 (r : Fin 64) : u64 :=\n  if r.val < 32 then BitVec.ofNat 64 r.val\n  else BitVec.allOnes 64 ^^^ BitVec.ofNat 64 (r.val - 32)\n\ndef sep6 (t : Fin 6) : u64 :=\n  match t with\n  | ⟨0, _⟩ => 0xaaaaaaaaaaaaaaa1#64\n  | ⟨1, _⟩ => 0xccccccccccccccc0#64\n  | ⟨2, _⟩ => 0xf0f0f0f0f0f0f0e0#64\n  | ⟨3, _⟩ => 0xff00ff00ff00ff01#64\n  | ⟨4, _⟩ => 0xffff0000ffff0000#64\n  | ⟨5, _⟩ => 0xffffffff00000003#64\n\nstructure DecObsProps11 (obs : u64 → u64) : Prop where\n  low5 : ∀ (w : u64) (j : ℕ), j < 5 → (obs w).getLsbD j = w.getLsbD j\n  lin_indep : ∀ (mask : u64) (c1 chi : Bool),\n    (Finset.univ.filter (fun i : Fin 64 => mask.getLsbD i.val = true)).card +\n      c1.toNat + chi.toNat ≤ 6 →\n    (∀ r : Fin 64,\n      (gf2InnerProduct mask (obs (seed64 r)) ^^ c1 ^^ (chi && decide (32 ≤ r.val))) = false) →\n    mask = 0 ∧ c1 = false ∧ chi = false\n  pair_pattern_lo : ∀ (i j : Fin 64) (bi bj : Bool), i ≠ j →\n    ∃ r : Fin 32,\n      (obs (BitVec.ofNat 64 r.val)).getLsbD i.val = bi ∧\n      (obs (BitVec.ofNat 64 r.val)).getLsbD j.val = bj\n  pair_pattern_hi : ∀ (i j : Fin 64) (bi bj : Bool), i ≠ j →\n    ∃ r : Fin 32,\n      (obs (BitVec.allOnes 64 ^^^ BitVec.ofNat 64 r.val)).getLsbD i.val = bi ∧\n      (obs (BitVec.allOnes 64 ^^^ BitVec.ofNat 64 r.val)).getLsbD j.val = bj\n  pair_not_imp_hi_b : ∀ (b : Bool) (l i : Fin 64),\n    ∃ r : Fin 64,\n      ((obs (seed64 r)).getLsbD l.val ^^ b ^^ decide (32 ≤ r.val)) = true ∧\n      (obs (seed64 r)).getLsbD i.val = false\n  triple_not_imp_hi : ∀ (c d i : Fin 64),\n    ∃ r : Fin 64,\n      ((obs (seed64 r)).getLsbD c.val ^^ (obs (seed64 r)).getLsbD d.val ^^\n        decide (32 ≤ r.val)) = true ∧\n      (obs (seed64 r)).getLsbD i.val = false\n  triple_and_xor_not_zero : ∀ (i p q : Fin 64), p ≠ q →\n    ∃ r : Fin 64,\n      (obs (seed64 r)).getLsbD i.val = true ∧\n      (obs (seed64 r)).getLsbD p.val ≠ (obs (seed64 r)).getLsbD q.val\n  triple_and_sep6 : ∀ (i p q : Fin 64),\n    (∃ r : Fin 64,\n      (obs (seed64 r)).getLsbD i.val = true ∧\n      (obs (seed64 r)).getLsbD p.val = true ∧\n      (obs (seed64 r)).getLsbD q.val = true) ∨\n    (∀ t : Fin 6,\n      ¬ ((obs (sep6 t)).getLsbD i.val = true ∧\n         (obs (sep6 t)).getLsbD p.val = true ∧\n         (obs (sep6 t)).getLsbD q.val = true))\n\ndef trueBits (rs : List ℕ) (g : Fin rs.prod) : Finset (Fin (digitWidth rs)) :=\n  Finset.univ.filter (fun e : Fin (digitWidth rs) => digitBits rs g e = true)\n\nabbrev wireUsesObs {D : ℕ} (c : Gf2Circuit (64 + D) 64)\n    (v : Cslib.Circuits.Wire (64 + D) c.size) : Prop :=\n  ∃ i ∈ c.program.wireSupport v, i.val < 64\n\nabbrev wireUsesGuess {D : ℕ} (c : Gf2Circuit (64 + D) 64)\n    (v : Cslib.Circuits.Wire (64 + D) c.size) : Prop :=\n  ∃ i ∈ c.program.wireSupport v, 64 ≤ i.val\n\ndef G_const {D : ℕ} (c : Gf2Circuit (64 + D) 64) : Finset (Fin c.size) :=\n  Finset.univ.filter (fun r =>\n    ¬ wireUsesObs c (Cslib.Circuits.Wire.gate r) ∧\n    ¬ wireUsesGuess c (Cslib.Circuits.Wire.gate r))\n\ndef G_obs {D : ℕ} (c : Gf2Circuit (64 + D) 64) : Finset (Fin c.size) :=\n  Finset.univ.filter (fun r =>\n    wireUsesObs c (Cslib.Circuits.Wire.gate r) ∧\n    ¬ wireUsesGuess c (Cslib.Circuits.Wire.gate r))\n\ndef G_guess {D : ℕ} (c : Gf2Circuit (64 + D) 64) : Finset (Fin c.size) :=\n  Finset.univ.filter (fun r =>\n    ¬ wireUsesObs c (Cslib.Circuits.Wire.gate r) ∧\n    wireUsesGuess c (Cslib.Circuits.Wire.gate r))\n\ndef G_mix {D : ℕ} (c : Gf2Circuit (64 + D) 64) : Finset (Fin c.size) :=\n  Finset.univ.filter (fun r =>\n    wireUsesObs c (Cslib.Circuits.Wire.gate r) ∧\n    wireUsesGuess c (Cslib.Circuits.Wire.gate r))\n\ndef S_obs {D : ℕ} (c : Gf2Circuit (64 + D) 64) : Finset (Fin 64) :=\n  Finset.univ.filter (fun k =>\n    wireUsesObs c (c.outputs k) ∧ ¬ wireUsesGuess c (c.outputs k))\n\ndef S_guess {D : ℕ} (c : Gf2Circuit (64 + D) 64) : Finset (Fin 64) :=\n  Finset.univ.filter (fun k =>\n    ¬ wireUsesObs c (c.outputs k) ∧ wireUsesGuess c (c.outputs k))\n\ndef S_mix {D : ℕ} (c : Gf2Circuit (64 + D) 64) : Finset (Fin 64) :=\n  Finset.univ.filter (fun k =>\n    wireUsesObs c (c.outputs k) ∧ wireUsesGuess c (c.outputs k))\n\ndef CircuitInverts (obs : u64 → u64) (rs : List ℕ)\n    (c : Gf2Circuit (64 + digitWidth rs) 64) : Prop :=\n  ∀ w : u64, ∃ g : Fin rs.prod,\n    BitVec.ofFnLE (c.eval gf2Interp (inputWires rs (obs w) g)) = w",
+      "and_nodes": [
+        {
+          "id": "decoration_seed_1_1_3_2pow58_impossible_decomp_0",
+          "dependency_ids": [
+            "decorationObs_1_1_props",
+            "mixed_radix_bounds",
+            "circuit_basic_and_obs_lt_five",
+            "regime_card58_impossible",
+            "regime_card57_impossible",
+            "regime_card56_impossible"
+          ],
+          "definitions_block": "def boolBin (isXor x y : Bool) : Bool :=\n  if isXor then (x ^^ y) else (x && y)\n\ndef seed64 (r : Fin 64) : u64 :=\n  if r.val < 32 then BitVec.ofNat 64 r.val\n  else BitVec.allOnes 64 ^^^ BitVec.ofNat 64 (r.val - 32)\n\ndef sep6 (t : Fin 6) : u64 :=\n  match t with\n  | ⟨0, _⟩ => 0xaaaaaaaaaaaaaaa1#64\n  | ⟨1, _⟩ => 0xccccccccccccccc0#64\n  | ⟨2, _⟩ => 0xf0f0f0f0f0f0f0e0#64\n  | ⟨3, _⟩ => 0xff00ff00ff00ff01#64\n  | ⟨4, _⟩ => 0xffff0000ffff0000#64\n  | ⟨5, _⟩ => 0xffffffff00000003#64\n\nstructure DecObsProps11 (obs : u64 → u64) : Prop where\n  low5 : ∀ (w : u64) (j : ℕ), j < 5 → (obs w).getLsbD j = w.getLsbD j\n  lin_indep : ∀ (mask : u64) (c1 chi : Bool),\n    (Finset.univ.filter (fun i : Fin 64 => mask.getLsbD i.val = true)).card +\n      c1.toNat + chi.toNat ≤ 6 →\n    (∀ r : Fin 64,\n      (gf2InnerProduct mask (obs (seed64 r)) ^^ c1 ^^ (chi && decide (32 ≤ r.val))) = false) →\n    mask = 0 ∧ c1 = false ∧ chi = false\n  pair_pattern_lo : ∀ (i j : Fin 64) (bi bj : Bool), i ≠ j →\n    ∃ r : Fin 32,\n      (obs (BitVec.ofNat 64 r.val)).getLsbD i.val = bi ∧\n      (obs (BitVec.ofNat 64 r.val)).getLsbD j.val = bj\n  pair_pattern_hi : ∀ (i j : Fin 64) (bi bj : Bool), i ≠ j →\n    ∃ r : Fin 32,\n      (obs (BitVec.allOnes 64 ^^^ BitVec.ofNat 64 r.val)).getLsbD i.val = bi ∧\n      (obs (BitVec.allOnes 64 ^^^ BitVec.ofNat 64 r.val)).getLsbD j.val = bj\n  pair_not_imp_hi_b : ∀ (b : Bool) (l i : Fin 64),\n    ∃ r : Fin 64,\n      ((obs (seed64 r)).getLsbD l.val ^^ b ^^ decide (32 ≤ r.val)) = true ∧\n      (obs (seed64 r)).getLsbD i.val = false\n  triple_not_imp_hi : ∀ (c d i : Fin 64),\n    ∃ r : Fin 64,\n      ((obs (seed64 r)).getLsbD c.val ^^ (obs (seed64 r)).getLsbD d.val ^^\n        decide (32 ≤ r.val)) = true ∧\n      (obs (seed64 r)).getLsbD i.val = false\n  triple_and_xor_not_zero : ∀ (i p q : Fin 64), p ≠ q →\n    ∃ r : Fin 64,\n      (obs (seed64 r)).getLsbD i.val = true ∧\n      (obs (seed64 r)).getLsbD p.val ≠ (obs (seed64 r)).getLsbD q.val\n  triple_and_sep6 : ∀ (i p q : Fin 64),\n    (∃ r : Fin 64,\n      (obs (seed64 r)).getLsbD i.val = true ∧\n      (obs (seed64 r)).getLsbD p.val = true ∧\n      (obs (seed64 r)).getLsbD q.val = true) ∨\n    (∀ t : Fin 6,\n      ¬ ((obs (sep6 t)).getLsbD i.val = true ∧\n         (obs (sep6 t)).getLsbD p.val = true ∧\n         (obs (sep6 t)).getLsbD q.val = true))\n\ndef trueBits (rs : List ℕ) (g : Fin rs.prod) : Finset (Fin (digitWidth rs)) :=\n  Finset.univ.filter (fun e : Fin (digitWidth rs) => digitBits rs g e = true)\n\nabbrev wireUsesObs {D : ℕ} (c : Gf2Circuit (64 + D) 64)\n    (v : Cslib.Circuits.Wire (64 + D) c.size) : Prop :=\n  ∃ i ∈ c.program.wireSupport v, i.val < 64\n\nabbrev wireUsesGuess {D : ℕ} (c : Gf2Circuit (64 + D) 64)\n    (v : Cslib.Circuits.Wire (64 + D) c.size) : Prop :=\n  ∃ i ∈ c.program.wireSupport v, 64 ≤ i.val\n\ndef G_const {D : ℕ} (c : Gf2Circuit (64 + D) 64) : Finset (Fin c.size) :=\n  Finset.univ.filter (fun r =>\n    ¬ wireUsesObs c (Cslib.Circuits.Wire.gate r) ∧\n    ¬ wireUsesGuess c (Cslib.Circuits.Wire.gate r))\n\ndef G_obs {D : ℕ} (c : Gf2Circuit (64 + D) 64) : Finset (Fin c.size) :=\n  Finset.univ.filter (fun r =>\n    wireUsesObs c (Cslib.Circuits.Wire.gate r) ∧\n    ¬ wireUsesGuess c (Cslib.Circuits.Wire.gate r))\n\ndef G_guess {D : ℕ} (c : Gf2Circuit (64 + D) 64) : Finset (Fin c.size) :=\n  Finset.univ.filter (fun r =>\n    ¬ wireUsesObs c (Cslib.Circuits.Wire.gate r) ∧\n    wireUsesGuess c (Cslib.Circuits.Wire.gate r))\n\ndef G_mix {D : ℕ} (c : Gf2Circuit (64 + D) 64) : Finset (Fin c.size) :=\n  Finset.univ.filter (fun r =>\n    wireUsesObs c (Cslib.Circuits.Wire.gate r) ∧\n    wireUsesGuess c (Cslib.Circuits.Wire.gate r))\n\ndef S_obs {D : ℕ} (c : Gf2Circuit (64 + D) 64) : Finset (Fin 64) :=\n  Finset.univ.filter (fun k =>\n    wireUsesObs c (c.outputs k) ∧ ¬ wireUsesGuess c (c.outputs k))\n\ndef S_guess {D : ℕ} (c : Gf2Circuit (64 + D) 64) : Finset (Fin 64) :=\n  Finset.univ.filter (fun k =>\n    ¬ wireUsesObs c (c.outputs k) ∧ wireUsesGuess c (c.outputs k))\n\ndef S_mix {D : ℕ} (c : Gf2Circuit (64 + D) 64) : Finset (Fin 64) :=\n  Finset.univ.filter (fun k =>\n    wireUsesObs c (c.outputs k) ∧ wireUsesGuess c (c.outputs k))\n\ndef CircuitInverts (obs : u64 → u64) (rs : List ℕ)\n    (c : Gf2Circuit (64 + digitWidth rs) 64) : Prop :=\n  ∀ w : u64, ∃ g : Fin rs.prod,\n    BitVec.ofFnLE (c.eval gf2Interp (inputWires rs (obs w) g)) = w",
+          "search_metadata": {},
+          "subgoal_signatures": [
+            {
+              "name": "decorationObs_1_1_props",
+              "statement": "DecObsProps11 (decorationObs 1 1)"
+            },
+            {
+              "name": "mixed_radix_bounds",
+              "statement": "(rs : List ℕ) :\n    (∀ M : ℕ, rs.prod = 2 ^ M → digitWidth rs = M) ∧\n    (∀ g : Fin rs.prod,\n      2 ^ (trueBits rs g).card ≤ rs.prod ∧\n      ((trueBits rs g).card < digitWidth rs → 2 ^ (trueBits rs g).card < rs.prod))"
+            },
+            {
+              "name": "circuit_basic_and_obs_lt_five",
+              "statement": "{obs : u64 → u64} {rs : List ℕ}\n    {c : Gf2Circuit (64 + digitWidth rs) 64}\n    (hobs : DecObsProps11 obs) (hsize : c.size ≤ 3) (hinv : CircuitInverts obs rs c) :\n    Function.Injective c.outputs ∧\n    (∀ k : Fin 64, (c.program.wireSupport (c.outputs k)).Nonempty) ∧\n    2 ^ (S_guess c).card ≤ rs.prod ∧\n    (S_obs c).card + (S_guess c).card + (S_mix c).card = 64 ∧\n    (S_mix c).card ≤ (G_mix c).card ∧\n    S_obs c ⊆ ({0, 1, 2, 3, 4} : Finset (Fin 64))"
+            },
+            {
+              "name": "regime_card58_impossible",
+              "statement": "{obs : u64 → u64} {rs : List ℕ}\n    {c : Gf2Circuit (64 + digitWidth rs) 64}\n    (hobs : DecObsProps11 obs) (hw : digitWidth rs = 58) (hsize : c.size ≤ 3)\n    (hinv : CircuitInverts obs rs c) (hinj : Function.Injective c.outputs)\n    (hne : ∀ k : Fin 64, (c.program.wireSupport (c.outputs k)).Nonempty)\n    (hsum : (S_obs c).card + (S_guess c).card + (S_mix c).card = 64)\n    (hmixle : (S_mix c).card ≤ (G_mix c).card)\n    (hobsSub : S_obs c ⊆ ({0, 1, 2, 3, 4} : Finset (Fin 64)))\n    (hcard58 : (S_guess c).card = 58) : False"
+            },
+            {
+              "name": "regime_card57_impossible",
+              "statement": "{obs : u64 → u64} {rs : List ℕ}\n    {c : Gf2Circuit (64 + digitWidth rs) 64}\n    (hobs : DecObsProps11 obs) (hprod : rs.prod ≤ 2 ^ 58)\n    (hsupp : ∀ g : Fin rs.prod,\n      2 ^ (trueBits rs g).card ≤ rs.prod ∧\n      ((trueBits rs g).card < digitWidth rs → 2 ^ (trueBits rs g).card < rs.prod))\n    (hsize : c.size ≤ 3) (hinv : CircuitInverts obs rs c)\n    (hinj : Function.Injective c.outputs)\n    (hne : ∀ k : Fin 64, (c.program.wireSupport (c.outputs k)).Nonempty)\n    (hsum : (S_obs c).card + (S_guess c).card + (S_mix c).card = 64)\n    (hmixle : (S_mix c).card ≤ (G_mix c).card)\n    (hobsSub : S_obs c ⊆ ({0, 1, 2, 3, 4} : Finset (Fin 64)))\n    (hcard57 : (S_guess c).card = 57) : False"
+            },
+            {
+              "name": "regime_card56_impossible",
+              "statement": "{obs : u64 → u64} {rs : List ℕ}\n    {c : Gf2Circuit (64 + digitWidth rs) 64}\n    (hobs : DecObsProps11 obs) (hprod : rs.prod ≤ 2 ^ 58)\n    (hsupp : ∀ g : Fin rs.prod,\n      2 ^ (trueBits rs g).card ≤ rs.prod ∧\n      ((trueBits rs g).card < digitWidth rs → 2 ^ (trueBits rs g).card < rs.prod))\n    (hsize : c.size ≤ 3) (hinv : CircuitInverts obs rs c)\n    (hinj : Function.Injective c.outputs)\n    (hne : ∀ k : Fin 64, (c.program.wireSupport (c.outputs k)).Nonempty)\n    (hsum : (S_obs c).card + (S_guess c).card + (S_mix c).card = 64)\n    (hmixle : (S_mix c).card ≤ (G_mix c).card)\n    (hobsSub : S_obs c ⊆ ({0, 1, 2, 3, 4} : Finset (Fin 64)))\n    (hcard56 : (S_guess c).card = 56) : False"
+            }
+          ],
+          "review_replan_rate": 0.0,
+          "failed": false,
+          "error_message": "",
+          "retired_for": ""
+        }
+      ],
       "reverse_dependency_ids": [],
       "search_metadata": {
         "live_heuristic_cost": 5.0,
-        "live_success_probability": 0.7
+        "live_success_probability": 1.0,
+        "processing": false,
+        "dispatch_count": 3,
+        "informal_dispatches": 1,
+        "phase": "blocked",
+        "last_action": "approved",
+        "revision": 3,
+        "last_error": "Approved: all six mutually independent children faithfully realize scratch/blueprint.md Rev 2 (with regime_card57_impossible carrying the [CRUX]) and are genuinely consumed in the glue sketch to close ¬ DecorationSeedTheorem 1 1 3 (2 ^ 58). Verified every child's mathematical truth, hypotheses, edge cases (including low-5-bit cases, 7 zero-triples via sep6, 244 3-gate obs-only tables, mixed-radix all-ones forcing +1/+2, equal-cardinality bijection H4, and pigeonhole 2^58+1), concrete §4 evidence, and §5 adversarial checks; no miracle lemmas, circularity, or Check 8 parameter explosion.",
+        "decomp_attempts": 1,
+        "decomposition_failed": false,
+        "infra_failures": 0
       }
+    },
+    "decorationObs_1_1_props": {
+      "id": "decorationObs_1_1_props",
+      "informal_problem": {
+        "statement": "DecObsProps11 (decorationObs 1 1)"
+      },
+      "informal_proof": null,
+      "formal_theorem": null,
+      "formal_sketch": null,
+      "definitions": "",
+      "and_nodes": [],
+      "reverse_dependency_ids": [
+        "decoration_seed_1_1_3_2pow58_impossible"
+      ],
+      "search_metadata": {
+        "processing": true,
+        "dispatch_count": 4,
+        "informal_dispatches": 3,
+        "phase": "formal",
+        "last_action": "planned",
+        "revision": 1,
+        "last_error": "Blueprint rev 1 proves DecObsProps11 (decorationObs 1 1) by reflection on literal tables obsTable11/sep6Obs11 (defined in this node's definitions block). It has four children: obsTable11_eq and sep6Obs11_eq (decide +kernel evaluations), obsTable11_lin_indep (full-rank dual-basis certificate dualRows11 with onesMask/vHiMask weights 28/35/31), and obsTable11_bit_facts (orMaskList certificates P/N/T1/T2/T3 with soundness and completeness). low5 is inline via decorationSeed_xor_mask_setWidth at k=0 (mask 32), and the assembly transports by rewriting. All certificates were checked in Python with exact Lean semantics (0 failures). The main risk is kernel time of the 4096-pass certificates; batching mitigations are given.",
+        "claim_timestamp": 1798219010.4361339
+      }
+    },
+    "mixed_radix_bounds": {
+      "id": "mixed_radix_bounds",
+      "informal_problem": {
+        "statement": "(rs : List ℕ) :\n    (∀ M : ℕ, rs.prod = 2 ^ M → digitWidth rs = M) ∧\n    (∀ g : Fin rs.prod,\n      2 ^ (trueBits rs g).card ≤ rs.prod ∧\n      ((trueBits rs g).card < digitWidth rs → 2 ^ (trueBits rs g).card < rs.prod))"
+      },
+      "informal_proof": null,
+      "formal_theorem": {
+        "signature": {
+          "name": "mixed_radix_bounds",
+          "statement": "(rs : List ℕ) :\n    (∀ M : ℕ, rs.prod = 2 ^ M → digitWidth rs = M) ∧\n    (∀ g : Fin rs.prod,\n      2 ^ (trueBits rs g).card ≤ rs.prod ∧\n      ((trueBits rs g).card < digitWidth rs → 2 ^ (trueBits rs g).card < rs.prod))"
+        },
+        "proof": {
+          "tactics": "by\n  \n  \n  have hpart1 : ∀ (rs : List ℕ) (M : ℕ), rs.prod = 2 ^ M → digitWidth rs = M := by\n    intro rs\n    induction rs with\n    | nil =>\n      intro M h\n      have h' : 2 ^ M = 2 ^ 0 := by rw [← h]; rfl\n      have hM : M = 0 := Nat.pow_right_injective (le_refl 2) h'\n      rw [hM]\n      rfl\n    | cons r rs ih =>\n      intro M h\n      rw [List.prod_cons] at h\n      obtain ⟨a, -, ha⟩ := (Nat.dvd_prime_pow Nat.prime_two).mp (Dvd.intro _ h)\n      obtain ⟨b, -, hb⟩ := (Nat.dvd_prime_pow Nat.prime_two).mp (Dvd.intro_left _ h)\n      rw [ha, hb, ← pow_add] at h\n      have hab : a + b = M := Nat.pow_right_injective (le_refl 2) h\n      show Nat.clog 2 r + digitWidth rs = M\n      rw [ih b hb, ha, Nat.clog_pow 2 a (by norm_num)]\n      exact hab\n  \n  have hcount : ∀ (c d : ℕ),\n      2 ^ ((Finset.range c).filter (fun i => d.testBit i = true)).card ≤ d + 1 := by\n    intro c\n    induction c with\n    | zero => intro d; simp\n    | succ c ih =>\n      intro d\n      have hsplit : ((Finset.range (c + 1)).filter (fun i => d.testBit i = true)).card =\n          ((Finset.range c).filter (fun i => (d / 2).testBit i = true)).card +\n            (if d.testBit 0 = true then 1 else 0) := by\n        rw [Finset.card_filter, Finset.card_filter, Finset.sum_range_succ']\n        simp only [Nat.testBit_succ]\n      have hih := ih (d / 2)\n      have hmod := Nat.div_add_mod d 2\n      rw [hsplit]\n      by_cases h0 : d.testBit 0 = true\n      · have h1 : d % 2 = 1 := by simpa [Nat.testBit_zero] using h0\n        simp only [h0, ite_true, pow_succ]\n        omega\n      · simp only [h0]\n        simp only [Bool.false_eq_true, ite_false, Nat.add_zero]\n        omega\n  \n  have hpart2 : ∀ (rs : List ℕ) (g : Fin rs.prod),\n      2 ^ (trueBits rs g).card ≤ rs.prod ∧\n      ((trueBits rs g).card < digitWidth rs → 2 ^ (trueBits rs g).card < rs.prod) := by\n    intro rs\n    induction rs with\n    | nil =>\n      intro g\n      have hcard : (trueBits [] g).card = 0 := by\n        have := Finset.card_le_univ (trueBits [] g)\n        simp only [Fintype.card_fin] at this\n        exact Nat.le_zero.mp this\n      rw [hcard]\n      exact ⟨le_refl _, fun h => absurd h (Nat.lt_irrefl 0)⟩\n    | cons r rs ih =>\n      intro g\n      have hg : g.val < r * rs.prod := g.isLt\n      have hP : 0 < rs.prod := by\n        by_contra h\n        have h0 : r * rs.prod = 0 := by rw [show rs.prod = 0 by omega, Nat.mul_zero]\n        omega\n      have hr : 0 < r := by\n        by_contra h\n        have h0 : r * rs.prod = 0 := by rw [show r = 0 by omega, Nat.zero_mul]\n        omega\n      have hd : g.val / rs.prod < r := (Nat.div_lt_iff_lt_mul hP).mpr hg\n      \n      have hsplit : (trueBits (r :: rs) g).card =\n          ((Finset.range (Nat.clog 2 r)).filter\n            (fun i => (g.val / rs.prod).testBit i = true)).card +\n          (trueBits rs (Fin.modNat (m := r) g)).card := by\n        unfold trueBits\n        rw [Finset.card_filter, Finset.card_filter, Finset.card_filter]\n        change (∑ e : Fin (Nat.clog 2 r + digitWidth rs),\n          if digitBits (r :: rs) g e = true then 1 else 0) = _\n        rw [Fin.sum_univ_add]\n        simp only [digitBits_cons_castAdd, digitBits_cons_natAdd]\n        congr 1\n        exact Fin.sum_univ_eq_sum_range\n          (fun i => if (g.val / rs.prod).testBit i = true then 1 else 0) _\n      obtain ⟨ht1, ht2⟩ := ih (Fin.modNat (m := r) g)\n      \n      have hh1 := (hcount (Nat.clog 2 r) (g.val / rs.prod)).trans hd\n      have hh2 : ((Finset.range (Nat.clog 2 r)).filter\n            (fun i => (g.val / rs.prod).testBit i = true)).card < Nat.clog 2 r →\n          2 ^ ((Finset.range (Nat.clog 2 r)).filter\n            (fun i => (g.val / rs.prod).testBit i = true)).card < r := by\n        intro hk\n        have hr1 : 1 < r := by\n          by_contra hcon\n          have := Nat.clog_of_right_le_one (by omega : r ≤ 1) 2\n          omega\n        calc _ ≤ 2 ^ (Nat.clog 2 r).pred := Nat.pow_le_pow_right (by norm_num) (by rw [Nat.pred_eq_sub_one]; omega)\n          _ < r := Nat.pow_pred_clog_lt_self 2 hr1\n      rw [hsplit, pow_add]\n      show _ ≤ r * rs.prod ∧ (_ < Nat.clog 2 r + digitWidth rs → _ < r * rs.prod)\n      refine ⟨Nat.mul_le_mul hh1 ht1, fun hlt => ?_⟩\n      rcases (by omega :\n          ((Finset.range (Nat.clog 2 r)).filter\n            (fun i => (g.val / rs.prod).testBit i = true)).card < Nat.clog 2 r ∨\n          (trueBits rs (Fin.modNat (m := r) g)).card < digitWidth rs) with h | h\n      · exact Nat.mul_lt_mul_of_lt_of_le (hh2 h) ht1 hP\n      · exact Nat.mul_lt_mul_of_le_of_lt hh1 (ht2 h) hr\n  exact ⟨hpart1 rs, hpart2 rs⟩"
+        },
+        "environment": null
+      },
+      "formal_sketch": null,
+      "definitions": "",
+      "and_nodes": [],
+      "reverse_dependency_ids": [
+        "decoration_seed_1_1_3_2pow58_impossible"
+      ],
+      "search_metadata": {
+        "processing": false,
+        "dispatch_count": 3,
+        "informal_dispatches": 2,
+        "phase": null,
+        "last_action": "proved",
+        "revision": 2,
+        "last_error": "",
+        "proof_attempts": 1,
+        "decomposition_failed": false,
+        "infra_failures": 0
+      }
+    },
+    "circuit_basic_and_obs_lt_five": {
+      "id": "circuit_basic_and_obs_lt_five",
+      "informal_problem": {
+        "statement": "{obs : u64 → u64} {rs : List ℕ}\n    {c : Gf2Circuit (64 + digitWidth rs) 64}\n    (hobs : DecObsProps11 obs) (hsize : c.size ≤ 3) (hinv : CircuitInverts obs rs c) :\n    Function.Injective c.outputs ∧\n    (∀ k : Fin 64, (c.program.wireSupport (c.outputs k)).Nonempty) ∧\n    2 ^ (S_guess c).card ≤ rs.prod ∧\n    (S_obs c).card + (S_guess c).card + (S_mix c).card = 64 ∧\n    (S_mix c).card ≤ (G_mix c).card ∧\n    S_obs c ⊆ ({0, 1, 2, 3, 4} : Finset (Fin 64))"
+      },
+      "informal_proof": null,
+      "formal_theorem": null,
+      "formal_sketch": null,
+      "definitions": "",
+      "and_nodes": [],
+      "reverse_dependency_ids": [
+        "decoration_seed_1_1_3_2pow58_impossible"
+      ],
+      "search_metadata": {
+        "processing": true,
+        "dispatch_count": 2,
+        "informal_dispatches": 1,
+        "phase": "formal",
+        "last_action": "planned",
+        "revision": 1,
+        "last_error": "Blueprint Rev 1 splits the target into 9 independent children. s2-s4 are the basic invariants, ported from Example_1_0 and driven by a trace spec obtained from CircuitInverts. s5 is Cslib plumbing: every guess-free gate of a circuit with at most 3 gates is a 3-step straight-line program over obs bits. s6-s8 are pure Boolean case tables placing every such program in a 3-clause ObsShape3 (Aff with at most 4 bits; CondAff; CondZero). These tables were exhaustively checked on 947,200 programs and 1,224,816 circuit gates (244 tables). s9 refutes Aff for w_k with k >= 5 via lin_indep (weight <= 6), and s10 refutes CondAff and CondZero via pair_pattern_lo/hi, pair_not_imp_hi_b and triple_not_imp_hi. ELEM glue (s1, s11-s15) gives transport and assembly.",
+        "claim_timestamp": 1798219477.8732731
+      }
+    },
+    "regime_card58_impossible": {
+      "id": "regime_card58_impossible",
+      "informal_problem": {
+        "statement": "{obs : u64 → u64} {rs : List ℕ}\n    {c : Gf2Circuit (64 + digitWidth rs) 64}\n    (hobs : DecObsProps11 obs) (hw : digitWidth rs = 58) (hsize : c.size ≤ 3)\n    (hinv : CircuitInverts obs rs c) (hinj : Function.Injective c.outputs)\n    (hne : ∀ k : Fin 64, (c.program.wireSupport (c.outputs k)).Nonempty)\n    (hsum : (S_obs c).card + (S_guess c).card + (S_mix c).card = 64)\n    (hmixle : (S_mix c).card ≤ (G_mix c).card)\n    (hobsSub : S_obs c ⊆ ({0, 1, 2, 3, 4} : Finset (Fin 64)))\n    (hcard58 : (S_guess c).card = 58) : False"
+      },
+      "informal_proof": null,
+      "formal_theorem": null,
+      "formal_sketch": {
+        "signature": {
+          "name": "regime_card58_impossible",
+          "statement": "{obs : u64 → u64} {rs : List ℕ}\n    {c : Gf2Circuit (64 + digitWidth rs) 64}\n    (hobs : DecObsProps11 obs) (hw : digitWidth rs = 58) (hsize : c.size ≤ 3)\n    (hinv : CircuitInverts obs rs c) (hinj : Function.Injective c.outputs)\n    (hne : ∀ k : Fin 64, (c.program.wireSupport (c.outputs k)).Nonempty)\n    (hsum : (S_obs c).card + (S_guess c).card + (S_mix c).card = 64)\n    (hmixle : (S_mix c).card ≤ (G_mix c).card)\n    (hobsSub : S_obs c ⊆ ({0, 1, 2, 3, 4} : Finset (Fin 64)))\n    (hcard58 : (S_guess c).card = 58) : False"
+        },
+        "proof": {
+          "tactics": "by\n  have hgate_card : (G_const c).card + (G_obs c).card + (G_guess c).card + (G_mix c).card = c.size := by\n    have hd1 : Disjoint (G_const c) (G_obs c) := by\n      rw [Finset.disjoint_left]\n      intro r h1 h2\n      simp only [G_const, G_obs, Finset.mem_filter] at h1 h2\n      exact h1.2.1 h2.2.1\n    have hd2 : Disjoint (G_guess c) (G_mix c) := by\n      rw [Finset.disjoint_left]\n      intro r h1 h2\n      simp only [G_guess, G_mix, Finset.mem_filter] at h1 h2\n      exact h1.2.1 h2.2.1\n    have hd12 : Disjoint (G_const c ∪ G_obs c) (G_guess c ∪ G_mix c) := by\n      rw [Finset.disjoint_left]\n      intro r h1 h2\n      simp only [Finset.mem_union, G_const, G_obs, G_guess, G_mix, Finset.mem_filter] at h1 h2\n      rcases h1 with ⟨_, _, hng⟩ | ⟨_, _, hng⟩ <;> rcases h2 with ⟨_, _, hg⟩ | ⟨_, _, hg⟩ <;> exact hng hg\n    have huniv : (G_const c ∪ G_obs c) ∪ (G_guess c ∪ G_mix c) = Finset.univ := by\n      ext r\n      simp only [Finset.mem_union, Finset.mem_univ, iff_true, G_const, G_obs, G_guess, G_mix,\n        Finset.mem_filter, true_and]\n      by_cases ho : wireUsesObs c (Cslib.Circuits.Wire.gate r) <;>\n        by_cases hg : wireUsesGuess c (Cslib.Circuits.Wire.gate r) <;> simp [ho, hg]\n    have hcard := congrArg Finset.card huniv\n    rw [Finset.card_union_of_disjoint hd12, Finset.card_union_of_disjoint hd1,\n      Finset.card_union_of_disjoint hd2, Finset.card_univ, Fintype.card_fin] at hcard\n    omega\n  have hobs_le : (S_obs c).card ≤ 5 :=\n    (Finset.card_le_card hobsSub).trans (by decide)\n  have hobsMix : (S_obs c).card + (S_mix c).card = 6 := by omega\n  have hzero : G_const c = ∅ →\n      ∀ (w : u64) (g : Fin rs.prod),\n        BitVec.ofFnLE (c.eval gf2Interp (inputWires rs (obs w) g)) = w →\n        (∀ k ∈ S_guess c, w.getLsbD k.val = false) →\n        (∀ j : Fin (digitWidth rs), digitBits rs g j = false) ∧\n        (∀ v : Cslib.Circuits.Wire (64 + digitWidth rs) c.size,\n          ¬ wireUsesObs c v →\n          c.program.trace gf2Interp (inputWires rs (obs w) g) v = false) :=\n    fun hGc w g hg hwz =>\n      card58_guessOnly_zero_on_S_guess hinv (by rw [hcard58, hw]) hGc w g hg hwz\n  by_cases hobs5 : (S_obs c).card = 5\n  · have hobsEq : S_obs c = ({0, 1, 2, 3, 4} : Finset (Fin 64)) :=\n      Finset.eq_of_subset_of_card_le hobsSub (by rw [hobs5]; decide)\n    have hmix1 : (S_mix c).card = 1 := by omega\n    by_cases hGg0 : (G_guess c).card = 0\n    · exact card58_obs5_noGuessGate_impossible hobs hw hsize hinv hinj hcard58 hobsEq hmix1 hGg0\n    · exact card58_obs5_hasGuessGate_impossible hobs hw hsize hinv hinj hcard58 hobsEq hmix1\n        (by omega) hzero\n  · have hmixGe2 : 2 ≤ (S_mix c).card := by omega\n    by_cases hGg0 : (G_guess c).card = 0\n    · exact card58_obsLt5_noGuessGate_impossible hobs hw hsize hinv hinj hcard58 hobsSub hobsMix\n        hmixGe2 hmixle hGg0\n    · have hobs4 : (S_obs c).card = 4 := by omega\n      have hmix2 : (S_mix c).card = 2 := by omega\n      exact card58_obsLt5_hasGuessGate_impossible hobs hw hsize hinv hinj hcard58 hobsSub hobs4\n        hmix2 (by omega) hzero"
+        },
+        "environment": null,
+        "lemmas": []
+      },
+      "definitions": "",
+      "and_nodes": [
+        {
+          "id": "regime_card58_impossible_decomp_0",
+          "dependency_ids": [
+            "card58_guessOnly_zero_on_S_guess",
+            "card58_obs5_noGuessGate_impossible",
+            "card58_obs5_hasGuessGate_impossible",
+            "card58_obsLt5_hasGuessGate_impossible",
+            "card58_obsLt5_noGuessGate_impossible"
+          ],
+          "definitions_block": "",
+          "search_metadata": {},
+          "subgoal_signatures": [
+            {
+              "name": "card58_guessOnly_zero_on_S_guess",
+              "statement": "{obs : u64 → u64} {rs : List ℕ}\n    {c : Gf2Circuit (64 + digitWidth rs) 64}\n    (hinv : CircuitInverts obs rs c)\n    (hguessD : (S_guess c).card = digitWidth rs)\n    (hGc : G_const c = ∅)\n    (w : u64) (g : Fin rs.prod)\n    (hg : BitVec.ofFnLE (c.eval gf2Interp (inputWires rs (obs w) g)) = w)\n    (hwz : ∀ k ∈ S_guess c, w.getLsbD k.val = false) :\n    (∀ j : Fin (digitWidth rs), digitBits rs g j = false) ∧\n    (∀ v : Cslib.Circuits.Wire (64 + digitWidth rs) c.size,\n      ¬ wireUsesObs c v →\n      c.program.trace gf2Interp (inputWires rs (obs w) g) v = false)"
+            },
+            {
+              "name": "card58_obs5_noGuessGate_impossible",
+              "statement": "{obs : u64 → u64} {rs : List ℕ}\n    {c : Gf2Circuit (64 + digitWidth rs) 64}\n    (hobs : DecObsProps11 obs) (hw : digitWidth rs = 58) (hsize : c.size ≤ 3)\n    (hinv : CircuitInverts obs rs c) (hinj : Function.Injective c.outputs)\n    (hcard58 : (S_guess c).card = 58)\n    (hobsEq : S_obs c = ({0, 1, 2, 3, 4} : Finset (Fin 64)))\n    (hmixCard : (S_mix c).card = 1)\n    (hGg : (G_guess c).card = 0) : False"
+            },
+            {
+              "name": "card58_obs5_hasGuessGate_impossible",
+              "statement": "{obs : u64 → u64} {rs : List ℕ}\n    {c : Gf2Circuit (64 + digitWidth rs) 64}\n    (hobs : DecObsProps11 obs) (hw : digitWidth rs = 58) (hsize : c.size ≤ 3)\n    (hinv : CircuitInverts obs rs c) (hinj : Function.Injective c.outputs)\n    (hcard58 : (S_guess c).card = 58)\n    (hobsEq : S_obs c = ({0, 1, 2, 3, 4} : Finset (Fin 64)))\n    (hmixCard : (S_mix c).card = 1)\n    (hGg : 1 ≤ (G_guess c).card)\n    (hzero : G_const c = ∅ →\n      ∀ (w : u64) (g : Fin rs.prod),\n        BitVec.ofFnLE (c.eval gf2Interp (inputWires rs (obs w) g)) = w →\n        (∀ k ∈ S_guess c, w.getLsbD k.val = false) →\n        (∀ j : Fin (digitWidth rs), digitBits rs g j = false) ∧\n        (∀ v : Cslib.Circuits.Wire (64 + digitWidth rs) c.size,\n          ¬ wireUsesObs c v →\n          c.program.trace gf2Interp (inputWires rs (obs w) g) v = false)) : False"
+            },
+            {
+              "name": "card58_obsLt5_hasGuessGate_impossible",
+              "statement": "{obs : u64 → u64} {rs : List ℕ}\n    {c : Gf2Circuit (64 + digitWidth rs) 64}\n    (hobs : DecObsProps11 obs) (hw : digitWidth rs = 58) (hsize : c.size ≤ 3)\n    (hinv : CircuitInverts obs rs c) (hinj : Function.Injective c.outputs)\n    (hcard58 : (S_guess c).card = 58)\n    (hobsSub : S_obs c ⊆ ({0, 1, 2, 3, 4} : Finset (Fin 64)))\n    (hobsCard : (S_obs c).card = 4)\n    (hmixCard : (S_mix c).card = 2)\n    (hGg : 1 ≤ (G_guess c).card)\n    (hzero : G_const c = ∅ →\n      ∀ (w : u64) (g : Fin rs.prod),\n        BitVec.ofFnLE (c.eval gf2Interp (inputWires rs (obs w) g)) = w →\n        (∀ k ∈ S_guess c, w.getLsbD k.val = false) →\n        (∀ j : Fin (digitWidth rs), digitBits rs g j = false) ∧\n        (∀ v : Cslib.Circuits.Wire (64 + digitWidth rs) c.size,\n          ¬ wireUsesObs c v →\n          c.program.trace gf2Interp (inputWires rs (obs w) g) v = false)) : False"
+            },
+            {
+              "name": "card58_obsLt5_noGuessGate_impossible",
+              "statement": "{obs : u64 → u64} {rs : List ℕ}\n    {c : Gf2Circuit (64 + digitWidth rs) 64}\n    (hobs : DecObsProps11 obs) (hw : digitWidth rs = 58) (hsize : c.size ≤ 3)\n    (hinv : CircuitInverts obs rs c) (hinj : Function.Injective c.outputs)\n    (hcard58 : (S_guess c).card = 58)\n    (hobsSub : S_obs c ⊆ ({0, 1, 2, 3, 4} : Finset (Fin 64)))\n    (hobsMix : (S_obs c).card + (S_mix c).card = 6)\n    (hmixGe2 : 2 ≤ (S_mix c).card)\n    (hmixle : (S_mix c).card ≤ (G_mix c).card)\n    (hGg : (G_guess c).card = 0) : False"
+            }
+          ],
+          "review_replan_rate": 0.0,
+          "failed": false,
+          "error_message": "",
+          "retired_for": ""
+        }
+      ],
+      "reverse_dependency_ids": [
+        "decoration_seed_1_1_3_2pow58_impossible"
+      ],
+      "search_metadata": {
+        "processing": false,
+        "dispatch_count": 3,
+        "informal_dispatches": 1,
+        "phase": "blocked",
+        "last_action": "approved",
+        "revision": 3,
+        "last_error": "Approved: exact 1-to-1 realization of scratch/blueprint.md with thorough supporting calculations and adversarial checks (Sections 4-5). All five children are mathematically sound, well-typed without missing hypotheses, strictly easier than the parent, well-balanced, and genuinely consumed by the glue sketch (the shared zero-preservation bijection feeds both |G_guess|>=1 regimes via hzero while the four disjoint (|S_obs|=5 vs <=4) x (|G_guess|=0 vs >=1) subregimes cleanly isolate the crux in card58_obs5_noGuessGate_impossible).",
+        "decomp_attempts": 1,
+        "decomposition_failed": false,
+        "infra_failures": 0
+      }
+    },
+    "regime_card57_impossible": {
+      "id": "regime_card57_impossible",
+      "informal_problem": {
+        "statement": "{obs : u64 → u64} {rs : List ℕ}\n    {c : Gf2Circuit (64 + digitWidth rs) 64}\n    (hobs : DecObsProps11 obs) (hprod : rs.prod ≤ 2 ^ 58)\n    (hsupp : ∀ g : Fin rs.prod,\n      2 ^ (trueBits rs g).card ≤ rs.prod ∧\n      ((trueBits rs g).card < digitWidth rs → 2 ^ (trueBits rs g).card < rs.prod))\n    (hsize : c.size ≤ 3) (hinv : CircuitInverts obs rs c)\n    (hinj : Function.Injective c.outputs)\n    (hne : ∀ k : Fin 64, (c.program.wireSupport (c.outputs k)).Nonempty)\n    (hsum : (S_obs c).card + (S_guess c).card + (S_mix c).card = 64)\n    (hmixle : (S_mix c).card ≤ (G_mix c).card)\n    (hobsSub : S_obs c ⊆ ({0, 1, 2, 3, 4} : Finset (Fin 64)))\n    (hcard57 : (S_guess c).card = 57) : False"
+      },
+      "informal_proof": null,
+      "formal_theorem": null,
+      "formal_sketch": {
+        "signature": {
+          "name": "regime_card57_impossible",
+          "statement": "{obs : u64 → u64} {rs : List ℕ}\n    {c : Gf2Circuit (64 + digitWidth rs) 64}\n    (hobs : DecObsProps11 obs) (hprod : rs.prod ≤ 2 ^ 58)\n    (hsupp : ∀ g : Fin rs.prod,\n      2 ^ (trueBits rs g).card ≤ rs.prod ∧\n      ((trueBits rs g).card < digitWidth rs → 2 ^ (trueBits rs g).card < rs.prod))\n    (hsize : c.size ≤ 3) (hinv : CircuitInverts obs rs c)\n    (hinj : Function.Injective c.outputs)\n    (hne : ∀ k : Fin 64, (c.program.wireSupport (c.outputs k)).Nonempty)\n    (hsum : (S_obs c).card + (S_guess c).card + (S_mix c).card = 64)\n    (hmixle : (S_mix c).card ≤ (G_mix c).card)\n    (hobsSub : S_obs c ⊆ ({0, 1, 2, 3, 4} : Finset (Fin 64)))\n    (hcard57 : (S_guess c).card = 57) : False"
+        },
+        "proof": {
+          "tactics": "by\n  have hgate_card :\n      (G_const c).card + (G_obs c).card + (G_guess c).card + (G_mix c).card = c.size := by\n    let P : Fin c.size → Prop := fun r => wireUsesObs c (Cslib.Circuits.Wire.gate r)\n    let Q : Fin c.size → Prop := fun r => wireUsesGuess c (Cslib.Circuits.Wire.gate r)\n    have hsplit1 :\n        ((Finset.univ : Finset (Fin c.size)).filter P).card +\n        ((Finset.univ : Finset (Fin c.size)).filter (fun r => ¬ P r)).card = c.size := by\n      simpa [Finset.card_univ, Fintype.card_fin] using\n        (Finset.card_filter_add_card_filter_not (s := (Finset.univ : Finset (Fin c.size))) P)\n    have hsplit2 :\n        (G_mix c).card + (G_obs c).card =\n        ((Finset.univ : Finset (Fin c.size)).filter P).card := by\n      have h := Finset.card_filter_add_card_filter_not\n        (s := (Finset.univ : Finset (Fin c.size)).filter P) Q\n      have h1 : ((Finset.univ : Finset (Fin c.size)).filter P).filter Q = G_mix c := by\n        ext r; simp [G_mix, P, Q]\n      have h2 : ((Finset.univ : Finset (Fin c.size)).filter P).filter (fun r => ¬ Q r) =\n          G_obs c := by\n        ext r; simp [G_obs, P, Q]\n      rw [h1, h2] at h\n      exact h\n    have hsplit3 :\n        (G_guess c).card + (G_const c).card =\n        ((Finset.univ : Finset (Fin c.size)).filter (fun r => ¬ P r)).card := by\n      have h := Finset.card_filter_add_card_filter_not\n        (s := (Finset.univ : Finset (Fin c.size)).filter (fun r => ¬ P r)) Q\n      have h1 : ((Finset.univ : Finset (Fin c.size)).filter (fun r => ¬ P r)).filter Q =\n          G_guess c := by\n        ext r; simp [G_guess, P, Q]\n      have h2 : ((Finset.univ : Finset (Fin c.size)).filter (fun r => ¬ P r)).filter\n          (fun r => ¬ Q r) = G_const c := by\n        ext r; simp [G_const, P, Q]\n      rw [h1, h2] at h\n      exact h\n    omega\n  have hobs_le : (S_obs c).card ≤ 5 :=\n    (Finset.card_le_card hobsSub).trans (by decide)\n  have hcases :\n      ((S_obs c).card = 4 ∧ (S_mix c).card = 3) ∨\n      ((S_obs c).card = 5 ∧ (S_mix c).card = 2) := by\n    omega\n  rcases hcases with ⟨hobs4, hmix3⟩ | ⟨hobs5, hmix2⟩\n  · have hsize3 : c.size = 3 := by omega\n    have hgmix_card : (G_mix c).card = 3 := by omega\n    have hgmix_univ : G_mix c = Finset.univ :=\n      Finset.eq_univ_of_card (G_mix c) (by rw [Fintype.card_fin]; omega)\n    exact regime57_obs4_allMix_impossible hobs hprod hsupp hinv hinj hne hobsSub hobs4 hcard57\n      hmix3 hsize3 hgmix_univ\n  · have hobsEq : S_obs c = ({0, 1, 2, 3, 4} : Finset (Fin 64)) :=\n      Finset.eq_of_subset_of_card_le hobsSub (by rw [hobs5]; decide)\n    have hgmix_cases : (G_mix c).card = 2 ∨ (G_mix c).card = 3 := by omega\n    rcases hgmix_cases with hgmix2 | hgmix3\n    · have hgguess_cases : (G_guess c).card = 0 ∨ (G_guess c).card = 1 := by omega\n      rcases hgguess_cases with hgg0 | hgg1\n      · have hgguess0 : G_guess c = ∅ := Finset.card_eq_zero.mp hgg0\n        exact regime57_obs5_twoMix_noGuess_impossible hobs hprod hsupp hsize hinv hinj hobsEq\n          hcard57 hmix2 hgmix2 hgguess0\n      · have hsize3 : c.size = 3 := by omega\n        exact regime57_obs5_twoMix_oneGuess_impossible hobs hprod hsupp hsize3 hinv hinj hobsEq\n          hcard57 hmix2 hgmix2 hgg1\n    · have hsize3 : c.size = 3 := by omega\n      have hgmix_univ : G_mix c = Finset.univ :=\n        Finset.eq_univ_of_card (G_mix c) (by rw [Fintype.card_fin]; omega)\n      by_cases hgate0 : ∃ a : Fin 64, c.outputs a = Cslib.Circuits.Wire.gate ⟨0, by omega⟩\n      · exact regime57_obs5_threeMix_gate0Out_impossible hobs hprod hsupp hsize3 hinv hinj\n          hobsEq hcard57 hmix2 hgmix_univ hgate0\n      · exact regime57_obs5_threeMix_gate0Unused_impossible hobs hprod hsupp hsize3 hinv hinj\n          hobsEq hcard57 hmix2 hgmix_univ (fun k hk => hgate0 ⟨k, hk⟩)"
+        },
+        "environment": null,
+        "lemmas": []
+      },
+      "definitions": "",
+      "and_nodes": [
+        {
+          "id": "regime_card57_impossible_decomp_0",
+          "dependency_ids": [
+            "regime57_obs4_allMix_impossible",
+            "regime57_obs5_twoMix_noGuess_impossible",
+            "regime57_obs5_twoMix_oneGuess_impossible",
+            "regime57_obs5_threeMix_gate0Out_impossible",
+            "regime57_obs5_threeMix_gate0Unused_impossible"
+          ],
+          "definitions_block": "",
+          "search_metadata": {},
+          "subgoal_signatures": [
+            {
+              "name": "regime57_obs4_allMix_impossible",
+              "statement": "{obs : u64 → u64} {rs : List ℕ}\n    {c : Gf2Circuit (64 + digitWidth rs) 64}\n    (hobs : DecObsProps11 obs) (hprod : rs.prod ≤ 2 ^ 58)\n    (hsupp : ∀ g : Fin rs.prod,\n      2 ^ (trueBits rs g).card ≤ rs.prod ∧\n      ((trueBits rs g).card < digitWidth rs → 2 ^ (trueBits rs g).card < rs.prod))\n    (hinv : CircuitInverts obs rs c)\n    (hinj : Function.Injective c.outputs)\n    (hne : ∀ k : Fin 64, (c.program.wireSupport (c.outputs k)).Nonempty)\n    (hobsSub : S_obs c ⊆ ({0, 1, 2, 3, 4} : Finset (Fin 64)))\n    (hobs4 : (S_obs c).card = 4)\n    (hguess57 : (S_guess c).card = 57)\n    (hmix3 : (S_mix c).card = 3)\n    (hsize3 : c.size = 3)\n    (hgmix : G_mix c = Finset.univ) : False"
+            },
+            {
+              "name": "regime57_obs5_twoMix_noGuess_impossible",
+              "statement": "{obs : u64 → u64} {rs : List ℕ}\n    {c : Gf2Circuit (64 + digitWidth rs) 64}\n    (hobs : DecObsProps11 obs) (hprod : rs.prod ≤ 2 ^ 58)\n    (hsupp : ∀ g : Fin rs.prod,\n      2 ^ (trueBits rs g).card ≤ rs.prod ∧\n      ((trueBits rs g).card < digitWidth rs → 2 ^ (trueBits rs g).card < rs.prod))\n    (hsize : c.size ≤ 3) (hinv : CircuitInverts obs rs c)\n    (hinj : Function.Injective c.outputs)\n    (hobsEq : S_obs c = ({0, 1, 2, 3, 4} : Finset (Fin 64)))\n    (hguess57 : (S_guess c).card = 57)\n    (hmix2 : (S_mix c).card = 2)\n    (hgmix2 : (G_mix c).card = 2)\n    (hgguess0 : G_guess c = ∅) : False"
+            },
+            {
+              "name": "regime57_obs5_twoMix_oneGuess_impossible",
+              "statement": "{obs : u64 → u64} {rs : List ℕ}\n    {c : Gf2Circuit (64 + digitWidth rs) 64}\n    (hobs : DecObsProps11 obs) (hprod : rs.prod ≤ 2 ^ 58)\n    (hsupp : ∀ g : Fin rs.prod,\n      2 ^ (trueBits rs g).card ≤ rs.prod ∧\n      ((trueBits rs g).card < digitWidth rs → 2 ^ (trueBits rs g).card < rs.prod))\n    (hsize3 : c.size = 3) (hinv : CircuitInverts obs rs c)\n    (hinj : Function.Injective c.outputs)\n    (hobsEq : S_obs c = ({0, 1, 2, 3, 4} : Finset (Fin 64)))\n    (hguess57 : (S_guess c).card = 57)\n    (hmix2 : (S_mix c).card = 2)\n    (hgmix2 : (G_mix c).card = 2)\n    (hgguess1 : (G_guess c).card = 1) : False"
+            },
+            {
+              "name": "regime57_obs5_threeMix_gate0Out_impossible",
+              "statement": "{obs : u64 → u64} {rs : List ℕ}\n    {c : Gf2Circuit (64 + digitWidth rs) 64}\n    (hobs : DecObsProps11 obs) (hprod : rs.prod ≤ 2 ^ 58)\n    (hsupp : ∀ g : Fin rs.prod,\n      2 ^ (trueBits rs g).card ≤ rs.prod ∧\n      ((trueBits rs g).card < digitWidth rs → 2 ^ (trueBits rs g).card < rs.prod))\n    (hsize3 : c.size = 3) (hinv : CircuitInverts obs rs c)\n    (hinj : Function.Injective c.outputs)\n    (hobsEq : S_obs c = ({0, 1, 2, 3, 4} : Finset (Fin 64)))\n    (hguess57 : (S_guess c).card = 57)\n    (hmix2 : (S_mix c).card = 2)\n    (hgmix : G_mix c = Finset.univ)\n    (hgate0 : ∃ a : Fin 64, c.outputs a = Cslib.Circuits.Wire.gate ⟨0, by omega⟩) : False"
+            },
+            {
+              "name": "regime57_obs5_threeMix_gate0Unused_impossible",
+              "statement": "{obs : u64 → u64} {rs : List ℕ}\n    {c : Gf2Circuit (64 + digitWidth rs) 64}\n    (hobs : DecObsProps11 obs) (hprod : rs.prod ≤ 2 ^ 58)\n    (hsupp : ∀ g : Fin rs.prod,\n      2 ^ (trueBits rs g).card ≤ rs.prod ∧\n      ((trueBits rs g).card < digitWidth rs → 2 ^ (trueBits rs g).card < rs.prod))\n    (hsize3 : c.size = 3) (hinv : CircuitInverts obs rs c)\n    (hinj : Function.Injective c.outputs)\n    (hobsEq : S_obs c = ({0, 1, 2, 3, 4} : Finset (Fin 64)))\n    (hguess57 : (S_guess c).card = 57)\n    (hmix2 : (S_mix c).card = 2)\n    (hgmix : G_mix c = Finset.univ)\n    (hgate0 : ∀ k : Fin 64, c.outputs k ≠ Cslib.Circuits.Wire.gate ⟨0, by omega⟩) : False"
+            }
+          ],
+          "review_replan_rate": 0.0,
+          "failed": false,
+          "error_message": "",
+          "retired_for": ""
+        }
+      ],
+      "reverse_dependency_ids": [
+        "decoration_seed_1_1_3_2pow58_impossible"
+      ],
+      "search_metadata": {
+        "processing": false,
+        "dispatch_count": 3,
+        "informal_dispatches": 1,
+        "phase": "blocked",
+        "last_action": "approved",
+        "revision": 3,
+        "last_error": "Approved: the 5-way disjoint topology split realizes scratch/blueprint.md 1-to-1, the glue sketch exhaustively dispatches and consumes every child, and all five subgoals are well-posed, mathematically sound, balanced, and backed by thorough positive evidence and adversarial checks.",
+        "decomp_attempts": 1,
+        "decomposition_failed": false,
+        "infra_failures": 0
+      }
+    },
+    "regime_card56_impossible": {
+      "id": "regime_card56_impossible",
+      "informal_problem": {
+        "statement": "{obs : u64 → u64} {rs : List ℕ}\n    {c : Gf2Circuit (64 + digitWidth rs) 64}\n    (hobs : DecObsProps11 obs) (hprod : rs.prod ≤ 2 ^ 58)\n    (hsupp : ∀ g : Fin rs.prod,\n      2 ^ (trueBits rs g).card ≤ rs.prod ∧\n      ((trueBits rs g).card < digitWidth rs → 2 ^ (trueBits rs g).card < rs.prod))\n    (hsize : c.size ≤ 3) (hinv : CircuitInverts obs rs c)\n    (hinj : Function.Injective c.outputs)\n    (hne : ∀ k : Fin 64, (c.program.wireSupport (c.outputs k)).Nonempty)\n    (hsum : (S_obs c).card + (S_guess c).card + (S_mix c).card = 64)\n    (hmixle : (S_mix c).card ≤ (G_mix c).card)\n    (hobsSub : S_obs c ⊆ ({0, 1, 2, 3, 4} : Finset (Fin 64)))\n    (hcard56 : (S_guess c).card = 56) : False"
+      },
+      "informal_proof": null,
+      "formal_theorem": null,
+      "formal_sketch": null,
+      "definitions": "",
+      "and_nodes": [],
+      "reverse_dependency_ids": [
+        "decoration_seed_1_1_3_2pow58_impossible"
+      ],
+      "search_metadata": {
+        "processing": true,
+        "dispatch_count": 3,
+        "informal_dispatches": 2,
+        "phase": "formal",
+        "last_action": "planned",
+        "revision": 1,
+        "last_error": "Blueprint rev 1 splits the regime into four independent children plus an elementary assembly step. The children are: card56_structure (cardinality forces 3 mixed gates outputting distinct bits a,b,e>=5 and 56 digit wires J); mixed_gate_semantics (a mixed gate is boolBin of obs/earlier-output/digit arguments); gate_step_extra_wire (using only pair_pattern_lo/hi, each gate needs a fresh digit equal to w_t xor an obs bit or earlier output); and card56_final_count (three fresh digits give D>=59, then the strict hsupp bound kills the obs-bit cases and a Fin rs.prod onto Bool^58 bijection kills the pure-seed case).",
+        "claim_timestamp": 1798219359.4929762
+      }
+    },
+    "card58_guessOnly_zero_on_S_guess": {
+      "id": "card58_guessOnly_zero_on_S_guess",
+      "informal_problem": {
+        "statement": "{obs : u64 → u64} {rs : List ℕ}\n    {c : Gf2Circuit (64 + digitWidth rs) 64}\n    (hinv : CircuitInverts obs rs c)\n    (hguessD : (S_guess c).card = digitWidth rs)\n    (hGc : G_const c = ∅)\n    (w : u64) (g : Fin rs.prod)\n    (hg : BitVec.ofFnLE (c.eval gf2Interp (inputWires rs (obs w) g)) = w)\n    (hwz : ∀ k ∈ S_guess c, w.getLsbD k.val = false) :\n    (∀ j : Fin (digitWidth rs), digitBits rs g j = false) ∧\n    (∀ v : Cslib.Circuits.Wire (64 + digitWidth rs) c.size,\n      ¬ wireUsesObs c v →\n      c.program.trace gf2Interp (inputWires rs (obs w) g) v = false)"
+      },
+      "informal_proof": null,
+      "formal_theorem": null,
+      "formal_sketch": null,
+      "definitions": "",
+      "and_nodes": [],
+      "reverse_dependency_ids": [
+        "regime_card58_impossible"
+      ],
+      "search_metadata": {
+        "processing": false,
+        "dispatch_count": 2,
+        "informal_dispatches": 1,
+        "phase": "formal",
+        "last_action": "planned",
+        "revision": 1,
+        "last_error": "Complete direct 5-step elementary proof plan written to scratch/blueprint.md via zero-observation map surjectivity, equal-cardinality injectivity, and strong induction for zero-preservation under G_const = empty."
+      }
+    },
+    "card58_obs5_noGuessGate_impossible": {
+      "id": "card58_obs5_noGuessGate_impossible",
+      "informal_problem": {
+        "statement": "{obs : u64 → u64} {rs : List ℕ}\n    {c : Gf2Circuit (64 + digitWidth rs) 64}\n    (hobs : DecObsProps11 obs) (hw : digitWidth rs = 58) (hsize : c.size ≤ 3)\n    (hinv : CircuitInverts obs rs c) (hinj : Function.Injective c.outputs)\n    (hcard58 : (S_guess c).card = 58)\n    (hobsEq : S_obs c = ({0, 1, 2, 3, 4} : Finset (Fin 64)))\n    (hmixCard : (S_mix c).card = 1)\n    (hGg : (G_guess c).card = 0) : False"
+      },
+      "informal_proof": null,
+      "formal_theorem": null,
+      "formal_sketch": null,
+      "definitions": "",
+      "and_nodes": [],
+      "reverse_dependency_ids": [
+        "regime_card58_impossible"
+      ],
+      "search_metadata": {
+        "processing": false,
+        "dispatch_count": 1,
+        "informal_dispatches": 1
+      }
+    },
+    "card58_obs5_hasGuessGate_impossible": {
+      "id": "card58_obs5_hasGuessGate_impossible",
+      "informal_problem": {
+        "statement": "{obs : u64 → u64} {rs : List ℕ}\n    {c : Gf2Circuit (64 + digitWidth rs) 64}\n    (hobs : DecObsProps11 obs) (hw : digitWidth rs = 58) (hsize : c.size ≤ 3)\n    (hinv : CircuitInverts obs rs c) (hinj : Function.Injective c.outputs)\n    (hcard58 : (S_guess c).card = 58)\n    (hobsEq : S_obs c = ({0, 1, 2, 3, 4} : Finset (Fin 64)))\n    (hmixCard : (S_mix c).card = 1)\n    (hGg : 1 ≤ (G_guess c).card)\n    (hzero : G_const c = ∅ →\n      ∀ (w : u64) (g : Fin rs.prod),\n        BitVec.ofFnLE (c.eval gf2Interp (inputWires rs (obs w) g)) = w →\n        (∀ k ∈ S_guess c, w.getLsbD k.val = false) →\n        (∀ j : Fin (digitWidth rs), digitBits rs g j = false) ∧\n        (∀ v : Cslib.Circuits.Wire (64 + digitWidth rs) c.size,\n          ¬ wireUsesObs c v →\n          c.program.trace gf2Interp (inputWires rs (obs w) g) v = false)) : False"
+      },
+      "informal_proof": null,
+      "formal_theorem": null,
+      "formal_sketch": null,
+      "definitions": "",
+      "and_nodes": [],
+      "reverse_dependency_ids": [
+        "regime_card58_impossible"
+      ],
+      "search_metadata": {
+        "processing": false,
+        "dispatch_count": 2,
+        "informal_dispatches": 1,
+        "phase": "formal",
+        "last_action": "planned",
+        "revision": 1,
+        "last_error": "Blueprint complete: splits card58_obs5_hasGuessGate_impossible via the 4-way gate partition into two independent subgoals for |G_const c| = 1 (using oneGuessGate_zero_of_output and bit/negation killers) and G_const c = ∅ (using hzero across the three remaining (|G_obs|, |G_mix|) profiles)."
+      }
+    },
+    "card58_obsLt5_hasGuessGate_impossible": {
+      "id": "card58_obsLt5_hasGuessGate_impossible",
+      "informal_problem": {
+        "statement": "{obs : u64 → u64} {rs : List ℕ}\n    {c : Gf2Circuit (64 + digitWidth rs) 64}\n    (hobs : DecObsProps11 obs) (hw : digitWidth rs = 58) (hsize : c.size ≤ 3)\n    (hinv : CircuitInverts obs rs c) (hinj : Function.Injective c.outputs)\n    (hcard58 : (S_guess c).card = 58)\n    (hobsSub : S_obs c ⊆ ({0, 1, 2, 3, 4} : Finset (Fin 64)))\n    (hobsCard : (S_obs c).card = 4)\n    (hmixCard : (S_mix c).card = 2)\n    (hGg : 1 ≤ (G_guess c).card)\n    (hzero : G_const c = ∅ →\n      ∀ (w : u64) (g : Fin rs.prod),\n        BitVec.ofFnLE (c.eval gf2Interp (inputWires rs (obs w) g)) = w →\n        (∀ k ∈ S_guess c, w.getLsbD k.val = false) →\n        (∀ j : Fin (digitWidth rs), digitBits rs g j = false) ∧\n        (∀ v : Cslib.Circuits.Wire (64 + digitWidth rs) c.size,\n          ¬ wireUsesObs c v →\n          c.program.trace gf2Interp (inputWires rs (obs w) g) v = false)) : False"
+      },
+      "informal_proof": null,
+      "formal_theorem": null,
+      "formal_sketch": null,
+      "definitions": "",
+      "and_nodes": [],
+      "reverse_dependency_ids": [
+        "regime_card58_impossible"
+      ],
+      "search_metadata": {
+        "processing": false,
+        "dispatch_count": 2,
+        "informal_dispatches": 1,
+        "phase": "formal",
+        "last_action": "planned",
+        "revision": 1,
+        "last_error": "Complete direct elementary blueprint written to scratch/blueprint.md: rigidly forces c.size = 3, G_const = G_obs = empty, |G_guess| = 1, and G_mix = {r0, r1} both outputs, then refutes all cases via hzero, the unique missing low bit u < 5, low5, pair_pattern_lo, and pair_pattern_hi with zero subgoals needed."
+      }
+    },
+    "card58_obsLt5_noGuessGate_impossible": {
+      "id": "card58_obsLt5_noGuessGate_impossible",
+      "informal_problem": {
+        "statement": "{obs : u64 → u64} {rs : List ℕ}\n    {c : Gf2Circuit (64 + digitWidth rs) 64}\n    (hobs : DecObsProps11 obs) (hw : digitWidth rs = 58) (hsize : c.size ≤ 3)\n    (hinv : CircuitInverts obs rs c) (hinj : Function.Injective c.outputs)\n    (hcard58 : (S_guess c).card = 58)\n    (hobsSub : S_obs c ⊆ ({0, 1, 2, 3, 4} : Finset (Fin 64)))\n    (hobsMix : (S_obs c).card + (S_mix c).card = 6)\n    (hmixGe2 : 2 ≤ (S_mix c).card)\n    (hmixle : (S_mix c).card ≤ (G_mix c).card)\n    (hGg : (G_guess c).card = 0) : False"
+      },
+      "informal_proof": null,
+      "formal_theorem": null,
+      "formal_sketch": null,
+      "definitions": "",
+      "and_nodes": [],
+      "reverse_dependency_ids": [
+        "regime_card58_impossible"
+      ],
+      "search_metadata": {
+        "processing": false,
+        "dispatch_count": 1,
+        "informal_dispatches": 1
+      }
+    },
+    "regime57_obs4_allMix_impossible": {
+      "id": "regime57_obs4_allMix_impossible",
+      "informal_problem": {
+        "statement": "{obs : u64 → u64} {rs : List ℕ}\n    {c : Gf2Circuit (64 + digitWidth rs) 64}\n    (hobs : DecObsProps11 obs) (hprod : rs.prod ≤ 2 ^ 58)\n    (hsupp : ∀ g : Fin rs.prod,\n      2 ^ (trueBits rs g).card ≤ rs.prod ∧\n      ((trueBits rs g).card < digitWidth rs → 2 ^ (trueBits rs g).card < rs.prod))\n    (hinv : CircuitInverts obs rs c)\n    (hinj : Function.Injective c.outputs)\n    (hne : ∀ k : Fin 64, (c.program.wireSupport (c.outputs k)).Nonempty)\n    (hobsSub : S_obs c ⊆ ({0, 1, 2, 3, 4} : Finset (Fin 64)))\n    (hobs4 : (S_obs c).card = 4)\n    (hguess57 : (S_guess c).card = 57)\n    (hmix3 : (S_mix c).card = 3)\n    (hsize3 : c.size = 3)\n    (hgmix : G_mix c = Finset.univ) : False"
+      },
+      "informal_proof": null,
+      "formal_theorem": null,
+      "formal_sketch": null,
+      "definitions": "",
+      "and_nodes": [],
+      "reverse_dependency_ids": [
+        "regime_card57_impossible"
+      ],
+      "search_metadata": {
+        "processing": false,
+        "dispatch_count": 1,
+        "informal_dispatches": 1
+      }
+    },
+    "regime57_obs5_twoMix_noGuess_impossible": {
+      "id": "regime57_obs5_twoMix_noGuess_impossible",
+      "informal_problem": {
+        "statement": "{obs : u64 → u64} {rs : List ℕ}\n    {c : Gf2Circuit (64 + digitWidth rs) 64}\n    (hobs : DecObsProps11 obs) (hprod : rs.prod ≤ 2 ^ 58)\n    (hsupp : ∀ g : Fin rs.prod,\n      2 ^ (trueBits rs g).card ≤ rs.prod ∧\n      ((trueBits rs g).card < digitWidth rs → 2 ^ (trueBits rs g).card < rs.prod))\n    (hsize : c.size ≤ 3) (hinv : CircuitInverts obs rs c)\n    (hinj : Function.Injective c.outputs)\n    (hobsEq : S_obs c = ({0, 1, 2, 3, 4} : Finset (Fin 64)))\n    (hguess57 : (S_guess c).card = 57)\n    (hmix2 : (S_mix c).card = 2)\n    (hgmix2 : (G_mix c).card = 2)\n    (hgguess0 : G_guess c = ∅) : False"
+      },
+      "informal_proof": null,
+      "formal_theorem": null,
+      "formal_sketch": null,
+      "definitions": "",
+      "and_nodes": [],
+      "reverse_dependency_ids": [
+        "regime_card57_impossible"
+      ],
+      "search_metadata": {
+        "processing": false,
+        "dispatch_count": 1,
+        "informal_dispatches": 1
+      }
+    },
+    "regime57_obs5_twoMix_oneGuess_impossible": {
+      "id": "regime57_obs5_twoMix_oneGuess_impossible",
+      "informal_problem": {
+        "statement": "{obs : u64 → u64} {rs : List ℕ}\n    {c : Gf2Circuit (64 + digitWidth rs) 64}\n    (hobs : DecObsProps11 obs) (hprod : rs.prod ≤ 2 ^ 58)\n    (hsupp : ∀ g : Fin rs.prod,\n      2 ^ (trueBits rs g).card ≤ rs.prod ∧\n      ((trueBits rs g).card < digitWidth rs → 2 ^ (trueBits rs g).card < rs.prod))\n    (hsize3 : c.size = 3) (hinv : CircuitInverts obs rs c)\n    (hinj : Function.Injective c.outputs)\n    (hobsEq : S_obs c = ({0, 1, 2, 3, 4} : Finset (Fin 64)))\n    (hguess57 : (S_guess c).card = 57)\n    (hmix2 : (S_mix c).card = 2)\n    (hgmix2 : (G_mix c).card = 2)\n    (hgguess1 : (G_guess c).card = 1) : False"
+      },
+      "informal_proof": null,
+      "formal_theorem": null,
+      "formal_sketch": null,
+      "definitions": "",
+      "and_nodes": [],
+      "reverse_dependency_ids": [
+        "regime_card57_impossible"
+      ],
+      "search_metadata": {
+        "processing": false,
+        "dispatch_count": 1,
+        "informal_dispatches": 1
+      }
+    },
+    "regime57_obs5_threeMix_gate0Out_impossible": {
+      "id": "regime57_obs5_threeMix_gate0Out_impossible",
+      "informal_problem": {
+        "statement": "{obs : u64 → u64} {rs : List ℕ}\n    {c : Gf2Circuit (64 + digitWidth rs) 64}\n    (hobs : DecObsProps11 obs) (hprod : rs.prod ≤ 2 ^ 58)\n    (hsupp : ∀ g : Fin rs.prod,\n      2 ^ (trueBits rs g).card ≤ rs.prod ∧\n      ((trueBits rs g).card < digitWidth rs → 2 ^ (trueBits rs g).card < rs.prod))\n    (hsize3 : c.size = 3) (hinv : CircuitInverts obs rs c)\n    (hinj : Function.Injective c.outputs)\n    (hobsEq : S_obs c = ({0, 1, 2, 3, 4} : Finset (Fin 64)))\n    (hguess57 : (S_guess c).card = 57)\n    (hmix2 : (S_mix c).card = 2)\n    (hgmix : G_mix c = Finset.univ)\n    (hgate0 : ∃ a : Fin 64, c.outputs a = Cslib.Circuits.Wire.gate ⟨0, by omega⟩) : False"
+      },
+      "informal_proof": null,
+      "formal_theorem": null,
+      "formal_sketch": null,
+      "definitions": "",
+      "and_nodes": [],
+      "reverse_dependency_ids": [
+        "regime_card57_impossible"
+      ],
+      "search_metadata": {}
+    },
+    "regime57_obs5_threeMix_gate0Unused_impossible": {
+      "id": "regime57_obs5_threeMix_gate0Unused_impossible",
+      "informal_problem": {
+        "statement": "{obs : u64 → u64} {rs : List ℕ}\n    {c : Gf2Circuit (64 + digitWidth rs) 64}\n    (hobs : DecObsProps11 obs) (hprod : rs.prod ≤ 2 ^ 58)\n    (hsupp : ∀ g : Fin rs.prod,\n      2 ^ (trueBits rs g).card ≤ rs.prod ∧\n      ((trueBits rs g).card < digitWidth rs → 2 ^ (trueBits rs g).card < rs.prod))\n    (hsize3 : c.size = 3) (hinv : CircuitInverts obs rs c)\n    (hinj : Function.Injective c.outputs)\n    (hobsEq : S_obs c = ({0, 1, 2, 3, 4} : Finset (Fin 64)))\n    (hguess57 : (S_guess c).card = 57)\n    (hmix2 : (S_mix c).card = 2)\n    (hgmix : G_mix c = Finset.univ)\n    (hgate0 : ∀ k : Fin 64, c.outputs k ≠ Cslib.Circuits.Wire.gate ⟨0, by omega⟩) : False"
+      },
+      "informal_proof": null,
+      "formal_theorem": null,
+      "formal_sketch": null,
+      "definitions": "",
+      "and_nodes": [],
+      "reverse_dependency_ids": [
+        "regime_card57_impossible"
+      ],
+      "search_metadata": {}
     }
   },
   "environment": {
     "imports": [],
     "open_namespaces": [],
     "shared_definitions": "import Minecraft.Decoration.Definition\nimport Minecraft.Decoration.SeedSpace\nimport Minecraft.Computability.CircuitIR\n-- import Batteries.Data.BitVec.Lemmas\n-- import Init.Data.Vector.Lemmas\n\n/-!\n# Proof Plan: `decoration_seed_1_1_3_2pow58_impossible` (`(1, 1)`, `G = 3`)\n\nTwo-layer kernel-checked strategy: coordinate-independent discharging (Layer 1)\n+ reflected `Bool` witness certification (Layer 2).\nHard constraints: NO unverified scripts, NO `native_decide`, NO extra axioms,\nNO brute-force 3-gate circuit enumeration in `decide`, and NO unfolding `mix64`\n/ `xoroshiro128++` into `bv_decide`. Confirm axiom-free with `#print axioms`.\n\nReuse `(1, 0)` infrastructure: `ConcreteUFast → Gf2Circuit` (size `≤ 3`),\n`Program.wireSupport`, mixed-radix `digitBits` bijectivity (`rs.prod = 2 ^ M`),\nand all-ones capacity forcing (`rs.prod ≤ 2 ^ (M + 1)`).\nKey difference from `(1, 0)`: `(1, 0)` spent 2 gates on `o_4 = !w_4`, whereas\n`(1, 1)` gives `o_0..o_4 = w_0..w_4` for free (0 gates), leaving all 3 gates\navailable for general 3-gate obs-only/mixed formulas and opening `|S_guess| = 56`.\n\n## Layer 1: Symbolic Discharging & Minimal `DecObsProps` (Coordinate-Independent)\nParameterize by abstract `obs : u64 → u64` satisfying minimal `DecObsProps obs`\n(zero mention of `decorationSeed`, `1`, or concrete seeds):\n\n1. **Exploit wire/gate symmetry:** Use `xor`/`and` commutativity and dead or\n   constant-gate elimination (via `wlog` / small helpers, not heavy quotients)\n   to avoid redundant case splits.\n2. **Discharge via cardinality & fiber bounds:** Use wire-support partitions\n   (`G_const`, `G_obs`, `G_guess`, `G_mix`; `S_obs`, `S_guess`, `S_mix`) and\n   mixed-radix `rs.prod = 2 ^ M` / `rs.prod ≤ 2 ^ (M + 1)` bounds across\n   `|S_guess| ∈ {56, 57, 58}` without per-topology enumeration.\n3. **Freeze guess wires:** When a surviving allocation forces a guess bijection\n   or freezes mixed gates, collapse onto a pure `obs`-only target bit `k ≥ 5`\n   (handling general 3-gate obs-only formulas or a single `AND`/`XOR`\n   implication invariant).\n4. **Minimize `DecObsProps`:** Keep only strictly necessary, primitive\n   non-degeneracy properties of `obs` (for future uniform reuse over\n   `WorldBorder`). Prefer stronger Layer 1 lemmas over extra predicates, and\n   factor shared helpers (gate ordering, GF(2) inner-product linearity).\n\n## Layer 2: Reflected Reducibility (`decorationSeed · 1 1` Only)\nIsolate all `decorationSeed · 1 1` reasoning at the end of the file to discharge\n`DecObsProps (decorationSeed · 1 1)`:\n- **Proof by reflection:** Small concrete `u64` witness tables + computable\n  `Bool` checkers + soundness lemmas (`check = true → Prop`), verified in-kernel\n  via `rfl` / `decide` / `decide +kernel`.\n- **Algebraic `lin_indep` certificate:** Certify GF(2) linear independence via\n  an explicit dual/inverse matrix (`V_inv` on concrete seeds), not low-weight\n  mask enumeration.\n-/\n\n/-- Both-odd `G = 3` lower bound: Layer 1 discharges 3-gate circuits\n(`o_0..o_4 = w_0..w_4` free, `|S_guess| ≥ 56`) to a minimal `DecObsProps obs`;\nLayer 2 verifies `DecObsProps (decorationSeed · 1 1)` in-kernel by reflection. -/",
-    "dynamic_headers": []
+    "dynamic_headers": [
+      {
+        "content": "def boolBin (isXor x y : Bool) : Bool :=\n  if isXor then (x ^^ y) else (x && y)\n\ndef seed64 (r : Fin 64) : u64 :=\n  if r.val < 32 then BitVec.ofNat 64 r.val\n  else BitVec.allOnes 64 ^^^ BitVec.ofNat 64 (r.val - 32)\n\ndef sep6 (t : Fin 6) : u64 :=\n  match t with\n  | ⟨0, _⟩ => 0xaaaaaaaaaaaaaaa1#64\n  | ⟨1, _⟩ => 0xccccccccccccccc0#64\n  | ⟨2, _⟩ => 0xf0f0f0f0f0f0f0e0#64\n  | ⟨3, _⟩ => 0xff00ff00ff00ff01#64\n  | ⟨4, _⟩ => 0xffff0000ffff0000#64\n  | ⟨5, _⟩ => 0xffffffff00000003#64\n\nstructure DecObsProps11 (obs : u64 → u64) : Prop where\n  low5 : ∀ (w : u64) (j : ℕ), j < 5 → (obs w).getLsbD j = w.getLsbD j\n  lin_indep : ∀ (mask : u64) (c1 chi : Bool),\n    (Finset.univ.filter (fun i : Fin 64 => mask.getLsbD i.val = true)).card +\n      c1.toNat + chi.toNat ≤ 6 →\n    (∀ r : Fin 64,\n      (gf2InnerProduct mask (obs (seed64 r)) ^^ c1 ^^ (chi && decide (32 ≤ r.val))) = false) →\n    mask = 0 ∧ c1 = false ∧ chi = false\n  pair_pattern_lo : ∀ (i j : Fin 64) (bi bj : Bool), i ≠ j →\n    ∃ r : Fin 32,\n      (obs (BitVec.ofNat 64 r.val)).getLsbD i.val = bi ∧\n      (obs (BitVec.ofNat 64 r.val)).getLsbD j.val = bj\n  pair_pattern_hi : ∀ (i j : Fin 64) (bi bj : Bool), i ≠ j →\n    ∃ r : Fin 32,\n      (obs (BitVec.allOnes 64 ^^^ BitVec.ofNat 64 r.val)).getLsbD i.val = bi ∧\n      (obs (BitVec.allOnes 64 ^^^ BitVec.ofNat 64 r.val)).getLsbD j.val = bj\n  pair_not_imp_hi_b : ∀ (b : Bool) (l i : Fin 64),\n    ∃ r : Fin 64,\n      ((obs (seed64 r)).getLsbD l.val ^^ b ^^ decide (32 ≤ r.val)) = true ∧\n      (obs (seed64 r)).getLsbD i.val = false\n  triple_not_imp_hi : ∀ (c d i : Fin 64),\n    ∃ r : Fin 64,\n      ((obs (seed64 r)).getLsbD c.val ^^ (obs (seed64 r)).getLsbD d.val ^^\n        decide (32 ≤ r.val)) = true ∧\n      (obs (seed64 r)).getLsbD i.val = false\n  triple_and_xor_not_zero : ∀ (i p q : Fin 64), p ≠ q →\n    ∃ r : Fin 64,\n      (obs (seed64 r)).getLsbD i.val = true ∧\n      (obs (seed64 r)).getLsbD p.val ≠ (obs (seed64 r)).getLsbD q.val\n  triple_and_sep6 : ∀ (i p q : Fin 64),\n    (∃ r : Fin 64,\n      (obs (seed64 r)).getLsbD i.val = true ∧\n      (obs (seed64 r)).getLsbD p.val = true ∧\n      (obs (seed64 r)).getLsbD q.val = true) ∨\n    (∀ t : Fin 6,\n      ¬ ((obs (sep6 t)).getLsbD i.val = true ∧\n         (obs (sep6 t)).getLsbD p.val = true ∧\n         (obs (sep6 t)).getLsbD q.val = true))\n\ndef trueBits (rs : List ℕ) (g : Fin rs.prod) : Finset (Fin (digitWidth rs)) :=\n  Finset.univ.filter (fun e : Fin (digitWidth rs) => digitBits rs g e = true)\n\nabbrev wireUsesObs {D : ℕ} (c : Gf2Circuit (64 + D) 64)\n    (v : Cslib.Circuits.Wire (64 + D) c.size) : Prop :=\n  ∃ i ∈ c.program.wireSupport v, i.val < 64\n\nabbrev wireUsesGuess {D : ℕ} (c : Gf2Circuit (64 + D) 64)\n    (v : Cslib.Circuits.Wire (64 + D) c.size) : Prop :=\n  ∃ i ∈ c.program.wireSupport v, 64 ≤ i.val\n\ndef G_const {D : ℕ} (c : Gf2Circuit (64 + D) 64) : Finset (Fin c.size) :=\n  Finset.univ.filter (fun r =>\n    ¬ wireUsesObs c (Cslib.Circuits.Wire.gate r) ∧\n    ¬ wireUsesGuess c (Cslib.Circuits.Wire.gate r))\n\ndef G_obs {D : ℕ} (c : Gf2Circuit (64 + D) 64) : Finset (Fin c.size) :=\n  Finset.univ.filter (fun r =>\n    wireUsesObs c (Cslib.Circuits.Wire.gate r) ∧\n    ¬ wireUsesGuess c (Cslib.Circuits.Wire.gate r))\n\ndef G_guess {D : ℕ} (c : Gf2Circuit (64 + D) 64) : Finset (Fin c.size) :=\n  Finset.univ.filter (fun r =>\n    ¬ wireUsesObs c (Cslib.Circuits.Wire.gate r) ∧\n    wireUsesGuess c (Cslib.Circuits.Wire.gate r))\n\ndef G_mix {D : ℕ} (c : Gf2Circuit (64 + D) 64) : Finset (Fin c.size) :=\n  Finset.univ.filter (fun r =>\n    wireUsesObs c (Cslib.Circuits.Wire.gate r) ∧\n    wireUsesGuess c (Cslib.Circuits.Wire.gate r))\n\ndef S_obs {D : ℕ} (c : Gf2Circuit (64 + D) 64) : Finset (Fin 64) :=\n  Finset.univ.filter (fun k =>\n    wireUsesObs c (c.outputs k) ∧ ¬ wireUsesGuess c (c.outputs k))\n\ndef S_guess {D : ℕ} (c : Gf2Circuit (64 + D) 64) : Finset (Fin 64) :=\n  Finset.univ.filter (fun k =>\n    ¬ wireUsesObs c (c.outputs k) ∧ wireUsesGuess c (c.outputs k))\n\ndef S_mix {D : ℕ} (c : Gf2Circuit (64 + D) 64) : Finset (Fin 64) :=\n  Finset.univ.filter (fun k =>\n    wireUsesObs c (c.outputs k) ∧ wireUsesGuess c (c.outputs k))\n\ndef CircuitInverts (obs : u64 → u64) (rs : List ℕ)\n    (c : Gf2Circuit (64 + digitWidth rs) 64) : Prop :=\n  ∀ w : u64, ∃ g : Fin rs.prod,\n    BitVec.ofFnLE (c.eval gf2Interp (inputWires rs (obs w) g)) = w",
+        "node_id": "decoration_seed_1_1_3_2pow58_impossible",
+        "and_node_id": "decoration_seed_1_1_3_2pow58_impossible_decomp_0",
+        "retired": false
+      }
+    ]
   },
   "allowed_axioms": [],
   "global_informal_proof": null,

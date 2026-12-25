@@ -1,0 +1,18 @@
+{
+  "phase": "global",
+  "node_id": "decoration_seed_1_1_3_2pow58_impossible",
+  "target_name": "decoration_seed_1_1_3_2pow58_impossible",
+  "is_valid": true,
+  "used_axioms": [
+    "propext",
+    "sorryAx",
+    "Classical.choice",
+    "Quot.sound"
+  ],
+  "error_message": null,
+  "info_messages": "[WARNING] Line 161 ('theorem decorationObs_1_1_props : DecObsProps11 (decorationObs 1 1) :='): declaration uses `sorry`\n[WARNING] Line 165 ('theorem mixed_radix_bounds (rs : List \u2115) :'): declaration uses `sorry`\n[WARNING] Line 173 ('theorem circuit_basic_and_obs_lt_five {obs : u64 \u2192 u64} {rs : List \u2115}'): declaration uses `sorry`\n[WARNING] Line 185 ('theorem regime_card58_impossible {obs : u64 \u2192 u64} {rs : List \u2115}'): declaration uses `sorry`\n[WARNING] Line 197 ('theorem regime_card57_impossible {obs : u64 \u2192 u64} {rs : List \u2115}'): declaration uses `sorry`\n[WARNING] Line 213 ('theorem regime_card56_impossible {obs : u64 \u2192 u64} {rs : List \u2115}'): declaration uses `sorry`\n[INFORMATION] Line 261 ('#print axioms decoration_seed_1_1_3_2pow58_impossible'): 'decoration_seed_1_1_3_2pow58_impossible' depends on axioms: [propext, sorryAx, Classical.choice, Quot.sound]",
+  "code_line_count": 259,
+  "sorry_occurrences": 6,
+  "assembled_from_root": "decoration_seed_1_1_3_2pow58_impossible",
+  "global_check_mode": "full"
+}

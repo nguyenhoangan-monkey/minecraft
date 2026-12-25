@@ -1,3 +1,35 @@
 digraph ProofGraph {
-  "decoration_seed_1_1_3_2pow58_impossible" [label="decoration_seed_1_1_3_2pow58_impossible\nleft the machine\n(h: 5.0, P: 0.70)", style="filled", fillcolor="#FFFFFF", fontcolor="black"];
+  "decoration_seed_1_1_3_2pow58_impossible" [label="decoration_seed_1_1_3_2pow58_impossible\nphase: blocked\n(h: 5.0, P: 1.00)", style="filled", fillcolor="#FFFFFF", fontcolor="black"];
+  "decoration_seed_1_1_3_2pow58_impossible" -> "decorationObs_1_1_props" [color="black"];
+  "decoration_seed_1_1_3_2pow58_impossible" -> "mixed_radix_bounds" [color="black"];
+  "decoration_seed_1_1_3_2pow58_impossible" -> "circuit_basic_and_obs_lt_five" [color="black"];
+  "decoration_seed_1_1_3_2pow58_impossible" -> "regime_card58_impossible" [color="black"];
+  "decoration_seed_1_1_3_2pow58_impossible" -> "regime_card57_impossible" [color="black"];
+  "decoration_seed_1_1_3_2pow58_impossible" -> "regime_card56_impossible" [color="black"];
+  "decorationObs_1_1_props" [label="decorationObs_1_1_props\nphase: formal (held 11m)\n(h: 5.0, P: 0.70)", style="filled", fillcolor="#90CAF9", fontcolor="black"];
+  "mixed_radix_bounds" [label="mixed_radix_bounds\nPROVED\n(h: 5.0, P: 0.70)", style="filled", fillcolor="#4CAF50", fontcolor="black"];
+  "circuit_basic_and_obs_lt_five" [label="circuit_basic_and_obs_lt_five\nphase: formal (held 3m)\n(h: 5.0, P: 0.70)", style="filled", fillcolor="#90CAF9", fontcolor="black"];
+  "regime_card58_impossible" [label="regime_card58_impossible\nphase: blocked\n(h: 5.0, P: 0.70)", style="filled", fillcolor="#FFFFFF", fontcolor="black"];
+  "regime_card58_impossible" -> "card58_guessOnly_zero_on_S_guess" [color="black"];
+  "regime_card58_impossible" -> "card58_obs5_noGuessGate_impossible" [color="black"];
+  "regime_card58_impossible" -> "card58_obs5_hasGuessGate_impossible" [color="black"];
+  "regime_card58_impossible" -> "card58_obsLt5_hasGuessGate_impossible" [color="black"];
+  "regime_card58_impossible" -> "card58_obsLt5_noGuessGate_impossible" [color="black"];
+  "regime_card57_impossible" [label="regime_card57_impossible\nphase: blocked\n(h: 5.0, P: 0.70)", style="filled", fillcolor="#FFFFFF", fontcolor="black"];
+  "regime_card57_impossible" -> "regime57_obs4_allMix_impossible" [color="black"];
+  "regime_card57_impossible" -> "regime57_obs5_twoMix_noGuess_impossible" [color="black"];
+  "regime_card57_impossible" -> "regime57_obs5_twoMix_oneGuess_impossible" [color="black"];
+  "regime_card57_impossible" -> "regime57_obs5_threeMix_gate0Out_impossible" [color="black"];
+  "regime_card57_impossible" -> "regime57_obs5_threeMix_gate0Unused_impossible" [color="black"];
+  "regime_card56_impossible" [label="regime_card56_impossible\nphase: formal (held 5m)\n(h: 5.0, P: 0.70)", style="filled", fillcolor="#90CAF9", fontcolor="black"];
+  "card58_guessOnly_zero_on_S_guess" [label="card58_guessOnly_zero_on_S_guess\nphase: formal\n(h: 5.0, P: 0.70)", style="filled", fillcolor="#90CAF9", fontcolor="black"];
+  "card58_obs5_noGuessGate_impossible" [label="card58_obs5_noGuessGate_impossible\nleft the machine\n(h: 5.0, P: 0.70)", style="filled", fillcolor="#FFFFFF", fontcolor="black"];
+  "card58_obs5_hasGuessGate_impossible" [label="card58_obs5_hasGuessGate_impossible\nphase: formal\n(h: 5.0, P: 0.70)", style="filled", fillcolor="#90CAF9", fontcolor="black"];
+  "card58_obsLt5_hasGuessGate_impossible" [label="card58_obsLt5_hasGuessGate_impossible\nphase: formal\n(h: 5.0, P: 0.70)", style="filled", fillcolor="#90CAF9", fontcolor="black"];
+  "card58_obsLt5_noGuessGate_impossible" [label="card58_obsLt5_noGuessGate_impossible\nleft the machine\n(h: 5.0, P: 0.70)", style="filled", fillcolor="#FFFFFF", fontcolor="black"];
+  "regime57_obs4_allMix_impossible" [label="regime57_obs4_allMix_impossible\nleft the machine\n(h: 5.0, P: 0.70)", style="filled", fillcolor="#FFFFFF", fontcolor="black"];
+  "regime57_obs5_twoMix_noGuess_impossible" [label="regime57_obs5_twoMix_noGuess_impossible\nleft the machine\n(h: 5.0, P: 0.70)", style="filled", fillcolor="#FFFFFF", fontcolor="black"];
+  "regime57_obs5_twoMix_oneGuess_impossible" [label="regime57_obs5_twoMix_oneGuess_impossible\nleft the machine\n(h: 5.0, P: 0.70)", style="filled", fillcolor="#FFFFFF", fontcolor="black"];
+  "regime57_obs5_threeMix_gate0Out_impossible" [label="regime57_obs5_threeMix_gate0Out_impossible\nleft the machine\n(h: 5.0, P: 0.70)", style="filled", fillcolor="#FFFFFF", fontcolor="black"];
+  "regime57_obs5_threeMix_gate0Unused_impossible" [label="regime57_obs5_threeMix_gate0Unused_impossible\nleft the machine\n(h: 5.0, P: 0.70)", style="filled", fillcolor="#FFFFFF", fontcolor="black"];
 }
