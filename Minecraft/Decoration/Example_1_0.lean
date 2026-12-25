@@ -1,10 +1,11 @@
 module
 
-import Minecraft.Decoration.Definition
+public import Minecraft.Decoration.Definition
 import Minecraft.Decoration.SeedSpace
 import Minecraft.Computability.CircuitIR
 import Minecraft.Computability.Reconstructor
 import Minecraft.Computability.Unranker
+import Batteries.Data.BitVec.Lemmas
 
 /-!
 # `decoration_seed_3_2pow58_impossible`
@@ -920,8 +921,8 @@ theorem circuitInverts_basic (obs : u64 → u64) (rs : List ℕ)
     intro w
     obtain ⟨g, hg⟩ := hinv w
     refine ⟨g, fun k => ?_⟩
-    have hbit := congrArg (fun v : u64 => v.getLsbD k.val) hg
-    simpa [BitVec.getLsbD_ofFnLE, k.isLt] using hbit
+    have hbit := congrArg (fun v : u64 => v[k.val]) hg
+    simpa [BitVec.getElem_ofFnLE] using hbit
   have hev : ∀ (x : Fin (64 + digitWidth rs) → Bool) (k : Fin 64),
       c.eval gf2Interp x k = c.program.trace gf2Interp x (c.outputs k) := fun _ _ => rfl
   refine ⟨?_, ?_, ?_⟩
@@ -4846,13 +4847,14 @@ by
       exact card58_oneGuessGate_impossible obs hobs rs c hinv hinj hguessD hobsSet hGc0 hGo0
         hGg1 hGm2 hhit
 
-theorem decoration_seed_3_2pow58_impossible :
+public theorem decoration_seed_3_2pow58_impossible :
   ¬ DecorationSeedTheorem 1 0 3 (2 ^ 58) := by
   rintro ⟨N, hNle, R, hdec⟩
   have hufast : ConcreteUFast u64 3 N 64 R.reconstruct :=
     circuitDecoder_bitVec_iff.mp hdec
   have hgf2 : Gf2Fast u64 3 N 64 R.reconstruct :=
     concreteUFast_gf2Fast hufast
+  dsimp [Gf2Fast] at hgf2
   obtain ⟨rs, hrs, c, hsize, heval⟩ := hgf2
   have hpos : 0 < rs.prod := by
     have hlt := (R.witness 0).isLt

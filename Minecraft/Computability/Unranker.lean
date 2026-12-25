@@ -733,7 +733,7 @@ variable {Obs : Type} {w : Nat} [RawBits Obs w] {rs : List Nat} {k : Nat}
 
 end AffineLUTSpec
 
-public def Gf2Fast (Obs : Type) {w : Nat} [RawBits Obs w] (G : Nat) :
+@[expose] public def Gf2Fast (Obs : Type) {w : Nat} [RawBits Obs w] (G : Nat) :
     UnrankerClass Obs :=
   fun N k f => ∃ (rs : List Nat) (h : rs.prod = N) (c : Gf2Circuit (w + digitWidth rs) k),
     c.size ≤ G ∧ ∀ o g, BitVec.ofFnLE (c.eval gf2Interp (inputWires rs o g)) = f o (g.cast h)
