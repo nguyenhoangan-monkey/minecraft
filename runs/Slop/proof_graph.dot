@@ -1,3 +1,0 @@
-digraph ProofGraph {
-  "example_1_0_statement" [label="example_1_0_statement\nPROVED\n(h: 5.0, P: 0.70)", style="filled", fillcolor="#4CAF50", fontcolor="black"];
-}

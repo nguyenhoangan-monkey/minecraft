@@ -42,7 +42,7 @@ def seed64(r): return r if r < 32 else M ^ (r - 32)
 def bit(x, i): return (x >> i) & 1
 def dot(u, v): return bin(u & v).count("1") & 1
 
-src_path = Path(__file__).resolve().parents[5] / "Minecraft" / "Decoration" / "Example_1_0.lean"
+src_path = Path(__file__).resolve().parents[3] / "Minecraft" / "Decoration" / "Example_1_0.lean"
 src = src_path.read_text()
 def vec(name):
     blk = src.split("def " + name)[1].split("]")[0]
