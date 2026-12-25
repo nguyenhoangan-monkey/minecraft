@@ -38,3 +38,10 @@ public theorem choose_1_of_2_proof (chunkX chunkZ : u64)
   sorry
 
 -- **we must find a whitebox decomposition somehow.**
+example : ¬ DecorationSeedTheorem 1 0 3 (2 ^ 58) := by
+  sorry
+
+theorem decoration_seed_3_2pow58_impossible (chunkX chunkZ : u64)
+    (hodd : NotEvenChunkCoords chunkX chunkZ) :
+    ¬ DecorationSeedTheorem chunkX chunkZ 3 (2 ^ 58) := by
+  sorry
