@@ -3,6 +3,7 @@ module
 public import Minecraft.Computability.Unranker
 import Batteries.Data.BitVec.Lemmas
 import Minecraft.Computability.WordSynthesis
+import Mathlib.Tactic.Linter.Style
 
 open Cslib.Circuits
 

@@ -4,6 +4,7 @@ public import Minecraft.Decoration.Choose1of2
 public import Minecraft.Decoration.Choose2of4
 public import Minecraft.Decoration.Choose3of8
 import Minecraft.Decoration.Naive
+import Minecraft.Decoration.Example_1_0
 
 -- **"trivial" case**
 -- Whitebox reversal of 5 bits, 2 gates
@@ -38,9 +39,9 @@ public theorem choose_3_of_8_proof (chunkX chunkZ : u64)
 --   sorry
 
 -- **we must find a whitebox decomposition somehow.**
--- first we prove with examples on bit smashing
-example : ¬ DecorationSeedTheorem 1 0 3 (2 ^ 58) := by
-  sorry
+theorem example_1_0_whitebox :
+    ¬ DecorationSeedTheorem 1 0 3 (2 ^ 58) :=
+  example_1_0
 
 example : ¬ DecorationSeedTheorem 1 1 3 (2 ^ 58) := by
   sorry

@@ -3,14 +3,12 @@ module
 public import Minecraft.Decoration.Definition
 import Minecraft.Decoration.SeedSpace
 import Minecraft.Computability.CircuitIR
-import Minecraft.Computability.Reconstructor
-import Minecraft.Computability.Unranker
 import Batteries.Data.BitVec.Lemmas
 
 /-!
-# `decoration_seed_3_2pow58_impossible`
+# `example_1_0`
 
-The main theorem `decoration_seed_3_2pow58_impossible` (`¬ DecorationSeedTheorem 1 0 3 (2 ^ 58)`)
+The main theorem `example_1_0` (`¬ DecorationSeedTheorem 1 0 3 (2 ^ 58)`)
 is proved at the bottom of this file. The six supporting lemmas are proved here:
 
 1. `digitBits_pow_two_bijective` — mixed-radix encoding with power-of-two radices is ordinary binary.
@@ -25,13 +23,13 @@ and `gf2InnerProduct` / `gf2Dot_*` are reused from `Minecraft.Computability.Circ
 
 ## Reference & guardrails
 - Full informal proofs, adversarial edge-case checks, and Python verification scripts live at:
-  `runs/Slop/nodes/decoration_seed_3_2pow58_impossible/scratch/blueprint.md`
+  `runs/Slop/nodes/example_1_0/scratch/blueprint.md`
 - **Never use `native_decide`** (adds the `Lean.ofReduceBool` axiom); use pure kernel `decide`
   (chunked into batches of 8–16 seeds if needed, with `set_option maxRecDepth 100000` if needed,
   matching `Minecraft/Decoration/Naive.lean`).
 - **Never call `bv_decide` on raw 64-bit multiplications** inside `decorationSeed`.
 - Verify with `lake build Minecraft.Slop` and
-  `#print axioms decoration_seed_3_2pow58_impossible`.
+  `#print axioms example_1_0`.
 -/
 
 def seed64 (r : Fin 64) : u64 :=
@@ -435,8 +433,6 @@ def obsRowComb (d : u64) : ℕ → u64
 
 /-! ## The 64 concrete evaluations, in batches of 16 seeds -/
 
-set_option maxRecDepth 100000
-
 lemma obsTable_eq_00_16 :
     ∀ r : Fin 64, r.val < 16 → decorationObs 1 0 (seed64 r) = obsTable[r] := by
   intro r hr
@@ -534,59 +530,115 @@ lemma obsTable_ne_w4_B0 :
       (obsTable[r]).getLsbD i.val ≠ (seed64 r).getLsbD 4 := by
   decide
 
+def orMaskList (p : ℕ → u64 → Bool) (f : u64 → u64) : ℕ → List u64 → u64
+  | _, [] => 0#64
+  | r, x :: xs =>
+    if p r x then f x ||| orMaskList p f (r + 1) xs else orMaskList p f (r + 1) xs
+
+lemma exists_of_getLsbD_orMaskList (p : ℕ → u64 → Bool) (f : u64 → u64)
+    (i : ℕ) (r : ℕ) (xs : List u64)
+    (h : (orMaskList p f r xs).getLsbD i = true) :
+    ∃ (k : ℕ) (x : u64), xs[k]? = some x ∧ p (r + k) x = true ∧ (f x).getLsbD i = true := by
+  induction xs generalizing r with
+  | nil => simp [orMaskList] at h
+  | cons x xs ih =>
+    cases hp : p r x
+    · simp only [orMaskList, hp, Bool.false_eq_true, ↓reduceIte] at h
+      obtain ⟨k, y, hget, hp', hf'⟩ := ih (r + 1) h
+      refine ⟨k + 1, y, by simpa using hget, ?_, hf'⟩
+      rw [show r + (k + 1) = r + 1 + k by omega]
+      exact hp'
+    · simp only [orMaskList, hp, ↓reduceIte, BitVec.getLsbD_or, Bool.or_eq_true] at h
+      rcases h with hx | hrest
+      · exact ⟨0, x, by simp, by simpa using hp, hx⟩
+      · obtain ⟨k, y, hget, hp', hf'⟩ := ih (r + 1) hrest
+        refine ⟨k + 1, y, by simpa using hget, ?_, hf'⟩
+        rw [show r + (k + 1) = r + 1 + k by omega]
+        exact hp'
+
+lemma obsTable_toList_length : obsTable.toList.length = 64 := by
+  decide
+
+lemma obsTable_toList_getElem? :
+    ∀ k : Fin 64, obsTable.toList[k.val]? = some obsTable[k] := by
+  decide
+
+lemma exists_of_orMask_eq_allOnes (p : ℕ → u64 → Bool) (f : u64 → u64)
+    (h : orMaskList p f 0 obsTable.toList = BitVec.allOnes 64) (i : Fin 64) :
+    ∃ r : Fin 64, p r.val obsTable[r] = true ∧ (f obsTable[r]).getLsbD i.val = true := by
+  have hi : (orMaskList p f 0 obsTable.toList).getLsbD i.val = true := by
+    rw [h, BitVec.getLsbD_allOnes]
+    simp [i.isLt]
+  obtain ⟨k, x, hget, hp, hf⟩ := exists_of_getLsbD_orMaskList p f i.val 0 obsTable.toList hi
+  have hk64 : k < 64 := by
+    by_contra hge
+    have hnone : obsTable.toList[k]? = none :=
+      List.getElem?_eq_none (by rw [obsTable_toList_length]; omega)
+    rw [hnone] at hget
+    cases hget
+  have hx : x = obsTable[(⟨k, hk64⟩ : Fin 64)] :=
+    Option.some.inj (hget.symm.trans (obsTable_toList_getElem? ⟨k, hk64⟩))
+  subst hx
+  exact ⟨⟨k, hk64⟩, by simpa using hp, hf⟩
+
+
+lemma seed64_getLsbD_4 :
+    ∀ r : Fin 64, (seed64 r).getLsbD 4 = decide (16 ≤ r.val ∧ r.val < 48) := by
+  decide
+
+lemma obsTable_mask_not_imp_hi :
+    ∀ l : Fin 64,
+      orMaskList (fun r x => x.getLsbD l.val ^^ decide (32 ≤ r)) (fun x => ~~~x)
+        0 obsTable.toList = BitVec.allOnes 64 := by
+  decide
+
+lemma obsTable_mask_not_imp_w4 :
+    ∀ l : Fin 64,
+      orMaskList (fun r x => x.getLsbD l.val ^^ decide (16 ≤ r ∧ r < 48)) (fun x => ~~~x)
+        0 obsTable.toList = BitVec.allOnes 64 := by
+  decide +kernel
+
+lemma obsTable_mask_and_B0 :
+    ∀ i : Fin 64,
+      orMaskList (fun r x => decide (r < 32) && x.getLsbD i.val) id
+        0 obsTable.toList = BitVec.allOnes 64 := by
+  decide
+
 lemma obsTable_pair_not_imp_hi :
     ∀ l i : Fin 64, ∃ r : Fin 64,
       ((obsTable[r]).getLsbD l.val ^^ decide (32 ≤ r.val)) = true ∧
         (obsTable[r]).getLsbD i.val = false := by
-  decide
+  intro l i
+  obtain ⟨r, hp, hf⟩ := exists_of_orMask_eq_allOnes _ _ (obsTable_mask_not_imp_hi l) i
+  refine ⟨r, hp, ?_⟩
+  rw [BitVec.getLsbD_not] at hf
+  simpa [i.isLt] using hf
 
 lemma obsTable_pair_not_imp_w4 :
     ∀ l i : Fin 64, ∃ r : Fin 64,
       ((obsTable[r]).getLsbD l.val ^^ (seed64 r).getLsbD 4) = true ∧
         (obsTable[r]).getLsbD i.val = false := by
-  decide
+  intro l i
+  obtain ⟨r, hp, hf⟩ := exists_of_orMask_eq_allOnes _ _ (obsTable_mask_not_imp_w4 l) i
+  refine ⟨r, ?_, ?_⟩
+  · rwa [seed64_getLsbD_4 r]
+  · rw [BitVec.getLsbD_not] at hf
+    simpa [i.isLt] using hf
 
 lemma obsTable_pair_and_not_zero_B0 :
     ∀ i j : Fin 64, ∃ r : Fin 64, r.val < 32 ∧
       (obsTable[r]).getLsbD i.val = true ∧ (obsTable[r]).getLsbD j.val = true := by
-  decide
+  intro i j
+  obtain ⟨r, hp, hf⟩ := exists_of_orMask_eq_allOnes _ _ (obsTable_mask_and_B0 i) j
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at hp
+  exact ⟨r, hp.1, hp.2, hf⟩
+
 
 /-! ## Partial GF(2) inner products, for the row-combination swap
 
 `gf2InnerProduct` is the full 64-bit product. The swap below peels one table
 row at a time, so it needs the same linearity on a prefix of length `k`.
 -/
-
-lemma obsDotAux_zero_right (k : ℕ) (m : u64) : gf2DotAux k m 0#64 = false := by
-  induction k with
-  | zero => rfl
-  | succ k ih => simp [gf2DotAux, ih]
-
-lemma obsDotAux_xor_right (k : ℕ) (m a b : u64) :
-    gf2DotAux k m (a ^^^ b) = (gf2DotAux k m a ^^ gf2DotAux k m b) := by
-  induction k with
-  | zero => rfl
-  | succ k ih =>
-    simp only [gf2DotAux, ih, BitVec.getLsbD_xor]
-    exact (by decide : ∀ x y p q s : Bool,
-      Bool.xor (Bool.xor x y) (p && Bool.xor q s) =
-        Bool.xor (Bool.xor x (p && q)) (Bool.xor y (p && s))) _ _ _ _ _
-
-lemma obsDotAux_ite_right (k : ℕ) (m a : u64) (b : Bool) :
-    gf2DotAux k m (if b then a else 0#64) = (b && gf2DotAux k m a) := by
-  cases b <;> simp [obsDotAux_zero_right]
-
-lemma obsDotAux_twoPow_right (m : u64) (i k : ℕ) (hi : i < 64) :
-    gf2DotAux k m (BitVec.twoPow 64 i) = (decide (i < k) && m.getLsbD i) := by
-  induction k with
-  | zero => simp [gf2DotAux]
-  | succ k ih =>
-    simp only [gf2DotAux, ih, BitVec.getLsbD_twoPow, hi, decide_true, Bool.true_and]
-    rcases Nat.lt_trichotomy i k with h | h | h
-    · simp [h, show i < k + 1 by omega, show i ≠ k by omega]
-    · subst h; simp
-    · simp [show ¬ i < k by omega, show ¬ i < k + 1 by omega, show i ≠ k by omega]
-
 lemma obsVHi_getLsbD : ∀ k : Fin 64, obsVHi.getLsbD k.val = decide (32 ≤ k.val) := by
   decide
 
@@ -601,15 +653,15 @@ lemma obs_gf2Dot_ite_right (m a : u64) (b : Bool) :
 lemma obsDual_rowComb :
     ∀ j : Fin 64, obsRowComb dualRows[j] 64 =
       obsDualPiv j ^^^ (if u62Cert.getLsbD j.val then BitVec.twoPow 64 62 else 0#64) := by
-  decide
+  decide +kernel
 
 lemma obsDual_allOnes :
     ∀ j : Fin 64, gf2InnerProduct dualRows[j] (BitVec.allOnes 64) = decide (j.val = 63) := by
-  decide
+  decide +kernel
 
 lemma obsDual_vHi :
     ∀ j : Fin 64, gf2InnerProduct dualRows[j] obsVHi = u65Cert.getLsbD j.val := by
-  decide
+  decide +kernel
 
 lemma obsDualPiv_62 : obsDualPiv 62 = BitVec.twoPow 64 63 := by decide
 
@@ -1767,200 +1819,61 @@ lemma obsGate_small_cone_shapes {D : ℕ} (c : Gf2Circuit (64 + D) 64) (r : Fin 
 
 /- extracted: obsGate_cone_output_four -/
 
-theorem obsGate_cone_output_four (obs : u64 → u64) (hobs : DecObsProps obs) (rs : List ℕ)
+lemma ofNat_getLsbD_false_of_lt_two_pow {w n k e : ℕ} (hn : n < 2 ^ e) (hk : e ≤ k) :
+    (BitVec.ofNat w n).getLsbD k = false := by
+  rw [BitVec.getLsbD_ofNat,
+    Nat.testBit_lt_two_pow (lt_of_lt_of_le hn (Nat.pow_le_pow_right (by norm_num) hk)),
+    Bool.and_false]
+
+lemma allOnes_xor_ofNat_getLsbD_true {w n k e : ℕ} (hk : k < w) (hn : n < 2 ^ e) (he : e ≤ k) :
+    (BitVec.allOnes w ^^^ BitVec.ofNat w n).getLsbD k = true := by
+  rw [BitVec.getLsbD_xor, BitVec.getLsbD_allOnes,
+    ofNat_getLsbD_false_of_lt_two_pow hn he]
+  simp [hk]
+
+lemma seed64_getLsbD_hi (r : Fin 64) (k : ℕ) (hk5 : 5 ≤ k) (hk : k < 64) :
+    (seed64 r).getLsbD k = decide (32 ≤ r.val) := by
+  unfold seed64
+  split_ifs with h
+  · rw [ofNat_getLsbD_false_of_lt_two_pow (e := 5) (by norm_num; omega) hk5]
+    simp [show ¬ 32 ≤ r.val by omega]
+  · rw [allOnes_xor_ofNat_getLsbD_true hk (e := 5) (by norm_num; omega) hk5]
+    simp [show 32 ≤ r.val by omega]
+
+lemma obsGate_cone_output_four (obs : u64 → u64) (hobs : DecObsProps obs) (rs : List ℕ)
     (c : Gf2Circuit (64 + digitWidth rs) 64) (hinv : CircuitInverts obs rs c)
     (k : Fin 64) (hk : 4 ≤ k.val) (r : Fin c.size)
-    (hout : c.outputs k = Cslib.Circuits.Wire.gate r) (hr : r ∈ G_obs c)
+    (hout : c.outputs k = .gate r) (hr : r ∈ G_obs c)
     (hsmall : ((G_const c ∪ G_obs c).filter (fun s => s < r)).card ≤ 1) :
-    k.val = 4 ∧ ∃ s ∈ G_const c, s < r :=
-by
-
-  have hdot0 : ∀ v : u64, gf2InnerProduct (0#64) v = false := by
-    intro v
-    suffices ∀ n, gf2DotAux n (0#64) v = false from this 64
-    intro n
-    induction n with
-    | zero => rfl
-    | succ n ih => simp [gf2DotAux, ih]
-  have hdotxor : ∀ u w v : u64,
-      gf2InnerProduct (u ^^^ w) v = (gf2InnerProduct u v ^^ gf2InnerProduct w v) := by
-    intro u w v
-    suffices ∀ n, gf2DotAux n (u ^^^ w) v = (gf2DotAux n u v ^^ gf2DotAux n w v) from this 64
-    intro n
-    induction n with
-    | zero => rfl
-    | succ n ih =>
-      simp only [gf2DotAux, ih, BitVec.getLsbD_xor]
-      exact (by decide : ∀ a b c d e : Bool,
-        Bool.xor (Bool.xor a b) (Bool.xor c d && e) =
-          Bool.xor (Bool.xor a (c && e)) (Bool.xor b (d && e))) _ _ _ _ _
-  have hdotunit : ∀ (v : u64) (idx : Fin 64),
-      gf2InnerProduct (BitVec.twoPow 64 idx.val) v = v.getLsbD idx.val := by
-    intro v idx
-    suffices ∀ n ≤ 64, gf2DotAux n (BitVec.twoPow 64 idx.val) v =
-        if idx.val < n then v.getLsbD idx.val else false by
-      exact (this 64 (Nat.le_refl 64)).trans (ite_eq_left idx.isLt)
-    intro n
-    induction n with
-    | zero => intro _; simp [gf2DotAux]
-    | succ n ih =>
-      intro hn
-      have hbit : (BitVec.twoPow 64 idx.val).getLsbD n = decide (idx.val = n) := by
-        simp [show n < 64 by omega]
-        exact eq_comm
-      simp only [gf2DotAux, ih (by omega), hbit]
-      by_cases h' : idx.val = n
-      · rw [h']; simp
-      · simp [h', show idx.val < n + 1 ↔ idx.val < n by omega]
-
-  have hSd : ∀ (s : Fin 64) (j : ℕ), 5 ≤ j → j < 64 →
-      (seed64 s).getLsbD j = decide (32 ≤ s.val) := by
-    intro s j hj5 hj64
-    have h32 : (32 : ℕ) ≤ 2 ^ j :=
-      calc (32 : ℕ) = 2 ^ 5 := by norm_num
-        _ ≤ 2 ^ j := Nat.pow_le_pow_right (by norm_num) hj5
-    unfold seed64
-    split_ifs with h
-    · have ht : s.val.testBit j = false := Nat.testBit_lt_two_pow (by omega)
-      simp [BitVec.getLsbD_ofNat, ht]
-      omega
-    · have hs := s.isLt
-      have ht : (s.val - 32).testBit j = false := Nat.testBit_lt_two_pow (by omega)
-      rw [BitVec.getLsbD_xor, BitVec.getLsbD_allOnes, BitVec.getLsbD_ofNat, ht]
-      have h32s : 32 ≤ s.val := by omega
-      simp [hj64, h32s]
-
-  obtain ⟨mask, hmask_nil, hmask_cons⟩ : ∃ mask : List (Fin 64) → u64, mask [] = 0#64 ∧
-      ∀ (i : Fin 64) (L : List (Fin 64)), mask (i :: L) = BitVec.twoPow 64 i.val ^^^ mask L :=
-    ⟨fun L => L.foldr (fun i m => BitVec.twoPow 64 i.val ^^^ m) 0#64, rfl, fun _ _ => rfl⟩
-
-  have hM1 : ∀ (L : List (Fin 64)) (b : Bool) (v : u64),
-      (gf2InnerProduct (mask L) v ^^ b) = L.foldr (fun i acc => v.getLsbD i.val ^^ acc) b := by
-    intro L b v
-    induction L with
-    | nil => rw [hmask_nil, hdot0]; simp
-    | cons i L ih => rw [hmask_cons, hdotxor, hdotunit, Bool.xor_assoc, ih, List.foldr_cons]
-
-  have hM2 : ∀ L : List (Fin 64),
-      (Finset.univ.filter (fun t : Fin 64 => (mask L).getLsbD t.val = true)).card ≤
-        L.length := by
-    intro L
-    induction L with
-    | nil =>
-      rw [hmask_nil]
-      simp
-    | cons i L ih =>
-      calc _ ≤ (insert i (Finset.univ.filter (fun t : Fin 64 =>
-              (mask L).getLsbD t.val = true))).card := by
-            apply Finset.card_le_card
-            intro t ht
-            rw [Finset.mem_filter, hmask_cons, BitVec.getLsbD_xor] at ht
-            rw [Finset.mem_insert, Finset.mem_filter]
-            by_cases hti : i = t
-            · exact Or.inl hti.symm
-            · right
-              refine ⟨Finset.mem_univ t, ?_⟩
-              have hne : i.val ≠ t.val := fun h => hti (Fin.ext h)
-              have h2 : (BitVec.twoPow 64 i.val).getLsbD t.val = false := by
-                rw [BitVec.getLsbD_twoPow]
-                simp [hne]
-              rw [h2, Bool.false_xor] at ht
-              exact ht.2
-        _ ≤ _ := (Finset.card_insert_le _ _).trans (by simp only [List.length_cons]; omega)
-
-  have hE1 : ∀ (L : List (Fin 64)), L.length ≤ 3 → ∀ b : Bool,
-      (∀ w : u64, L.foldr (fun i acc => (obs w).getLsbD i.val ^^ acc) b = w.getLsbD k.val) →
-      k.val = 4 ∧ b = true := by
-    intro L hL b h
-    by_cases h5 : 5 ≤ k.val
-    · exfalso
-      have hw := hM2 L
-      have hb1 : b.toNat ≤ 1 := by cases b <;> decide
-      have hli := hobs.lin_indep (mask L) b true
-        (by simp only [Bool.toNat_true]; omega)
-        (by
-          intro s
-          rw [hM1 L b (obs (seed64 s)), h (seed64 s), hSd s k.val h5 k.isLt]
-          simp)
-      exact absurd hli.2.2 (by simp)
-    · have hk4 : k.val = 4 := by omega
-      refine ⟨hk4, ?_⟩
-      let i4 : Fin 64 := ⟨4, by norm_num⟩
-      have hw := hM2 (i4 :: L)
-      simp only [List.length_cons] at hw
-      have hb1 : (!b).toNat ≤ 1 := by cases b <;> decide
-      have hli := hobs.lin_indep (mask (i4 :: L)) (!b) false
-        (by simp only [Bool.toNat_false]; omega)
-        (by
-          intro s
-          have e1 := hM1 L b (obs (seed64 s))
-          rw [h (seed64 s), hk4] at e1
-          rw [hmask_cons, hdotxor, hdotunit (obs (seed64 s)) i4]
-          have h4 : (obs (seed64 s)).getLsbD i4.val = !((seed64 s).getLsbD 4) :=
-            hobs.low_eq4 (seed64 s)
-          rw [h4]
-          revert e1
-          generalize gf2InnerProduct (mask L) (obs (seed64 s)) = X
-          generalize (seed64 s).getLsbD 4 = W
-          cases X <;> cases b <;> cases W <;> simp)
-      have hb := hli.2.1
-      cases b <;> simp_all
-
-  have hE2 : ∀ (i : Fin 64) (Y : u64 → Bool),
-      ¬ ∀ w : u64, ((obs w).getLsbD i.val && Y w) = w.getLsbD k.val := by
-    intro i Y h
-    obtain ⟨r₀, hr₀⟩ := hobs.not_one_B1_16 i
-    have h16 : (16 : ℕ) ≤ 2 ^ k.val :=
-      calc (16 : ℕ) = 2 ^ 4 := by norm_num
-        _ ≤ 2 ^ k.val := Nat.pow_le_pow_right (by norm_num) hk
-    have ht : r₀.val.testBit k.val = false := Nat.testBit_lt_two_pow (by omega)
-    have hbit : (BitVec.allOnes 64 ^^^ BitVec.ofNat 64 r₀.val).getLsbD k.val = true := by
-      rw [BitVec.getLsbD_xor, BitVec.getLsbD_allOnes, BitVec.getLsbD_ofNat, ht]
-      simp [k.isLt]
-    have hW := h (BitVec.allOnes 64 ^^^ BitVec.ofNat 64 r₀.val)
-    rw [hr₀, hbit, Bool.false_and] at hW
-    exact Bool.false_ne_true hW
-
-  have hE3 : ∀ (i j l : Fin 64),
-      ¬ ∀ w : u64, (((obs w).getLsbD i.val && (obs w).getLsbD j.val) ^^ (obs w).getLsbD l.val)
-        = w.getLsbD k.val := by
-    intro i j l h
-    by_cases h5 : 5 ≤ k.val
-    · obtain ⟨s, hs1, hs2⟩ := hobs.pair_not_imp_hi l i
-      have hw := h (seed64 s)
-      rw [hs2, hSd s k.val h5 k.isLt, Bool.false_and, Bool.false_xor] at hw
-      rw [hw] at hs1
-      simp at hs1
-    · have hk4 : k.val = 4 := by omega
-      obtain ⟨s, hs1, hs2⟩ := hobs.pair_not_imp_w4 l i
-      have hw := h (seed64 s)
-      rw [hs2, hk4, Bool.false_and, Bool.false_xor] at hw
-      rw [hw] at hs1
-      simp at hs1
-
-  obtain ⟨gw, hgw⟩ : ∃ gw : u64 → Fin rs.prod, ∀ w : u64,
-      BitVec.ofFnLE (c.eval gf2Interp (inputWires rs (obs w) (gw w))) = w :=
-    ⟨fun w => (hinv w).choose, fun w => (hinv w).choose_spec⟩
-  have hH : ∀ w : u64, c.program.trace gf2Interp (inputWires rs (obs w) (gw w))
-      (Cslib.Circuits.Wire.gate r) = w.getLsbD k.val := by
+    k.val = 4 ∧ ∃ s ∈ G_const c, s < r := by
+  choose gw hgw using hinv
+  have hH : ∀ w : u64, c.program.trace gf2Interp (inputWires rs (obs w) (gw w)) (.gate r) =
+      w.getLsbD k.val := by
     intro w
     have hbit := congrArg (fun bv : u64 => bv.getLsbD k.val) (hgw w)
     simp only [BitVec.getLsbD_ofFnLE, k.isLt, ↓reduceDIte] at hbit
-    rw [← hbit, ← hout]
-    rfl
-  have hraw : ∀ o : u64, RawBits.toBits o = o := fun _ => rfl
+    rw [← hbit, ← hout]; rfl
   have hIN : ∀ (w : u64) (i : Fin 64),
       inputWires rs (obs w) (gw w) (Fin.castAdd (digitWidth rs) i) = (obs w).getLsbD i.val := by
-    intro w i
-    rw [inputWires_castAdd, hraw]
-  rcases obsGate_small_cone_shapes c r hr hsmall with ⟨L, b, hL, hb, hf⟩ | ⟨i, Y, hf⟩ |
-      ⟨i, j, l, hf⟩
-  · obtain ⟨hk4, hbt⟩ := hE1 L hL b (fun w => by
-      rw [← hH w, hf]
-      simp only [hIN])
+    intro w i; rw [inputWires_castAdd]; rfl
+  rcases obsGate_small_cone_shapes c r hr hsmall with
+      ⟨L, b, hL, hb, hf⟩ | ⟨i, Y, hf⟩ | ⟨i, j, l, hf⟩
+  · obtain ⟨hk4, hbt⟩ := obs_affine_ne_bit obs hobs L (by omega) b k hk (fun w => by
+      rw [← hH w, hf]; simp only [hIN])
     exact ⟨hk4, hb hbt⟩
-  · exact absurd (fun w => by rw [← hH w, hf, hIN]) (hE2 i (fun w => Y (inputWires rs (obs w) (gw w))))
-  · exact absurd (fun w => by rw [← hH w, hf, hIN, hIN, hIN]) (hE3 i j l)
+  · exact absurd (fun w => by rw [← hH w, hf, hIN])
+      (card57_obs_and_highBit obs hobs i k hk (fun w => Y (inputWires rs (obs w) (gw w))))
+  · exfalso
+    by_cases h5 : 5 ≤ k.val
+    · obtain ⟨s, hs1, hs2⟩ := hobs.pair_not_imp_hi l i
+      have hw := (hH (seed64 s)).symm.trans (hf (inputWires rs (obs (seed64 s)) (gw (seed64 s))))
+      simp only [hIN, hs2, seed64_getLsbD_hi s k.val h5 k.isLt, Bool.false_and, Bool.false_xor] at hw
+      rw [← hw] at hs1; simp at hs1
+    · have hk4 : k.val = 4 := by omega
+      obtain ⟨s, hs1, hs2⟩ := hobs.pair_not_imp_w4 l i
+      have hw := (hH (seed64 s)).symm.trans (hf (inputWires rs (obs (seed64 s)) (gw (seed64 s))))
+      simp only [hIN, hs2, hk4, Bool.false_and, Bool.false_xor] at hw
+      rw [← hw] at hs1; simp at hs1
 
 /-- A gate evaluates as its line applied to the traces of its arguments. -/
 lemma program_trace_gate {n g : ℕ} (p : Cslib.Circuits.Program gf2Sig n g)
@@ -4847,7 +4760,7 @@ by
       exact card58_oneGuessGate_impossible obs hobs rs c hinv hinj hguessD hobsSet hGc0 hGo0
         hGg1 hGm2 hhit
 
-public theorem decoration_seed_3_2pow58_impossible :
+public theorem example_1_0 :
   ¬ DecorationSeedTheorem 1 0 3 (2 ^ 58) := by
   rintro ⟨N, hNle, R, hdec⟩
   have hufast : ConcreteUFast u64 3 N 64 R.reconstruct :=
