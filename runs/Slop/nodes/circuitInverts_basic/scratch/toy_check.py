@@ -13,7 +13,6 @@ def clog2(r):
     return 0 if r <= 1 else (r - 1).bit_length()
 
 def digit_bits(rs, g):
-    # digitBits (r :: rs) g = append (bits of g / prod rs, width clog r) (digitBits rs (g mod prod rs))
     out = []
     for idx, r in enumerate(rs):
         rest = math.prod(rs[idx + 1:])
@@ -27,7 +26,6 @@ def run(n, obs, rs, G, rng=None, sample=None):
     D = sum(clog2(r) for r in rs)
     nin = n + D
     words = list(range(2 ** n))
-    # input assignments per (w, g)
     xs = {(w, g): [(obs[w] >> i) & 1 for i in range(n)] + digit_bits(rs, g)
           for w in words for g in range(N)}
     stats = dict(inverting=0, checked=0, max_sguess=0)
@@ -46,11 +44,9 @@ def run(n, obs, rs, G, rng=None, sample=None):
         progs += [q for q in new if len(q) == gi + 1]
     for p in progs:
         nw = nin + len(p)
-        # supports
         supp = [frozenset([i]) for i in range(nin)]
         for ch in p:
             supp.append(frozenset() if ch[0] == 'c' else supp[ch[1]] | supp[ch[2]])
-        # values
         vals = {}
         for key, x in xs.items():
             v = list(x)
@@ -91,7 +87,6 @@ if __name__ == '__main__':
         st = run(n, obs, rs, G=1)
         print(f"n={n} rs={rs} obs={name}: circuits*outputs checked={st['checked']}, "
               f"inverting={st['inverting']}, max|S_guess|={st['max_sguess']}, N={math.prod(rs)}")
-    # two gates, smaller instance
     for rs, name, obs in [([4], 'perm', [3, 0, 2, 1]), ([2, 2], 'zero', [0] * 4), ([3], 'id', [0, 1, 2, 3])]:
         st = run(2, obs, rs, G=2)
         print(f"n=2 rs={rs} obs={name} G=2: checked={st['checked']}, inverting={st['inverting']}, "

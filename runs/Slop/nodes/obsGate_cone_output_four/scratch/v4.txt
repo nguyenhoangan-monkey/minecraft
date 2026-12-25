@@ -1,3 +1,0 @@
-VALID
-[WARNING] Line 155 ('theorem obsGate_small_cone_shapes {D : ℕ} (c : Gf2Circuit (64 + D) 64) (r : Fin c.size)'): declaration uses `sorry`
-[INFORMATION] Line 367 ('#print axioms obsGate_cone_output_four'): 'obsGate_cone_output_four' depends on axioms: [propext, sorryAx, Classical.choice, Quot.sound]

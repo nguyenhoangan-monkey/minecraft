@@ -1,8 +1,12 @@
-import Minecraft.Decoration.Definition
-import Minecraft.Decoration.SeedSpace
-import Minecraft.Computability.Reconstructor
-import Minecraft.Computability.Unranker
-set_option maxHeartbeats 4000000
+import Minecraft.Decoration.Example_1_0
 
-theorem decoration_seed_3_2pow58_impossible :
-  ¬ DecorationSeedTheorem 1 0 3 (2 ^ 58) := by sorry
+/-!
+Companion statement for the proved theorem in
+`Minecraft/Decoration/Example_1_0.lean`.
+-/
+
+#check example_1_0
+
+theorem example_1_0_statement :
+    ¬ DecorationSeedTheorem 1 0 3 (2 ^ 58) :=
+  example_1_0

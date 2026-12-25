@@ -1,5 +1,10 @@
 """Independent verification of all data and table facts for decorationSeed_empirical_props.
 Bit convention: bit r of a u64 x is (x >> r) & 1 (= BitVec.getLsbD x r)."""
+from pathlib import Path
+import itertools
+import random
+import re
+
 M = (1 << 64) - 1
 kSilver = 0x6a09e667f3bcc909
 kGolden = 0x9e3779b97f4a7c15
@@ -37,8 +42,8 @@ def seed64(r): return r if r < 32 else M ^ (r - 32)
 def bit(x, i): return (x >> i) & 1
 def dot(u, v): return bin(u & v).count("1") & 1
 
-import re
-src = open("/Users/nguyenhoangan/Documents/GitHub/minecraft/Minecraft/Slop.lean").read()
+src_path = Path(__file__).resolve().parents[5] / "Minecraft" / "Decoration" / "Example_1_0.lean"
+src = src_path.read_text()
 def vec(name):
     blk = src.split("def " + name)[1].split("]")[0]
     return [int(h, 16) for h in re.findall(r"0x([0-9a-f]+)#64", blk)]
@@ -52,7 +57,6 @@ assert O == obsTable, "obsTable mismatch"
 print("E1 obsTable_eq: all 64 entries match decorationSeed(seed64 r, 1, 0)")
 
 # (E2) low bits on random seeds + table
-import random
 for _ in range(2000):
     w = random.getrandbits(64); o = decorationSeed(w, 1, 0)
     assert (o ^ w) & 31 == 16
@@ -77,9 +81,7 @@ print("  popcounts u62,u65,u62^u65:", bin(u62).count("1"), bin(u65).count("1"), 
 
 # (E4) brute-force cross check: nullspace of 64x66 matrix
 cols = [sum(bit(O[r], c) << r for r in range(64)) for c in range(64)] + [ALL, VHI]
-# Gaussian elimination over GF(2) to get nullspace
-import itertools
-basis = {}  # pivot bit -> (vector, combo)
+basis = {}
 null = []
 for c, v in enumerate(cols):
     combo = 1 << c
@@ -109,10 +111,8 @@ hi = lambda r: 1 if r >= 32 else 0
 chk("TF pair_not_imp_hi", all(any((bit(O[r], l) ^ hi(r)) == 1 and bit(O[r], i) == 0 for r in range(64)) for l in range(64) for i in range(64)))
 chk("TF pair_not_imp_w4", all(any((bit(O[r], l) ^ bit(seed64(r), 4)) == 1 and bit(O[r], i) == 0 for r in range(64)) for l in range(64) for i in range(64)))
 chk("TF pair_and_not_zero_B0", all(any(bit(O[r], i) and bit(O[r], j) for r in range(32)) for i in range(64) for j in range(64)))
-# seed64 bit identity
 assert all(bit(seed64(r), k) == hi(r) for r in range(64) for k in range(5, 64))
 
-# worst-case search length for existential witnesses (kernel cost estimate)
 def firstwit(pred, n):
     for r in range(n):
         if pred(r): return r + 1
@@ -122,12 +122,10 @@ mx2 = max(firstwit(lambda r: (bit(O[r], l) ^ bit(seed64(r), 4)) == 1 and bit(O[r
 mx3 = max(firstwit(lambda r: bit(O[r], i) and bit(O[r], j), 32) for i in range(64) for j in range(64))
 print("max first-witness index (pair_hi, pair_w4, pair_and):", mx, mx2, mx3)
 
-# (E6) seven witness indices j<62 for each nonzero case
 for name, u in [("TF", u62), ("FT", u65), ("TT", u62 ^ u65)]:
     js = [j for j in range(62) if bit(u, j)]
     print("case", name, "set bits below 62:", len(js), "first 7:", js[:7])
 
-# (E7) weight-<=6 brute force on a sample: no dependency among <=3 columns (sanity)
 cnt = 0
 for k in range(1, 4):
     for S in itertools.combinations(range(66), k):

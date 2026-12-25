@@ -77,7 +77,7 @@ for L in range(0, 4):
                 print("s4 VIOLATION", rs, g, bits)
 print("s4 instances:", cnt, "violations:", bad)
 
-# Target (WITHOUT surjectivity, without hpos except implied):
+# Target without surjectivity or an explicit positivity hypothesis:
 cnt = 0
 bad = 0
 nontriv = 0
