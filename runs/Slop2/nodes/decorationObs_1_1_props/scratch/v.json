@@ -1,0 +1,14 @@
+{
+  "is_valid": true,
+  "error_message": null,
+  "used_axioms": [
+    "propext",
+    "sorryAx",
+    "Classical.choice",
+    "Quot.sound"
+  ],
+  "info_messages": "[WARNING] Line 246 ('lemma obsTable11_cert_triple_not_imp_hi : ∀ c d : Fin 64,'): declaration uses `sorry`\n[WARNING] Line 252 ('lemma obsTable11_cert_triple_and_xor : ∀ p q : Fin 64, p ≠ q →'): declaration uses `sorry`\n[WARNING] Line 258 ('lemma obsTable11_cert_triple_and_sep6 : ∀ i p : Fin 64,'): declaration uses `sorry`\n[WARNING] Line 578 ('simp only [Bool.toNat_true, Bool.toNat_false] at hcard'): This simp argument is unused:\n  Bool.toNat_false\n\nHint: Omit it from the simp argument list.\n  [apply] simp only [Bool.toNat_true] at hcard\n\nNote: This linter can be disabled with `set_option linter.unusedSimpArgs false`\n[INFORMATION] Line 644 ('#print axioms decorationObs_1_1_props'): 'decorationObs_1_1_props' depends on axioms: [propext, sorryAx, Classical.choice, Quot.sound]",
+  "is_infra_failure": false,
+  "backend": "local",
+  "remote_error": null
+}

@@ -238,10 +238,27 @@ def obsBatchIdx11 (base : ℕ) (hbase : base + 16 ≤ 64) (r : Fin 16) : Fin 64 
 -- [END_DEFINITIONS]
 
 -- [START_SUBGOALS]
--- Optional. Leave this block empty to prove the goal directly.
--- To decompose instead, declare each subgoal here as a lemma ending in
--- `:= sorry`. They become axioms you may cite in the proof below, and
--- each one is dispatched as its own node.
+/-- Kernel certificate for `triple_not_imp_hi` (4096 passes): for every pair `c, d`, the
+complements of the table rows `r` with `o_c ⊕ o_d ⊕ [32 ≤ r] = 1` OR to all ones, i.e. every
+output bit `i` is clear on some such row. Proved by `decide +kernel` as a standalone
+declaration (inside a tactic proof its kernel work exceeds the declaration's heartbeats). -/
+lemma obsTable11_cert_triple_not_imp_hi : ∀ c d : Fin 64,
+    orMaskList11 (fun r x => x.getLsbD c.val ^^ x.getLsbD d.val ^^ decide (32 ≤ r))
+      (fun _ x => ~~~x) 0 obsTable11.toList = BitVec.allOnes 64 := sorry
+
+/-- Kernel certificate for `triple_and_xor_not_zero` (4032 passes): for `p ≠ q`, the table
+rows with `o_p ≠ o_q` OR to all ones, i.e. every output bit `i` is set on some such row. -/
+lemma obsTable11_cert_triple_and_xor : ∀ p q : Fin 64, p ≠ q →
+    orMaskList11 (fun _ x => x.getLsbD p.val != x.getLsbD q.val) (fun _ x => x)
+      0 obsTable11.toList = BitVec.allOnes 64 := sorry
+
+/-- Kernel certificate for `triple_and_sep6` (4096 passes): every bit `q` that is set on a
+`sep6` row having bits `i, p` set is also set on a table row having bits `i, p` set. -/
+lemma obsTable11_cert_triple_and_sep6 : ∀ i p : Fin 64,
+    orMaskList11 (fun _ x => x.getLsbD i.val && x.getLsbD p.val) (fun _ x => x)
+      0 sep6Obs11.toList &&&
+    ~~~(orMaskList11 (fun _ x => x.getLsbD i.val && x.getLsbD p.val) (fun _ x => x)
+      0 obsTable11.toList) = 0#64 := sorry
 -- [END_SUBGOALS]
 
 -- [START_PROOF]
@@ -388,20 +405,9 @@ by
       orMaskList11 (fun r x => x.getLsbD l.val ^^ b ^^ decide (32 ≤ r)) (fun _ x => ~~~x)
         0 obsTable11.toList = BitVec.allOnes 64 := by
     decide +kernel
-  have cT1 : ∀ c d : Fin 64,
-      orMaskList11 (fun r x => x.getLsbD c.val ^^ x.getLsbD d.val ^^ decide (32 ≤ r))
-        (fun _ x => ~~~x) 0 obsTable11.toList = BitVec.allOnes 64 := by
-    decide +kernel
-  have cT2 : ∀ p q : Fin 64, p ≠ q →
-      orMaskList11 (fun _ x => x.getLsbD p.val != x.getLsbD q.val) (fun _ x => x)
-        0 obsTable11.toList = BitVec.allOnes 64 := by
-    decide +kernel
-  have cT3 : ∀ i p : Fin 64,
-      orMaskList11 (fun _ x => x.getLsbD i.val && x.getLsbD p.val) (fun _ x => x)
-        0 sep6Obs11.toList &&&
-      ~~~(orMaskList11 (fun _ x => x.getLsbD i.val && x.getLsbD p.val) (fun _ x => x)
-        0 obsTable11.toList) = 0#64 := by
-    decide +kernel
+  have cT1 := obsTable11_cert_triple_not_imp_hi
+  have cT2 := obsTable11_cert_triple_and_xor
+  have cT3 := obsTable11_cert_triple_and_sep6
   /- ### Linear independence: dual-basis certificate. -/
   have vhi_bit : ∀ k : Fin 64, obsVHi11.getLsbD k.val = decide (32 ≤ k.val) := by
     decide +kernel
@@ -514,8 +520,9 @@ by
     intro hi i j bi bj hij
     have h1 := congrArg (fun v => v.getLsbD j.val) (cP hi i bi bj)
     have htw : (BitVec.twoPow 64 i.val).getLsbD j.val = false := by
+      have hv : i.val ≠ j.val := fun h => hij (Fin.ext h)
       rw [BitVec.getLsbD_twoPow]
-      simp [Fin.val_ne_of_ne (Ne.symm hij)]
+      simp [hv]
     simp only [BitVec.getLsbD_or, htw, Bool.or_false, ones_bit j] at h1
     obtain ⟨r, hp, hf⟩ := T_sound _ _ _ h1
     simp only [Bool.and_eq_true, beq_iff_eq] at hp
@@ -626,7 +633,9 @@ by
       rw [hS t]
       rintro ⟨h1, h2, h3⟩
       have hc := om_complete (fun _ x => x.getLsbD i.val && x.getLsbD p.val) (fun _ x => x)
-        q.val sep6Obs11.toList 0 t.val sep6Obs11[t] (S_get t) (by simp [h1, h2]) h3
+        q.val sep6Obs11.toList 0 t.val sep6Obs11[t] (S_get t)
+        (show (sep6Obs11[t].getLsbD i.val && sep6Obs11[t].getLsbD p.val) = true by rw [h1, h2]; rfl)
+        h3
       have h3' := congrArg (fun v => v.getLsbD q.val) (cT3 i p)
       simp only [BitVec.getLsbD_and, BitVec.getLsbD_not, hc, hm] at h3'
       simp at h3'

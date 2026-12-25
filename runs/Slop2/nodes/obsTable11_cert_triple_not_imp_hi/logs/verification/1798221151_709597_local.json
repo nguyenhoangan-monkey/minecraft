@@ -1,0 +1,15 @@
+{
+  "phase": "local",
+  "node_id": "obsTable11_cert_triple_not_imp_hi",
+  "target_name": "obsTable11_cert_triple_not_imp_hi",
+  "is_valid": true,
+  "used_axioms": [
+    "propext",
+    "Classical.choice",
+    "Quot.sound"
+  ],
+  "error_message": null,
+  "info_messages": "[INFORMATION] Line 276 ('#print axioms obsTable11_cert_triple_not_imp_hi'): 'obsTable11_cert_triple_not_imp_hi' depends on axioms: [propext, Classical.choice, Quot.sound]",
+  "code_line_count": 274,
+  "sorry_occurrences": 1
+}

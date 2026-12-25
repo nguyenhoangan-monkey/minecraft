@@ -1,0 +1,17 @@
+{
+  "phase": "local",
+  "node_id": "card58_obs5_hasGuessGate_impossible",
+  "target_name": "card58_obs5_hasGuessGate_impossible",
+  "is_valid": true,
+  "used_axioms": [
+    "card58_obs5_hasGuessGate_hasConst_impossible",
+    "card58_obs5_hasGuessGate_noConst_impossible",
+    "propext",
+    "Classical.choice",
+    "Quot.sound"
+  ],
+  "error_message": null,
+  "info_messages": "[INFORMATION] Line 365 ('#print axioms card58_obs5_hasGuessGate_impossible'): 'card58_obs5_hasGuessGate_impossible' depends on axioms: [card58_obs5_hasGuessGate_hasConst_impossible,\n card58_obs5_hasGuessGate_noConst_impossible,\n propext,\n Classical.choice,\n Quot.sound]",
+  "code_line_count": 363,
+  "sorry_occurrences": 0
+}

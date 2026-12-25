@@ -1,0 +1,15 @@
+{
+  "phase": "local",
+  "node_id": "mixed_gate_semantics",
+  "target_name": "mixed_gate_semantics",
+  "is_valid": true,
+  "used_axioms": [
+    "propext",
+    "Classical.choice",
+    "Quot.sound"
+  ],
+  "error_message": null,
+  "info_messages": "[INFORMATION] Line 427 ('#print axioms mixed_gate_semantics'): 'mixed_gate_semantics' depends on axioms: [propext, Classical.choice, Quot.sound]",
+  "code_line_count": 425,
+  "sorry_occurrences": 1
+}

@@ -1,0 +1,2 @@
+State manager submit succeeded.
+Successfully recorded and verified formal theorem for 'obsTable11_cert_triple_not_imp_hi'.

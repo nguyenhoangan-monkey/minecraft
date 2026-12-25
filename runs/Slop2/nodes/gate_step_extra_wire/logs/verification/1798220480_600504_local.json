@@ -1,0 +1,15 @@
+{
+  "phase": "local",
+  "node_id": "gate_step_extra_wire",
+  "target_name": "gate_step_extra_wire",
+  "is_valid": true,
+  "used_axioms": [
+    "propext",
+    "Classical.choice",
+    "Quot.sound"
+  ],
+  "error_message": null,
+  "info_messages": "[INFORMATION] Line 425 ('#print axioms gate_step_extra_wire'): 'gate_step_extra_wire' depends on axioms: [propext, Classical.choice, Quot.sound]",
+  "code_line_count": 423,
+  "sorry_occurrences": 1
+}

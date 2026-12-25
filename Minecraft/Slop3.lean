@@ -30,6 +30,10 @@ Prove these coordinate-uniform lemmas before introducing any witness tables:
      `(w₁ ^^^ w₂)_k = (w₁ ^^^ w₂)_i`, then `S(w₂)_t ≠ S(w₁)_t`, so one of
      `w₁, w₂` witnesses `D(w)_i ≠ w_k`.
    - Each pair kills `k = i` and ~half of `k ∈ [5..63]` (~8–10 pairs per `i`).
+   - **Bonus for `Slop4` (2-adic top-bit dominance):** `S(w₂) - S(w₁) ≡ 2^t (mod 2^(t+1))`
+     automatically freezes every lower bit `j < i` of `S(w)` uniformly over all
+     `(chunkX, chunkZ)`, so the same antipodal-pair engine extends directly to
+     arbitrary-weight GF(2) masks with `max(mask) ≤ 28`.
 3. **Bounded-Error 4-Seed Tuple Lemma (`WorldBorder`, targets `i ≥ 29`):**
    - `|chunkX.toInt| + |chunkZ.toInt| ≤ 3_750_000 < 2^22` ⇒ for `t ≥ 24` and
      `|δ_a|, |δ_b| ≤ 2^(t-24)`, `|chunkX * δ_a + chunkZ * δ_b| < 2^(t-2)`.
@@ -40,16 +44,24 @@ Prove these coordinate-uniform lemmas before introducing any witness tables:
      - `a(w₄) - a(w₁) ≡ -2^(t-1) + δ_a3`, `b(w₄) - b(w₁) ≡ δ_b3`
      then `S(w₁..w₄)` cannot all share bit `t` (covers all signs and
      `chunkX ≡ 1, 3 (mod 4)`).
+   - **Subspace-structured witness trick (~10× smaller tables):** Four random
+     seeds agree on `w_i ^^ w_k` with probability only `1/8` (~35–45 tuples per
+     slice). Drawing seeds from 2–3 complementary subspaces (e.g. fixing bits
+     `38..63 = 0` in one pass and bits `5..37 = 0` in another) makes `w_k`
+     automatically constant on the fixed half, cutting coverage to ~3–4 tuples
+     per `(i, polarity)` slice (~1,000 seeds total for all `29 ≤ i ≤ 63`).
 
-## Layer 2: Proof by Reflection & Stop Condition
+## Layer 2: Proof by Reflection & External Search Interface
 - Write computable `Bool` checkers + soundness lemmas (`check = true → Prop`)
   for both exact pairs and `WorldBorder` 4-seed tuples, discharged via
-  `rfl` / `decide` / `decide +kernel`.
+  `rfl` / `decide` / `decide +kernel`. Verify `(a(w), b(w))` once per unique
+  seed in batched tables rather than recomputing `xoroshiro128++` per `(i, k)`.
 - Prove `i < 5` completely and certify feasible low/mid `i` (e.g., `5 ≤ i ≤ 20`,
   birthday cost `≤ ~2^16`) with reflected witness tables.
 - Do NOT spin searching in Lean for high-bit tuples (`i ≥ 29` requires
-  `~2^32`–`2^36` external search): finish Layer 1, both reflected checkers, and
-  feasible low bits, then isolate ungenerated high-bit witness tables cleanly.
+  `~2^37.5` external C/GPU 4-way multi-collision search on 50 top bits across
+  3 offsets): finish Layer 1, both reflected checkers, and feasible low bits,
+  then plug in externally generated subspace-structured witness tables.
 -/
 
 /-- Stepping Stone 2 (uniform over non-even `WorldBorder` coordinates):

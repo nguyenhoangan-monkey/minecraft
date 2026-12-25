@@ -22,3 +22,28 @@
 - **Width example.** `rs = [3, 5, 2^54]` has product `15·2^54 < 2^58` and width 59, so `D ≥ 59`
   under `prod ≤ 2^58` is real. The strict half of `hsupp` is essential.
 - **Unused hypotheses.** `low5`, `lin_indep`, the triple fields and `hne` are not used.
+
+## Formal decomposition (prover, revision 1)
+
+1. **Mathematical Strategy.** As in the blueprint: forced shape (s1), one-gate semantics (s2),
+   fresh-digit step lemma with a "known wire" invariant (s3), capacity count (s4). The s5 assembly
+   is proved in full in `-- [START_PROOF]` and compiles against the four subgoals.
+2. **Proposed Lemmas.** `card56_structure`, `mixed_gate_semantics`, `gate_step_extra_wire`,
+   `card56_final_count`, with the blueprint's statements verbatim.
+3. **Integration Plan (compiled).** `choose G hG using hinv`; output wires carry `w_k` (via
+   `BitVec.getLsbD_ofFnLE`), so digit outputs give `digitBits rs (G w) j = w_k`. `choose out` on
+   the gate-output clause of s1; `out` is injective, outputs are `≥ 5` and outside `S_guess`.
+   Seed facts SF1-SF3 are proved inline (`BitVec.getLsbD_ofNat` + `Nat.testBit_lt_two_pow`,
+   `getLsbD_xor/allOnes`, `getLsbD_twoPow`). A local `step` wrapper composes s2 with s3 (converting
+   s2's `q < r` earlier-gate clause into s3's `g ∈ Gs`). It is applied to gates 0, 1 and 2 with
+   `Gs = ∅, {a}, {a, b}` and `K = J, insert α0 J, insert α1 (insert α0 J)`. Known-wire certificates
+   are `w_k` for `k ∈ S_guess`, `w_a (+ o_{i0})` for `α0`, and `w_b (+ o_{i1})` or `w_b ^^ w_a`
+   (`ε = false`) for `α1`. `card56_final_count` closes.
+4. **Divergence.** None in substance: s1-s4 are subgoals exactly as stated in the blueprint, and
+   s5 is proved inline. Early decomposition (skill §4, exception): the blueprint already names
+   these four as separate results (syntactic counting, one-gate evaluation, a Boolean-function
+   lemma on `u64 → Bool` and a mixed-radix count). The blueprint has no single `[CRUX]`; the hard
+   content sits in `gate_step_extra_wire` (unified exclusion) and `card56_final_count`
+   (strict-`hsupp` forcing and the pigeonhole bijection), and both are children. Each child is much
+   easier than the parent. s1 involves no semantics. s2 handles one gate. s3 has no circuit and no
+   mixed radix. s4 has no circuit.

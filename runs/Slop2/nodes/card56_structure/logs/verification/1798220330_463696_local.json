@@ -1,0 +1,15 @@
+{
+  "phase": "local",
+  "node_id": "card56_structure",
+  "target_name": "card56_structure",
+  "is_valid": true,
+  "used_axioms": [
+    "propext",
+    "Classical.choice",
+    "Quot.sound"
+  ],
+  "error_message": null,
+  "info_messages": "[INFORMATION] Line 348 ('#print axioms card56_structure'): 'card56_structure' depends on axioms: [propext, Classical.choice, Quot.sound]",
+  "code_line_count": 346,
+  "sorry_occurrences": 1
+}

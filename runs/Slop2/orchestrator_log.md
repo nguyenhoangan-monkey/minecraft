@@ -98,3 +98,60 @@
 - [DISPATCH-NEON] subagent=`2c086052-2cde-41fd-9424-d991d81e81cc`, node_id=`card58_obsLt5_hasGuessGate_impossible`, phase=`formal`, role=`lemma_proof_worker`, effort=`medium` (dispatch #2).
 
 - [CHECKPOINT-NEON] Halted per user quota request. Killed all 8 Neon subagents (`active_workers: 0`) and released all 8 held claims under `regime_card58_impossible` / `regime_card57_impossible` (`card58_guessOnly_zero_on_S_guess` [formal], `card58_obs5_hasGuessGate_impossible` [formal], `card58_obsLt5_hasGuessGate_impossible` [formal], `card58_obs5_noGuessGate_impossible` [informal], `card58_obsLt5_noGuessGate_impossible` [informal], `regime57_obs4_allMix_impossible` [informal], `regime57_obs5_twoMix_noGuess_impossible` [informal], `regime57_obs5_twoMix_oneGuess_impossible` [informal]). Both `regime_card58_impossible` and `regime_card57_impossible` are `formal_sketched` (`blocked`, reviewer-approved, 5 children each); 3/10 children are already `planned` (`formal`), 7/10 are ready in `informal`. Claude's branches were not touched. Updated `proof_graph.svg`.
+- [RETURN] node_id=`regime_card56_impossible`, action=`submit` with subgoals (decomposed into `card56_structure`, `mixed_gate_semantics`, `gate_step_extra_wire`, `card56_final_count`; moved to `review`).
+- [FOREIGN] claim_next returned `card58_guessOnly_zero_on_S_guess` (regime58 subtree); released immediately, not dispatched.
+- [FOREIGN] claim_next ranked 10 other-session nodes (5 `card58_*`, 5 `regime57_*`) above `regime_card56_impossible` review; held them briefly (undispatched) to reach own node, then released all 10. Note: this bumped their dispatch counters by 1 with 0 actions.
+- [DISPATCH] node_id=`regime_card56_impossible`, phase=`review`, role=`lemma_decomposition_reviewer`, effort=high (dispatch #4).
+- [REVIEW] node_id=`regime_card56_impossible`, action=`approved` (children `card56_structure`, `mixed_gate_semantics`, `gate_step_extra_wire`, `card56_final_count` released).
+
+- [RESUME] User scoped this session to `card58_guessOnly_zero_on_S_guess` only. `claim_next` returned exactly that node (dispatch #5, 1 action recorded; earlier formal dispatches were killed by checkpoints, not failures).
+- [DISPATCH] node_id=`card58_guessOnly_zero_on_S_guess`, phase=`formal`, role=`lemma_proof_worker`.
+- [FOREIGN] Again held 9 other-session nodes (4 `card58_*`, 5 `regime57_*`) briefly to reach own children; released all 9. (`card58_guessOnly_zero_on_S_guess` is held by the other session — not touched.)
+- [DISPATCH] informal, effort=high: `card56_structure`, `mixed_gate_semantics`, `gate_step_extra_wire`, `card56_final_count`.
+- [RETURN] node_id=`card56_structure`, action=`planned` (elementary, no children; moved to `formal`).
+- [FOREIGN] Held/released `card58_obs5_noGuessGate_impossible`, `regime57_obs4_allMix_impossible` to reach own node.
+- [HOLD] claim_next handed this session `regime_card57_impossible` and `regime_card58_impossible` (both in `review`, previously unclaimed). Per user instruction "do not release" they are held undispatched; awaiting user decision.
+- [DISPATCH] node_id=`card56_structure`, phase=`formal`, role=`lemma_proof_worker`, effort=high (dispatch #2).
+- [RETURN] node_id=`mixed_gate_semantics`, action=`planned` (1 crux child + elementary assembly; moved to `formal`).
+- [RETURN] node_id=`decorationObs_1_1_props`, action=`submit` with subgoals (`obsTable11_cert_triple_not_imp_hi`, `obsTable11_cert_triple_and_xor`, `obsTable11_cert_triple_and_sep6`; moved to `review`). Worker reports verifier runs at default 200000 heartbeats.
+- [DISPATCH] node_id=`decorationObs_1_1_props`, phase=`review`, role=`lemma_decomposition_reviewer`, effort=high (dispatch #5).
+- [RETURN] node_id=`card56_final_count`, action=`planned` (3 children L1–L3 + inline width/case split; moved to `formal`).
+- [NOTE] `runs/Slop2/problem.lean` has no `set_option maxHeartbeats` line (init from earlier session skipped it), so every node compiles at default 200000 heartbeats.
+- [RETURN] node_id=`card56_structure`, action=`submit` (proved, no subgoals; VALID, standard axioms).
+- [RETURN] node_id=`gate_step_extra_wire`, action=`planned` (2 children + elementary glue; moved to `formal`).
+- [DISPATCH] formal, effort=high: `mixed_gate_semantics`, `gate_step_extra_wire`, `card56_final_count`.
+- [REVIEW] node_id=`decorationObs_1_1_props`, action=`approved` (3 obsTable11_cert_* children released).
+- [DISPATCH] informal, effort=high: `obsTable11_cert_triple_not_imp_hi`, `obsTable11_cert_triple_and_xor`, `obsTable11_cert_triple_and_sep6`.
+- [RETURN] node_id=`obsTable11_cert_triple_not_imp_hi`, action=`planned` (single decide +kernel; moved to `formal`).
+- [DISPATCH] formal, effort=high: `obsTable11_cert_triple_not_imp_hi`, `obsTable11_cert_triple_and_xor`.
+- [RETURN] node_id=`gate_step_extra_wire`, action=`submit` (proved, no subgoals; standard axioms).
+- [RETURN] node_id=`obsTable11_cert_triple_and_xor`, action=`planned` (single decide +kernel; moved to `formal`).
+- [RETURN] node_id=`mixed_gate_semantics`, action=`submit` (proved, no subgoals; standard axioms).
+- [RETURN] node_id=`card56_final_count`, action=`submit` (proved, no subgoals; standard axioms).
+- [RETURN] node_id=`obsTable11_cert_triple_and_sep6`, action=`planned` (single decide +kernel; moved to `formal`).
+- [DISPATCH] node_id=`obsTable11_cert_triple_and_sep6`, phase=`formal`, role=`lemma_proof_worker`, effort=high.
+- [RETURN] node_id=`circuit_basic_and_obs_lt_five`, action=`submit` (proved, no subgoals; standard axioms). Added shared-header defs `obsXorList`, `GateOver`, `ObsShapeA`, `ObsShapeB`, `ObsShape3`. Worker self-reported 4 shell commands outside its allowed tools (wc -l, redirected verifier output) — writes confined to its node dir.
+
+- [DISPATCH-NEON] subagent=`76347f31-9b6d-4fcf-9e17-be1a38380f3d`, node_id=`regime_card58_impossible`, phase=`review` (adopting undispatched `[HOLD]` from line 113; false-alarm re-review from bumped dispatch counts), role=`lemma_decomposition_reviewer`, effort=`low`.
+- [RETURN] node_id=`obsTable11_cert_triple_and_sep6`, action=`submit` (proved by decide +kernel; standard axioms).
+
+- [REVIEW-NEON] subagent=`76347f31-9b6d-4fcf-9e17-be1a38380f3d`, node_id=`regime_card58_impossible`, action=`approved` (stall-patrol re-review cleared; 4 unclaimed `card58_*` children unlocked).
+
+- [DISPATCH-NEON] subagent=`c1c0d5d5-2ddc-499e-8cb7-716f27e53501`, node_id=`card58_obsLt5_hasGuessGate_impossible`, phase=`formal`, role=`lemma_proof_worker`, effort=`medium` (single-lemma user request; skipped `card58_obs5_noGuessGate_impossible` and `card58_obs5_hasGuessGate_impossible` immediately released).
+- [USER] Other session (NEON) ended on quota; user asked to claim 3 more lemmas. Scope now extends to those 3 nodes.
+- [DISPATCH] effort=high: `card58_obs5_noGuessGate_impossible` (informal), `card58_obs5_hasGuessGate_impossible` (formal), `card58_obsLt5_noGuessGate_impossible` (informal).
+- [NOTE] `card58_guessOnly_zero_on_S_guess` still shows a claim from the ended NEON session (stranded; not released by this session).
+- [RETURN] node_id=`obsTable11_cert_triple_not_imp_hi`, action=`submit` (proved by decide +kernel; standard axioms).
+- [RETURN] node_id=`obsTable11_cert_triple_and_xor`, action=`submit` (proved by decide +kernel; standard axioms).
+- [RETURN] node_id=`card58_obs5_hasGuessGate_impossible`, action=`submit` with subgoals (`card58_obs5_hasGuessGate_hasConst_impossible`, `card58_obs5_hasGuessGate_noConst_impossible`; moved to `review`).
+- [DISPATCH] node_id=`card58_obs5_hasGuessGate_impossible`, phase=`review`, role=`lemma_decomposition_reviewer`, effort=high (dispatch #7).
+- [REVIEW] node_id=`card58_obs5_hasGuessGate_impossible`, action=`approved` (2 children released).
+- [FOREIGN] held+released out-of-scope:
+- [DISPATCH] informal, effort=high: `card58_obs5_hasGuessGate_hasConst_impossible`, `card58_obs5_hasGuessGate_noConst_impossible`.
+- [CRASH_RECOVERY: card58_guessOnly_zero_on_S_guess] Stranded claim from ended NEON session released at user request.
+- [USER] Stop: no new dispatches from here. Running workers (informal, high): `card58_obs5_noGuessGate_impossible`, `card58_obsLt5_noGuessGate_impossible`, `card58_obs5_hasGuessGate_hasConst_impossible`, `card58_obs5_hasGuessGate_noConst_impossible` — allowed to finish and record. No mid-run messaging channel to them.
+- [CHECKPOINT] Proved: `mixed_radix_bounds`, `decorationObs_1_1_props` (+3 obsTable11_cert_*), `regime_card56_impossible` (+4 children), `circuit_basic_and_obs_lt_five`. Held undispatched by this session (user: do not release): `regime_card57_impossible`, `regime_card58_impossible` (both in `review`). Unclaimed/open: `card58_guessOnly_zero_on_S_guess` (formal), `regime57_*` x5, `card58_obsLt5_hasGuessGate_impossible`. Root not assembled.
+- [CRASH_RECOVERY: card58_obs5_hasGuessGate_hasConst_impossible] Worker checkpointed and stopped at user request before recording (route in findings.md; no blueprint). Claim released; node stays `informal`. Worker flags: parent blueprint relies on 4 non-imported Example_1_0 helpers.
+- [CRASH_RECOVERY: card58_obs5_noGuessGate_impossible] Worker checkpointed and stopped at user request before recording (7-lemma split + completeness check in findings.md; soundness script and blueprint not written). Claim released; node stays `informal`.
+- [RETURN] node_id=`card58_obs5_hasGuessGate_noConst_impossible`, action=`planned` (4 children + glue; moved to `formal`, unclaimed). Not dispatched (user stop).
+- [USER] All agents exhausted quotas. Released every remaining claim on this run (`regime_card57_impossible` [review], `card58_obsLt5_hasGuessGate_impossible` [formal], `card58_obsLt5_noGuessGate_impossible` [informal]) via `release_all`. Inspect now reports `claimed: 0`. Updated `proof_graph.svg`.

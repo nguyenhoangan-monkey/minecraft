@@ -18,7 +18,7 @@ theorem regime_card58_impossible {obs : u64 → u64} {rs : List ℕ}
 ```
 
 > [!IMPORTANT]
-> **Why you were called: a prover just submitted this decomposition.** Nothing has been built on it — the children are held and none of them has run. Retiring it costs one planning pass and nothing else, so be demanding.
+> **Why you were called: this decomposition was approved before, and the branch under it has been re-planning itself since without closing anything — 4.0 planning attempts on its worst child branch, where a healthy branch is 1.** Work already exists below it. Retiring it now orphans that work, so default to `--action=approved` unless the split is actually wrong. Slowness is not wrongness; a hard problem taking a long time is the system working.
 
 ## 3. Parent Plan & Upstream Ancestry
 - **Parent Goal**: `theorem decoration_seed_1_1_3_2pow58_impossible :
@@ -64,6 +64,12 @@ by
 ## 5. Prior Attempt Diagnostics & History
 - **Proof Attempts**: 0
 - **Decomposition Attempts**: 1
+
+> [!WARNING]
+> **Why this node is back on the queue.** Read this before you do anything else:
+```
+Approved: exact 1-to-1 realization of scratch/blueprint.md with thorough supporting calculations and adversarial checks (Sections 4-5). All five children are mathematically sound, well-typed without missing hypotheses, strictly easier than the parent, well-balanced, and genuinely consumed by the glue sketch (the shared zero-preservation bijection feeds both |G_guess|>=1 regimes via hzero while the four disjoint (|S_obs|=5 vs <=4) x (|G_guess|=0 vs >=1) subregimes cleanly isolate the crux in card58_obs5_noGuessGate_impossible).
+```
 
 ## 8. Plan of Record
 - `nodes/regime_card58_impossible/scratch/blueprint.md` holds the informal proof this node is being worked against.
@@ -201,8 +207,8 @@ by
 
 | Child | Status | Findings |
 |---|---|---|
-| `card58_guessOnly_zero_on_S_guess` | formal_statement | `nodes/card58_guessOnly_zero_on_S_guess/findings.md` |
-| `card58_obs5_noGuessGate_impossible` | formal_statement | `nodes/card58_obs5_noGuessGate_impossible/findings.md` |
+| `card58_guessOnly_zero_on_S_guess` | processing | `nodes/card58_guessOnly_zero_on_S_guess/findings.md` |
+| `card58_obs5_noGuessGate_impossible` | processing | `nodes/card58_obs5_noGuessGate_impossible/findings.md` |
 | `card58_obs5_hasGuessGate_impossible` | formal_statement | `nodes/card58_obs5_hasGuessGate_impossible/findings.md` |
 | `card58_obsLt5_hasGuessGate_impossible` | formal_statement | `nodes/card58_obsLt5_hasGuessGate_impossible/findings.md` |
 | `card58_obsLt5_noGuessGate_impossible` | formal_statement | `nodes/card58_obsLt5_noGuessGate_impossible/findings.md` |

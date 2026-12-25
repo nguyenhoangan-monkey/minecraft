@@ -1,0 +1,18 @@
+{
+  "phase": "local",
+  "node_id": "decorationObs_1_1_props",
+  "target_name": "decorationObs_1_1_props",
+  "is_valid": true,
+  "used_axioms": [
+    "obsTable11_cert_triple_and_sep6",
+    "obsTable11_cert_triple_and_xor",
+    "obsTable11_cert_triple_not_imp_hi",
+    "propext",
+    "Classical.choice",
+    "Quot.sound"
+  ],
+  "error_message": null,
+  "info_messages": "[WARNING] Line 562 ('simp only [Bool.toNat_true, Bool.toNat_false] at hcard'): This simp argument is unused:\n  Bool.toNat_false\n\nHint: Omit it from the simp argument list.\n  [apply] simp only [Bool.toNat_true] at hcard\n\nNote: This linter can be disabled with `set_option linter.unusedSimpArgs false`\n[INFORMATION] Line 628 ('#print axioms decorationObs_1_1_props'): 'decorationObs_1_1_props' depends on axioms: [obsTable11_cert_triple_and_sep6,\n obsTable11_cert_triple_and_xor,\n obsTable11_cert_triple_not_imp_hi,\n propext,\n Classical.choice,\n Quot.sound]",
+  "code_line_count": 626,
+  "sorry_occurrences": 0
+}

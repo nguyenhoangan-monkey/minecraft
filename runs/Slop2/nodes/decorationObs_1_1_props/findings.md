@@ -22,3 +22,31 @@
   with non-public lemmas, so helpers must be copied (with an `11` suffix), not imported.
 - Main risk: kernel time for the 4096-pass `decide +kernel` certificates. Mitigations: batch the
   outer index, or use symmetry to halve the passes.
+
+## Prover (formal), attempt 1
+
+**What is proved in this node's proof block.** Everything except three closed kernel
+certificates: the 70 `decorationSeed · 1 1` evaluations (`decide +kernel`, four 16-seed batches
+plus `sep6`), `low5` (mask 32 via `decorationSeed_xor_mask_setWidth` at `k = 0`), `orMaskList11`
+soundness and completeness, the whole `lin_indep` dual-basis argument (C1-C3 certificates, row
+swap induction, readout, weight witnesses), and the extraction/transport of all 8 fields. The
+definitions block adds `obsTable11`, `sep6Obs11`, `dualRows11`, `obsVHi11`, `onesMask11`,
+`vHiMask11`, `obsRowCombAux11`, `orMaskList11`, `obsBatchIdx11`.
+
+**Measured fact (important for any node using `decide +kernel`).** The verifier runs with the
+default 200000 heartbeats. A `decide +kernel` nested in a tactic proof (`have h : P := by decide
++kernel`) charges its kernel work to the enclosing declaration: the 4096-pass certificate
+`obsTable11_cert_triple_not_imp_hi` alone exceeds the budget inside a `have`, but the same
+statement as a standalone `theorem … := by decide +kernel` checks in about 10 s
+(`scratch/probe_top.lean` vs `scratch/probe_have.lean`).
+
+**Divergence.** The blueprint had four children (`obsTable11_eq`, `sep6Obs11_eq`,
+`obsTable11_lin_indep`, `obsTable11_bit_facts`). I inlined all of them except the three
+4096-pass orMask certificates, which became the only children:
+`obsTable11_cert_triple_not_imp_hi` (T1), `obsTable11_cert_triple_and_xor` (T2),
+`obsTable11_cert_triple_and_sep6` (T3). Obstacle: per the measured fact above, each of these has
+to be its own top-level declaration. Gate: 4 compile runs on real attempts plus bisection and two
+probes, 2 searches, 3 lemmas. Each child is a closed decidable statement about literal tables, and
+`scratch/probe_children.lean` shows each one closes with a bare `by decide +kernel` (about 77 s for
+all three). No `[CRUX]` existed in the blueprint. All the reasoning (soundness/completeness,
+linear algebra, transport) stays in this node's proof block.

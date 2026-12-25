@@ -1,13 +1,19 @@
-import Mathlib.Data.Finset.Card
-import Mathlib.Data.Fintype.Card
+import Minecraft.Decoration.Definition
+import Minecraft.Decoration.SeedSpace
 import Minecraft.Computability.CircuitIR
 
-#check @Finset.card_eq_one
-#check @Finset.card_eq_zero
-#check @Finset.card_le_univ
-#check @Fintype.card_fin
-#check @Fintype.bijective_iff_injective_and_card
-#check @BitVec.getLsbD_twoPow
-#check @BitVec.getLsbD_ofFnLE
-#check @Cslib.Circuits.Program.trace_input
-#check @Cslib.Circuits.Program.wireSupport_input
+#print gf2DotAux
+#check @gf2DotAux_xor
+#check @gf2InnerProduct_xor
+#check @gf2InnerProduct_twoPow
+#check @gf2Dot_xor
+#check @gf2Dot_unit
+#check @gf2InnerProduct_zero
+#check @gf2DotAux_twoPow
+#print Gf2Op
+#print gf2Sig
+#check @Cslib.Circuits.Program.wireSupport
+#print Cslib.Circuits.Program.wireSupport
+#print Cslib.Circuits.Line
+#check @BitVec.ofNat_getLsbD
+#check (BitVec.twoPow 64 5 : u64)

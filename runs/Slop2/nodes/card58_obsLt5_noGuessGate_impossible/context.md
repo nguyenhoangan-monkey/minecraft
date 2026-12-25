@@ -158,11 +158,124 @@ by
 Already proved and callable as black-box signatures. Use them rather than re-proving or re-deriving:
 
 ```lean
+theorem circuit_basic_and_obs_lt_five {obs : u64 → u64} {rs : List ℕ}
+    {c : Gf2Circuit (64 + digitWidth rs) 64}
+    (hobs : DecObsProps11 obs) (hsize : c.size ≤ 3) (hinv : CircuitInverts obs rs c) :
+    Function.Injective c.outputs ∧
+    (∀ k : Fin 64, (c.program.wireSupport (c.outputs k)).Nonempty) ∧
+    2 ^ (S_guess c).card ≤ rs.prod ∧
+    (S_obs c).card + (S_guess c).card + (S_mix c).card = 64 ∧
+    (S_mix c).card ≤ (G_mix c).card ∧
+    S_obs c ⊆ ({0, 1, 2, 3, 4} : Finset (Fin 64))
+theorem decorationObs_1_1_props : DecObsProps11 (decorationObs 1 1)
 theorem mixed_radix_bounds (rs : List ℕ) :
     (∀ M : ℕ, rs.prod = 2 ^ M → digitWidth rs = M) ∧
     (∀ g : Fin rs.prod,
       2 ^ (trueBits rs g).card ≤ rs.prod ∧
       ((trueBits rs g).card < digitWidth rs → 2 ^ (trueBits rs g).card < rs.prod))
+theorem regime_card56_impossible {obs : u64 → u64} {rs : List ℕ}
+    {c : Gf2Circuit (64 + digitWidth rs) 64}
+    (hobs : DecObsProps11 obs) (hprod : rs.prod ≤ 2 ^ 58)
+    (hsupp : ∀ g : Fin rs.prod,
+      2 ^ (trueBits rs g).card ≤ rs.prod ∧
+      ((trueBits rs g).card < digitWidth rs → 2 ^ (trueBits rs g).card < rs.prod))
+    (hsize : c.size ≤ 3) (hinv : CircuitInverts obs rs c)
+    (hinj : Function.Injective c.outputs)
+    (hne : ∀ k : Fin 64, (c.program.wireSupport (c.outputs k)).Nonempty)
+    (hsum : (S_obs c).card + (S_guess c).card + (S_mix c).card = 64)
+    (hmixle : (S_mix c).card ≤ (G_mix c).card)
+    (hobsSub : S_obs c ⊆ ({0, 1, 2, 3, 4} : Finset (Fin 64)))
+    (hcard56 : (S_guess c).card = 56) : False
+theorem card56_final_count {obs : u64 → u64} (hobs : DecObsProps11 obs) {rs : List ℕ}
+    (hprod : rs.prod ≤ 2 ^ 58)
+    (hsupp : ∀ g : Fin rs.prod,
+      2 ^ (trueBits rs g).card ≤ rs.prod ∧
+      ((trueBits rs g).card < digitWidth rs → 2 ^ (trueBits rs g).card < rs.prod))
+    (G : u64 → Fin rs.prod) (Sg : Finset (Fin 64)) (hSgcard : Sg.card = 56)
+    (hSg5 : ∀ k ∈ Sg, 5 ≤ k.val)
+    (J : Finset (Fin (digitWidth rs))) (hJcard : J.card = 56)
+    (hJ : ∀ j ∈ J, ∃ k ∈ Sg, ∀ w : u64, digitBits rs (G w) j = w.getLsbD k.val)
+    (hcov : ∀ k ∈ Sg, ∃ j : Fin (digitWidth rs), ∀ w : u64,
+      digitBits rs (G w) j = w.getLsbD k.val)
+    (a b e : Fin 64) (ha : 5 ≤ a.val) (hb : 5 ≤ b.val) (he : 5 ≤ e.val)
+    (hab : a ≠ b) (hae : a ≠ e) (hbe : b ≠ e) (haS : a ∉ Sg) (hbS : b ∉ Sg) (heS : e ∉ Sg)
+    (α0 α1 α2 : Fin (digitWidth rs)) (hα0 : α0 ∉ J) (hα1 : α1 ∉ insert α0 J)
+    (hα2 : α2 ∉ insert α1 (insert α0 J)) (i0 : Fin 64)
+    (h0 : ∀ w : u64, digitBits rs (G w) α0 = (w.getLsbD a.val ^^ (obs w).getLsbD i0.val))
+    (h1 : (∃ i1 : Fin 64, ∀ w : u64,
+        digitBits rs (G w) α1 = (w.getLsbD b.val ^^ (obs w).getLsbD i1.val)) ∨
+      (∀ w : u64, digitBits rs (G w) α1 = (w.getLsbD b.val ^^ w.getLsbD a.val)))
+    (h2 : (∃ i2 : Fin 64, ∀ w : u64,
+        digitBits rs (G w) α2 = (w.getLsbD e.val ^^ (obs w).getLsbD i2.val)) ∨
+      (∀ w : u64, digitBits rs (G w) α2 = (w.getLsbD e.val ^^ w.getLsbD a.val)) ∨
+      (∀ w : u64, digitBits rs (G w) α2 = (w.getLsbD e.val ^^ w.getLsbD b.val))) :
+    False
+theorem card56_structure {D : ℕ} (c : Gf2Circuit (64 + D) 64)
+    (hsize : c.size ≤ 3) (hinj : Function.Injective c.outputs)
+    (hsum : (S_obs c).card + (S_guess c).card + (S_mix c).card = 64)
+    (hmixle : (S_mix c).card ≤ (G_mix c).card)
+    (hobsSub : S_obs c ⊆ ({0, 1, 2, 3, 4} : Finset (Fin 64)))
+    (hcard56 : (S_guess c).card = 56) :
+    c.size = 3 ∧ G_mix c = Finset.univ ∧ S_obs c = ({0, 1, 2, 3, 4} : Finset (Fin 64)) ∧
+    (∀ r : Fin c.size, ∃ k ∈ S_mix c, c.outputs k = Cslib.Circuits.Wire.gate r) ∧
+    ∃ J : Finset (Fin D), J.card = 56 ∧
+      (∀ j ∈ J, ∃ k ∈ S_guess c, c.outputs k = Cslib.Circuits.Wire.input (Fin.natAdd 64 j)) ∧
+      (∀ k ∈ S_guess c, ∃ j ∈ J, c.outputs k = Cslib.Circuits.Wire.input (Fin.natAdd 64 j))
+theorem gate_step_extra_wire {obs : u64 → u64} (hobs : DecObsProps11 obs) {D : ℕ}
+    (U : u64 → Fin D → Bool) (K : Finset (Fin D)) (Gs : Finset (Fin 64)) (t : Fin 64)
+    (ht : 5 ≤ t.val) (hGs : ∀ g ∈ Gs, 5 ≤ g.val ∧ g ≠ t)
+    (hK : ∀ j ∈ K, ∃ s : u64 → Bool,
+      (∀ r : Fin 32, s (BitVec.ofNat 64 r.val) = false) ∧
+      s (BitVec.twoPow 64 t.val) = false ∧
+      (∃ ε : Bool, ∀ r : Fin 32,
+        s (BitVec.allOnes 64 ^^^ BitVec.ofNat 64 r.val) = ε) ∧
+      ((∀ w : u64, U w j = s w) ∨
+        ∃ i : Fin 64, ∀ w : u64, U w j = (s w ^^ (obs w).getLsbD i.val)))
+    (isXor : Bool) (f f' : u64 → Bool)
+    (hf : (∃ i : Fin 64, ∀ w : u64, f w = (obs w).getLsbD i.val) ∨
+      (∃ g ∈ Gs, ∀ w : u64, f w = w.getLsbD g.val) ∨
+      (∃ j : Fin D, ∀ w : u64, f w = U w j))
+    (hf' : (∃ i : Fin 64, ∀ w : u64, f' w = (obs w).getLsbD i.val) ∨
+      (∃ g ∈ Gs, ∀ w : u64, f' w = w.getLsbD g.val) ∨
+      (∃ j : Fin D, ∀ w : u64, f' w = U w j))
+    (hobsUse : ((∃ i : Fin 64, ∀ w : u64, f w = (obs w).getLsbD i.val) ∨
+        (∃ g ∈ Gs, ∀ w : u64, f w = w.getLsbD g.val)) ∨
+      ((∃ i : Fin 64, ∀ w : u64, f' w = (obs w).getLsbD i.val) ∨
+        (∃ g ∈ Gs, ∀ w : u64, f' w = w.getLsbD g.val)))
+    (hval : ∀ w : u64, w.getLsbD t.val = boolBin isXor (f w) (f' w)) :
+    ∃ α : Fin D, α ∉ K ∧
+      ((∃ i : Fin 64, ∀ w : u64, U w α = (w.getLsbD t.val ^^ (obs w).getLsbD i.val)) ∨
+       (∃ g ∈ Gs, ∀ w : u64, U w α = (w.getLsbD t.val ^^ w.getLsbD g.val)))
+theorem mixed_gate_semantics {obs : u64 → u64} {rs : List ℕ}
+    {c : Gf2Circuit (64 + digitWidth rs) 64}
+    (G : u64 → Fin rs.prod)
+    (hG : ∀ w : u64, BitVec.ofFnLE (c.eval gf2Interp (inputWires rs (obs w) (G w))) = w)
+    (out : Fin c.size → Fin 64)
+    (hout : ∀ r : Fin c.size, c.outputs (out r) = Cslib.Circuits.Wire.gate r)
+    (r : Fin c.size) (hr : r ∈ G_mix c) :
+    ∃ (isXor : Bool) (f f' : u64 → Bool),
+      (∀ w : u64, w.getLsbD (out r).val = boolBin isXor (f w) (f' w)) ∧
+      ((∃ i : Fin 64, ∀ w : u64, f w = (obs w).getLsbD i.val) ∨
+        (∃ q : Fin c.size, q.val < r.val ∧ ∀ w : u64, f w = w.getLsbD (out q).val) ∨
+        (∃ j : Fin (digitWidth rs), ∀ w : u64, f w = digitBits rs (G w) j)) ∧
+      ((∃ i : Fin 64, ∀ w : u64, f' w = (obs w).getLsbD i.val) ∨
+        (∃ q : Fin c.size, q.val < r.val ∧ ∀ w : u64, f' w = w.getLsbD (out q).val) ∨
+        (∃ j : Fin (digitWidth rs), ∀ w : u64, f' w = digitBits rs (G w) j)) ∧
+      (((∃ i : Fin 64, ∀ w : u64, f w = (obs w).getLsbD i.val) ∨
+          (∃ q : Fin c.size, q.val < r.val ∧ ∀ w : u64, f w = w.getLsbD (out q).val)) ∨
+       ((∃ i : Fin 64, ∀ w : u64, f' w = (obs w).getLsbD i.val) ∨
+          (∃ q : Fin c.size, q.val < r.val ∧ ∀ w : u64, f' w = w.getLsbD (out q).val)))
+theorem obsTable11_cert_triple_and_sep6 : ∀ i p : Fin 64,
+    orMaskList11 (fun _ x => x.getLsbD i.val && x.getLsbD p.val) (fun _ x => x)
+      0 sep6Obs11.toList &&&
+    ~~~(orMaskList11 (fun _ x => x.getLsbD i.val && x.getLsbD p.val) (fun _ x => x)
+      0 obsTable11.toList) = 0#64
+theorem obsTable11_cert_triple_and_xor : ∀ p q : Fin 64, p ≠ q →
+    orMaskList11 (fun _ x => x.getLsbD p.val != x.getLsbD q.val) (fun _ x => x)
+      0 obsTable11.toList = BitVec.allOnes 64
+theorem obsTable11_cert_triple_not_imp_hi : ∀ c d : Fin 64,
+    orMaskList11 (fun r x => x.getLsbD c.val ^^ x.getLsbD d.val ^^ decide (32 ≤ r))
+      (fun _ x => ~~~x) 0 obsTable11.toList = BitVec.allOnes 64
 ```
 
 ## How To Submit

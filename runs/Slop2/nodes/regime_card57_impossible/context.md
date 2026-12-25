@@ -22,7 +22,7 @@ theorem regime_card57_impossible {obs : u64 → u64} {rs : List ℕ}
 ```
 
 > [!IMPORTANT]
-> **Why you were called: a prover just submitted this decomposition.** Nothing has been built on it — the children are held and none of them has run. Retiring it costs one planning pass and nothing else, so be demanding.
+> **Why you were called: this decomposition was approved before, and the branch under it has been re-planning itself since without closing anything — 4.0 planning attempts on its worst child branch, where a healthy branch is 1.** Work already exists below it. Retiring it now orphans that work, so default to `--action=approved` unless the split is actually wrong. Slowness is not wrongness; a hard problem taking a long time is the system working.
 
 ## 3. Parent Plan & Upstream Ancestry
 - **Parent Goal**: `theorem decoration_seed_1_1_3_2pow58_impossible :
@@ -68,6 +68,12 @@ by
 ## 5. Prior Attempt Diagnostics & History
 - **Proof Attempts**: 0
 - **Decomposition Attempts**: 1
+
+> [!WARNING]
+> **Why this node is back on the queue.** Read this before you do anything else:
+```
+Approved: the 5-way disjoint topology split realizes scratch/blueprint.md 1-to-1, the glue sketch exhaustively dispatches and consumes every child, and all five subgoals are well-posed, mathematically sound, balanced, and backed by thorough positive evidence and adversarial checks.
+```
 
 ## 8. Plan of Record
 - `nodes/regime_card57_impossible/scratch/blueprint.md` holds the informal proof this node is being worked against.
@@ -222,7 +228,7 @@ by
 
 | Child | Status | Findings |
 |---|---|---|
-| `regime57_obs4_allMix_impossible` | formal_statement | `nodes/regime57_obs4_allMix_impossible/findings.md` |
+| `regime57_obs4_allMix_impossible` | processing | `nodes/regime57_obs4_allMix_impossible/findings.md` |
 | `regime57_obs5_twoMix_noGuess_impossible` | formal_statement | `nodes/regime57_obs5_twoMix_noGuess_impossible/findings.md` |
 | `regime57_obs5_twoMix_oneGuess_impossible` | formal_statement | `nodes/regime57_obs5_twoMix_oneGuess_impossible/findings.md` |
 | `regime57_obs5_threeMix_gate0Out_impossible` | formal_statement | `nodes/regime57_obs5_threeMix_gate0Out_impossible/findings.md` |
