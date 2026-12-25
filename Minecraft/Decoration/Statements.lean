@@ -31,17 +31,17 @@ public theorem choose_3_of_8_proof (chunkX chunkZ : u64)
   choose_3_of_8 chunkX chunkZ hX hZ hq
 
 -- or maybe we make the machine as simple as possible? still we need an ungodly 18943 gates
-public theorem choose_1_of_2_proof (chunkX chunkZ : u64)
-    (hX : WorldBorder chunkX) (hZ : WorldBorder chunkZ)
-    (hpair : BoundedMSBPairs chunkX chunkZ 48) :
-    DecorationSeedTheorem chunkX chunkZ 18943 (2 ^ 58) := by
-  sorry
+-- public theorem choose_1_of_2_proof (chunkX chunkZ : u64)
+--     (hX : WorldBorder chunkX) (hZ : WorldBorder chunkZ)
+--     (hpair : BoundedMSBPairs chunkX chunkZ 48) :
+--     DecorationSeedTheorem chunkX chunkZ 18943 (2 ^ 58) := by
+--   sorry
 
--- **we must find a whitebox decomposition somehow.**
-example : ¬ DecorationSeedTheorem 1 0 3 (2 ^ 58) := by
-  sorry
+-- -- **we must find a whitebox decomposition somehow.**
+-- example : ¬ DecorationSeedTheorem 1 0 3 (2 ^ 58) := by
+--   sorry
 
-theorem decoration_seed_3_2pow58_impossible (chunkX chunkZ : u64)
-    (hodd : NotEvenChunkCoords chunkX chunkZ) :
-    ¬ DecorationSeedTheorem chunkX chunkZ 3 (2 ^ 58) := by
-  sorry
+-- theorem decoration_seed_3_2pow58_impossible (chunkX chunkZ : u64)
+--     (hodd : NotEvenChunkCoords chunkX chunkZ) :
+--     ¬ DecorationSeedTheorem chunkX chunkZ 3 (2 ^ 58) := by
+--   sorry
