@@ -1,7 +1,8 @@
 import Minecraft.Decoration.Definition
 import Minecraft.Decoration.SeedSpace
-import Minecraft.Computability.Reconstructor
-import Minecraft.Computability.Unranker
+import Minecraft.Computability.CircuitIR
+-- import Batteries.Data.BitVec.Lemmas
+-- import Init.Data.Vector.Lemmas
 
 /-!
 # Proof Plan: `decoration_seed_1_1_3_2pow58_impossible` (`(1, 1)`, `G = 3`)
