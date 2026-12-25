@@ -2,7 +2,7 @@ module
 
 public import Minecraft.Decoration.Definition
 public import Minecraft.Decoration.SeedSpace
-import all Minecraft.Decoration.Choose2of4
+import Minecraft.Decoration.Choose2of4
 
 /-!
 # A 3-of-8 decoder for `decorationSeed`
@@ -18,18 +18,9 @@ The offset sits at world bits `27..29` and again at `57..59`. The copies are 30 
 first `x ^^^ (x >>> 30)` of `mix64` cancels the lower copy, and the top copy stays inside the top
 seven bits. Moving the offset up one bit (to `28..30` and `58..60`) would break this, because bit
 30 of the lower copy lands on bit 0 after the shift and changes the low limb of every product.
-
-Everything that does not depend on the coset shape (the synthesis primitives, the multiplier
-circuits, `synth_matchBitGen`, the `worldOfGen` lemmas, and the bridge
-`decorationSeedTheorem_of_high59` from a 59-bit circuit to a decoder) comes from `Choose2of4`.
 -/
 
 open Cslib.Circuits
-
-/-- Close subset goals between nested `∪`-trees without unfolding set definitions. -/
-local macro "subset_union" : tactic =>
-  `(tactic| (repeat' refine Set.union_subset ?_ ?_
-             all_goals (intro _ hf; simp only [Set.mem_union, hf, true_or, or_true])))
 
 /-! ## 1. The seven tested members -/
 
@@ -694,7 +685,6 @@ theorem cosetRep8_getLsbD (c : BitVec 56) {i : ℕ} (hi : i < 59) :
       all_goals simp +decide
     · simp [h22, h25, show i - 25 < 34 by omega, show 22 + (i - 25) = i - 3 by omega]
 
-/-- Bit `i` of the coset offset: `δ` at `22..24` and again at `52..54`, zero elsewhere. -/
 theorem v0Target8_getLsbD (δ : BitVec 3) {i : ℕ} (hi : i < 59) :
     (v0Target8 δ).getLsbD i =
       if 22 ≤ i ∧ i < 25 then δ.getLsbD (i - 22)
@@ -710,7 +700,6 @@ theorem v0Target8_getLsbD (δ : BitVec 3) {i : ℕ} (hi : i < 59) :
         · simp [h25, h52, h55, show 52 ≤ i by omega]
         · simp [h25, h55]
 
-/-- `v0World8 δ` is `v0Target8 δ` moved up to world bits. -/
 theorem v0World8_eq_shiftLeft (δ : BitVec 3) : v0World8 δ = (v0Target8 δ).setWidth 64 <<< 5 := by
   revert δ
   decide
@@ -755,22 +744,16 @@ theorem consistent_candidate8_eq (X Z o : u64) (c : BitVec 56) (δ : BitVec 3) :
   rw [decorationSeed_worldOfGen_beq]
   simp only [xSetSeed, hx]
 
-/--
-No four worlds of one 8-member coset give the same `decorationSeed`. The list holds the eight
-masks `v0World8 δ`. For a fixed chunk this is a statement about `2 ^ 64` worlds that the circuit
-cannot check. Heuristically, each of the seven nonzero masks collides with probability about
-`2 ^ -59`, so four colliding members are very unlikely.
--/
+/-- No four worlds of one 8-member coset give the same `decorationSeed`. The list holds the eight
+masks `v0World8 δ`. -/
 @[expose] public def NoQuadruple (X Z : u64) : Prop :=
   ∀ w : u64,
     (([0, 0x0200000008000000, 0x0400000010000000, 0x0600000018000000, 0x0800000020000000,
         0x0a00000028000000, 0x0c00000030000000, 0x0e00000038000000] : List u64).filter
       fun m => decorationSeed (w ^^^ m) X Z == decorationSeed w X Z).length ≤ 3
 
-/-- All eight coset offsets, with the representative's offset `0` first. -/
 def cosetOffsets : List (BitVec 3) := [0, 1, 2, 3, 4, 5, 6, 7]
 
-/-- The seven offsets the circuit tests. -/
 def testedOffsets : List (BitVec 3) := [1, 2, 3, 4, 5, 6, 7]
 
 theorem mem_testedOffsets_iff (δ : BitVec 3) : δ ∈ testedOffsets ↔ δ ≠ 0 := by
@@ -1322,7 +1305,7 @@ theorem synth_threeOfEightGen (X Z : u64) (hX : WorldBorder X) (hZ : WorldBorder
   exact Set.subset_union_right
 
 -- Exact: 123513 + 2 = 123515
-public theorem decorationSeedTheorem_threeOfEight (chunkX chunkZ : u64)
+public theorem choose_3_of_8 (chunkX chunkZ : u64)
     (hX : WorldBorder chunkX) (hZ : WorldBorder chunkZ) (hq : NoQuadruple chunkX chunkZ) :
     DecorationSeedTheorem chunkX chunkZ 123515 (3 * 2 ^ 56) := by
   obtain ⟨d, hd, hsize⟩ := Synthesis.exists_circuit_outputs

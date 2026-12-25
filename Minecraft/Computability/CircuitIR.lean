@@ -13,7 +13,7 @@ public theorem toNat_ofFnLE_eq {n d : Nat} (f : Fin n → Bool) (hf : ∀ i, f i
       Bool.true_and]
   rw [hb, BitVec.toNat_ofNat, Nat.mod_eq_of_lt hd]
 
-theorem getLsbD_or_twoPow {n : Nat} (m : BitVec n) (r : Fin n) (j : Nat) :
+public theorem getLsbD_or_twoPow {n : Nat} (m : BitVec n) (r : Fin n) (j : Nat) :
     (m ||| BitVec.twoPow n r.val).getLsbD j = (m.getLsbD j || decide (r.val = j)) := by
   simp [BitVec.getLsbD_or, BitVec.getLsbD_twoPow, r.isLt]
 
@@ -133,7 +133,7 @@ public structure Circuit (nRows : Nat) where
   steps   : List (CircuitStep nRows)
 deriving Repr
 
-def loadBitsGo {α : Type} (getBit : Nat → α) :
+@[expose] public def loadBitsGo {α : Type} (getBit : Nat → α) :
     List (Fin nRows) → Nat → Vector α nRows → Vector α nRows
   | [], _, st => st
   | r :: rs, i, st => loadBitsGo getBit rs (i + 1) (st.set r.val (getBit i) r.isLt)
@@ -146,7 +146,7 @@ def loadBitsGo {α : Type} (getBit : Nat → α) :
   | .carry2 _ x y => [x, y]
   | .carry3 _ x y cin => [x, y, cin]
 
-def CircuitStep.value (get : Fin nRows → Bool) :
+@[expose] public def CircuitStep.value (get : Fin nRows → Bool) :
     CircuitStep nRows → Bool
   | .xor _ srcs => srcs.foldl (fun acc r => Bool.xor acc (get r)) false
   | .carry2 _ x y => get x && get y
@@ -158,11 +158,11 @@ def CircuitStep.value (get : Fin nRows → Bool) :
   | .carry2 dst x y     => hasCarry sys.carries (.carry2 dst x y)
   | .carry3 dst x y cin => hasCarry sys.carries (.carry3 dst x y cin)
 
-def evalStep (st : Vector Bool nRows)
+@[expose] public def evalStep (st : Vector Bool nRows)
     (s : CircuitStep nRows) : Vector Bool nRows :=
   st.set s.dst.val (s.value fun r => st[r]) s.dst.isLt
 
-def Circuit.evalState
+@[expose] public def Circuit.evalState
     (sys : ArxGf2System nRows nCols) (c : Circuit nRows)
     (obsBit : Nat → Bool) (guessBit : Nat → Bool) : Vector Bool nRows :=
   let st0 := Vector.replicate nRows false
@@ -174,7 +174,7 @@ public def packTrace (trace : Fin nRows → Bool)
     (rs : List (Fin nRows)) : BitVec rs.length :=
   BitVec.ofFnLE fun i => trace rs[i]
 
-public def Circuit.evalBool
+@[expose] public def Circuit.evalBool
     (sys : ArxGf2System nRows nCols) (c : Circuit nRows)
     (obs : BitVec sys.obs.length) (g : BitVec c.guesses.length) :
     BitVec sys.targets.length :=

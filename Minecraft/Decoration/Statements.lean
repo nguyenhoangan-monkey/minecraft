@@ -23,13 +23,13 @@ public theorem choose_2_of_4_proof (chunkX chunkZ : u64)
     (hX : WorldBorder chunkX) (hZ : WorldBorder chunkZ)
     (htri : NotEvenChunkCoords chunkX chunkZ → NoTriple chunkX chunkZ) :
     DecorationSeedTheorem chunkX chunkZ 58936 (2 ^ 58) :=
-  decorationSeedTheorem_oddChunk chunkX chunkZ hX hZ htri
+  choose_2_of_4 chunkX chunkZ hX hZ htri
 
 -- and more than twice number of gates above for reducing it to 3/8
 public theorem choose_3_of_8_proof (chunkX chunkZ : u64)
     (hX : WorldBorder chunkX) (hZ : WorldBorder chunkZ) (hq : NoQuadruple chunkX chunkZ) :
     DecorationSeedTheorem chunkX chunkZ 123515 (3 * 2 ^ 56) :=
-  decorationSeedTheorem_threeOfEight chunkX chunkZ hX hZ hq
+  choose_3_of_8 chunkX chunkZ hX hZ hq
 
 -- or maybe we make the machine as simple as possible? still we need an ungodly 18943 gates
 public theorem choose_1_of_2_proof (chunkX chunkZ : u64)

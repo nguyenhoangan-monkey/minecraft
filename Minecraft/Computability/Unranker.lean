@@ -271,6 +271,41 @@ theorem LUTCircuit.exists_gf2 {n m : Nat} (c : LUTCircuit n m) :
       d.size ≤ c.program.cost affineLUTCost :=
   c.exists_simulationWithCost affineLUTCost gf2_simulatesWithCost
 
+/-- Each GF(2) gate is an affine-LUT gate of cost 1. -/
+def gf2ToLUTProgram {n : ℕ} : {g : ℕ} → Program gf2Sig n g → Program affineLUTSig n g
+  | _, .empty => .empty
+  | _, .gate p ⟨op, wires⟩ => .gate (gf2ToLUTProgram p) ⟨AffineLUTOp.gate op, wires⟩
+
+/-- Conversely to `LUTCircuit.exists_gf2`, a GF(2) circuit is an affine-LUT circuit of the same
+cost, so the cheapest affine-LUT circuit for a function costs exactly as much as the smallest GF(2)
+circuit. -/
+public theorem gf2Circuit_to_lutCircuit {n m : ℕ} (d : Gf2Circuit n m) :
+    ∃ c : LUTCircuit n m, c.eval affineLUTInterp = d.eval gf2Interp ∧
+      c.program.cost affineLUTCost ≤ d.size := by
+  have heval : ∀ {g : ℕ} (p : Program gf2Sig n g) (x : Fin n → Bool),
+      (gf2ToLUTProgram p).eval affineLUTInterp x = p.eval gf2Interp x := by
+    intro g p x
+    induction p with
+    | empty => rfl
+    | gate p line ih =>
+      obtain ⟨op, wires⟩ := line
+      simp only [gf2ToLUTProgram]
+      rw [Program.eval.eq_2, Program.eval.eq_2, ih]
+      rfl
+  have hcost : ∀ {g : ℕ} (p : Program gf2Sig n g),
+      (gf2ToLUTProgram p).cost affineLUTCost = g := by
+    intro g p
+    induction p with
+    | empty => rfl
+    | gate p line ih =>
+      obtain ⟨op, wires⟩ := line
+      simp only [gf2ToLUTProgram]
+      rw [Program.cost_gate, ih]
+      rfl
+  refine ⟨⟨gf2ToLUTProgram d.program, d.outputs⟩, ?_, (hcost d.program).le⟩
+  funext x
+  simp only [Cslib.Circuits.Circuit.eval, Program.trace, heval]
+
 
 section
 variable {m : Nat}

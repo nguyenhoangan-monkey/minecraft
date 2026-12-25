@@ -61,7 +61,7 @@ public theorem Reg.idx_lt (r : Reg) : r.idx < 12 := by cases r <;> decide
 @[expose] public def Reg.wire (r : Reg) (i : Fin 64) : Fin 768 :=
   ⟨r.idx * 64 + i.val, by have := r.idx_lt; have := i.isLt; omega⟩
 
-public def carry (x y : BitVec 64) : BitVec 64 := (x &&& y) ||| ((x ^^^ y) &&& ~~~(x + y))
+def carry (x y : BitVec 64) : BitVec 64 := (x &&& y) ||| ((x ^^^ y) &&& ~~~(x + y))
 
 public def reg (lo hi : BitVec 64) (r : Reg) : BitVec 64 :=
   let t := lo ^^^ hi
