@@ -2,6 +2,7 @@ import Minecraft.Decoration.Definition
 import Minecraft.Decoration.SeedSpace
 import Minecraft.Computability.Reconstructor
 import Minecraft.Computability.Unranker
+import Minecraft.Computability.CircuitIR
 
 /-!
 # Proof Plan: `decoration_seed_3_2pow58_impossible_uniform`

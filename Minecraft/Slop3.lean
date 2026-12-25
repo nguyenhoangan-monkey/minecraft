@@ -1,7 +1,5 @@
 import Minecraft.Decoration.Definition
 import Minecraft.Decoration.SeedSpace
-import Minecraft.Computability.Reconstructor
-import Minecraft.Computability.Unranker
 
 /-!
 # Proof Plan: `decoration_seed_no_single_bit_match` (Stepping Stone 2)
