@@ -1,0 +1,22 @@
+{
+  "phase": "local",
+  "node_id": "decoration_seed_3_2pow58_impossible",
+  "target_name": "decoration_seed_3_2pow58_impossible",
+  "is_valid": true,
+  "used_axioms": [
+    "concreteUFast_to_gf2Fast",
+    "decorationSeed_empirical_props",
+    "digitBits_allOnes_forcing",
+    "digitBits_pow_two_bijective",
+    "mixed_regime_card57_impossible",
+    "mixed_regime_card58_impossible",
+    "obsOnly_gate_bounds",
+    "propext",
+    "Classical.choice",
+    "Quot.sound"
+  ],
+  "error_message": null,
+  "info_messages": "[INFORMATION] Line 280 ('#print axioms decoration_seed_3_2pow58_impossible'): 'decoration_seed_3_2pow58_impossible' depends on axioms: [concreteUFast_to_gf2Fast,\n decorationSeed_empirical_props,\n digitBits_allOnes_forcing,\n digitBits_pow_two_bijective,\n mixed_regime_card57_impossible,\n mixed_regime_card58_impossible,\n obsOnly_gate_bounds,\n propext,\n Classical.choice,\n Quot.sound]",
+  "code_line_count": 278,
+  "sorry_occurrences": 0
+}

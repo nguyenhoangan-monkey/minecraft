@@ -766,7 +766,7 @@ public theorem circuitDecoder_bitVec_iff {Obs : Type} {wObs k G N : Nat} [RawBit
 section
 variable {Obs : Type} {w : Nat} [RawBits Obs w]
 
-theorem concreteUFast_gf2Fast {maxGates N k : Nat} {f : Obs → Fin N → BitVec k} :
+public theorem concreteUFast_gf2Fast {maxGates N k : Nat} {f : Obs → Fin N → BitVec k} :
     ConcreteUFast Obs maxGates N k f → Gf2Fast Obs maxGates N k f := by
   rintro ⟨rs, h, spec, hcost, hf⟩
   obtain ⟨d, hd, hsize⟩ := spec.circuit.exists_gf2
