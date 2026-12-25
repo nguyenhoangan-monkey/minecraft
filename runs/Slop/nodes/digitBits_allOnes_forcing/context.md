@@ -1,6 +1,6 @@
 # Mathematical Context Briefing for Subgoal: `digitBits_allOnes_forcing`
 
-You are the **lemma_informal_prover** and this node is in phase **`informal`**.
+You are the **lemma_proof_worker** and this node is in phase **`formal`**.
 
 ## 1. Global Problem Specification
 ```lean
@@ -19,6 +19,11 @@ theorem digitBits_allOnes_forcing (rs : List ℕ) (M : ℕ) (J : Finset (Fin (di
       ∀ g : Fin rs.prod, (∀ j ∈ J, digitBits rs g j = true) →
         ∀ e : Fin (digitWidth rs), e ∉ J → digitBits rs g e = false
 ```
+
+> [!CAUTION]
+> **Two hard rejections to avoid — both cost a full verification round trip:**
+> 1. **The signature is immutable.** Your `-- [START_PROOF]` block MUST begin with the exact declaration above, character for character, followed by `:=`. Do not rename it, reorder binders, or restyle the spacing (`(n : Nat)` and `(n: Nat)` are NOT interchangeable here).
+> 2. **Only these axioms are permitted:** `Classical.choice`, `Quot.sound`, `propext`. Tactics that discharge a goal by trusting the compiler instead of the kernel — `native_decide` above all — introduce other axioms and are rejected, even though they compile. So is any `axiom` you declare yourself, and any leftover `sorry`.
 
 ## 3. Parent Plan & Upstream Ancestry
 - **Parent Goal**: `theorem decoration_seed_3_2pow58_impossible :
@@ -153,49 +158,68 @@ by
       hsize3 hinv hinj hobsSet hguessCard hmixCard hGmix hGconst hGobs hGguess hforce
 ```
 
+## 4. Dynamic Peer Discovery & Role Guidelines
+> [!IMPORTANT]
+> **Follow the Plan of Record.** Section 8 points at the informal proof this node was planned around. Formalize that; if it is wrong, say so with `--action=replan` rather than quietly proving something else.
+> **Prove directly, or decompose in the same file.** Leave `-- [START_SUBGOALS]` empty to prove the target outright. To decompose, declare intermediate subgoals there ending in `:= sorry` and link them in `-- [START_PROOF]` with no `sorry` in the glue. Before you do, write the split down in `scratch/blueprint.md` — peers and your parent read it there. Strictly avoid local helper lemma suites in `-- [START_DEFINITIONS]`.
+> **DO NOT Blindly Copy Peer Implementations**: Sibling subgoals often have different mathematical properties. Do NOT copy peer tactic scripts or case structures.
+
+**Filesystem Peeking & Workspace Isolation**:
+- You own `nodes/digitBits_allOnes_forcing/` (write exclusively to your folder).
+- **Scratch Directory**: `nodes/digitBits_allOnes_forcing/scratch/` (Save all temporary tests, draft scripts, and verifier inputs here).
+> [!CAUTION]
+> **STRICT LOCAL SCRATCH RULE**: NEVER write files to global `/tmp/` or `/var/tmp/`. All intermediate and trial scripts MUST stay in your assigned `scratch/` folder.
+
+- You may inspect peer directories for status awareness (read-only):
+  - Peer blueprint: `nodes/<peer_id>/scratch/blueprint.md`
+  - Peer findings: `nodes/<peer_id>/findings.md`
+  - Peer failure report: `nodes/<peer_id>/failure_report.md` (only exists where the verifier rejected a submission)
+  - Peer compiler logs: `nodes/<peer_id>/logs/`
+
 ## 5. Prior Attempt Diagnostics & History
 - **Proof Attempts**: 0
 - **Decomposition Attempts**: 0
+
+> [!WARNING]
+> **Why this node is back on the queue.** Read this before you do anything else:
+```
+Blueprint proves the goal without hsurj/hpos via the invariant 2^s <= rs.prod (strict when some bit is 0), s = number of 1-bits of digitBits rs g; children: s1 two_pow_card_testBit_le (popcount induction on c), s3 digit_two_pow_card_testBit_bound (s1 + Nat.lt_clog_iff_pow_lt), s4 digitBits_support_bound [CRUX] (induction on rs with Fin.sum_univ_add count split), and s5 assembles by cases on s >= M+2 vs s = M+1 < W. All steps brute-force verified (0 violations).
+```
 
 ## 7. Established Findings
 - **Your own**: `nodes/digitBits_allOnes_forcing/findings.md` — every fact established or refuted on this node so far. Read it before you start; append to it as you learn things. It is the only thing that survives to the next attempt.
 - **Others'**: `nodes/<other_id>/findings.md`, same format. Read freely; write to no directory but your own.
 
 ## 8. Plan of Record
-- Write your plan to `nodes/digitBits_allOnes_forcing/scratch/blueprint.md`. Everything downstream of you reads it there, and nothing else you produce is kept.
-
-## 9. Subtree Ledger
-
-*No live decomposition.*
+- `nodes/digitBits_allOnes_forcing/scratch/blueprint.md` holds the informal proof this node is being worked against.
 
 ## 10. Reusable Proved Lemmas
 
-*Nothing proved elsewhere is in scope for this node yet.*
+Already proved and callable as black-box signatures. Use them rather than re-proving or re-deriving:
+
+```lean
+theorem concreteUFast_to_gf2Fast (maxGates N k : ℕ) (f : u64 → Fin N → BitVec k) :
+    ConcreteUFast u64 maxGates N k f → Gf2Fast u64 maxGates N k f
+theorem digitBits_pow_two_bijective (rs : List ℕ) (M : ℕ) (h : rs.prod = 2 ^ M) :
+    digitWidth rs = M ∧ Function.Bijective (digitBits rs)
+```
 
 ## How To Submit
 
 Exactly one of these ends your turn. Every path below is absolute, so it does not matter what directory you run from. Anything else you do here is not recorded.
 
-**`--action=planned`** — You have written a complete, rigorous plan to `scratch/blueprint.md` — every case discharged, nothing hand-waved. The node moves to formalization and a prover works from that file.
+**`--action=submit`** — Hand over `proof_scaffold.lean`. Leave `-- [START_SUBGOALS]` empty to prove the target outright; put subgoals there, each ending `:= sorry`, to split it instead. You do not say which of the two you did — the file does.
 
 ```
-timeout 900s state_manager_bin --root_dir=/Users/nguyenhoangan/Documents/GitHub/minecraft/runs/Slop --action=planned --node_id=digitBits_allOnes_forcing --reason="<one or two full sentences>"
+timeout 900s state_manager_bin --root_dir=/Users/nguyenhoangan/Documents/GitHub/minecraft/runs/Slop --action=submit --node_id=digitBits_allOnes_forcing --code_file=/Users/nguyenhoangan/Documents/GitHub/minecraft/runs/Slop/nodes/digitBits_allOnes_forcing/proof_scaffold.lean
 ```
 
-No file is read, so the reason is the only thing the next agent inherits. A one-word reason is treated as no reason and the command is refused.
+Fill in `proof_scaffold.lean` first. You do not say what it turned out to be -- the file and the Lean kernel decide that.
 
-**`--action=refute`** — You have concrete evidence the target is FALSE — a specific witness, not a suspicion. Name the witness in `--reason`. The node moves to disproof, where the next agent must derive `False` from the target taken as an axiom.
-
-```
-timeout 900s state_manager_bin --root_dir=/Users/nguyenhoangan/Documents/GitHub/minecraft/runs/Slop --action=refute --node_id=digitBits_allOnes_forcing --reason="<one or two full sentences>"
-```
-
-No file is read, so the reason is the only thing the next agent inherits. A one-word reason is treated as no reason and the command is refused.
-
-**`--action=failed`** — The route you planned is closed: you established that this particular approach cannot reach the target. This does NOT kill the node and it is NOT a verdict on the target — the target may well still be true, and saying so is the point. The node comes straight back to planning with your reason attached, so `--reason` must say what you ruled out and what it leaves open, in enough detail that the next planner does not walk the same route. Nothing you can do ends a node except `refute`, which needs a witness and a kernel-checked derivation of `False`.
+**`--action=replan`** — You cannot get there from the plan of record: it is wrong, or unprovable as written, or the statement itself is defective. The node goes back to planning with your reason attached, so name the offending step or the missing hypothesis. If you believe the target is actually FALSE, say that here too — the planner routes it to disproof.
 
 ```
-timeout 900s state_manager_bin --root_dir=/Users/nguyenhoangan/Documents/GitHub/minecraft/runs/Slop --action=failed --node_id=digitBits_allOnes_forcing --reason="<one or two full sentences>"
+timeout 900s state_manager_bin --root_dir=/Users/nguyenhoangan/Documents/GitHub/minecraft/runs/Slop --action=replan --node_id=digitBits_allOnes_forcing --reason="<one or two full sentences>"
 ```
 
 No file is read, so the reason is the only thing the next agent inherits. A one-word reason is treated as no reason and the command is refused.

@@ -7,9 +7,9 @@ digraph ProofGraph {
   "decoration_seed_3_2pow58_impossible" -> "obsOnly_gate_bounds" [color="black"];
   "decoration_seed_3_2pow58_impossible" -> "mixed_regime_card58_impossible" [color="black"];
   "decoration_seed_3_2pow58_impossible" -> "mixed_regime_card57_impossible" [color="black"];
-  "concreteUFast_to_gf2Fast" [label="concreteUFast_to_gf2Fast\nleft the machine\n(h: 5.0, P: 0.70)", style="filled", fillcolor="#FFFFFF", fontcolor="black"];
-  "digitBits_pow_two_bijective" [label="digitBits_pow_two_bijective\nleft the machine\n(h: 5.0, P: 0.70)", style="filled", fillcolor="#FFFFFF", fontcolor="black"];
-  "digitBits_allOnes_forcing" [label="digitBits_allOnes_forcing\nleft the machine\n(h: 5.0, P: 0.70)", style="filled", fillcolor="#FFFFFF", fontcolor="black"];
+  "concreteUFast_to_gf2Fast" [label="concreteUFast_to_gf2Fast\nPROVED\n(h: 5.0, P: 0.70)", style="filled", fillcolor="#4CAF50", fontcolor="black"];
+  "digitBits_pow_two_bijective" [label="digitBits_pow_two_bijective\nPROVED\n(h: 5.0, P: 0.70)", style="filled", fillcolor="#4CAF50", fontcolor="black"];
+  "digitBits_allOnes_forcing" [label="digitBits_allOnes_forcing\nPROVED\n(h: 5.0, P: 0.70)", style="filled", fillcolor="#4CAF50", fontcolor="black"];
   "decorationSeed_empirical_props" [label="decorationSeed_empirical_props\nleft the machine\n(h: 5.0, P: 0.70)", style="filled", fillcolor="#FFFFFF", fontcolor="black"];
   "obsOnly_gate_bounds" [label="obsOnly_gate_bounds\nleft the machine\n(h: 5.0, P: 0.70)", style="filled", fillcolor="#FFFFFF", fontcolor="black"];
   "mixed_regime_card58_impossible" [label="mixed_regime_card58_impossible\nleft the machine\n(h: 5.0, P: 0.70)", style="filled", fillcolor="#FFFFFF", fontcolor="black"];

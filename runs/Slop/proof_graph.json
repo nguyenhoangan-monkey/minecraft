@@ -91,47 +91,16 @@
         "statement": "(maxGates N k : ℕ) (f : u64 → Fin N → BitVec k) :\n    ConcreteUFast u64 maxGates N k f → Gf2Fast u64 maxGates N k f"
       },
       "informal_proof": null,
-      "formal_theorem": null,
-      "formal_sketch": null,
-      "definitions": "",
-      "and_nodes": [],
-      "reverse_dependency_ids": [
-        "decoration_seed_3_2pow58_impossible"
-      ],
-      "search_metadata": {
-        "processing": true,
-        "dispatch_count": 2,
-        "informal_dispatches": 2,
-        "claim_timestamp": 1798194986.834802
-      }
-    },
-    "digitBits_pow_two_bijective": {
-      "id": "digitBits_pow_two_bijective",
-      "informal_problem": {
-        "statement": "(rs : List ℕ) (M : ℕ) (h : rs.prod = 2 ^ M) :\n    digitWidth rs = M ∧ Function.Bijective (digitBits rs)"
+      "formal_theorem": {
+        "signature": {
+          "name": "concreteUFast_to_gf2Fast",
+          "statement": "(maxGates N k : ℕ) (f : u64 → Fin N → BitVec k) :\n    ConcreteUFast u64 maxGates N k f → Gf2Fast u64 maxGates N k f"
+        },
+        "proof": {
+          "tactics": "by\n  intro h\n  exact concreteUFast_gf2Fast h"
+        },
+        "environment": null
       },
-      "informal_proof": null,
-      "formal_theorem": null,
-      "formal_sketch": null,
-      "definitions": "",
-      "and_nodes": [],
-      "reverse_dependency_ids": [
-        "decoration_seed_3_2pow58_impossible"
-      ],
-      "search_metadata": {
-        "processing": true,
-        "dispatch_count": 2,
-        "informal_dispatches": 2,
-        "claim_timestamp": 1798194995.712357
-      }
-    },
-    "digitBits_allOnes_forcing": {
-      "id": "digitBits_allOnes_forcing",
-      "informal_problem": {
-        "statement": "(rs : List ℕ) (M : ℕ) (J : Finset (Fin (digitWidth rs)))\n    (hpos : 0 < rs.prod) (hle : rs.prod ≤ 2 ^ (M + 1)) (hcard : J.card = M)\n    (hsurj : Function.Surjective (fun g : Fin rs.prod => fun j : J => digitBits rs g j.val)) :\n    digitWidth rs ≤ M + 1 ∨\n      ∀ g : Fin rs.prod, (∀ j ∈ J, digitBits rs g j = true) →\n        ∀ e : Fin (digitWidth rs), e ∉ J → digitBits rs g e = false"
-      },
-      "informal_proof": null,
-      "formal_theorem": null,
       "formal_sketch": null,
       "definitions": "",
       "and_nodes": [],
@@ -140,8 +109,85 @@
       ],
       "search_metadata": {
         "processing": false,
-        "dispatch_count": 1,
-        "informal_dispatches": 1
+        "dispatch_count": 3,
+        "informal_dispatches": 2,
+        "phase": null,
+        "last_action": "proved",
+        "revision": 2,
+        "last_error": "",
+        "proof_attempts": 1,
+        "decomposition_failed": false,
+        "infra_failures": 0
+      }
+    },
+    "digitBits_pow_two_bijective": {
+      "id": "digitBits_pow_two_bijective",
+      "informal_problem": {
+        "statement": "(rs : List ℕ) (M : ℕ) (h : rs.prod = 2 ^ M) :\n    digitWidth rs = M ∧ Function.Bijective (digitBits rs)"
+      },
+      "informal_proof": null,
+      "formal_theorem": {
+        "signature": {
+          "name": "digitBits_pow_two_bijective",
+          "statement": "(rs : List ℕ) (M : ℕ) (h : rs.prod = 2 ^ M) :\n    digitWidth rs = M ∧ Function.Bijective (digitBits rs)"
+        },
+        "proof": {
+          "tactics": "by\n  induction rs generalizing M with\n  | nil =>\n    have h1 : (2 : ℕ) ^ M = 1 := by simpa using h.symm\n    have hM : M = 0 := by\n      rcases Nat.pow_eq_one.mp h1 with h2 | h2\n      · omega\n      · exact h2\n    subst hM\n    refine ⟨rfl, ?_⟩\n    rw [Fintype.bijective_iff_injective_and_card]\n    refine ⟨?_, ?_⟩\n    · intro g g' _\n      have hg := g.isLt\n      have hg' := g'.isLt\n      simp only [List.prod_nil] at hg hg'\n      exact Fin.ext (by omega)\n    · rw [Fintype.card_eq_nat_card, Fintype.card_eq_nat_card]\n      simp [digitWidth]\n  | cons r rs ih =>\n    have hprod : r * rs.prod = 2 ^ M := by simpa [List.prod_cons] using h\n    \n    obtain ⟨a, -, hr⟩ := (Nat.dvd_prime_pow Nat.prime_two).1 (Dvd.intro _ hprod)\n    obtain ⟨b, -, hP⟩ := (Nat.dvd_prime_pow Nat.prime_two).1 (Dvd.intro_left _ hprod)\n    have hab : a + b = M := by\n      apply Nat.pow_right_injective (le_refl 2)\n      simp only [pow_add, ← hr, ← hP, hprod]\n    obtain ⟨hw, hbij⟩ := ih b hP\n    subst hr\n    have hclog : Nat.clog 2 (2 ^ a) = a := Nat.clog_pow 2 a (by norm_num)\n    have hPpos : 0 < rs.prod := by rw [hP]; positivity\n    have hwidth : digitWidth (2 ^ a :: rs) = M := by\n      show Nat.clog 2 (2 ^ a) + digitWidth rs = M\n      rw [hclog, hw, hab]\n    refine ⟨hwidth, ?_⟩\n    rw [Fintype.bijective_iff_injective_and_card]\n    refine ⟨?_, ?_⟩\n    · intro g g' heq\n      \n      have htail : digitBits rs g.modNat = digitBits rs g'.modNat := by\n        funext j\n        have := congrFun heq (Fin.natAdd (Nat.clog 2 (2 ^ a)) j)\n        rwa [digitBits_cons_natAdd, digitBits_cons_natAdd] at this\n      have hmod : g.val % rs.prod = g'.val % rs.prod :=\n        congrArg Fin.val (hbij.1 htail)\n      \n      have hhead : ∀ i < a, (g.val / rs.prod).testBit i = (g'.val / rs.prod).testBit i := by\n        intro i hi\n        have hi' : i < Nat.clog 2 (2 ^ a) := by rw [hclog]; exact hi\n        have := congrFun heq (Fin.castAdd (digitWidth rs) ⟨i, hi'⟩)\n        rwa [digitBits_cons_castAdd, digitBits_cons_castAdd] at this\n      \n      have hlt : ∀ x : Fin (2 ^ a :: rs).prod, x.val / rs.prod < 2 ^ a := by\n        intro x\n        have hx : x.val < 2 ^ a * rs.prod := by simpa [List.prod_cons] using x.isLt\n        exact (Nat.div_lt_iff_lt_mul hPpos).2 hx\n      have hdiv : g.val / rs.prod = g'.val / rs.prod := by\n        apply Nat.eq_of_testBit_eq\n        intro i\n        by_cases hi : i < a\n        · exact hhead i hi\n        · have hpow : 2 ^ a ≤ 2 ^ i := Nat.pow_le_pow_right (by norm_num) (by omega)\n          rw [Nat.testBit_lt_two_pow (lt_of_lt_of_le (hlt g) hpow),\n            Nat.testBit_lt_two_pow (lt_of_lt_of_le (hlt g') hpow)]\n      apply Fin.ext\n      rw [← Nat.div_add_mod g.val rs.prod, ← Nat.div_add_mod g'.val rs.prod, hdiv, hmod]\n    · rw [Fintype.card_fin, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, hwidth]\n      exact h"
+        },
+        "environment": null
+      },
+      "formal_sketch": null,
+      "definitions": "",
+      "and_nodes": [],
+      "reverse_dependency_ids": [
+        "decoration_seed_3_2pow58_impossible"
+      ],
+      "search_metadata": {
+        "processing": false,
+        "dispatch_count": 3,
+        "informal_dispatches": 2,
+        "phase": null,
+        "last_action": "proved",
+        "revision": 2,
+        "last_error": "",
+        "proof_attempts": 1,
+        "decomposition_failed": false,
+        "infra_failures": 0
+      }
+    },
+    "digitBits_allOnes_forcing": {
+      "id": "digitBits_allOnes_forcing",
+      "informal_problem": {
+        "statement": "(rs : List ℕ) (M : ℕ) (J : Finset (Fin (digitWidth rs)))\n    (hpos : 0 < rs.prod) (hle : rs.prod ≤ 2 ^ (M + 1)) (hcard : J.card = M)\n    (hsurj : Function.Surjective (fun g : Fin rs.prod => fun j : J => digitBits rs g j.val)) :\n    digitWidth rs ≤ M + 1 ∨\n      ∀ g : Fin rs.prod, (∀ j ∈ J, digitBits rs g j = true) →\n        ∀ e : Fin (digitWidth rs), e ∉ J → digitBits rs g e = false"
+      },
+      "informal_proof": null,
+      "formal_theorem": {
+        "signature": {
+          "name": "digitBits_allOnes_forcing",
+          "statement": "(rs : List ℕ) (M : ℕ) (J : Finset (Fin (digitWidth rs)))\n    (hpos : 0 < rs.prod) (hle : rs.prod ≤ 2 ^ (M + 1)) (hcard : J.card = M)\n    (hsurj : Function.Surjective (fun g : Fin rs.prod => fun j : J => digitBits rs g j.val)) :\n    digitWidth rs ≤ M + 1 ∨\n      ∀ g : Fin rs.prod, (∀ j ∈ J, digitBits rs g j = true) →\n        ∀ e : Fin (digitWidth rs), e ∉ J → digitBits rs g e = false"
+        },
+        "proof": {
+          "tactics": "by\n  \n  have s1 : ∀ c d : ℕ,\n      2 ^ (Finset.univ.filter (fun i : Fin c => d.testBit i.val = true)).card ≤ d % 2 ^ c + 1 := by\n    intro c d\n    induction c with\n    | zero => simp\n    | succ c ih =>\n      have hsplit :\n          (Finset.univ.filter (fun i : Fin (c + 1) => d.testBit i.val = true)).card =\n            (Finset.univ.filter (fun i : Fin c => d.testBit i.val = true)).card +\n              (if d.testBit c = true then 1 else 0) := by\n        rw [Finset.card_filter, Finset.card_filter, Fin.sum_univ_castSucc]\n        simp\n      have hk : (Finset.univ.filter (fun i : Fin c => d.testBit i.val = true)).card ≤ c := by\n        simpa using Finset.card_le_univ (Finset.univ.filter (fun i : Fin c => d.testBit i.val = true))\n      have hpow : 2 ^ (Finset.univ.filter (fun i : Fin c => d.testBit i.val = true)).card ≤ 2 ^ c :=\n        Nat.pow_le_pow_right (by norm_num) hk\n      have hmod : d % 2 ^ (c + 1) = d % 2 ^ c + 2 ^ c * (d / 2 ^ c % 2) := Nat.mod_pow_succ\n      have hbit : d.testBit c = decide (d / 2 ^ c % 2 = 1) := Nat.testBit_eq_decide_div_mod_eq\n      rw [hsplit, hmod]\n      rcases Nat.mod_two_eq_zero_or_one (d / 2 ^ c) with h | h\n      · rw [hbit, h]\n        simpa using ih\n      · rw [hbit, h]\n        simp only [decide_true, ite_true, mul_one, pow_succ]\n        omega\n  \n  have s3 : ∀ r d : ℕ, d < r →\n      2 ^ (Finset.univ.filter (fun i : Fin (Nat.clog 2 r) => d.testBit i.val = true)).card ≤ r ∧\n      ((Finset.univ.filter (fun i : Fin (Nat.clog 2 r) => d.testBit i.val = true)).card\n          < Nat.clog 2 r →\n        2 ^ (Finset.univ.filter (fun i : Fin (Nat.clog 2 r) => d.testBit i.val = true)).card < r) := by\n    intro r d hd\n    refine ⟨?_, fun hk => (Nat.lt_clog_iff_pow_lt (by norm_num : 1 < 2)).mp hk⟩\n    have h1 := s1 (Nat.clog 2 r) d\n    have h2 : d % 2 ^ (Nat.clog 2 r) ≤ d := Nat.mod_le _ _\n    omega\n  \n  have s4 : ∀ (rs : List ℕ) (g : Fin rs.prod),\n      2 ^ (Finset.univ.filter (fun e : Fin (digitWidth rs) => digitBits rs g e = true)).card\n          ≤ rs.prod ∧\n      ((Finset.univ.filter (fun e : Fin (digitWidth rs) => digitBits rs g e = true)).card\n          < digitWidth rs →\n        2 ^ (Finset.univ.filter (fun e : Fin (digitWidth rs) => digitBits rs g e = true)).card\n          < rs.prod) := by\n    intro rs\n    induction rs with\n    | nil =>\n      intro g\n      have h0 : (Finset.univ.filter\n          (fun e : Fin (digitWidth []) => digitBits [] g e = true)).card = 0 :=\n        Finset.card_eq_zero.mpr (Finset.eq_empty_of_forall_notMem fun x => x.elim0)\n      rw [h0]\n      exact ⟨by simp, fun h => absurd h (Nat.lt_irrefl 0)⟩\n    | cons r rs ih =>\n      intro g\n      have hg : g.val < r * rs.prod := by simpa [List.prod_cons] using g.isLt\n      have hP : 0 < rs.prod := by\n        rcases Nat.eq_zero_or_pos rs.prod with h | h\n        · rw [h] at hg; simp at hg\n        · exact h\n      have hd : g.val / rs.prod < r := (Nat.div_lt_iff_lt_mul hP).mpr hg\n      have hr : 0 < r := Nat.lt_of_le_of_lt (Nat.zero_le _) hd\n      have hsplit :\n          (Finset.univ.filter\n              (fun e : Fin (digitWidth (r :: rs)) => digitBits (r :: rs) g e = true)).card =\n            (Finset.univ.filter\n                (fun i : Fin (Nat.clog 2 r) => (g.val / rs.prod).testBit i.val = true)).card +\n              (Finset.univ.filter\n                (fun j : Fin (digitWidth rs) =>\n                  digitBits rs (Fin.modNat (m := r) g) j = true)).card := by\n        rw [Finset.card_filter, Finset.card_filter, Finset.card_filter]\n        have := Fin.sum_univ_add (a := Nat.clog 2 r) (b := digitWidth rs)\n          (fun e => if digitBits (r :: rs) g e = true then 1 else 0)\n        refine this.trans ?_\n        simp only [digitBits_cons_castAdd, digitBits_cons_natAdd]\n      obtain ⟨hh1, hh2⟩ := s3 r (g.val / rs.prod) hd\n      obtain ⟨ht1, ht2⟩ := ih (Fin.modNat (m := r) g)\n      have hW : digitWidth (r :: rs) = Nat.clog 2 r + digitWidth rs := rfl\n      have hprod : (r :: rs).prod = r * rs.prod := List.prod_cons\n      rw [hsplit, pow_add]\n      refine ⟨(Nat.mul_le_mul hh1 ht1).trans_eq hprod.symm, fun hlt => ?_⟩\n      refine lt_of_lt_of_eq ?_ hprod.symm\n      rcases Nat.lt_or_ge\n          (Finset.univ.filter\n            (fun i : Fin (Nat.clog 2 r) => (g.val / rs.prod).testBit i.val = true)).card\n          (Nat.clog 2 r) with h | h\n      · exact Nat.mul_lt_mul_of_lt_of_le (hh2 h) ht1 hP\n      · exact Nat.mul_lt_mul_of_le_of_lt hh1 (ht2 (by rw [hW] at hlt; omega)) hr\n  \n  by_cases hW : digitWidth rs ≤ M + 1\n  · exact Or.inl hW\n  right\n  intro g hg e he\n  by_contra hbit\n  have hbit' : digitBits rs g e = true := by simpa using hbit\n  obtain ⟨h1, h2⟩ := s4 rs g\n  set S := Finset.univ.filter (fun x : Fin (digitWidth rs) => digitBits rs g x = true) with hS\n  have hsub : insert e J ⊆ S := by\n    rw [Finset.insert_subset_iff]\n    refine ⟨by simp [hS, hbit'], fun j hj => by simp [hS, hg j hj]⟩\n  have hcardS : M + 1 ≤ S.card := by\n    have := Finset.card_le_card hsub\n    rw [Finset.card_insert_of_notMem he, hcard] at this\n    exact this\n  rcases Nat.lt_or_ge (M + 1) S.card with h | h\n  · have hp : 2 ^ (M + 2) ≤ 2 ^ S.card := Nat.pow_le_pow_right (by norm_num) h\n    have hp2 : 2 ^ (M + 1) < 2 ^ (M + 2) := Nat.pow_lt_pow_right (by norm_num) (by omega)\n    omega\n  · have heq : S.card = M + 1 := by omega\n    have := h2 (by omega)\n    rw [heq] at this\n    omega"
+        },
+        "environment": null
+      },
+      "formal_sketch": null,
+      "definitions": "",
+      "and_nodes": [],
+      "reverse_dependency_ids": [
+        "decoration_seed_3_2pow58_impossible"
+      ],
+      "search_metadata": {
+        "processing": false,
+        "dispatch_count": 3,
+        "informal_dispatches": 2,
+        "phase": null,
+        "last_action": "proved",
+        "revision": 2,
+        "last_error": "",
+        "proof_attempts": 1,
+        "decomposition_failed": false,
+        "infra_failures": 0
       }
     },
     "decorationSeed_empirical_props": {
@@ -158,9 +204,10 @@
         "decoration_seed_3_2pow58_impossible"
       ],
       "search_metadata": {
-        "processing": false,
-        "dispatch_count": 1,
-        "informal_dispatches": 1
+        "processing": true,
+        "dispatch_count": 2,
+        "informal_dispatches": 2,
+        "claim_timestamp": 1798195010.865427
       }
     },
     "obsOnly_gate_bounds": {
@@ -177,9 +224,10 @@
         "decoration_seed_3_2pow58_impossible"
       ],
       "search_metadata": {
-        "processing": false,
-        "dispatch_count": 1,
-        "informal_dispatches": 1
+        "processing": true,
+        "dispatch_count": 2,
+        "informal_dispatches": 2,
+        "claim_timestamp": 1798195020.200982
       }
     },
     "mixed_regime_card58_impossible": {
@@ -196,9 +244,10 @@
         "decoration_seed_3_2pow58_impossible"
       ],
       "search_metadata": {
-        "processing": false,
-        "dispatch_count": 1,
-        "informal_dispatches": 1
+        "processing": true,
+        "dispatch_count": 2,
+        "informal_dispatches": 2,
+        "claim_timestamp": 1798195028.223291
       }
     },
     "mixed_regime_card57_impossible": {
@@ -215,9 +264,10 @@
         "decoration_seed_3_2pow58_impossible"
       ],
       "search_metadata": {
-        "processing": false,
-        "dispatch_count": 1,
-        "informal_dispatches": 1
+        "processing": true,
+        "dispatch_count": 2,
+        "informal_dispatches": 2,
+        "claim_timestamp": 1798195036.779232
       }
     }
   },

@@ -1,28 +1,29 @@
-import Mathlib
 import Minecraft.Computability.Unranker
-
-#check @digitWidth
-#check @digitBits
-#check @digitBits_cons_castAdd
-#check @digitBits_cons_natAdd
-#check @DigitsFit
-#check @exists_digitBits_eq
 #check @Nat.dvd_prime_pow
 #check @Nat.prime_two
 #check @Nat.clog_pow
-#check @Nat.le_pow_clog
-#check @Nat.pow_right_injective
-#check @Nat.pow_add
 #check @Nat.eq_of_testBit_eq
+#check @Nat.testBit_eq_false_of_lt
 #check @Nat.testBit_lt_two_pow
 #check @Nat.div_add_mod
-#check @Nat.div_lt_of_lt_mul
-#check @List.prod_nil
-#check @List.prod_cons
-#check @BitVec.isLt
-#check @Fin.modNat
-#check @Fintype.bijective_iff_surjective_and_card
+#check @Nat.div_lt_iff_lt_mul
 #check @Fintype.bijective_iff_injective_and_card
-#check @Fintype.card_fin
 #check @Fintype.card_fun
 #check @Fintype.card_bool
+#check @Fintype.card_fin
+#check @Nat.pow_right_injective
+#check @List.prod_cons
+#check @List.prod_nil
+#check @Fin.modNat
+#check @Fin.addCases
+#check @Nat.pow_eq_one
+#check @pow_eq_one_iff
+#check @Dvd.intro
+#check @Dvd.intro_left
+#check @Nat.mod_lt
+#check @digitBits_cons_castAdd
+#check @digitBits_cons_natAdd
+#check @exists_digitBits_eq
+#check @Fintype.bijective_iff_surjective_and_card
+example (r : Nat) (rs : List Nat) : (r :: rs).prod = r * rs.prod := rfl
+example (g : Fin (5 * 3)) : (Fin.modNat g).val = g.val % 3 := rfl

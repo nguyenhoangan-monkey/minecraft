@@ -20,9 +20,9 @@
 <!-- concreteUFast_to_gf2Fast -->
 <g id="node2" class="node">
 <title>concreteUFast_to_gf2Fast</title>
-<ellipse fill="#ffffff" stroke="black" cx="112.08" cy="-40.66" rx="112.08" ry="40.66"/>
+<ellipse fill="#4caf50" stroke="black" cx="112.08" cy="-40.66" rx="112.08" ry="40.66"/>
 <text xml:space="preserve" text-anchor="middle" x="112.08" y="-52.11" font-family="Times,serif" font-size="14.00">concreteUFast_to_gf2Fast</text>
-<text xml:space="preserve" text-anchor="middle" x="112.08" y="-35.61" font-family="Times,serif" font-size="14.00">left the machine</text>
+<text xml:space="preserve" text-anchor="middle" x="112.08" y="-35.61" font-family="Times,serif" font-size="14.00">PROVED</text>
 <text xml:space="preserve" text-anchor="middle" x="112.08" y="-19.11" font-family="Times,serif" font-size="14.00">(h: 5.0, P: 0.70)</text>
 </g>
 <!-- decoration_seed_3_2pow58_impossible&#45;&gt;concreteUFast_to_gf2Fast -->
@@ -34,9 +34,9 @@
 <!-- digitBits_pow_two_bijective -->
 <g id="node3" class="node">
 <title>digitBits_pow_two_bijective</title>
-<ellipse fill="#ffffff" stroke="black" cx="364.08" cy="-40.66" rx="122.15" ry="40.66"/>
+<ellipse fill="#4caf50" stroke="black" cx="364.08" cy="-40.66" rx="122.15" ry="40.66"/>
 <text xml:space="preserve" text-anchor="middle" x="364.08" y="-52.11" font-family="Times,serif" font-size="14.00">digitBits_pow_two_bijective</text>
-<text xml:space="preserve" text-anchor="middle" x="364.08" y="-35.61" font-family="Times,serif" font-size="14.00">left the machine</text>
+<text xml:space="preserve" text-anchor="middle" x="364.08" y="-35.61" font-family="Times,serif" font-size="14.00">PROVED</text>
 <text xml:space="preserve" text-anchor="middle" x="364.08" y="-19.11" font-family="Times,serif" font-size="14.00">(h: 5.0, P: 0.70)</text>
 </g>
 <!-- decoration_seed_3_2pow58_impossible&#45;&gt;digitBits_pow_two_bijective -->
@@ -48,9 +48,9 @@
 <!-- digitBits_allOnes_forcing -->
 <g id="node4" class="node">
 <title>digitBits_allOnes_forcing</title>
-<ellipse fill="#ffffff" stroke="black" cx="615.08" cy="-40.66" rx="110.49" ry="40.66"/>
+<ellipse fill="#4caf50" stroke="black" cx="615.08" cy="-40.66" rx="110.49" ry="40.66"/>
 <text xml:space="preserve" text-anchor="middle" x="615.08" y="-52.11" font-family="Times,serif" font-size="14.00">digitBits_allOnes_forcing</text>
-<text xml:space="preserve" text-anchor="middle" x="615.08" y="-35.61" font-family="Times,serif" font-size="14.00">left the machine</text>
+<text xml:space="preserve" text-anchor="middle" x="615.08" y="-35.61" font-family="Times,serif" font-size="14.00">PROVED</text>
 <text xml:space="preserve" text-anchor="middle" x="615.08" y="-19.11" font-family="Times,serif" font-size="14.00">(h: 5.0, P: 0.70)</text>
 </g>
 <!-- decoration_seed_3_2pow58_impossible&#45;&gt;digitBits_allOnes_forcing -->
