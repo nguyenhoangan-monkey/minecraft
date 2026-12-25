@@ -1,8 +1,9 @@
 module
 
 public import Minecraft.Decoration.Definition
+import Batteries.Data.BitVec.Lemmas
+import Mathlib.Tactic.Lemma
 import Minecraft.Decoration.SeedSpace
-import Mathlib.Tactic.FinCases
 
 def decorationCandidate (chunkX chunkZ : u64) (o : u64) (g : Nat) : u64 :=
   let mask := (16 : u64) * chunkX + (16 : u64) * chunkZ
@@ -72,8 +73,9 @@ theorem decorationWiring_eval (o : u64) (g : Fin [2 ^ 59].prod) (i : Fin 64) :
 public theorem decorationSeedTheorem_twoAdic (chunkX chunkZ : u64) :
     DecorationSeedTheorem chunkX chunkZ 2 (2 ^ 59) := by
   let mask : u64 := (16 : u64) * chunkX + (16 : u64) * chunkZ
-  refine ⟨2 ^ 59, le_rfl, twoAdicInversion chunkX chunkZ, [2 ^ 59], by simp,
-    ⟨(xorConstInto (mask.getLsbD 4) (4 : Fin 64)).comp decorationWiring⟩, ?_, fun o g => ?_⟩
+  refine ⟨2 ^ 59, le_rfl, twoAdicInversion chunkX chunkZ, circuitDecoder_bitVec_iff.mpr
+    ⟨[2 ^ 59], by simp, ⟨(xorConstInto (mask.getLsbD 4) (4 : Fin 64)).comp decorationWiring⟩, ?_,
+      fun o g => ?_⟩⟩
   · show ((xorConstInto (mask.getLsbD 4) (4 : Fin 64)).comp decorationWiring).program.cost
       affineLUTCost ≤ 2
     rw [Cslib.Circuits.Circuit.cost_comp, decorationWiring, Cslib.Circuits.Circuit.cost_wiring,
@@ -124,10 +126,6 @@ def hTab (i : ℕ) : ℕ :=
 theorem hTab_even_le (i : ℕ) (hi : i < 32) : hTab i % 2 = 0 ∧ hTab i ≤ 28 := by
   interval_cases i <;> decide
 
-/--
-The tabulated world seeds that share a low-5-bit residue produce odd multipliers
-that agree modulo 4. The decoder uses that agreement to name one impossible high guess.
--/
 theorem decorationMultipliers_mod_four (i : Nat) (hi : i < 32) :
     (decorationMultipliers (BitVec.ofNat 64 (i + 32 * hTab i))).1.toNat % 4 =
         (decorationMultipliers (BitVec.ofNat 64 (i + 32 * (hTab i + 1)))).1.toNat % 4 ∧
@@ -152,7 +150,6 @@ lemma getLsbD_eq_of_mod_two_pow {x y : u64} {n j : Nat}
   rw [Nat.testBit_mod_two_pow, Nat.testBit_mod_two_pow] at hx
   simpa [BitVec.testBit_toNat, hj] using hx
 
-/-- Multiplying by 16 shifts two bits of agreement in `a` up into the low 6 bits. -/
 theorem sixteen_mul_mul_mod_64 (c : u64) {a a' : u64} (h : a.toNat % 4 = a'.toNat % 4) :
     (16 * c * a).toNat % 64 = (16 * c * a').toNat % 64 := by
   obtain ⟨q, hq⟩ : 16 ∣ (16 * c).toNat := by
@@ -163,7 +160,6 @@ theorem sixteen_mul_mul_mod_64 (c : u64) {a a' : u64} (h : a.toNat % 4 = a'.toNa
     Nat.mod_mod_of_dvd _ (by norm_num : 64 ∣ 2 ^ 64), Nat.mul_assoc, Nat.mul_assoc]
   exact (Nat.ModEq.mul_left q h).mul_left' 16
 
-/-- Bit 5 of `16 * chunkX * a + 16 * chunkZ * b` depends only on `a` and `b` modulo 4. -/
 theorem multiplierSum_getLsbD_five (chunkX chunkZ : u64) {a b a' b' : u64}
     (ha : a.toNat % 4 = a'.toNat % 4) (hb : b.toNat % 4 = b'.toNat % 4) :
     (16 * chunkX * a + 16 * chunkZ * b).getLsbD 5 =
@@ -219,7 +215,6 @@ theorem xor_xor_lt_of_ne {n x m : ℕ} (hx : x < 2 ^ n) (hm : m < 2 ^ n) (hne : 
   have hlt : x ^^^ (m ^^^ (2 ^ n - 1)) < 2 ^ n :=
     Nat.xor_lt_two_pow hx (Nat.xor_lt_two_pow hm (Nat.sub_lt (Nat.two_pow_pos n) one_pos))
   refine lt_of_le_of_ne (by omega) fun heq => hne ?_
-  -- XOR both sides with `m ^^^ (2 ^ n - 1)` to cancel it on the left.
   have h := congrArg (· ^^^ (m ^^^ (2 ^ n - 1))) heq
   simpa [Nat.xor_assoc, ← Nat.xor_assoc (2 ^ n - 1) m, Nat.xor_comm (2 ^ n - 1) m] using h
 
@@ -318,7 +313,6 @@ lemma missOf_testBit_eq_false_of_five_le (chunkX chunkZ : u64) {L : Nat} (hL : L
   have hpow : 2 ^ 5 ≤ 2 ^ j := Nat.pow_le_pow_right two_pos hj
   exact Nat.testBit_lt_two_pow (by omega)
 
-/-- Bits `0..3` of the mask vanish, so those decoder outputs copy observation bits. -/
 lemma outBit_lt_four (chunkX chunkZ : u64) {k : Nat} (hk : k < 4) (y : Fin 7 → Bool) :
     outBit chunkX chunkZ k y = y ⟨k, by omega⟩ := by
   have hk5 : k < 5 := by omega
@@ -330,10 +324,6 @@ lemma outBit_four (chunkX chunkZ : u64) (y : Fin 7 → Bool) :
       (y 4 ^^ ((16 : u64) * chunkX + (16 : u64) * chunkZ).getLsbD 4) := by
   simp [outBit]
 
-/--
-The missing high guess is at most 29, so bits `5..58` of that guess are zero.
-Decoder bits `10..63` therefore only complement the corresponding guess bit.
--/
 lemma outBit_ge_ten (chunkX chunkZ : u64) {k : Nat} (hk : 10 ≤ k) (y : Fin 7 → Bool) :
     outBit chunkX chunkZ k y = !y 6 := by
   have hk5 : ¬ k < 5 := by omega
@@ -429,7 +419,6 @@ lemma outBit_mod4 (chunkX chunkZ : u64) (k : Nat) (y : Fin 7 → Bool) :
   · rw [dite_eq_left hk, dite_eq_left hk, mask_getLsbD_mod4 chunkX chunkZ hk]
   · rw [dite_eq_right hk, dite_eq_right hk, lowOf_mod4, missOf_mod4]
 
-/-- Cost of decoder bit 5 after reducing the chunks modulo 4. -/
 def bit5CostVal (rx rz : Fin 4) : Nat :=
   match rx.val, rz.val with
   | 0, 0 => 1 | 0, 1 => 41 | 0, 2 => 3 | 0, 3 => 33
@@ -438,10 +427,6 @@ def bit5CostVal (rx rz : Fin 4) : Nat :=
   | 3, 0 => 37 | 3, 1 => 35 | 3, 2 => 31 | 3, 3 => 46
   | _, _ => 0
 
-/--
-Bits `6..9` ignore the miss choice, because `hTab` is even and adding one only
-flips bit 0 of the missing guess. Their lookup-table costs are therefore constant.
--/
 def expensiveBitCost (rx rz : Fin 4) (k : Nat) : Nat :=
   match k with
   | 5 => bit5CostVal rx rz
@@ -459,11 +444,6 @@ def missMaskVal (rx rz : Fin 4) : Nat :=
   | 3, 0 => 0xc1ff137c | 3, 1 => 0xcaa9811c | 3, 2 => 0x3e00ec83 | 3, 3 => 0x35567ee3
   | _, _ => 0
 
-/--
-Bit `L` records whether the tabulated world for low-5 residue `L` has
-`decorationSeed` bit 5 set. Together with `hTab`, this reconstructs `missOf`
-without recomputing the RNG at every lookup-table entry.
--/
 def missMask (chunkX chunkZ : u64) : Nat :=
   Nat.ofBits fun L : Fin 32 =>
     (decorationSeed (BitVec.ofNat 64 (L.val + 32 * hTab L.val)) chunkX chunkZ).getLsbD 5
@@ -504,7 +484,6 @@ lemma outBit_eq_reducedOutBit (rx rz : Fin 4) (k : Nat) (y : Fin 7 → Bool) :
       missMask_eq rx rz
     simp [hk, missOf_eq_missMask _ _ hL, hmask]
 
-/-- The per-table bounds for one residue pair sum to at most 317. -/
 lemma residue_bound_sum_le (rx rz : Fin 4) :
     ((List.finRange 64).map fun k =>
       if k.val < 4 then 0
@@ -532,12 +511,9 @@ public theorem decorationSeedTheorem_minusOne (chunkX chunkZ : u64) :
     lutTableOf fun y => outBit chunkX chunkZ k.val y
   have htables : ∀ k y, (tables k).getLsbD (Nat.ofBits y) = outBit chunkX chunkZ k.val y :=
     fun k => getLsbD_lutTableOf _
-  refine ⟨2 ^ 59 - 1, le_rfl, minusOneInversion chunkX chunkZ, [2 ^ 59 - 1], by simp,
-    ⟨lutLayer 64 lutInputs tables⟩, ?_, fun o g => ?_⟩
+  refine ⟨2 ^ 59 - 1, le_rfl, minusOneInversion chunkX chunkZ, circuitDecoder_bitVec_iff.mpr
+    ⟨[2 ^ 59 - 1], by simp, ⟨lutLayer 64 lutInputs tables⟩, ?_, fun o g => ?_⟩⟩
   · show (lutLayer 64 lutInputs tables).program.cost affineLUTCost ≤ 317
-    -- Bits 0..3 copy observation bits. Bit 4 is a projection or a negation.
-    -- Bits 10..63 only complement the guess bit, because the missing guess is ≤ 29.
-    -- Bits 5..9 depend only on the chunk residues modulo 4. The worst residue costs 317.
     rw [cost_lutLayer_eq]
     have hrx : chunkX.toNat % 4 < 4 := Nat.mod_lt _ (by decide)
     have hrz : chunkZ.toNat % 4 < 4 := Nat.mod_lt _ (by decide)

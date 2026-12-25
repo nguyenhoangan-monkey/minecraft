@@ -1,13 +1,12 @@
 module
 
-public import Minecraft.Computability.CircuitIR
+public import Batteries.Data.BitVec.Basic
+import Batteries.Data.BitVec.Lemmas
 public import Minecraft.Computability.Reconstructor
 public import Cslib.Computability.Circuit.Simulation
 import Mathlib.Tactic.Lemma
 
-
 open Cslib.Circuits (Signature Interpretation Program Synthesis Wire Line)
-
 
 /--
 The anticheat bound, you can't smuggle complex calcs here as O(1).
@@ -26,7 +25,6 @@ plug in a bogus rulebook where literally nothing is allowed
 -/
 @[expose] public def AllowsRawUnrank {Obs : Type} (UFast : UnrankerClass Obs) : Prop :=
   ∀ (k : Nat), UFast (2 ^ k) k (fun _ g => BitVec.ofFin g)
-
 
 theorem Cslib.Circuits.Program.cost_append {σ : Signature} {n k g₁ g₂ : Nat}
     (p : Program σ n g₁) (feed : Fin k → Wire n g₁) (q : Program σ k g₂) (c : σ.Op → Nat) :
@@ -58,7 +56,6 @@ public theorem Cslib.Circuits.Circuit.cost_append {σ : Signature} {n m p : Nat}
     (c.append d).program.cost w = c.program.cost w + d.program.cost w :=
   Program.cost_append c.program _ d.program w
 
-
 public inductive Gf2Op where
   | const (b : Bool)
   | xor
@@ -75,8 +72,7 @@ public abbrev gf2Sig : Signature where
   | .xor, x => x 0 ^^ x 1
   | .and, x => x 0 && x 1
 
-/-- Peel off the highest bit. `Nat.ofBits` is defined by peeling off the lowest bit instead. -/
-public theorem ofBits_eq_init_add_last {w : Nat} (x : Fin (w + 1) → Bool) :
+theorem ofBits_eq_init_add_last {w : Nat} (x : Fin (w + 1) → Bool) :
     Nat.ofBits x = Nat.ofBits (Fin.init x) + 2 ^ w * (x (Fin.last w)).toNat := by
   apply Nat.eq_of_testBit_eq
   intro i
@@ -107,7 +103,6 @@ public abbrev affineLUTSig : Signature where
 public abbrev Gf2Circuit (n m : Nat) := Cslib.Circuits.Circuit gf2Sig n m
 public abbrev LUTCircuit (n m : Nat) := Cslib.Circuits.Circuit affineLUTSig n m
 
-
 @[expose] public def lutLo {w : Nat} (t : BitVec (2 ^ (w + 1))) : BitVec (2 ^ w) :=
   t.extractLsb' 0 (2 ^ w)
 
@@ -136,7 +131,6 @@ theorem lutCost_add_three_le {w : ℕ} (t : BitVec (2 ^ w)) : lutCost t + 3 ≤ 
     rw [lutCost.eq_2, hpow]
     split_ifs <;> grind
 
-/-- A `w`-input LUT costs at most `2^(w+2) - 3` gates. For seven inputs this is 509. -/
 theorem lutCost_le {w : ℕ} (t : BitVec (2 ^ w)) : lutCost t ≤ 2 ^ (w + 2) - 3 := by
   have := lutCost_add_three_le t
   omega
@@ -271,14 +265,10 @@ theorem LUTCircuit.exists_gf2 {n m : Nat} (c : LUTCircuit n m) :
       d.size ≤ c.program.cost affineLUTCost :=
   c.exists_simulationWithCost affineLUTCost gf2_simulatesWithCost
 
-/-- Each GF(2) gate is an affine-LUT gate of cost 1. -/
 def gf2ToLUTProgram {n : ℕ} : {g : ℕ} → Program gf2Sig n g → Program affineLUTSig n g
   | _, .empty => .empty
   | _, .gate p ⟨op, wires⟩ => .gate (gf2ToLUTProgram p) ⟨AffineLUTOp.gate op, wires⟩
 
-/-- Conversely to `LUTCircuit.exists_gf2`, a GF(2) circuit is an affine-LUT circuit of the same
-cost, so the cheapest affine-LUT circuit for a function costs exactly as much as the smallest GF(2)
-circuit. -/
 public theorem gf2Circuit_to_lutCircuit {n m : ℕ} (d : Gf2Circuit n m) :
     ∃ c : LUTCircuit n m, c.eval affineLUTInterp = d.eval gf2Interp ∧
       c.program.cost affineLUTCost ≤ d.size := by
@@ -306,7 +296,6 @@ public theorem gf2Circuit_to_lutCircuit {n m : ℕ} (d : Gf2Circuit n m) :
   funext x
   simp only [Cslib.Circuits.Circuit.eval, Program.trace, heval]
 
-
 section
 variable {m : Nat}
 
@@ -327,13 +316,11 @@ lemma eval_updateWire {g : Nat} (k : Fin m)
 @[expose] public def xorInto (i k : Fin m) : LUTCircuit m m :=
   updateWire k (.gate .empty ⟨.gate .xor, pairWires (.input i) (.input k)⟩)
 
-/-- XOR the constant bit `b` into wire `k`: the new value of that wire is `b ^^ x k`. -/
 @[expose] public def xorConstInto (b : Bool) (k : Fin m) : LUTCircuit m m :=
   updateWire k
     (.gate (.gate .empty ⟨.gate (.const b), Fin.elim0⟩)
       ⟨.gate .xor, pairWires (.gate 0) (.input k)⟩)
 
-/-- A constant XOR is one constant gate and one XOR gate. -/
 public theorem cost_xorConstInto (b : Bool) (k : Fin m) :
     (xorConstInto b k).program.cost affineLUTCost = 2 := by
   simp [xorConstInto, updateWire, affineLUTCost]
@@ -451,10 +438,6 @@ def lutGate {n w : Nat} (sel : Fin w → Fin n) (T : BitVec (2 ^ w)) :
     LUTCircuit n 1 :=
   ⟨.gate .empty ⟨.lut w T, fun a => .input (sel a)⟩, fun _ => .gate 0⟩
 
-/--
-A layer of `k` lookup tables. Output `j` reads the `w` wires chosen by `sel j`,
-so different outputs may inspect different inputs.
--/
 public def lutLayer {n w : Nat} :
     (k : Nat) → (Fin k → Fin w → Fin n) → (Fin k → BitVec (2 ^ w)) → LUTCircuit n k
   | 0, _, _ => Cslib.Circuits.Circuit.wiring _ Fin.elim0
@@ -478,11 +461,7 @@ lemma cost_lutGate {n w : Nat} (sel : Fin w → Fin n) (T : BitVec (2 ^ w)) :
     (lutGate sel T).program.cost affineLUTCost = lutCost T := by
   simp [lutGate, affineLUTCost]
 
-/--
-Each table in a layer costs at most `2^(w+2) - 3` gates, so `k` tables cost at most
-`k * (2^(w+2) - 3)`.
--/
-public theorem cost_lutLayer_le {n w : Nat} :
+theorem cost_lutLayer_le {n w : Nat} :
     ∀ (k : Nat) (sel : Fin k → Fin w → Fin n) (T : Fin k → BitVec (2 ^ w)),
       (lutLayer k sel T).program.cost affineLUTCost ≤ k * (2 ^ (w + 2) - 3)
   | 0, _, _ => by
@@ -494,17 +473,12 @@ public theorem cost_lutLayer_le {n w : Nat} :
     have := lutCost_le (T (Fin.last k))
     omega
 
-public lemma sum_map_finRange_succ {k : Nat} (f : Fin (k + 1) → Nat) :
+lemma sum_map_finRange_succ {k : Nat} (f : Fin (k + 1) → Nat) :
     ((List.finRange (k + 1)).map f).sum =
       ((List.finRange k).map fun j => f j.castSucc).sum + f (Fin.last k) := by
   rw [List.finRange_succ_last, List.map_append, List.map_map, List.sum_append]
   simp [Function.comp_def]
 
-/--
-The cost of a lookup-table layer is exactly the sum of the `lutCost` of its tables.
-The uniform bound `cost_lutLayer_le` replaces every table by the worst-case
-`2^(w+2) - 3`; this identity keeps the actual table costs.
--/
 public theorem cost_lutLayer_eq {n w : Nat} :
     ∀ (k : Nat) (sel : Fin k → Fin w → Fin n) (T : Fin k → BitVec (2 ^ w)),
       (lutLayer k sel T).program.cost affineLUTCost =
@@ -563,10 +537,6 @@ lemma lutCost_allOnes : ∀ w : Nat, lutCost (BitVec.allOnes (2 ^ w)) = 1
     rw [lutCost.eq_2, hlo, hhi]
     simp [lutCost_allOnes w]
 
-/--
-A table that simply copies one input bit is free: the Shannon expansion never
-branches, and the remaining 1-input table is the identity, which `lutCost` scores as 0.
--/
 public theorem lutCost_eq_zero_of_proj {w : Nat} (t : BitVec (2 ^ w)) (i : Fin w)
     (ht : ∀ x : Fin w → Bool, t.getLsbD (Nat.ofBits x) = x i) : lutCost t = 0 := by
   induction w with
@@ -601,11 +571,6 @@ public theorem lutCost_eq_zero_of_proj {w : Nat} (t : BitVec (2 ^ w)) (i : Fin w
       simp [← heq]
       exact ih (lutLo t) j hlo
 
-/--
-A table that copies the complement of one input bit costs 2. After the unused
-inputs are stripped away, the remaining table is Boolean negation, which the
-LUT compiler realises with two gates.
--/
 public theorem lutCost_eq_two_of_not_proj {w : Nat} (t : BitVec (2 ^ w)) (i : Fin w)
     (ht : ∀ x : Fin w → Bool, t.getLsbD (Nat.ofBits x) = !x i) : lutCost t = 2 := by
   induction w with
@@ -642,7 +607,6 @@ public theorem lutCost_eq_two_of_not_proj {w : Nat} (t : BitVec (2 ^ w)) (i : Fi
         eq_of_getLsbD_ofBits fun x => (hlo x).trans (hhi x).symm
       simp [← heq]
       exact ih (lutLo t) j hlo
-
 
 public class RawBits (α : Type) (width : outParam Nat) where
   toBits : α → BitVec width
@@ -717,7 +681,7 @@ public theorem digitFit_seven (f : Fin (Nat.clog 2 7) → Bool)
 @[expose] public def filterUnrank {n : Nat} (p : BitVec n → Bool) (i : Nat) : BitVec n :=
   (filterList p).getD i 0
 
-public theorem mem_filterList {n : Nat} (p : BitVec n → Bool) (u : BitVec n) :
+theorem mem_filterList {n : Nat} (p : BitVec n → Bool) (u : BitVec n) :
     u ∈ filterList p ↔ p u = true := by
   simp only [filterList, List.mem_filter, List.mem_map, List.mem_range]
   constructor
@@ -753,7 +717,6 @@ public theorem digitBits_singleton (r : Nat) (g : Fin [r].prod) (j : Fin (digitW
   rw [Fin.append_elim0]
   simp [digitWidth]
 
-
 public structure AffineLUTSpec (Obs : Type) {w : Nat} [RawBits Obs w] (rs : List Nat)
     (k : Nat) where
   circuit : LUTCircuit (w + digitWidth rs) k
@@ -770,7 +733,7 @@ variable {Obs : Type} {w : Nat} [RawBits Obs w] {rs : List Nat} {k : Nat}
 
 end AffineLUTSpec
 
-@[expose] public def Gf2Fast (Obs : Type) {w : Nat} [RawBits Obs w] (G : Nat) :
+public def Gf2Fast (Obs : Type) {w : Nat} [RawBits Obs w] (G : Nat) :
     UnrankerClass Obs :=
   fun N k f => ∃ (rs : List Nat) (h : rs.prod = N) (c : Gf2Circuit (w + digitWidth rs) k),
     c.size ≤ G ∧ ∀ o g, BitVec.ofFnLE (c.eval gf2Interp (inputWires rs o g)) = f o (g.cast h)
@@ -784,6 +747,16 @@ public theorem ConcreteUFast.mono {Obs : Type} {w : Nat} [RawBits Obs w] {G G' N
     {f : Obs → Fin N → BitVec k} (hG : G ≤ G') :
     ConcreteUFast Obs G N k f → ConcreteUFast Obs G' N k f
   | ⟨rs, h, spec, hc, he⟩ => ⟨rs, h, spec, hc.trans hG, he⟩
+
+@[expose] public def CircuitDecoder (State Obs : Type) {wObs wState : Nat} [RawBits Obs wObs]
+    [RawBits State wState] (maxGates : Nat) : perGuessCostClass State Obs :=
+  fun N decode => Function.Injective (RawBits.toBits : State → BitVec wState) ∧
+    ConcreteUFast Obs maxGates N wState fun o g => RawBits.toBits (decode o g)
+
+public theorem circuitDecoder_bitVec_iff {Obs : Type} {wObs k G N : Nat} [RawBits Obs wObs]
+    {decode : Obs → Fin N → BitVec k} :
+    CircuitDecoder (BitVec k) Obs G N decode ↔ ConcreteUFast Obs G N k decode :=
+  ⟨And.right, fun h => ⟨Function.injective_id, h⟩⟩
 
 @[expose] public def ConcreteCostClass {Obs : Type} {w : Nat} [RawBits Obs w]
     (ConcreteUFast : UnrankerClass Obs) (maxGates : Nat) : Prop :=
@@ -812,7 +785,7 @@ theorem allowsRawUnrank_concreteUFast (maxGates : Nat) :
       digitBits_singleton]
     rfl
 
-public theorem concreteCostClass (Obs : Type) {w : Nat} [RawBits Obs w] (maxGates : Nat) :
+theorem concreteCostClass (Obs : Type) {w : Nat} [RawBits Obs w] (maxGates : Nat) :
     ConcreteCostClass (ConcreteUFast Obs maxGates) maxGates :=
   ⟨allowsRawUnrank_concreteUFast maxGates, fun _ _ _ => concreteUFast_gf2Fast⟩
 
@@ -821,26 +794,6 @@ public theorem exists_concreteCostClass (Obs : Type) {w : Nat} [RawBits Obs w] (
   ⟨ConcreteUFast Obs maxGates, concreteCostClass Obs maxGates⟩
 
 end
-
-
-public structure traceBitModel {nRows nCols : Nat}
-    (sys : ArxGf2System nRows nCols) {In Out : Type} (f : In → Out) where
-  basisOf    : In → BitVec nCols
-  extractObs : Out → BitVec sys.obs.length
-  packTarget : BitVec sys.targets.length → In
-  carries_ok : ∀ x, ∀ rel ∈ sys.carries, rel.holds (sys.evalRow (basisOf x))
-  obs_ok     : ∀ x, extractObs (f x) = packTrace (sys.evalRow (basisOf x)) sys.obs
-  target_ok  : ∀ x, packTarget (packTrace (sys.evalRow (basisOf x)) sys.targets) = x
-
-@[expose] public def traceBitModel.make
-    {nRows nCols : Nat} {sys : ArxGf2System nRows nCols} {In Out : Type} {f : In → Out}
-    (model : traceBitModel sys f) (c : Circuit nRows) (h : c.check sys = true) :
-    GuessInversion f (BitVec c.guesses.length) where
-  reconstruct y g := model.packTarget (c.evalBool sys (model.extractObs y) g)
-  witness x       := packTrace (sys.evalRow (model.basisOf x)) c.guesses
-  complete x      := by
-    rw [model.obs_ok x, c.check_sound sys h (model.basisOf x) (model.carries_ok x),
-      model.target_ok x]
 
 variable {State Obs : Type}
 
@@ -851,78 +804,3 @@ public structure VerifiedUnranker (f : State → Obs) {k : Nat} (witness : State
   witness_valid : ∀ s : State, valid (f s) (witness s)
   unrank_surj   : ∀ (out : Obs) (w : BitVec k),
                     valid out w → ∃ g : Fin N, unrank out g = w
-
-/--
-Characterization of what I mean by "cost". Very useful for later proofs that
-invoke CSLib's cost constraints for the seed map.
-
-A decoder of search size  N belongs to ast if there is a verified circuit
-circ with k guessed bits.
--/
-@[expose] public def ast {nRows nCols : Nat} (sys : ArxGf2System nRows nCols)
-    {f : State → Obs} (model : traceBitModel sys f) : perGuessCostClass State Obs :=
-  fun N decode =>
-    ∃ (circ : Circuit nRows) (h : circ.check sys = true)
-      (hN : 2 ^ circ.guesses.length = N),
-      decode = fun out g =>
-        (model.make circ h).reconstruct out (BitVec.ofFin (g.cast hN.symm))
-
-@[expose] public def PrunedCircuitIRFast {nRows nCols : Nat} (sys : ArxGf2System nRows nCols)
-    {f : State → Obs} (model : traceBitModel sys f) (UFast : UnrankerClass Obs) :
-    perGuessCostClass State Obs :=
-  fun N decode =>
-    ∃ (k : Nat) (circ : Circuit nRows) (h : circ.check sys = true)
-      (hk : circ.guesses.length = k)
-      (unrank : Obs → Fin N → BitVec k),
-      UFast N k unrank ∧
-      decode = fun out g =>
-        (hk ▸ model.make circ h).reconstruct out (unrank out g)
-
-variable {nRows nCols : Nat} {sys : ArxGf2System nRows nCols} {f : State → Obs}
-
-public theorem haveToGuessXTimes_of_checkedCircuit (model : traceBitModel sys f)
-    (circ : Circuit nRows) (h : circ.check sys = true) :
-    HaveToGuessXTimes f (ast sys model) (2 ^ circ.guesses.length) := by
-  let sol := model.make circ h
-  exact ⟨{
-    reconstruct := fun y g => sol.reconstruct y (BitVec.ofFin g)
-    witness     := fun x => (sol.witness x).toFin
-    complete    := fun x => sol.complete x
-  }, ⟨circ, h, rfl, rfl⟩⟩
-
-public theorem ast_to_pruned (model : traceBitModel sys f) {UFast : UnrankerClass Obs}
-    (hraw : AllowsRawUnrank UFast) {N : Nat} :
-    HaveToGuessXTimes f (ast sys model) N →
-    HaveToGuessXTimes f (PrunedCircuitIRFast sys model UFast) N := by
-  have hsub : ∀ {N decode}, ast sys model N decode →
-      PrunedCircuitIRFast sys model UFast N decode := by
-    rintro _ _ ⟨circ, hcheck, hN, rfl⟩
-    subst hN
-    exact ⟨circ.guesses.length, circ, hcheck, rfl, fun _ => BitVec.ofFin, hraw _, rfl⟩
-  rintro ⟨R, hR⟩
-  exact ⟨R, hsub hR⟩
-
-theorem haveToGuessXTimes_of_unrankedDecoder (model : traceBitModel sys f)
-    {Fast : perGuessCostClass State Obs} {N k : Nat}
-    (circ : Circuit nRows) (h : circ.check sys = true)
-    (hk : circ.guesses.length = k)
-    (U : VerifiedUnranker f (hk ▸ model.make circ h).witness N)
-    (hfast : Fast N fun out g => (hk ▸ model.make circ h).reconstruct out (U.unrank out g)) :
-    HaveToGuessXTimes f Fast N :=
-  let sol := hk ▸ model.make circ h
-  have hex s := U.unrank_surj _ _ (U.witness_valid s)
-  ⟨{
-    reconstruct := fun out g => sol.reconstruct out (U.unrank out g)
-    witness     := fun s => (hex s).choose
-    complete    := fun s => by rw [(hex s).choose_spec]; exact sol.complete s
-  }, hfast⟩
-
-public theorem haveToGuessXTimes_of_verifiedUnranker (model : traceBitModel sys f)
-    {UFast : UnrankerClass Obs} {N k : Nat}
-    (circ : Circuit nRows) (h : circ.check sys = true)
-    (hk : circ.guesses.length = k)
-    (U : VerifiedUnranker f (hk ▸ model.make circ h).witness N)
-    (hfast : UFast N k U.unrank) :
-    HaveToGuessXTimes f (PrunedCircuitIRFast sys model UFast) N :=
-  haveToGuessXTimes_of_unrankedDecoder model circ h hk U ⟨k, circ, h, hk, U.unrank, hfast, rfl⟩
-

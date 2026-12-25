@@ -2,20 +2,16 @@ module
 
 public import Minecraft.Xoroshiro.Definition
 
+import Batteries.Data.BitVec.Lemmas
 import Mathlib.Tactic.Lemma
 meta import Minecraft.Xoroshiro.CircuitSynth  -- shake: keep
 meta import Minecraft.Xoroshiro.Definition  -- shake: keep
-/--
-A single GF(2)-affine linear bit over `(out : TwoOutputs, w : BitVec k)`:
-`eval out w = ⟨obsMask, out⟩ ⊕ ⟨guessMask, w⟩ ⊕ const`.
--/
+
 public structure AffineBit (k : Nat) where
   obsMask   : BitVec 128
   guessMask : BitVec k
   const     : Bool
 
-/-- Pack two 64-bit outputs into 128 bits as `out.1 ++ out.2`, so bit indices `0..63` read the
-    *second* output `out.2` and `64..127` read the *first* output `out.1`. -/
 @[expose] public def packOut2 (out : TwoOutputs) : BitVec 128 := out.1 ++ out.2
 
 @[expose] public def AffineBit.eval {k : Nat} (f : AffineBit k) (out : TwoOutputs) (w : BitVec k) : Bool :=
@@ -79,18 +75,9 @@ def tetraGuesses : List (Fin 768) :=
    235, 250, 252, 268, 269, 270, 285, 302, 320, 334, 351, 367, 369, 526, 544, 594, 624, 654, 671, 689]
 
 
-/--
-Boolean tetrahedron `K = {000, 001, 010, 100}` (Hamming weight ≤ 1):
-exact reparameterization of `cout = MAJ(a, b, cin)` via
-`(a ⊕ cout, b ⊕ cout, cin ⊕ cout) ∈ K`.
--/
 @[expose] public def inTetrahedron (u0 u1 u2 : Bool) : Bool :=
   !(u0 && u1) && !(u0 && u2) && !(u1 && u2)
 
-/--
-Projected triangle `{00, 01, 10}` (forbidding `11`):
-2-coordinate projection of `K` when one adder input is unknown.
--/
 @[expose] public def inTriangle (u0 u1 : Bool) : Bool :=
   !(u0 && u1)
 
@@ -120,12 +107,9 @@ lemma inTetrahedron_projections {u0 u1 u2 : Bool} (h : inTetrahedron u0 u1 u2 = 
 def rowsOfList {n : Nat} (rs : List (Fin 768)) (h : rs.length = n) : Vector (Fin 768) n :=
   ⟨rs.toArray, by simp [h]⟩
 
-/-- Row-index layout matching `packOut2 (o1, o2) = o1 ++ o2`: LSB bits `0..63` come from
-    `S2_out` (`704..767`) and MSB bits `64..127` come from `S1_out` (`448..511`). -/
 def packOut2Rows : Vector (Fin 768) 128 :=
   rowsOfList (regIndices .o2 ++ regIndices .o1) (by simp [regIndices])
 
-/-- XOR of the rows whose bits are set in `mask`. -/
 def linCombRows {n : Nat} (mask : BitVec n) (rs : Vector (Fin 768) n) :
     BitVec 384 :=
   Fin.foldl n (fun acc i =>
@@ -347,7 +331,6 @@ def tetraCircOpt : Option (Circuit 768) :=
     0xffffffffffffffff#64    -- S2_out
   (synthCircuitFromMask tetraMask).toOption
 
-/-- The six affine forms of the three projected triangles (`tri0a`/`tri0b` is the first pair, etc.). -/
 def tri0a : AffineBit 40 := guessBit 23 ^^^ guessBit 24
 def tri0b : AffineBit 40 := guessBit 19
 def tri1a : AffineBit 40 := guessBit 24 ^^^ guessBit 25
@@ -355,8 +338,6 @@ def tri1b : AffineBit 40 := guessBit 24 ^^^ guessBit 29
 def tri2a : AffineBit 40 := guessBit 12 ^^^ guessBit 39
 def tri2b : AffineBit 40 := guessBit 12 ^^^ obsBit 49
 
-/-- The three linearly independent projected-triangle certificates (`S1_ca[13]`, `S1_ca[14]`,
-    `S2_cb[49]`) exposed by `tetraMask`, paired with their carry gates in `xoroshiroSystem`. -/
 def tetraCertList : List (TetrahedronConstraint 40 × CarryRel 768) :=
   [ (.proj tri0a tri0b, .carry3 269 13 77 268)
   , (.proj tri1a tri1b, .carry3 270 14 78 269)
@@ -388,6 +369,9 @@ public lemma tetraCirc_check : tetraCirc.check xoroshiroSystem = true := by
 public lemma tetraCirc_guesses_len : tetraCirc.guesses.length = 40 := by
   have h := Option.get_of_any_eq_true _ _ tetraCircOpt_valid
   simp_all [tetraCirc]
+
+public lemma tetraCirc_gateCost : tetraCirc.gateCost = 2246 := by
+  native_decide
 
 lemma tetraCert_valid : checkPolytopeCert tetraCirc.guesses tetraCertList = true := by
   have h := Option.get_of_any_eq_true _ _ tetraCircOpt_valid
@@ -517,14 +501,6 @@ lemma satisfiesPolytope_tetraConstraints_iff (out : TwoOutputs) (w : BitVec 40) 
     TetrahedronConstraint.holds]
 
 end TetrahedronCertificates
-
-/-! ## Shear decompositions
-
-Each unranker below enumerates the guesses allowed by the polytope constraints. It applies a
-sequence of GF(2) shears to the 40 guess bits so that every constraint reads only a few
-coordinates, moves those coordinates to the front, and decodes them from a few small digits while
-the remaining bits range freely.
--/
 
 abbrev GuessBits := BitVec 40
 
@@ -1589,8 +1565,6 @@ lemma ofBits_sel18 (out : TwoOutputs) (q : Fin coupled18Qs.prod) (d : Nat) (hd :
 lemma lut12Valid_length_le (o : BitVec 4) : (filterList (lut12Valid o)).length ≤ 1311 := by
   revert o; native_decide
 
-/-- The table entry at index `o + 16 d` is bit `j` of the `d`-th admissible 12-bit block for
-observation `o`. -/
 lemma lut12Table_getLsbD (o : BitVec 4) (d : Nat) (hd : d < 2 ^ 11) (j : Fin 12) :
     (lut12Table j).getLsbD (o.toNat + 16 * d) = (filterUnrank (lut12Valid o) d).getLsbD j := by
   have := o.isLt
@@ -1603,7 +1577,6 @@ lemma decode18_surj (out : TwoOutputs) (u : BitVec 18)
     (h12 : lut12Valid (obs4 out) (u.extractLsb' 6 12) = true) :
     ∃ q, coupled18Plan.decodeFn out q = u := by
   obtain ⟨d, hd, hdu⟩ := filterUnrank_surj _ (lut12Valid_length_le (obs4 out)) _ h12
-  -- Digits: the three triangle digits are the low 6 bits of `u`; the last digit is the rank `d`.
   let t : Fin (digitWidth coupled18Qs) → Bool := fun l =>
     if l.val < 6 then (u.extractLsb' 0 6).getLsbD l else d.testBit (l.val - 6)
   simp only [tri3Valid, Bool.and_eq_true] at h6

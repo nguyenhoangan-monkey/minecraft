@@ -1,7 +1,6 @@
 module
 
 public import Minecraft.Reference
-import Mathlib.Algebra.Group.Nat.Defs
 import Mathlib.Algebra.GroupWithZero.Divisibility
 import Mathlib.Tactic.Lemma
 import Mathlib.Tactic.Ring.RingNF
@@ -145,13 +144,11 @@ public theorem decorationSeed_xor_mask_setWidth (world chunkX chunkZ : u64) {k :
     · rw [eq_zero_of_pow_dvd hx', eq_zero_of_pow_dvd hz']
       simp
 
-  -- Linearize `decorationSeed` on the low `k + 5` bits
   have hlinearize :
       (decorationSeed world chunkX chunkZ).setWidth (k + 5) =
         (16 * chunkX + 16 * chunkZ).setWidth (k + 5) ^^^ world.setWidth (k + 5) := by
     simp only [hD, BitVec.setWidth_xor, htruncate]
 
-  -- Cancel `mask` via XOR self-inverse on the low `k + 5` bits
   rw [BitVec.setWidth_xor, hlinearize,
     BitVec.xor_comm ((16 * chunkX + 16 * chunkZ).setWidth (k + 5)) (world.setWidth (k + 5)),
     BitVec.xor_assoc, BitVec.xor_self, BitVec.xor_zero]
@@ -192,10 +189,8 @@ theorem two_adic_low_bits (world chunkX chunkZ : u64) {k : Nat}
     let mask := 16 * chunkX + 16 * chunkZ
     (world >>> 5).toNat % 2 ^ k = ((D ^^^ mask) >>> 5).toNat % 2 ^ k := by
   intro D mask
-  -- The low `k + 5` bits of `D ^^^ mask` are the low `k + 5` bits of `world`
   have hlow := decorationSeed_xor_mask_toNat_mod world chunkX chunkZ hx hz
 
-  -- Drop the bottom 5 bits via `>>> 5` to get `(world >>> 5).toNat % 2 ^ k`
   have hdiv := congrArg (· / 2 ^ 5) hlow
   simpa only [D, mask, BitVec.toNat_ushiftRight,
     Nat.shiftRight_eq_div_pow, Nat.pow_add, Nat.mod_mul_left_div_self] using hdiv.symm

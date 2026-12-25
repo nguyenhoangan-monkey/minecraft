@@ -2,7 +2,7 @@ module
 
 public import Mathlib.Data.FinEnum
 
-public import Minecraft.Computability.Unranker
+public import Minecraft.Computability.CircuitIR
 public import Minecraft.Reference
 import Mathlib.Tactic.Lemma
 import Minecraft.Xoroshiro.CircuitSynth
@@ -15,12 +15,6 @@ public abbrev TwoOutputs := u64 × u64
 public instance : RawBits TwoOutputs 128 := ⟨fun out => out.1 ++ out.2⟩
 public abbrev ThreeOutputs := u64 × u64 × u64
 public abbrev FourOutputs := u64 × u64 × u64 × u64
-
--- A 2-input to 2-output map is bijective, so every output pair has an input.
--- A third output guessed with no knowledge of the RNG is right with probability 1/2^64.
--- An efficient 2^40 search is right with probability 1/2^40, which does not separate
--- 2^39 from 2^40 - 1. A fourth output resolves that to one case, probability 1/2^64.
-
 
 @[expose] public def next64DoubleThenOne (s : SeedPair) : ThreeOutputs :=
   (do

@@ -2,21 +2,11 @@ module
 
 public import Minecraft.Computability.WordSynthesis
 public import Minecraft.Decoration.Definition
-public import Minecraft.Decoration.SeedSpace
+import Batteries.Data.BitVec.Lemmas
+import Minecraft.Decoration.SeedSpace
 
 open Cslib.Circuits
 
-/-! ## 1. Radix-4 Booth multiplication by a world-border coordinate
-
-`synth_mulConst` charges `5 * (w - p)` gates for each shift `p` after the first one on either
-side. Radix-4 Booth recoding writes the 60-bit constant `K` as digits `a + b - 2c ∈ {-2, …, 2}`
-at weights `4 ^ i`, where `a, b, c` are bits `2i - 1`, `2i`, `2i + 1` of `K`. Each nonzero digit is
-one shift, at position `2i` or `2i + 1`. A world-border coordinate has `|K| < 2 ^ 21`, so digits
-`0, …, 10` already give `K` modulo `2 ^ 60`. Digit `0` becomes the free head shift, and the
-remaining ten shifts cost at most `∑ 5 * (60 - 2i) = 2450` gates.
--/
-
-/-- The value `∑ 2 ^ p` of a list of shift positions. -/
 def shiftVal (ps : List ℕ) : ℕ := (ps.map (2 ^ ·)).sum
 
 theorem shiftVal_cons (p : ℕ) (ps : List ℕ) : shiftVal (p :: ps) = 2 ^ p + shiftVal ps := by
@@ -29,29 +19,23 @@ theorem shiftSumCost_append (w : ℕ) (ps qs : List ℕ) :
     shiftSumCost w (ps ++ qs) = shiftSumCost w ps + shiftSumCost w qs := by
   simp [shiftSumCost]
 
-/-- The shift of a positive Booth digit `a + b - 2c` at index `i`: `+1` is `2 ^ (2i)` and `+2` is
-`2 ^ (2i + 1)`. -/
 def boothPos (a b c : Bool) (i : ℕ) : List ℕ :=
   match a, b, c with
   | true, false, false | false, true, false => [2 * i]
   | true, true, false => [2 * i + 1]
   | _, _, _ => []
 
-/-- The shift of a negative Booth digit `a + b - 2c` at index `i`: `-1` is `-2 ^ (2i)` and `-2` is
-`-2 ^ (2i + 1)`. -/
 def boothNeg (a b c : Bool) (i : ℕ) : List ℕ :=
   match a, b, c with
   | true, false, true | false, true, true => [2 * i]
   | false, false, true => [2 * i + 1]
   | _, _, _ => []
 
-/-- The shifts that `digit` (`boothPos` or `boothNeg`) picks from Booth digits `1, …, m` of `K`. -/
 def boothTail (digit : Bool → Bool → Bool → ℕ → List ℕ) (K : BitVec 60) : ℕ → List ℕ
   | 0 => []
   | m + 1 => boothTail digit K m ++
       digit (K.getLsbD (2 * m + 1)) (K.getLsbD (2 * m + 2)) (K.getLsbD (2 * m + 3)) (m + 1)
 
-/-- Booth digit `i` is worth `(a + b - 2c) * 4 ^ i`; this is that identity without subtraction. -/
 theorem boothDigit_val (a b c : Bool) (i : ℕ) :
     shiftVal (boothPos a b c i) + 2 * 4 ^ i * c.toNat =
       shiftVal (boothNeg a b c i) + 4 ^ i * (a.toNat + b.toNat) := by
@@ -59,8 +43,6 @@ theorem boothDigit_val (a b c : Bool) (i : ℕ) :
   have h1 : (2 : ℕ) ^ (2 * i + 1) = 2 * 4 ^ i := by rw [pow_succ, h0, mul_comm]
   cases a <;> cases b <;> cases c <;> simp [boothPos, boothNeg, shiftVal, h0, h1] <;> ring
 
-/-- A digit has at most one shift, at position at least `2i`, so it costs at most
-`5 * (60 - 2i)`. -/
 theorem boothDigit_cost (a b c : Bool) (i : ℕ) :
     shiftSumCost 60 (boothPos a b c i) + shiftSumCost 60 (boothNeg a b c i) ≤ 5 * (60 - 2 * i) := by
   cases a <;> cases b <;> cases c <;> simp [boothPos, boothNeg, shiftSumCost] <;> omega
@@ -71,8 +53,6 @@ theorem boothPos_length (a b c : Bool) (i : ℕ) : (boothPos a b c i).length ≤
 theorem boothNeg_length (a b c : Bool) (i : ℕ) : (boothNeg a b c i).length ≤ 1 := by
   cases a <;> cases b <;> cases c <;> simp [boothNeg]
 
-/-- Splitting off the base-4 digit `(b + 2c)` of `K` at index `i`, where `b` and `c` are bits
-`2i` and `2i + 1`. -/
 theorem toNat_mod_four_pow_succ {w : ℕ} (K : BitVec w) (i : ℕ) :
     K.toNat % 4 ^ (i + 1) = K.toNat % 4 ^ i +
       4 ^ i * ((K.getLsbD (2 * i)).toNat + 2 * (K.getLsbD (2 * i + 1)).toNat) := by
@@ -84,11 +64,6 @@ theorem toNat_mod_four_pow_succ {w : ℕ} (K : BitVec w) (i : ℕ) :
   rw [h1, hbit, hbit, h0]
   ring
 
-/--
-The Booth digits `0, …, m` of `K` add up to `K` modulo `4 ^ (m + 1)`, up to the borrow
-`k(2m+1) * 4 ^ (m + 1)` that the top digit takes from the next one. Positive and negative shifts
-are kept on opposite sides so the identity stays in `ℕ`.
--/
 theorem boothTail_val (K : BitVec 60) (m : ℕ) :
     shiftVal (boothPos false (K.getLsbD 0) (K.getLsbD 1) 0) + shiftVal (boothTail boothPos K m) +
         4 ^ (m + 1) * (K.getLsbD (2 * m + 1)).toNat =
@@ -119,7 +94,6 @@ theorem boothTail_val (K : BitVec 60) (m : ℕ) :
       simp only [Bool.toNat_true, Bool.toNat_false, Nat.mul_one, Nat.mul_zero, Nat.add_zero,
         Nat.zero_add] at hd hmod ih ⊢ <;> omega
 
-/-- Digits `1, …, m` cost at most `∑ i ∈ [1, m], 5 * (60 - 2i) = 300 m - 5 m (m + 1)`. -/
 theorem boothTail_cost (K : BitVec 60) (m : ℕ) (hm : m ≤ 10) :
     shiftSumCost 60 (boothTail boothPos K m) + shiftSumCost 60 (boothTail boothNeg K m) +
       5 * (m * (m + 1)) ≤ 300 * m := by
@@ -134,11 +108,6 @@ theorem boothTail_cost (K : BitVec 60) (m : ℕ) (hm : m ≤ 10) :
     rw [e]
     omega
 
-/--
-A world-border coordinate `X` satisfies `|X| < 2 ^ 21`. Its low 60 bits `K` therefore agree, modulo
-`2 ^ 60`, with the 22-bit two's-complement number `K mod 4 ^ 11 - k21 * 4 ^ 11`: either exactly
-(`X ≥ 0`, where `k21 = 0`) or after adding `2 ^ 60` (`X < 0`, where `k21 = 1`).
--/
 theorem worldBorder_toNat_mod (X : u64) (hX : WorldBorder X) :
     (X.setWidth 60).toNat % 4 ^ 11 =
         (X.setWidth 60).toNat + 4 ^ 11 * ((X.setWidth 60).getLsbD 21).toNat ∨
@@ -150,7 +119,6 @@ theorem worldBorder_toNat_mod (X : u64) (hX : WorldBorder X) :
   have := X.isLt
   split_ifs at h1 h2 <;> omega
 
-/-- `shiftSum (1#60) p₀ ps` is the number `2 ^ p₀ + ∑ 2 ^ p`, reduced modulo `2 ^ 60`. -/
 theorem shiftSum_one_toNat (p₀ : ℕ) (ps : List ℕ) :
     (shiftSum (1#60) p₀ ps).toNat = ((1#60 <<< p₀).toNat + shiftVal ps) % 2 ^ 60 := by
   unfold shiftSum
@@ -170,7 +138,6 @@ theorem shiftSum_one_toNat (p₀ : ℕ) (ps : List ℕ) :
     generalize 2 ^ p = t
     omega
 
-/-- A head shift taken from a list of at most one position; the empty list gives `1 <<< 60 = 0`. -/
 theorem one_shiftLeft_headD_toNat (ps : List ℕ) (h : ps.length ≤ 1) :
     (1#60 <<< ps.headD 60).toNat = shiftVal ps % 2 ^ 60 := by
   match ps, h with
@@ -178,8 +145,6 @@ theorem one_shiftLeft_headD_toNat (ps : List ℕ) (h : ps.length ≤ 1) :
   | [p], _ => simp [shiftVal, BitVec.toNat_shiftLeft, Nat.one_shiftLeft]
   | _ :: _ :: _, h => simp at h
 
-/-- A world-border coordinate is a shift-and-add constant with at most `2450` gates of tail
-shifts: Booth digit `0` gives the two head shifts, digits `1, …, 10` the tails. -/
 theorem exists_booth_recoding (X : u64) (hX : WorldBorder X) :
     ∃ (p₀ q₀ : ℕ) (ps qs : List ℕ),
       shiftSum (1#60) p₀ ps - shiftSum (1#60) q₀ qs = X.setWidth 60 ∧
@@ -200,39 +165,24 @@ theorem exists_booth_recoding (X : u64) (hX : WorldBorder X) :
   · have := boothTail_cost K 10 le_rfl
     omega
 
-/-- Multiplying a 60-bit word by a world-border coordinate costs at most `2450 + 6 * 60` gates. -/
 theorem synth_mulBorder {n : ℕ} (V : (Fin n → Bool) → BitVec 60) (X : u64) (hX : WorldBorder X) :
     Synthesis gf2Interp (wordBits V ∪ constBits n) (wordBits fun x => V x * X.setWidth 60)
       2810 := by
   obtain ⟨p₀, q₀, ps, qs, hK, hcost⟩ := exists_booth_recoding X hX
   exact (synth_mulConst V _ p₀ q₀ ps qs hK).mono subset_rfl subset_rfl (by omega)
 
-/-! ## 2. Differential sharing in `mix64` across a `v0World` coset
-
-Evaluating `xSetSeed` on the three nonzero coset offsets `v0World δ` (`δ ∈ {1, 2, 3}`) shares
-nearly all of the 64-bit multiplications inside `mix64`:
-- For `lo = mix64 (x₀ ^^^ v0World δ)`, the offset puts the same two bits at positions `28..29`
-  and `58..59`, so `x ^^^ (x >>> 30)` cancels the low copy and only touches the top 6 bits.
-- For `hi = mix64 ((x₀ ^^^ v0World δ) + kGolden)`, pinning `x₀[28..29] = 0` lets `kGolden`'s
-  `0b11` at bits `28..29` absorb the carry uniformly for every `δ ≠ 0`, sharing the entire first
-  64-bit multiply by `kMix1`.
--/
-
-/-- Multiplying by `kMix1` using its signed shift-add decomposition (3,664 gates). -/
 public theorem synth_mul_kMix1 {n : ℕ} (X : (Fin n → Bool) → u64) :
     Synthesis gf2Interp (wordBits X ∪ constBits n) (wordBits fun x => X x * kMix1) 3664 :=
   (synth_mulConst X kMix1 0 3 [11, 16, 18, 24, 29, 32, 43, 46]
     [6, 9, 13, 21, 26, 34, 36, 39, 51, 53, 55, 62] (by decide)).mono subset_rfl subset_rfl
     (by norm_num [shiftSumCost])
 
-/-- Multiplying by `kMix2` using its signed shift-add decomposition (3,449 gates). -/
 public theorem synth_mul_kMix2 {n : ℕ} (X : (Fin n → Bool) → u64) :
     Synthesis gf2Interp (wordBits X ∪ constBits n) (wordBits fun x => X x * kMix2) 3449 :=
   (synth_mulConst X kMix2 9 0 [12, 16, 22, 26, 28, 41, 43, 46, 52, 56, 58, 60, 63]
     [2, 4, 20, 24, 32, 34, 38, 54] (by decide)).mono subset_rfl subset_rfl
     (by norm_num [shiftSumCost])
 
-/-- The second half of `mix64`: `(B ^^^ (B >>> 27)) * kMix2`, followed by `^^^ (· >>> 31)`. -/
 public theorem synth_mix64Tail {n : ℕ} (B : (Fin n → Bool) → u64) :
     Synthesis gf2Interp (wordBits B ∪ constBits n)
       (wordBits fun x => (B x ^^^ (B x >>> 27)) * kMix2 ^^^
@@ -251,17 +201,9 @@ public theorem synth_mix64Tail {n : ℕ} (B : (Fin n → Bool) → u64) :
       (wordBits_ushiftRight_subset 31 (by subset_union) (by subset_union)))
   exact c3.mono subset_rfl Set.subset_union_right (by norm_num)
 
-/-- The 2-bit coset offset in world-seed coordinates: places `δ` at both bits `28..29` and
-bits `58..59` (distance 30) so `x ^^^ (x >>> 30)` cancels the lower copy. -/
 def v0World (δ : BitVec 2) : u64 :=
   (δ.setWidth 64 <<< 28) ||| (δ.setWidth 64 <<< 58)
 
-/--
-The per-member tail of `mix64 (x₀ ^^^ v0World δ)`. Flipping `x₀` by `v0World δ` only changes
-the top six bits of `x₀ ^^^ (x₀ >>> 30)`, so the shared products `BLow` (first multiply of the
-low 58 bits) and `P2` (second multiply of the low 31 bits) are reused, and each member only
-recomputes a 6-bit and a 33-bit product on the high limbs.
--/
 theorem synth_lo1 {n : ℕ} (A0 BLow P2 : (Fin n → Bool) → u64) (δ : BitVec 2) :
     Synthesis gf2Interp (wordBits A0 ∪ wordBits BLow ∪ wordBits P2 ∪ constBits n)
       (wordBits fun x =>
@@ -357,8 +299,6 @@ theorem synth_lo1 {n : ℕ} (A0 BLow P2 : (Fin n → Bool) → u64) (δ : BitVec
   subst hD hDT hWZ hCT hCM hBT hU hAH
   exact Set.subset_union_right
 
-/-- Multiplying a concatenated word `H ++ Lo` by `K` splits into the low-limb product
-`(0#m ++ Lo) * K` plus the high-limb product `H * K.setWidth m` added into the upper `m` bits. -/
 public theorem mul_append_split {m s : ℕ} (H : BitVec m) (Lo : BitVec s) (K : BitVec (m + s)) :
     (H ++ Lo) * K =
       (((0#m ++ Lo) * K).extractLsb' s m + H * K.setWidth m) ++
@@ -393,8 +333,6 @@ public theorem mul_append_split {m s : ℕ} (H : BitVec m) (Lo : BitVec s) (K : 
   rw [Nat.mod_mod, hc]
   ring
 
-/-- Because `v0World δ` places the same two bits at offsets 28 and 58 (distance 30), the
-right-shift-by-30 XOR cancels the lower copy, leaving only bits 58..59 flipped. -/
 theorem xorShr30_v0World_split (x0 : u64) (δ : BitVec 2) :
     ((x0 ^^^ v0World δ) ^^^ ((x0 ^^^ v0World δ) >>> 30) : u64) =
       ((x0 ^^^ (x0 >>> 30)).extractLsb' 58 6 ^^^ δ.setWidth 6) ++
@@ -432,8 +370,6 @@ theorem xorShr30_v0World_split (x0 : u64) (δ : BitVec 2) :
       show i - 28 < 64 by omega, show i - 58 < 64 by omega, show i - 58 < 6 by omega,
       show 58 + (i - 58) = i by omega]
 
-/-- Changing only the top 6 bits of a 64-bit word leaves bits `0..30` of `b ^^^ (b >>> 27)`
-untouched and only XORs the new top 6 bits into bits `31..36`. -/
 theorem xorShr27_append_split (bTop : BitVec 6) (bLow : u64) :
     (((bTop ++ bLow.extractLsb' 0 58) ^^^ ((bTop ++ bLow.extractLsb' 0 58) >>> 27)) : u64) =
       (bTop ++ bLow.extractLsb' 37 21 ++ (bLow.extractLsb' 31 6 ^^^ bTop)) ++
@@ -459,8 +395,6 @@ theorem xorShr27_append_split (bTop : BitVec 6) (bLow : u64) :
           show i - 31 - 6 - 21 = i - 58 by omega, show i - 58 < 6 by omega,
           hT (27 + i - 58) (by omega)]
 
-/-- Two-stage differential decomposition of `mix64 (x0 ^^^ v0World δ)`: the low-limb products
-`bLow` and `P2` are independent of `δ`, leaving only a 6-bit and a 33-bit product per member. -/
 theorem mix64_v0World_split (x0 : u64) (δ : BitVec 2) :
     mix64 (x0 ^^^ v0World δ) =
       (let a0 : u64 := x0 ^^^ (x0 >>> 30)
@@ -476,8 +410,6 @@ theorem mix64_v0World_split (x0 : u64) (δ : BitVec 2) :
   rw [xorShr30_v0World_split x0 δ, mul_append_split (m := 6) (s := 58) _ _ kMix1,
     xorShr27_append_split, mul_append_split (m := 33) (s := 31) _ _ kMix2]
 
--- Exact: 7241 shared (64 + 3664 + 64 + 3449)
---   + 3 * 1225 per-member (6 + 36 + 30 + 6 + 918 + 165 + 64) = 10916
 theorem synth_lo3 {n : ℕ} (X0 : (Fin n → Bool) → u64) :
     Synthesis gf2Interp (wordBits X0 ∪ constBits n)
       (wordBits (fun x => mix64 (X0 x ^^^ v0World 1)) ∪
@@ -540,8 +472,6 @@ theorem synth_lo3 {n : ℕ} (X0 : (Fin n → Bool) → u64) :
     funext x
     exact (congrArg (fun v : u64 => v.getLsbD i) (mix64_v0World_split (X0 x) 3)).symm
 
-/-- When bits `28..29` of `x0` are pinned to `0`, XORing with `v0World δ` installs `δ` directly
-at bits `28..29` and XORs `δ` into bits `58..59`. -/
 theorem v0World_fields (x0 : u64) (δ : BitVec 2) (hpin0 : x0.extractLsb' 28 2 = 0) :
     x0 ^^^ v0World δ = (x0.extractLsb' 58 6 ^^^ δ.setWidth 6) ++
       (x0.extractLsb' 30 28 ++ (δ ++ x0.extractLsb' 0 28)) := by
@@ -570,12 +500,6 @@ theorem v0World_fields (x0 : u64) (δ : BitVec 2) (hpin0 : x0.extractLsb' 28 2 =
       · simp [hA, hC, hδ (i - 28) (by omega), show i - 28 < 64 by omega,
           show i - 58 < 64 by omega, show i - 58 < 6 by omega, show 58 + (i - 58) = i by omega]
 
-/--
-Because `kGolden` has bits `28..29 = 3` (`0b11`), adding any nonzero `δ ∈ {1, 2, 3}` at bits
-`28..29` always carries `1` into bit `30` regardless of whether `L` carried out of bit `27`.
-Hence bits `30..57` and the carry `S[58]` into bit `58` are identical across all `δ ≠ 0`,
-matching the single shared 59-bit sum `S` evaluated at `δ = 1`.
--/
 theorem kGolden_carry (H6 : BitVec 6) (M L : BitVec 28) (δ : BitVec 2) (S : BitVec 59)
     (hδ : δ ≠ 0) (hS : S = (M ++ (1#2 ++ L)).setWidth 59 + (kGolden.setWidth 58).setWidth 59) :
     (H6 ++ (M ++ (δ ++ L))) + kGolden =
@@ -637,8 +561,6 @@ theorem hi_add_kGolden_split (x0 : u64) (δ : BitVec 2) (S : BitVec 59)
   rw [v0World_fields x0 δ hpin0]
   exact kGolden_carry _ _ _ δ S hδ hS
 
-/-- Splits `x ^^^ (x >>> 30)` on the `kGolden`-shifted word into a shared base (depending only on
-`S`) plus a 36-bit per-`δ` correction shifted left by 28 on disjoint bit positions. -/
 theorem hi_xorshift30_split (S : BitVec 59) (X28 : BitVec 2) (XHi : BitVec 6) :
     (XHi ++ (S.extractLsb' 30 28 ++ (X28 ++ S.extractLsb' 0 28))) ^^^
         ((XHi ++ (S.extractLsb' 30 28 ++ (X28 ++ S.extractLsb' 0 28))) >>> 30) =
@@ -733,9 +655,6 @@ public theorem setWidth_shiftLeft_mul {w m s : ℕ} (h : BitVec m) (K : BitVec w
     show h.toNat * 2 ^ s * K.toNat = h.toNat * K.toNat * 2 ^ s by ring,
     Nat.pow_add, Nat.mul_comm (2 ^ s) (2 ^ m), Nat.mul_mod_mul_right]
 
-/-- Differential decomposition of `mix64 ((x0 ^^^ v0World δ) + kGolden)`: the first 64-bit
-multiply `BM` is shared across `δ ∈ {1, 2, 3}`, and each member only adds a 36-bit product on the
-upper limb before running the `kMix2` tail. -/
 theorem mix64_v0World_add_kGolden_split (x0 : u64) (δ : BitVec 2) (S : BitVec 59) (BM : u64)
     (X28 : BitVec 2) (XHi : BitVec 6) (hpin0 : x0.extractLsb' 28 2 = 0) (hδ : δ ≠ 0)
     (hS : S = (x0.extractLsb' 30 28 ++ (1#2 ++ x0.extractLsb' 0 28)).setWidth 59 +
@@ -764,8 +683,6 @@ theorem mix64_v0World_add_kGolden_split (x0 : u64) (δ : BitVec 2) (S : BitVec 5
   rw [getLsbD_add_setWidth_shiftLeft BM _ (show 28 + 36 = 64 from rfl) i, BitVec.getLsbD_append]
   by_cases h : i < 28 <;> simp [h]
 
--- Exact: 3987 shared (295 + 28 + 3664)
---   + 3 * 4990 per-member (10 + 6 + 30 + 6 + 1181 + 180 + 3577) = 18957
 theorem synth_hi3 {n : ℕ} (X0 : (Fin n → Bool) → u64)
     (hpin : ∀ x, (X0 x).extractLsb' 28 2 = 0) :
     Synthesis gf2Interp (wordBits X0 ∪ constBits n)
@@ -939,11 +856,6 @@ theorem synth_hi3 {n : ℕ} (X0 : (Fin n → Bool) → u64)
     (((member 1 (by decide)).union (member 2 (by decide))).union (member 3 (by decide)))
   exact hall.mono subset_rfl Set.subset_union_right (by norm_num)
 
-/-! ## 3. `xoroshiro128++` and the `multGenHi59` consistency checker -/
-
-/-- Bits `1..59` of `X * a + Z * b` produced from a SplitMix state `(lo, hi)`. Because
-`decorationSeed` shifts this sum left by 4 before XORing `worldSeed`, checking `multGenHi59`
-against `world[5..63] ^^^ o[5..63]` is equivalent to checking full `decorationSeed` equality. -/
 public def multGenHi59 (X Z lo hi : u64) : BitVec 59 :=
   let (a, b) := (do
     let a := (← nextLongJ) ||| 1
@@ -952,10 +864,8 @@ public def multGenHi59 (X Z lo hi : u64) : BitVec 59 :=
   ).run' (lo, hi)
   (X * a + Z * b).extractLsb' 1 59
 
-/-- The output `rotl (lo + hi) 17 + lo` of `next64` at state `(lo, hi)`. -/
 def xoroOut (s : u64 × u64) : u64 := rotl (s.1 + s.2) 17 + s.1
 
-/-- The state that `next64` moves to from `(lo, hi)`. -/
 def xoroNext (s : u64 × u64) : u64 × u64 :=
   (rotl s.1 49 ^^^ (s.2 ^^^ s.1) ^^^ ((s.2 ^^^ s.1) <<< 21), rotl (s.2 ^^^ s.1) 28)
 
@@ -972,7 +882,6 @@ theorem wordBits_rotl_subset {n : ℕ} {U : Set ((Fin n → Bool) → Bool)}
     simp [rotl, hi, BitVec.getLsbD_of_ge (V x) (64 - r + i) (by omega)]
     exact BitVec.getLsbD_eq_getElem (by omega)
 
-/-- An output is two 64-bit additions. -/
 theorem synth_xoroOut {n : ℕ} (LO HI : (Fin n → Bool) → u64) :
     Synthesis gf2Interp (wordBits LO ∪ wordBits HI ∪ constBits n)
       (wordBits fun x => xoroOut (LO x, HI x)) 640 := by
@@ -982,7 +891,6 @@ theorem synth_xoroOut {n : ℕ} (LO HI : (Fin n → Bool) → u64) :
   exact Set.union_subset (Set.union_subset
     (wordBits_rotl_subset 17 (by norm_num) (by subset_union)) (by subset_union)) (by subset_union)
 
-/-- A state update is three 64-bit XORs; the rotations are free. -/
 theorem synth_xoroNext {n : ℕ} (LO HI : (Fin n → Bool) → u64) :
     Synthesis gf2Interp (wordBits LO ∪ wordBits HI ∪ constBits n)
       (wordBits (fun x => (xoroNext (LO x, HI x)).1) ∪
@@ -998,8 +906,6 @@ theorem synth_xoroNext {n : ℕ} (LO HI : (Fin n → Bool) → u64) :
   exact c₃.mono subset_rfl (Set.union_subset (fun _ hf => Or.inr hf)
     (wordBits_rotl_subset 28 (by norm_num) (by subset_union))) (by norm_num)
 
-/-- The low 60 bits of the odd multiplier `nextLongJ ||| 1`, built from the two outputs `r₁, r₂`
-that `nextLongJ` reads: the sign extension of the low half borrows `r₂[63]` from the high half. -/
 def longJ60 (r₁ r₂ : u64) : BitVec 60 :=
   (r₁.extractLsb' 32 28 - (BitVec.ofBool (r₂.getLsbD 63)).setWidth 28) ++ r₂.extractLsb' 33 31 ++
     1#1
@@ -1013,7 +919,6 @@ theorem nextLongJ_or_one_setWidth (s : u64 × u64) :
   generalize xoroOut (xoroNext s) = r₂
   generalize hJ' : (((r₁ >>> 32).truncate 32).signExtend 64 <<< 32) +
     ((r₂ >>> 32).truncate 32).signExtend 64 = J
-  -- Bits `1, …, 59` of `J` are the two halves, with the sign borrow.
   have hhigh : J.extractLsb' 1 59 =
       (r₁.extractLsb' 32 28 - (BitVec.ofBool (r₂.getLsbD 63)).setWidth 28) ++
         r₂.extractLsb' 33 31 := by
@@ -1041,10 +946,6 @@ theorem nextLongJ_or_one_setWidth (s : u64 × u64) :
       show (1#64).getLsbD i = false by
         simp [BitVec.getLsbD_ofNat, Nat.testBit_lt_two_pow (Nat.one_lt_two_pow h0)]]
 
-/--
-`multGenHi59` only needs the low 60 bits of `X * a + Z * b`, so it is a 60-bit computation on
-the four xoroshiro outputs that `a` and `b` are drawn from.
--/
 theorem multGenHi59_eq (X Z lo hi : u64) :
     multGenHi59 X Z lo hi =
       (longJ60 (xoroOut (lo, hi)) (xoroOut (xoroNext (lo, hi))) * X.setWidth 60 +
@@ -1066,15 +967,10 @@ theorem multGenHi59_eq (X Z lo hi : u64) :
     BitVec.setWidth_mul _ _ (by norm_num), BitVec.mul_comm (X.setWidth 60),
     BitVec.mul_comm (Z.setWidth 60)]
 
--- Exact (60-bit truncation for X*a + Z*b, Booth recoding on |X|, |Z| < 2^21):
---   3 * 832 (xoroStep) + 640 (xoroOut) + 2 * 168 (28-bit sign-extend borrow)
---   + 2 * 2810 (60-bit synth_mulBorder: max tail 5 * 490 = 2450 + 6 * 60 = 360)
---   + 300 (60-bit add) + 177 (59-bit eq) = 9569
 public theorem synth_matchBitGen {n : ℕ} (X Z : u64) (hX : WorldBorder X) (hZ : WorldBorder Z)
     (LO HI : (Fin n → Bool) → u64) (T : (Fin n → Bool) → BitVec 59) :
     Synthesis gf2Interp (wordBits LO ∪ wordBits HI ∪ wordBits T ∪ constBits n)
       {fun x => multGenHi59 X Z (LO x) (HI x) == T x} 9569 := by
-  -- The xoroshiro states after one, two and three steps, and the four outputs.
   obtain ⟨L₁, hL₁⟩ : ∃ L₁ : (Fin n → Bool) → u64, L₁ = fun x => (xoroNext (LO x, HI x)).1 :=
     ⟨_, rfl⟩
   obtain ⟨H₁, hH₁⟩ : ∃ H₁ : (Fin n → Bool) → u64, H₁ = fun x => (xoroNext (LO x, HI x)).2 :=
@@ -1091,7 +987,6 @@ public theorem synth_matchBitGen {n : ℕ} (X Z : u64) (hX : WorldBorder X) (hZ 
   obtain ⟨R₂, hR₂⟩ : ∃ R₂ : (Fin n → Bool) → u64, R₂ = fun x => xoroOut (L₁ x, H₁ x) := ⟨_, rfl⟩
   obtain ⟨R₃, hR₃⟩ : ∃ R₃ : (Fin n → Bool) → u64, R₃ = fun x => xoroOut (L₂ x, H₂ x) := ⟨_, rfl⟩
   obtain ⟨R₄, hR₄⟩ : ∃ R₄ : (Fin n → Bool) → u64, R₄ = fun x => xoroOut (L₃ x, H₃ x) := ⟨_, rfl⟩
-  -- The high 28 bits of the two multipliers, after the sign borrow, then the two products.
   obtain ⟨HA, hHA⟩ : ∃ HA : (Fin n → Bool) → BitVec 28, HA = fun x =>
       (R₁ x).extractLsb' 32 28 - (BitVec.ofBool ((R₂ x).getLsbD 63)).setWidth 28 := ⟨_, rfl⟩
   obtain ⟨HB, hHB⟩ : ∃ HB : (Fin n → Bool) → BitVec 28, HB = fun x =>
@@ -1155,7 +1050,6 @@ public theorem synth_matchBitGen {n : ℕ} (X Z : u64) (hX : WorldBorder X) (hZ 
   have c₅ := synth_step c₄ st₅ (by subset_union)
   have c₆ := synth_step c₅ st₆ (by subset_union)
   have c₇ := synth_step c₆ st₇ (by subset_union)
-  -- Every remaining source is a rewiring of words built so far.
   have c₈ := synth_step c₇ st₈ (Set.union_subset (Set.union_subset
     (wordBits_extractLsb'_subset 32 28 (by subset_union) (by subset_union))
     (wordBits_ofBool_setWidth_subset _ 28 (by simp only [Set.mem_union, h₂63, true_or, or_true])
@@ -1183,27 +1077,15 @@ public theorem synth_matchBitGen {n : ℕ} (X Z : u64) (hX : WorldBorder X) (hZ 
   rw [hfun]
   exact c₁₃.mono subset_rfl Set.subset_union_right (by norm_num)
 
-/-! ## 4. `NoTriple` 2-of-4 covering, `LUTCircuit` bridge, and main theorem
-
-The 59 unknown high bits of `worldSeed` are partitioned into `2 ^ 57` cosets of size 4 via
-`v0Target`. Under `NoTriple`, at most two members of any coset match the observed
-`decorationSeed`; testing `δ ∈ {1, 2, 3}` and selecting with a single guess bit `t` (defaulting
-to `δ = 0`) covers every coset in `2 * 2 ^ 57 = 2 ^ 58` guesses.
--/
-
-/-- The coset offset in 59-bit target coordinates (world bits `5..63`). -/
 def v0Target (δ : BitVec 2) : BitVec 59 :=
   (δ.setWidth 59 <<< 23) ||| (δ.setWidth 59 <<< 53)
 
-/-- The canonical representative of coset `c`: splices `0b11` into target bits `23..24` (world
-bits `28..29`), which cancels `kSilver[28..29] = 0b11` so `x0[28..29] = 0`. -/
 def cosetRep (c : BitVec 57) : BitVec 59 :=
   (c.setWidth 23).setWidth 59 ||| (3#59 <<< 23) ||| ((c >>> 23).setWidth 59 <<< 25)
 
 def candidate (c : BitVec 57) (δ : BitVec 2) : BitVec 59 :=
   cosetRep c ^^^ v0Target δ
 
-/-- Bit `i` of the coset representative: the coset bits, with `1, 1` spliced in at 23 and 24. -/
 theorem cosetRep_getLsbD (c : BitVec 57) {i : ℕ} (hi : i < 59) :
     (cosetRep c).getLsbD i =
       if i < 23 then c.getLsbD i else if i < 25 then true else c.getLsbD (i - 2) := by
@@ -1225,7 +1107,6 @@ def pick3 (m1 m2 m3 t : Bool) : BitVec 2 :=
   let ms := [(1#2, m1), (2#2, m2), (3#2, m3)].filterMap fun (δ, m) => if m then some δ else none
   if t then ms[1]?.getD 0 else ms[0]?.getD 0
 
--- Exact: (11 + 1) + (13 + 1) + (11 + 1) + (13 + 1) = 52
 theorem synth_pickOut {n : ℕ} (C : (Fin n → Bool) → BitVec 57)
     (m1 m2 m3 t : (Fin n → Bool) → Bool) :
     Synthesis gf2Interp ({m1, m2, m3, t} ∪ wordBits C ∪ constBits n)
@@ -1361,7 +1242,6 @@ theorem mul16_add_mul16 (X Z a b : u64) : 16 * X * a + 16 * Z * b = (X * a + Z *
     ← BitVec.mul_assoc, ← BitVec.mul_assoc]
   rfl
 
-/-- Odd multipliers do not change the parity of a sum: `X * a + Z * b ≡ X + Z (mod 2)`. -/
 theorem getLsbD_zero_mul_add_mul (X Z a b : u64) (ha : a.getLsbD 0 = true)
     (hb : b.getLsbD 0 = true) : (X * a + Z * b).getLsbD 0 = (X + Z).getLsbD 0 := by
   have h1 : ∀ v : u64, v.getLsbD 0 = (v.setWidth 1).getLsbD 0 := fun v => by simp
@@ -1375,7 +1255,6 @@ theorem getLsbD_zero_mul_add_mul (X Z a b : u64) (ha : a.getLsbD 0 = true)
     BitVec.setWidth_mul _ _ (by omega), hone a ha, hone b hb, BitVec.setWidth_add _ _ (by omega)]
   simp
 
-/-- The low five bits of `worldOfGen`: `o` with bit 4 flipped exactly when `X + Z` is odd. -/
 public theorem worldOfGen_getLsbD_low (X Z o : u64) (x : BitVec 59) {i : ℕ} (hi : i < 5) :
     (worldOfGen X Z o x).getLsbD i = (o.getLsbD i ^^ (decide (i = 4) && (X + Z).getLsbD 0)) := by
   have h16 : ∀ i, i < 5 → (16#64).getLsbD i = decide (i = 4) := by decide
@@ -1384,7 +1263,6 @@ public theorem worldOfGen_getLsbD_low (X Z o : u64) (x : BitVec 59) {i : ℕ} (h
     Bool.and_false, Bool.false_and, Bool.false_or]
   cases (X + Z).getLsbD 0 <;> simp [h16 i hi]
 
-/-- World bit `j + 5` is target bit `j`. -/
 public theorem worldOfGen_getLsbD_high (X Z o : u64) (x : BitVec 59) {j : ℕ} (hj : j < 59) :
     (worldOfGen X Z o x).getLsbD (5 + j) = x.getLsbD j := by
   simp [worldOfGen, show 5 + j < 64 by omega]
@@ -1443,7 +1321,6 @@ theorem cosetRep_x0_pinned (X Z o : u64) (c : BitVec 57) :
   · simp [worldOfGen, cosetRep, hk28]
   · simp [worldOfGen, cosetRep, hk29]
 
-/-- The two odd multipliers `a` and `b` that `decorationSeed` draws from a SplitMix state. -/
 def xoroMultipliers (s : u64 × u64) : u64 × u64 :=
   (do
     let a := (← nextLongJ) ||| 1
@@ -1451,10 +1328,6 @@ def xoroMultipliers (s : u64 × u64) : u64 × u64 :=
     return (a, b)
   ).run' s
 
-/--
-Comparing `16 * M ^^^ worldOfGen X Z o x` with `o` only tests the high 59 bits. The low four bits
-of `16 * M` vanish, and bit 4 is `M[0]`, which is exactly the flip `worldOfGen` applied to `o[4]`.
--/
 theorem shl4_xor_worldOfGen_beq (X Z o M : u64) (x : BitVec 59)
     (hM : M.getLsbD 0 = (X + Z).getLsbD 0) :
     ((M <<< 4) ^^^ worldOfGen X Z o x == o) = (M.extractLsb' 1 59 == x ^^^ o.extractLsb' 5 59) := by
@@ -1496,8 +1369,6 @@ theorem xoroMultipliers_odd (s : u64 × u64) :
       ((nextLongJ.run s).1 ||| 1, (nextLongJ.run (nextLongJ.run s).2).1 ||| 1) := rfl
   simp [h]
 
-/-- A world built by `worldOfGen` reproduces `o` exactly when its SplitMix state passes the
-high-59 check of `multGenHi59`. -/
 public theorem decorationSeed_worldOfGen_beq (X Z o : u64) (x : BitVec 59) :
     (decorationSeed (worldOfGen X Z o x) X Z == o) =
       (multGenHi59 X Z (xSetSeed (worldOfGen X Z o x)).1 (xSetSeed (worldOfGen X Z o x)).2 ==
@@ -1523,7 +1394,6 @@ theorem consistent_candidate_eq (X Z o : u64) (c : BitVec 57) (δ : BitVec 2) :
   rw [decorationSeed_worldOfGen_beq]
   simp only [xSetSeed, hx]
 
-
 @[expose] public def NoTriple (X Z : u64) : Prop :=
   ∀ w : u64,
     (([0, 0x0400000010000000, 0x0800000020000000, 0x0c00000030000000] : List u64).filter
@@ -1533,7 +1403,6 @@ def twoOfFourGen (X Z o : u64) (c : BitVec 57) (t : Bool) : BitVec 59 :=
   let m (δ : BitVec 2) : Bool := decorationSeed (worldOfGen X Z o (candidate c δ)) X Z == o
   candidate c (pick3 (m 1) (m 2) (m 3) t)
 
-/-- Every target is a member of some coset: fold out bits 23, 24 as the coordinate. -/
 theorem candidate_surj (T : BitVec 59) : ∃ (c : BitVec 57) (δ : BitVec 2), candidate c δ = T := by
   refine ⟨(((T ^^^ v0Target (T.extractLsb' 23 2 ^^^ 3#2)).setWidth 23).setWidth 57 |||
       (((T ^^^ v0Target (T.extractLsb' 23 2 ^^^ 3#2)) >>> 25).setWidth 57 <<< 23)),
@@ -1561,7 +1430,6 @@ theorem candidate_surj (T : BitVec 59) : ∃ (c : BitVec 57) (δ : BitVec 2), ca
       generalize (v0Target (T.extractLsb' 23 2 ^^^ 3#2)).getLsbD i = b
       cases a <;> cases b <;> rfl
 
-/-- `v0World` is linear: the two `δ` bits land on disjoint positions `28..29` and `58..59`. -/
 theorem v0World_xor (a b : BitVec 2) : v0World (a ^^^ b) = v0World a ^^^ v0World b := by
   apply BitVec.eq_of_getLsbD_eq
   intro i hi
@@ -1578,10 +1446,6 @@ theorem bitVec2_cases (δ : BitVec 2) : δ = 0 ∨ δ = 1 ∨ δ = 2 ∨ δ = 3 
   revert δ
   decide
 
-/--
-The two selector values reach every consistent member of a coset with at most two. Here `a k`
-marks whether the member at offset `k` from the true target `δs` is consistent, so `a 0` holds.
--/
 theorem pick3_covers_xor (δs : BitVec 2) (a : BitVec 2 → Bool) (ha0 : a 0 = true)
     (hlen : (([0, 1, 2, 3] : List (BitVec 2)).filter a).length ≤ 2) :
     ∃ t, pick3 (a (δs ^^^ 1)) (a (δs ^^^ 2)) (a (δs ^^^ 3)) t = δs := by
@@ -1594,7 +1458,6 @@ theorem twoOfFourGen_covers (X Z : u64) (htri : NoTriple X Z) :
       twoOfFourGen X Z (decorationSeed w X Z) c t = w.extractLsb' 5 59 := by
   intro w
   obtain ⟨c, δs, hc⟩ := candidate_surj (w.extractLsb' 5 59)
-  -- The world behind member `δ` of the coset is `w` moved by `v0World (δs ^^^ δ)`.
   have hworld : ∀ δ, worldOfGen X Z (decorationSeed w X Z) (candidate c δ) =
       w ^^^ v0World (δs ^^^ δ) := by
     intro δ
@@ -1641,14 +1504,12 @@ theorem obsOf_inputWires (o : u64) (g : Fin [2 ^ 57, 2].prod) :
   simp only [obsOf, BitVec.getLsbD_ofFnLE, hi, dite_true]
   exact inputWires_castAdd [2 ^ 57, 2] o g ⟨i, hi⟩
 
-/-- Guesses are `g = 2c + t` with `rs = [2^57, 2]`: the coset index, then the selector bit. -/
 def guessCoset (g : Fin [2 ^ 57, 2].prod) : BitVec 57 :=
   BitVec.ofNat 57 (g.val / 2)
 
 def guessSel (g : Fin [2 ^ 57, 2].prod) : Bool :=
   g.val % 2 == 1
 
-/-- The first 57 guess wires carry the coset index, bit by bit. -/
 theorem inputWires_guessCoset (o : u64) (g : Fin [2 ^ 57, 2].prod)
     (i : Fin (Nat.clog 2 (2 ^ 57))) :
     inputWires [2 ^ 57, 2] o g (Fin.natAdd 64 (Fin.castAdd (digitWidth [2]) i)) =
@@ -1662,7 +1523,6 @@ theorem inputWires_guessCoset (o : u64) (g : Fin [2 ^ 57, 2].prod)
   simp only [guessCoset, BitVec.getLsbD_ofNat, hi, decide_true, Bool.true_and]
   rfl
 
-/-- The last guess wire carries the selector bit. -/
 theorem inputWires_guessSel (o : u64) (g : Fin [2 ^ 57, 2].prod)
     (j : Fin (digitWidth [2])) :
     inputWires [2 ^ 57, 2] o g (Fin.natAdd 64 (Fin.natAdd (Nat.clog 2 (2 ^ 57)) j)) =
@@ -1698,11 +1558,6 @@ theorem exists_guess (o : u64) (c : BitVec 57) (t : Bool) :
       Fin.val_cast]
   · rw [selOf, inputWires_guessSel, hgs]
 
-/--
-A circuit that recovers world bits `5..63` from the observation and a guess gives a full
-decoder for two more gates. Output bits `0..4` are observation wires, except that bit 4 is
-flipped when `X + Z` is odd: the mask `16 * X + 16 * Z` has bit 4 equal to `(X + Z)[0]`.
--/
 public theorem decorationSeedTheorem_of_high59 (X Z : u64) (rs : List ℕ) {budget B : ℕ}
     (circ : LUTCircuit (64 + digitWidth rs) 59)
     (hcost : circ.program.cost affineLUTCost ≤ budget) (hB : rs.prod ≤ B)
@@ -1758,16 +1613,11 @@ public theorem decorationSeedTheorem_of_high59 (X Z : u64) (rs : List ℕ) {budg
     · simp [show j - 5 < 59 by omega, show 5 + (j - 5) = j by omega]
   refine ⟨rs.prod, hB,
     ⟨⟨spec.eval, fun w => Classical.choose (hex w), fun w => Classical.choose_spec (hex w)⟩,
-      rs, rfl, spec, hcost64, fun o g => rfl⟩⟩
+      circuitDecoder_bitVec_iff.mpr ⟨rs, rfl, spec, hcost64, fun o g => rfl⟩⟩⟩
 
-/-- The SplitMix input `world ^^^ kSilver` of the coset representative. -/
 def x0Gen (X Z o : u64) (c : BitVec 57) : u64 :=
   worldOfGen X Z o (cosetRep c) ^^^ kSilver
 
-/--
-`worldOfGen X Z o x ^^^ kSilver` is a wiring of the observation's low bits and the target bits,
-XORed with a constant: the low-bit mask of `worldOfGen` folds into `kSilver`.
--/
 public theorem worldOfGen_xor_kSilver (X Z o : u64) (x : BitVec 59) :
     worldOfGen X Z o x ^^^ kSilver =
       ((x.setWidth 64 <<< 5) ||| (o.setWidth 5).setWidth 64) ^^^
@@ -1803,8 +1653,6 @@ public theorem worldOfGen_xor_kSilver (X Z o : u64) (x : BitVec 59) :
       show j < 64 by omega, decide_true, decide_false, Bool.not_false, Bool.true_and,
       Bool.false_and, Bool.or_false, Bool.xor_false]
 
--- Exact: 2 (constBits) + 64 (x0Of) + 10916 (lo3) + 18957 (hi3)
---   + 59 (base target) + 3 * 59 (delta targets) + 3 * 9569 (matchBitGen) + 52 (pickOut) = 58934
 theorem synth_twoOfFourGen (X Z : u64) (hX : WorldBorder X) (hZ : WorldBorder Z) :
     Synthesis gf2Interp (inputs nIn)
       (wordBits fun x => twoOfFourGen X Z (obsOf x) (cosetOf x) (selOf x)) 58934 := by
@@ -1865,10 +1713,8 @@ theorem synth_twoOfFourGen (X Z : u64) (hX : WorldBorder X) (hZ : WorldBorder Z)
       rw [hfun]
       exact hR ⟨_, rfl⟩
 
-  -- The two constant wires.
   have c0 := synth_constBits (inputs nIn)
 
-  -- The SplitMix input of the coset representative: wires XOR a constant.
   have hX0 : Synthesis gf2Interp
       (wordBits (fun x => ((cosetRep (cosetOf x)).setWidth 64 <<< 5) |||
         ((obsOf x).setWidth 5).setWidth 64) ∪ constBits nIn)
@@ -1882,12 +1728,10 @@ theorem synth_twoOfFourGen (X Z : u64) (hX : WorldBorder X) (hZ : WorldBorder Z)
     simp only [x0Gen, worldOfGen_xor_kSilver]
   have c1 := synth_step c0 hX0 (Set.union_subset hraw Set.subset_union_right)
 
-  -- The six SplitMix outputs of the three tested members.
   have c2 := synth_step c1 (synth_lo3 fun x => x0Gen X Z (obsOf x) (cosetOf x)) (by subset_union)
   have c3 := synth_step c2 (synth_hi3 (fun x => x0Gen X Z (obsOf x) (cosetOf x))
       (fun x => cosetRep_x0_pinned X Z (obsOf x) (cosetOf x))) (by subset_union)
 
-  -- The comparison targets `candidate c δ ^^^ o[5..63]`.
   have hBase : inputs nIn ∪ constBits nIn ⊆ inputs nIn ∪
       (constBits nIn ∪ wordBits (fun x => x0Gen X Z (obsOf x) (cosetOf x)) ∪
         (wordBits (fun x => mix64 (x0Gen X Z (obsOf x) (cosetOf x) ^^^ v0World 1)) ∪
@@ -1919,7 +1763,6 @@ theorem synth_twoOfFourGen (X Z : u64) (hX : WorldBorder X) (hZ : WorldBorder Z)
   have c6 := synth_step c5 (hT 2) (by subset_union)
   have c7 := synth_step c6 (hT 3) (by subset_union)
 
-  -- The three consistency bits.
   have hM : ∀ δ : BitVec 2, Synthesis gf2Interp
       (wordBits (fun x => mix64 (x0Gen X Z (obsOf x) (cosetOf x) ^^^ v0World δ)) ∪
         wordBits (fun x => mix64 ((x0Gen X Z (obsOf x) (cosetOf x) ^^^ v0World δ) + kGolden)) ∪
@@ -1940,7 +1783,6 @@ theorem synth_twoOfFourGen (X Z : u64) (hX : WorldBorder X) (hZ : WorldBorder Z)
   have c9 := synth_step c8 (hM 2) (by subset_union)
   have c10 := synth_step c9 (hM 3) (by subset_union)
 
-  -- Select the output member.
   have c11 := synth_step c10 (synth_pickOut cosetOf
       (fun x => decorationSeed (worldOfGen X Z (obsOf x) (candidate (cosetOf x) 1)) X Z == obsOf x)
       (fun x => decorationSeed (worldOfGen X Z (obsOf x) (candidate (cosetOf x) 2)) X Z == obsOf x)
@@ -1955,11 +1797,6 @@ theorem synth_twoOfFourGen (X Z : u64) (hX : WorldBorder X) (hZ : WorldBorder Z)
 
   exact c11.mono subset_rfl Set.subset_union_right (by norm_num)
 
-/--
-When both chunk coordinates are even, the 2-adic argument reads world bits `0..5` off the
-observation (bit 5 after undoing the constant mask bit), so the 58 remaining bits are the guess
-and the decoder is one constant XOR.
--/
 theorem decoration_seed_even_even (X Z : u64) (hx : X.getLsbD 0 = false)
     (hz : Z.getLsbD 0 = false) : DecorationSeedTheorem X Z 2 (2 ^ 58) := by
   have hwidth : digitWidth [2 ^ 58] = 58 := by
@@ -2025,21 +1862,17 @@ theorem decoration_seed_even_even (X Z : u64) (hx : X.getLsbD 0 = false)
         show j - 6 + 6 = j by omega, BitVec.testBit_toNat]
   refine ⟨[2 ^ 58].prod, by simp,
     ⟨⟨spec.eval, fun w => Classical.choose (hex w), fun w => Classical.choose_spec (hex w)⟩,
-      [2 ^ 58], rfl, spec, hcost, fun o g => rfl⟩⟩
+      circuitDecoder_bitVec_iff.mpr ⟨[2 ^ 58], rfl, spec, hcost, fun o g => rfl⟩⟩⟩
 
--- Exact: 58934 + 2 = 58936
 public theorem choose_2_of_4 (chunkX chunkZ : u64)
     (hX : WorldBorder chunkX) (hZ : WorldBorder chunkZ)
     (htri : NotEvenChunkCoords chunkX chunkZ → NoTriple chunkX chunkZ) :
     DecorationSeedTheorem chunkX chunkZ 58936 (2 ^ 58) := by
   cases hodd : (chunkX.getLsbD 0 || chunkZ.getLsbD 0)
-  · -- Both coordinates even: the 2-adic decoder already needs only `2 ^ 58` guesses.
-    simp only [Bool.or_eq_false_iff] at hodd
-    obtain ⟨N, hN, R, rs, hrs, spec, hcost, hspec⟩ :=
-      decoration_seed_even_even chunkX chunkZ hodd.1 hodd.2
-    exact ⟨N, hN, R, rs, hrs, spec, hcost.trans (by norm_num), hspec⟩
-  · -- Some coordinate odd: the 2-of-4 circuit, plus two gates for the low five bits.
-    obtain ⟨d, hd, hsize⟩ := Synthesis.exists_circuit_outputs
+  · simp only [Bool.or_eq_false_iff] at hodd
+    obtain ⟨N, hN, R, hinj, hR⟩ := decoration_seed_even_even chunkX chunkZ hodd.1 hodd.2
+    exact ⟨N, hN, R, hinj, hR.mono (by norm_num)⟩
+  · obtain ⟨d, hd, hsize⟩ := Synthesis.exists_circuit_outputs
       (f := fun (j : Fin 59) (x : Fin nIn → Bool) =>
         (twoOfFourGen chunkX chunkZ (obsOf x) (cosetOf x) (selOf x)).getLsbD j)
       (synth_twoOfFourGen chunkX chunkZ hX hZ)

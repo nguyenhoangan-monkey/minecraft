@@ -18,6 +18,6 @@ public theorem InversionBound.of_haveToGuessXTimes {f : State → Obs}
     (h : HaveToGuessXTimes f Fast N) : InversionBound f Fast N :=
   ⟨N, Nat.pos_of_ne_zero (NeZero.ne N), le_rfl, h⟩
 
-@[expose] public def JohnSeedTheorem (State Obs : Type) (f : State → Obs)
+def JohnSeedTheorem (State Obs : Type) (f : State → Obs)
     (Cost : perGuessCostClass State Obs → Nat → Prop) (maxGates : Nat) (B : ℝ) : Prop :=
   ∃ Fast : perGuessCostClass State Obs, Cost Fast maxGates ∧ InversionBound f Fast B

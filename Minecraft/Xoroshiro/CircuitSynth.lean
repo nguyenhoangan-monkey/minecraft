@@ -272,7 +272,6 @@ def commitXorDep (ech : Echelon) (depRows : Array (DepRow nRows))
     (dep : DepRow nRows) : Echelon × Array (DepRow nRows) × CircuitStep nRows :=
   let step : CircuitStep nRows := .xor dep.row (toFinList nRows (bitsOfNat dep.rep))
   let ech := ech.noteKnown dep.row.val
-  -- Sparse nullspace generator `rep ^^^ (1 <<< dst)` (weight `w + 1`)
   let newNull := dep.rep ^^^ (1 <<< dep.row.val)
   let nullBasis := ech.nullBasis.push newNull
   let light := insertLight ech.light newNull (dep.weight + 1)

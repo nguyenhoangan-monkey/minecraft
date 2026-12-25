@@ -1,30 +1,11 @@
 module
 
 public import Minecraft.Decoration.Definition
-public import Minecraft.Decoration.SeedSpace
+import Batteries.Data.BitVec.Lemmas
 import Minecraft.Decoration.Choose2of4
-
-/-!
-# A 3-of-8 decoder for `decorationSeed`
-
-`Minecraft.Decoration.Choose2of4` splits the 59 unknown world bits into cosets of four worlds and
-needs `2 ^ 58` guesses under `NoTriple`. This file uses cosets of eight: the members differ by
-`v0World8 δ` for `δ : BitVec 3`, the circuit tests the seven members other than the coset
-representative, and a guess picks one of at most three consistent members. Under `NoQuadruple`
-(no four members of a coset share an observation) every world is reached by one of
-`3 * 2 ^ 56` guesses.
-
-The offset sits at world bits `27..29` and again at `57..59`. The copies are 30 apart, so the
-first `x ^^^ (x >>> 30)` of `mix64` cancels the lower copy, and the top copy stays inside the top
-seven bits. Moving the offset up one bit (to `28..30` and `58..60`) would break this, because bit
-30 of the lower copy lands on bit 0 after the shift and changes the low limb of every product.
--/
 
 open Cslib.Circuits
 
-/-! ## 1. The seven tested members -/
-
-/-- The seven nonzero offsets of an 8-member coset: the members the circuit tests. -/
 def members : Finset (BitVec 3) := {1, 2, 3, 4, 5, 6, 7}
 
 theorem mem_members_iff (δ : BitVec 3) : δ ∈ members ↔ δ ≠ 0 := by
@@ -38,7 +19,6 @@ theorem subset_members {n : ℕ} (T : BitVec 3 → Set ((Fin n → Bool) → Boo
     (hδ : δ ≠ 0) : T δ ⊆ ⋃ δ ∈ members, T δ :=
   fun _ hf => Set.mem_iUnion₂.mpr ⟨δ, mem_members hδ, hf⟩
 
-/-- Building one target family for each tested member costs seven per-member budgets. -/
 theorem synth_members {n c : ℕ} {S : Set ((Fin n → Bool) → Bool)}
     (T : BitVec 3 → Set ((Fin n → Bool) → Bool))
     (h : ∀ δ : BitVec 3, δ ≠ 0 → Synthesis gf2Interp S (T δ) c) :
@@ -48,20 +28,9 @@ theorem synth_members {n c : ℕ} {S : Set ((Fin n → Bool) → Bool)}
     (fun δ hδ => h δ ((mem_members_iff δ).mp hδ))
   rwa [Finset.sum_const, hcard, smul_eq_mul] at h7
 
-/-! ## 2. Sharing `lo = mix64 (x₀ ^^^ v0World8 δ)` across the coset
-
-The first xorshift of `mix64` cancels the lower copy of the offset, so the seven members differ
-only in the top seven bits of `x ^^^ (x >>> 30)`. Splitting each 64-bit multiplication into a
-low limb, which all members share, and a short high limb, which each member recomputes, leaves
-a 7-bit and a 34-bit product per member.
--/
-
-/-- The 3-bit coset offset in world-seed coordinates: `δ` at bits `27..29` and at `57..59`. -/
 def v0World8 (δ : BitVec 3) : u64 :=
   (δ.setWidth 64 <<< 27) ||| (δ.setWidth 64 <<< 57)
 
-/-- The copies of `δ` in `v0World8 δ` are 30 apart, so `x ^^^ (x >>> 30)` cancels the copy at
-`27..29`, and only bits `57..59` change. -/
 theorem xorShr30_v0World8_split (x0 : u64) (δ : BitVec 3) :
     ((x0 ^^^ v0World8 δ) ^^^ ((x0 ^^^ v0World8 δ) >>> 30) : u64) =
       ((x0 ^^^ (x0 >>> 30)).extractLsb' 57 7 ^^^ δ.setWidth 7) ++
@@ -98,8 +67,6 @@ theorem xorShr30_v0World8_split (x0 : u64) (δ : BitVec 3) :
       show i - 27 < 64 by omega, show i - 57 < 64 by omega, show i - 57 < 7 by omega,
       show 57 + (i - 57) = i by omega]
 
-/-- Changing only the top 7 bits of a 64-bit word leaves bits `0..29` of `b ^^^ (b >>> 27)`
-untouched and only XORs the new top 7 bits into bits `30..36`. -/
 theorem xorShr27_top7_split (bTop : BitVec 7) (bLow : u64) :
     (((bTop ++ bLow.extractLsb' 0 57) ^^^ ((bTop ++ bLow.extractLsb' 0 57) >>> 27)) : u64) =
       (bTop ++ bLow.extractLsb' 37 20 ++ (bLow.extractLsb' 30 7 ^^^ bTop)) ++
@@ -125,8 +92,6 @@ theorem xorShr27_top7_split (bTop : BitVec 7) (bLow : u64) :
           show i - 30 - 7 - 20 = i - 57 by omega, show i - 57 < 7 by omega,
           hT (27 + i - 57) (by omega)]
 
-/-- Two-stage differential decomposition of `mix64 (x0 ^^^ v0World8 δ)`: the low-limb products
-`bLow` and `P2` do not depend on `δ`, leaving a 7-bit and a 34-bit product per member. -/
 theorem mix64_v0World8_split (x0 : u64) (δ : BitVec 3) :
     mix64 (x0 ^^^ v0World8 δ) =
       (let a0 : u64 := x0 ^^^ (x0 >>> 30)
@@ -142,8 +107,6 @@ theorem mix64_v0World8_split (x0 : u64) (δ : BitVec 3) :
   rw [xorShr30_v0World8_split x0 δ, mul_append_split (m := 7) (s := 57) _ _ kMix1,
     xorShr27_top7_split, mul_append_split (m := 34) (s := 30) _ _ kMix2]
 
-/-- The per-member tail of `mix64 (x₀ ^^^ v0World8 δ)`, given the shared words `A0`, `BLow`
-and `P2` of `mix64_v0World8_split`. -/
 theorem synth_lo8Member {n : ℕ} (A0 BLow P2 : (Fin n → Bool) → u64) (δ : BitVec 3) :
     Synthesis gf2Interp (wordBits A0 ∪ wordBits BLow ∪ wordBits P2 ∪ constBits n)
       (wordBits fun x =>
@@ -239,8 +202,6 @@ theorem synth_lo8Member {n : ℕ} (A0 BLow P2 : (Fin n → Bool) → u64) (δ : 
   subst hD hDT hWZ hCT hCM hBT hU hAH
   exact Set.subset_union_right
 
--- Exact: 7241 shared (64 + 3664 + 64 + 3449)
---   + 7 * 1304 per member (7 + 47 + 35 + 7 + 974 + 170 + 64) = 16369
 theorem synth_lo8 {n : ℕ} (X0 : (Fin n → Bool) → u64) :
     Synthesis gf2Interp (wordBits X0 ∪ constBits n)
       (⋃ δ ∈ members, wordBits fun x => mix64 (X0 x ^^^ v0World8 δ)) 16369 := by
@@ -297,18 +258,6 @@ theorem synth_lo8 {n : ℕ} (X0 : (Fin n → Bool) → u64) :
 
   exact (c4.trans (synth_members _ member)).mono subset_rfl subset_rfl (by norm_num)
 
-/-! ## 3. Sharing `hi = mix64 ((x₀ ^^^ v0World8 δ) + kGolden)` across the coset
-
-The coset representative has `x₀[27..29] = 0`, so XORing in `v0World8 δ` writes `δ` straight into
-bits `27..29`. `kGolden` has `0b111` there, so for every `δ ≠ 0` the addition carries out of bit
-29 whatever carry arrives from below. The sum therefore agrees with the `δ = 1` sum `S` on bits
-`0..26` and `30..56`, differs by `δ - 1` on bits `27..29`, and differs freely only in the top
-seven bits. After the xorshift by 30, the first multiplication by `kMix1` splits into one shared
-64-bit product and a 37-bit product per member.
--/
-
-/-- When bits `27..29` of `x0` are `0`, XORing with `v0World8 δ` installs `δ` at bits `27..29`
-and XORs `δ` into bits `57..59`. -/
 theorem v0World8_fields (x0 : u64) (δ : BitVec 3) (hpin0 : x0.extractLsb' 27 3 = 0) :
     x0 ^^^ v0World8 δ = (x0.extractLsb' 57 7 ^^^ δ.setWidth 7) ++
       (x0.extractLsb' 30 27 ++ (δ ++ x0.extractLsb' 0 27)) := by
@@ -333,12 +282,6 @@ theorem v0World8_fields (x0 : u64) (δ : BitVec 3) (hpin0 : x0.extractLsb' 27 3 
       · simp [hA, hC, hδ (i - 27) (by omega), show i - 27 < 64 by omega,
           show i - 57 < 64 by omega, show i - 57 < 7 by omega, show 57 + (i - 57) = i by omega]
 
-/--
-Because `kGolden` has bits `27..29 = 0b111`, adding any `δ ≠ 0` at bits `27..29` always carries
-`1` into bit 30, whether or not `L` carried out of bit 26. Hence bits `30..56` and the carry
-`S[57]` into bit 57 are the same for all `δ ≠ 0`, and equal those of the single 58-bit sum `S`
-taken at `δ = 1`; bits `27..29` are `S[27..29] + (δ - 1)`, which does not overflow.
--/
 theorem kGolden_carry8 (H7 : BitVec 7) (M L : BitVec 27) (δ : BitVec 3) (S : BitVec 58)
     (hδ : δ ≠ 0) (hS : S = (M ++ (1#3 ++ L)).setWidth 58 + (kGolden.setWidth 57).setWidth 58) :
     (H7 ++ (M ++ (δ ++ L))) + kGolden =
@@ -400,8 +343,6 @@ theorem hi_add_kGolden_split8 (x0 : u64) (δ : BitVec 3) (S : BitVec 58)
   rw [v0World8_fields x0 δ hpin0]
   exact kGolden_carry8 _ _ _ δ S hδ hS
 
-/-- Splits `y ^^^ (y >>> 30)` for the sum `y` of `hi_add_kGolden_split8` into a base that depends
-only on `S`, plus a 37-bit per-member correction shifted left by 27 onto disjoint bits. -/
 theorem hi_xorshift30_split8 (S : BitVec 58) (X27 : BitVec 3) (XHi : BitVec 7) :
     (XHi ++ (S.extractLsb' 30 27 ++ (X27 ++ S.extractLsb' 0 27))) ^^^
         ((XHi ++ (S.extractLsb' 30 27 ++ (X27 ++ S.extractLsb' 0 27))) >>> 30) =
@@ -447,9 +388,6 @@ theorem hi_xorshift30_split8 (S : BitVec 58) (X27 : BitVec 3) (XHi : BitVec 7) :
             show i - 27 < 64 by omega]
         · simp [hA, hD]
 
-/-- Differential decomposition of `mix64 ((x0 ^^^ v0World8 δ) + kGolden)`: the first 64-bit
-multiplication `BM` is shared by all `δ ≠ 0`, and each member only adds a 37-bit product on the
-upper limb before running the `kMix2` tail. -/
 theorem mix64_v0World8_add_kGolden_split (x0 : u64) (δ : BitVec 3) (S : BitVec 58) (BM : u64)
     (X27 : BitVec 3) (XHi : BitVec 7) (hpin0 : x0.extractLsb' 27 3 = 0) (hδ : δ ≠ 0)
     (hS : S = (x0.extractLsb' 30 27 ++ (1#3 ++ x0.extractLsb' 0 27)).setWidth 58 +
@@ -478,8 +416,6 @@ theorem mix64_v0World8_add_kGolden_split (x0 : u64) (δ : BitVec 3) (S : BitVec 
   rw [getLsbD_add_setWidth_shiftLeft BM _ (show 27 + 37 = 64 from rfl) i, BitVec.getLsbD_append]
   by_cases h : i < 27 <;> simp [h]
 
--- Exact: 3981 shared (290 + 27 + 3664)
---   + 7 * 5078 per member (15 + 7 + 35 + 7 + 1252 + 185 + 3577) = 39527
 theorem synth_hi8 {n : ℕ} (X0 : (Fin n → Bool) → u64)
     (hpin : ∀ x, (X0 x).extractLsb' 27 3 = 0) :
     Synthesis gf2Interp (wordBits X0 ∪ constBits n)
@@ -649,31 +585,15 @@ theorem synth_hi8 {n : ℕ} (X0 : (Fin n → Bool) → u64)
 
   exact (sh.trans (synth_members _ member)).mono subset_rfl subset_rfl (by norm_num)
 
-/-! ## 4. Cosets of eight and the `NoQuadruple` covering
-
-The 59 unknown world bits `5..63` (target bits `0..58`) split into `2 ^ 56` cosets of eight:
-`v0Target8 δ` is `v0World8 δ` seen in target coordinates. Under `NoQuadruple`, at most three
-members of any coset match the observed `decorationSeed`. The circuit tests the seven members
-`δ ≠ 0`, and a selector `t < 3` picks the `t`-th match, defaulting to the representative `δ = 0`.
-This covers every world with `3 * 2 ^ 56` guesses.
--/
-
-/-- The coset offset in target coordinates (world bits `5..63`): `δ` at bits `22..24` and
-`52..54`. -/
 def v0Target8 (δ : BitVec 3) : BitVec 59 :=
   0#4 ++ (δ ++ (0#27 ++ (δ ++ 0#22)))
 
-/-- The representative of coset `c` splices `0b110` into target bits `22..24` (world bits
-`27..29`). This matches `kSilver[27..29] = 0b110`, so the SplitMix input `x0` of the
-representative has `x0[27..29] = 0`, as `synth_hi8` requires. -/
 def cosetRep8 (c : BitVec 56) : BitVec 59 :=
   c.extractLsb' 22 34 ++ (6#3 ++ c.extractLsb' 0 22)
 
 def candidate8 (c : BitVec 56) (δ : BitVec 3) : BitVec 59 :=
   cosetRep8 c ^^^ v0Target8 δ
 
-/-- Bit `i` of the coset representative: the coset bits, with `0, 1, 1` spliced in at
-`22..24`. -/
 theorem cosetRep8_getLsbD (c : BitVec 56) {i : ℕ} (hi : i < 59) :
     (cosetRep8 c).getLsbD i =
       if i < 22 then c.getLsbD i else if i < 25 then decide (i ≠ 22) else c.getLsbD (i - 3) := by
@@ -704,8 +624,6 @@ theorem v0World8_eq_shiftLeft (δ : BitVec 3) : v0World8 δ = (v0Target8 δ).set
   revert δ
   decide
 
-/-- XORing target bits moves `worldOfGen` by the same bits shifted up to world bits `5..63`; the
-low five observation bits are untouched. -/
 theorem worldOfGen_xor (X Z o : u64) (x y : BitVec 59) :
     worldOfGen X Z o (x ^^^ y) = worldOfGen X Z o x ^^^ (y.setWidth 64 <<< 5) := by
   apply BitVec.eq_of_getLsbD_eq
@@ -744,8 +662,6 @@ theorem consistent_candidate8_eq (X Z o : u64) (c : BitVec 56) (δ : BitVec 3) :
   rw [decorationSeed_worldOfGen_beq]
   simp only [xSetSeed, hx]
 
-/-- No four worlds of one 8-member coset give the same `decorationSeed`. The list holds the eight
-masks `v0World8 δ`. -/
 @[expose] public def NoQuadruple (X Z : u64) : Prop :=
   ∀ w : u64,
     (([0, 0x0200000008000000, 0x0400000010000000, 0x0600000018000000, 0x0800000020000000,
@@ -760,8 +676,6 @@ theorem mem_testedOffsets_iff (δ : BitVec 3) : δ ∈ testedOffsets ↔ δ ≠ 
   revert δ
   decide
 
-/-- Selector value `t` picks the `t`-th tested offset that `m` marks; if there is none (fewer
-than `t + 1` marks, or `t = 3`), it falls back to the representative's offset `0`. -/
 def pick7 (m : BitVec 3 → Bool) (t : BitVec 2) : BitVec 3 :=
   ((testedOffsets.filter m).take 3).getD t.toNat 0
 
@@ -769,8 +683,6 @@ def threeOfEightGen (X Z o : u64) (c : BitVec 56) (t : BitVec 2) : BitVec 59 :=
   let m (δ : BitVec 3) : Bool := decorationSeed (worldOfGen X Z o (candidate8 c δ)) X Z == o
   candidate8 c (pick7 m t)
 
-/-- Every target is a member of some coset: take bits `22..24` as the offset from the
-representative and drop them from the coset index. -/
 theorem candidate8_surj (T : BitVec 59) :
     ∃ (c : BitVec 56) (δ : BitVec 3), candidate8 c δ = T := by
   obtain ⟨δ, hδ⟩ : ∃ δ : BitVec 3, δ = T.extractLsb' 22 3 ^^^ 6#3 := ⟨_, rfl⟩
@@ -786,8 +698,7 @@ theorem candidate8_surj (T : BitVec 59) :
       Bool.true_and, Nat.zero_add, hUi, v0Target8_getLsbD δ hi, show ¬ 22 ≤ i by omega,
       show ¬ 52 ≤ i by omega, false_and, Bool.xor_false]
   · by_cases h25 : i < 25
-    · -- The representative has `0b110` here, and `δ` adds `T[22..24] ^^^ 0b110`.
-      rw [v0Target8_getLsbD δ hi, hδ]
+    · rw [v0Target8_getLsbD δ hi, hδ]
       obtain rfl | rfl | rfl : i = 22 ∨ i = 23 ∨ i = 24 := by omega
       all_goals simp +decide
     · simp only [h22, h25, ↓reduceIte, BitVec.getLsbD_append, BitVec.getLsbD_extractLsb',
@@ -797,24 +708,13 @@ theorem candidate8_surj (T : BitVec 59) :
       generalize (v0Target8 δ).getLsbD i = b
       cases a <;> cases b <;> rfl
 
-/-- `v0World8` is linear: the bits of `δ` land on the disjoint positions `27..29` and
-`57..59`. -/
 theorem v0World8_xor (a b : BitVec 3) : v0World8 (a ^^^ b) = v0World8 a ^^^ v0World8 b := by
   revert a b
   decide
 
-/--
-The selector reaches the true member `δs` whenever at most three members of its coset are
-consistent. Here `a k` says whether the member at offset `k` from `δs` is consistent, so `a 0`
-holds. If `δs = 0` is the representative, the at most two other consistent members leave the
-third selector value on the fallback `0`. Otherwise `δs` is among at most three marked tested
-offsets, and its position in that list is the selector value.
--/
 theorem pick7_covers_xor (δs : BitVec 3) (a : BitVec 3 → Bool) (ha0 : a 0 = true)
     (hlen : (cosetOffsets.filter a).length ≤ 3) :
     ∃ t : BitVec 2, t.toNat < 3 ∧ pick7 (fun δ => a (δs ^^^ δ)) t = δs := by
-  -- Moving every offset by `δs` permutes the coset, so seen from `δs` there are still at most
-  -- three consistent members.
   have hperm : (cosetOffsets.map (δs ^^^ ·)).Perm cosetOffsets := by
     revert δs
     decide
@@ -828,8 +728,7 @@ theorem pick7_covers_xor (δs : BitVec 3) (a : BitVec 3 → Bool) (ha0 : a 0 = t
       show δs ^^^ (0 : BitVec 3) = δs from BitVec.xor_zero]
     split <;> simp [Nat.add_comm]
   by_cases hδs : δs = 0
-  · -- The representative itself: the third selector value falls back to `0`.
-    subst hδs
+  · subst hδs
     refine ⟨2, by decide, ?_⟩
     have hL : ((testedOffsets.filter fun δ => a (0 ^^^ δ)).take 3).length ≤ 2 := by
       rw [List.length_take]
@@ -837,8 +736,7 @@ theorem pick7_covers_xor (δs : BitVec 3) (a : BitVec 3 → Bool) (ha0 : a 0 = t
       omega
     rw [pick7, List.getD_eq_getElem?_getD, List.getElem?_eq_none (by simpa using hL)]
     rfl
-  · -- A tested member: its position among the consistent tested members.
-    have hmem : δs ∈ testedOffsets.filter fun δ => a (δs ^^^ δ) :=
+  · have hmem : δs ∈ testedOffsets.filter fun δ => a (δs ^^^ δ) :=
       List.mem_filter.mpr ⟨(mem_testedOffsets_iff δs).mpr hδs, by simpa using ha0⟩
     have hL3 : (testedOffsets.filter fun δ => a (δs ^^^ δ)).length ≤ 3 := by omega
     obtain ⟨k, hk, hget⟩ := List.getElem_of_mem hmem
@@ -853,7 +751,6 @@ theorem threeOfEightGen_covers (X Z : u64) (hq : NoQuadruple X Z) :
       threeOfEightGen X Z (decorationSeed w X Z) c t = w.extractLsb' 5 59 := by
   intro w
   obtain ⟨c, δs, hc⟩ := candidate8_surj (w.extractLsb' 5 59)
-  -- The world behind member `δ` of the coset is `w` moved by `v0World8 (δs ^^^ δ)`.
   have hworld : ∀ δ, worldOfGen X Z (decorationSeed w X Z) (candidate8 c δ) =
       w ^^^ v0World8 (δs ^^^ δ) := by
     intro δ
@@ -879,25 +776,12 @@ theorem threeOfEightGen_covers (X Z : u64) (hq : NoQuadruple X Z) :
   simp only [threeOfEightGen, hworld]
   rw [hpick, hc]
 
-/-! ## 5. The selector circuit
-
-`pick7` is computed by a scan over the tested offsets that keeps a one-hot countdown
-`u0, u1, u2`: `uk` means that `k` more consistent members are skipped before the one to output.
-Each step costs 12 gates: one for "output this member", eight to move the countdown, and three to
-XOR the member's offset into the result. Splicing the chosen offset into the coset bits then takes
-five more gates.
--/
-
-/-- The countdown scan behind `pick7`. A consistent member outputs its offset when the countdown
-is at zero, and every consistent member moves the countdown down by one. -/
 def pickScan (m : BitVec 3 → Bool) : List (BitVec 3) → Bool → Bool → Bool → BitVec 3
   | [], _, _, _ => 0
   | δ :: rest, u0, u1, u2 =>
     (if m δ && u0 then δ else 0) ^^^
       pickScan m rest (u0 ^^ (m δ && (u1 ^^ u0))) (u1 ^^ (m δ && (u2 ^^ u1))) (u2 ^^ (m δ && u2))
 
-/-- The scan started at `t` (one-hot; all zero for `t = 3`) computes `pick7`. Both sides only
-depend on the seven marks `m 1, …, m 7`, so this is a finite check. -/
 theorem pick7_eq_pickScan (m : BitVec 3 → Bool) (t : BitVec 2) :
     pick7 m t = pickScan m testedOffsets (t == 0) (t == 1) (t == 2) := by
   simp only [pick7, pickScan, testedOffsets, List.filter]
@@ -911,7 +795,6 @@ theorem pick7_eq_pickScan (m : BitVec 3 → Bool) (t : BitVec 2) :
   revert t b1 b2 b3 b4 b5 b6 b7
   decide
 
-/-- The word `if s then K else 0` only needs the bit `s` and the constants. -/
 theorem wordBits_ite_subset {n w : ℕ} {U : Set ((Fin n → Bool) → Bool)}
     {s : (Fin n → Bool) → Bool} (K : BitVec w) (hs : s ∈ U) (hc : constBits n ⊆ U) :
     wordBits (fun x => if s x then K else 0) ⊆ U := by
@@ -925,7 +808,6 @@ theorem wordBits_ite_subset {n w : ℕ} {U : Set ((Fin n → Bool) → Bool)}
     funext x
     simp only [hbit, hK, Bool.and_true]
 
--- Exact: 12 per step (1 + 3 + 3 + 2 for the countdown, 3 for the XOR)
 theorem synth_pickScan {n : ℕ} (m : BitVec 3 → (Fin n → Bool) → Bool) (L : List (BitVec 3)) :
     ∀ (S : Set ((Fin n → Bool) → Bool)) (u0 u1 u2 : (Fin n → Bool) → Bool),
       constBits n ⊆ S → (∀ δ ∈ L, m δ ∈ S) → u0 ∈ S → u1 ∈ S → u2 ∈ S →
@@ -941,7 +823,6 @@ theorem synth_pickScan {n : ℕ} (m : BitVec 3 → (Fin n → Bool) → Bool) (L
     have L0 := Synthesis.of_mem (I := gf2Interp) h0
     have L1 := Synthesis.of_mem (I := gf2Interp) h1
     have L2 := Synthesis.of_mem (I := gf2Interp) h2
-    -- The output bit of this member and the next countdown state.
     have step := (((synth_and Lm L0).union (synth_xor L0 (synth_and Lm (synth_xor L1 L0)))).union
       (synth_xor L1 (synth_and Lm (synth_xor L2 L1)))).union (synth_xor L2 (synth_and Lm L2))
     have hrest := ih (S ∪ ({fun x => m δ x && u0 x} ∪ {fun x => u0 x ^^ (m δ x && (u1 x ^^ u0 x))} ∪
@@ -965,19 +846,12 @@ theorem synth_pickScan {n : ℕ} (m : BitVec 3 → (Fin n → Bool) → Bool) (L
     simp only [List.length_cons]
     omega
 
-/-- The selected member is a wiring of the coset bits and the two constants. -/
 theorem wordBits_cosetRep8_subset {n : ℕ} {U : Set ((Fin n → Bool) → Bool)}
     {C : (Fin n → Bool) → BitVec 56} (hC : wordBits C ⊆ U) (hc : constBits n ⊆ U) :
     wordBits (fun x => cosetRep8 (C x)) ⊆ U :=
   wordBits_append_subset (wordBits_extractLsb'_subset 22 34 hc hC)
     (wordBits_append_subset (wordBits_const_subset _ hc) (wordBits_extractLsb'_subset 0 22 hc hC))
 
-/--
-Only six bits of a member depend on its offset: bits `22..24`, where the representative holds the
-constant `6`, and bits `52..54`. The other 53 bits are coset bits, so the selected member costs
-five gates once its offset is known: three XORs at bits `52..54`, and two at bits `23..24` (the
-constant there is `0b11`; bit 22 is the offset bit itself).
--/
 theorem candidate8_eq_splice (c : BitVec 56) (δ : BitVec 3) :
     candidate8 c δ = c.extractLsb' 52 4 ++ ((c.extractLsb' 49 3 ^^^ δ) ++ (c.extractLsb' 22 27 ++
       (((δ.extractLsb' 1 2 ^^^ 3#2) ++ δ.extractLsb' 0 1) ++ c.extractLsb' 0 22))) := by
@@ -1002,7 +876,6 @@ theorem candidate8_eq_splice (c : BitVec 56) (δ : BitVec 3) :
   · simp [h22, h25, show ¬ 25 + k < 55 by omega, show 25 + k - 3 = 52 + (k - 30) by omega,
       show 25 + k - 55 = k - 30 by omega, show k - 30 < 4 by omega]
 
--- Exact: 7 (one-hot selector) + 7 * 12 (scan) + 5 (splice) = 96
 theorem synth_pickOut8 {n : ℕ} (C : (Fin n → Bool) → BitVec 56) (T : (Fin n → Bool) → BitVec 2)
     (m : BitVec 3 → (Fin n → Bool) → Bool) :
     Synthesis gf2Interp ((⋃ δ ∈ members, {m δ}) ∪ wordBits T ∪ wordBits C ∪ constBits n)
@@ -1019,7 +892,6 @@ theorem synth_pickOut8 {n : ℕ} (C : (Fin n → Bool) → BitVec 56) (T : (Fin 
   have L1 := Synthesis.of_mem (I := gf2Interp) (hT ⟨1, rfl⟩)
   have LT := Synthesis.of_mem (I := gf2Interp) htrue
 
-  -- One-hot decoding of the selector value.
   have h0 : ∀ t : BitVec 2, (t == 0) = ((t.getLsbD 0 ^^ true) && (t.getLsbD 1 ^^ true)) := by
     decide
   have h1 : ∀ t : BitVec 2, (t == 1) = (t.getLsbD 0 && (t.getLsbD 1 ^^ true)) := by decide
@@ -1037,7 +909,6 @@ theorem synth_pickOut8 {n : ℕ} (C : (Fin n → Bool) → BitVec 56) (T : (Fin 
     rintro _ rfl
     exact Set.mem_singleton_iff.mpr (funext fun x => h2 (T x))
 
-  -- The scan, rewritten to `pick7`.
   have scan := synth_pickScan m testedOffsets
     (S ∪ ({fun x => T x == 0} ∪ {fun x => T x == 1} ∪ {fun x => T x == 2}))
     (fun x => T x == 0) (fun x => T x == 1) (fun x => T x == 2) (hc.trans Set.subset_union_left)
@@ -1048,7 +919,6 @@ theorem synth_pickOut8 {n : ℕ} (C : (Fin n → Bool) → BitVec 56) (T : (Fin 
     funext fun x => (pick7_eq_pickScan _ _).symm
   rw [hpick] at c2
 
-  -- The selected member: splice the offset into the coset bits (`candidate8_eq_splice`).
   obtain ⟨D, hD⟩ : ∃ D : (Fin n → Bool) → BitVec 3,
       D = fun x => pick7 (fun δ => m δ x) (T x) := ⟨_, rfl⟩
   rw [← hD] at c2
@@ -1070,12 +940,6 @@ theorem synth_pickOut8 {n : ℕ} (C : (Fin n → Bool) → BitVec 56) (T : (Fin 
       (wordBits_append_subset (wordBits_append_subset (by subset_union)
         (wordBits_extractLsb'_subset 0 1 (hcS _) (by subset_union)))
         (wordBits_extractLsb'_subset 0 22 (hcS _) (hCS _)))))
-
-/-! ## 6. Guess wiring and the main theorem
-
-A guess is `g = 3 c + t` with `rs = [2 ^ 56, 3]`: 56 wires carry the coset index `c` and two
-wires carry the selector `t < 3`.
--/
 
 abbrev nIn8 : ℕ := 64 + digitWidth [2 ^ 56, 3]
 
@@ -1106,7 +970,6 @@ def guessCoset8 (g : Fin [2 ^ 56, 3].prod) : BitVec 56 :=
 def guessSel8 (g : Fin [2 ^ 56, 3].prod) : BitVec 2 :=
   BitVec.ofNat 2 (g.val % 3)
 
-/-- The first 56 guess wires carry the coset index, bit by bit. -/
 theorem inputWires_guessCoset8 (o : u64) (g : Fin [2 ^ 56, 3].prod)
     (i : Fin (Nat.clog 2 (2 ^ 56))) :
     inputWires [2 ^ 56, 3] o g (Fin.natAdd 64 (Fin.castAdd (digitWidth [3]) i)) =
@@ -1120,7 +983,6 @@ theorem inputWires_guessCoset8 (o : u64) (g : Fin [2 ^ 56, 3].prod)
   simp only [guessCoset8, BitVec.getLsbD_ofNat, hi, decide_true, Bool.true_and]
   rfl
 
-/-- The last two guess wires carry the selector. -/
 theorem inputWires_guessSel8 (o : u64) (g : Fin [2 ^ 56, 3].prod) (j : Fin (digitWidth [3])) :
     inputWires [2 ^ 56, 3] o g (Fin.natAdd 64 (Fin.natAdd (Nat.clog 2 (2 ^ 56)) j)) =
       (guessSel8 g).getLsbD j := by
@@ -1156,12 +1018,9 @@ theorem exists_guess8 (o : u64) (c : BitVec 56) (t : BitVec 2) (ht : t.toNat < 3
     simp only [selOf8, BitVec.getLsbD_ofFnLE, hj, dite_true, inputWires_guessSel8, hgs,
       Fin.val_cast]
 
-/-- The SplitMix input `world ^^^ kSilver` of the coset representative. -/
 def x0Gen8 (X Z o : u64) (c : BitVec 56) : u64 :=
   worldOfGen X Z o (cosetRep8 c) ^^^ kSilver
 
--- Exact: 2 (constBits) + 64 (x0Gen8) + 16369 (lo) + 39527 (hi) + 59 (base target)
---   + 7 * 59 (member targets) + 7 * 9569 (matchBitGen) + 96 (pickOut) = 123513
 theorem synth_threeOfEightGen (X Z : u64) (hX : WorldBorder X) (hZ : WorldBorder Z) :
     Synthesis gf2Interp (inputs nIn8)
       (wordBits fun x => threeOfEightGen X Z (obsOf8 x) (cosetOf8 x) (selOf8 x)) 123513 := by
@@ -1214,8 +1073,6 @@ theorem synth_threeOfEightGen (X Z : u64) (hX : WorldBorder X) (hZ : WorldBorder
       rw [hfun]
       exact hR ⟨_, rfl⟩
 
-  -- Names for the words of the construction: the representative's SplitMix input, and for each
-  -- member its two SplitMix outputs, its comparison target and its consistency bit.
   obtain ⟨X0, hX0⟩ : ∃ X0 : (Fin nIn8 → Bool) → u64,
       X0 = fun x => x0Gen8 X Z (obsOf8 x) (cosetOf8 x) := ⟨_, rfl⟩
   obtain ⟨LO, hLO⟩ : ∃ LO : BitVec 3 → (Fin nIn8 → Bool) → u64,
@@ -1228,7 +1085,6 @@ theorem synth_threeOfEightGen (X Z : u64) (hX : WorldBorder X) (hZ : WorldBorder
       M = fun δ x => decorationSeed (worldOfGen X Z (obsOf8 x) (candidate8 (cosetOf8 x) δ)) X Z ==
         obsOf8 x := ⟨_, rfl⟩
 
-  -- The two constant wires, and the SplitMix input of the representative: wires XOR a constant.
   have c0 := synth_constBits (inputs nIn8)
   have sX0 : Synthesis gf2Interp
       (wordBits (fun x => ((cosetRep8 (cosetOf8 x)).setWidth 64 <<< 5) |||
@@ -1243,7 +1099,6 @@ theorem synth_threeOfEightGen (X Z : u64) (hX : WorldBorder X) (hZ : WorldBorder
     simp only [x0Gen8, worldOfGen_xor_kSilver]
   have c1 := synth_step c0 sX0 (Set.union_subset hraw Set.subset_union_right)
 
-  -- The fourteen SplitMix outputs of the seven tested members.
   have sLO : Synthesis gf2Interp (wordBits X0 ∪ constBits nIn8)
       (⋃ δ ∈ members, wordBits (LO δ)) 16369 := by
     subst hLO
@@ -1257,8 +1112,6 @@ theorem synth_threeOfEightGen (X Z : u64) (hX : WorldBorder X) (hZ : WorldBorder
     exact cosetRep8_x0_pinned X Z (obsOf8 x) (cosetOf8 x)
   have c3 := synth_step c2 sHI (by subset_union)
 
-  -- The comparison targets `candidate8 c δ ^^^ o[5..63]`: the representative's once, then one
-  -- constant XOR per member.
   have hBase : inputs nIn8 ∪ constBits nIn8 ⊆ inputs nIn8 ∪ (constBits nIn8 ∪ wordBits X0 ∪
       (⋃ δ ∈ members, wordBits (LO δ)) ∪ (⋃ δ ∈ members, wordBits (HI δ))) := by subset_union
   have c4 := synth_step c3 (synth_xorWord (fun x => cosetRep8 (cosetOf8 x))
@@ -1279,7 +1132,6 @@ theorem synth_threeOfEightGen (X Z : u64) (hX : WorldBorder X) (hZ : WorldBorder
     simp only [candidate8, BitVec.getLsbD_xor, Bool.xor_assoc, Bool.xor_comm, Bool.xor_left_comm]
   have c5 := synth_step c4 sTG (by subset_union)
 
-  -- The seven consistency bits.
   have sM : ∀ δ : BitVec 3, Synthesis gf2Interp
       (wordBits (LO δ) ∪ wordBits (HI δ) ∪ wordBits (TG δ) ∪ constBits nIn8) {M δ} 9569 := by
     intro δ
@@ -1296,7 +1148,6 @@ theorem synth_threeOfEightGen (X Z : u64) (hX : WorldBorder X) (hZ : WorldBorder
       ((subset_members (fun δ => wordBits (TG δ)) hδ).trans (by subset_union)))
       (by subset_union)) subset_rfl le_rfl)
 
-  -- Select the output member.
   have c7 := synth_step c6 (synth_pickOut8 cosetOf8 selOf8 M)
     (Set.union_subset (Set.union_subset (Set.union_subset (by subset_union)
       (hsel.trans (by subset_union))) (hcos.trans (by subset_union))) (by subset_union))
@@ -1304,7 +1155,6 @@ theorem synth_threeOfEightGen (X Z : u64) (hX : WorldBorder X) (hZ : WorldBorder
   subst hM
   exact Set.subset_union_right
 
--- Exact: 123513 + 2 = 123515
 public theorem choose_3_of_8 (chunkX chunkZ : u64)
     (hX : WorldBorder chunkX) (hZ : WorldBorder chunkZ) (hq : NoQuadruple chunkX chunkZ) :
     DecorationSeedTheorem chunkX chunkZ 123515 (3 * 2 ^ 56) := by

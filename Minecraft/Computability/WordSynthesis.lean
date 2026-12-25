@@ -1,20 +1,6 @@
 module
 
 public import Minecraft.Computability.Unranker
-import Mathlib.Tactic.Convert
-import Mathlib.Tactic.DefEqTransformations
-import Mathlib.Tactic.NormNum
-
-/-!
-# Word-level GF(2) synthesis
-
-A `w`-bit word computed from the circuit inputs is represented by `wordBits W`, the set of its `w`
-bit functions. `Synthesis gf2Interp S T c` says that `c` gates of the GF(2) basis (constants, XOR and
-AND, one each) compute every function in `T` from those in `S`. This file builds word operations out
-of such gates: moving bits around (shifts, slices, concatenation) costs nothing once the operands'
-bits and the two constants are available, and XOR, addition, subtraction, equality and
-multiplication by a constant come with exact gate counts.
--/
 
 open Cslib.Circuits
 
@@ -24,7 +10,6 @@ open Cslib.Circuits
 @[expose] public def constBits (n : ℕ) : Set ((Fin n → Bool) → Bool) :=
   {fun _ => false, fun _ => true}
 
-/-- Close subset goals between nested `∪`-trees without unfolding set definitions. -/
 macro "subset_union" : tactic =>
   `(tactic| (repeat' refine Set.union_subset ?_ ?_
              all_goals (intro _ hf; simp only [Set.mem_union, hf, true_or, or_true])))
@@ -58,16 +43,10 @@ public theorem synth_constBits {n : ℕ} (s : Set ((Fin n → Bool) → Bool)) :
   · exact Or.inl rfl
   · exact Or.inr rfl
 
-/-- Run a second synthesis after a first one, feeding it the sources and everything built so far. -/
 public theorem synth_step {n : ℕ} {Src S' T T' : Set ((Fin n → Bool) → Bool)} {a b : ℕ}
     (h₁ : Synthesis gf2Interp Src T a) (h₂ : Synthesis gf2Interp S' T' b) (hS : S' ⊆ Src ∪ T) :
     Synthesis gf2Interp Src (T ∪ T') (a + b) :=
   Synthesis.comp h₁ (h₂.mono hS subset_rfl le_rfl)
-
-/-! ## Rewiring words
-
-Shifts, rotations, slices and concatenations only move bits around, so their bits are already
-available once the bits of their operands (and the two constants) are. -/
 
 public theorem wordBits_const_subset {n w : ℕ} {U : Set ((Fin n → Bool) → Bool)} (K : BitVec w)
     (hc : constBits n ⊆ U) : wordBits (fun _ : Fin n → Bool => K) ⊆ U := by
@@ -162,12 +141,6 @@ public theorem wordBits_ofBool_setWidth_subset {n : ℕ} {U : Set ((Fin n → Bo
   · refine hc (Or.inl ?_)
     funext x
     simp [BitVec.getLsbD_ofBool, hi]
-
-/-! ## Word arithmetic
-
-Each output bit of XOR costs one gate; addition and subtraction are ripple-carry chains.
-Multiplication by a constant `K` writes `K` as a difference of two sums of powers of two and adds
-the shifted copies, so its cost depends only on the shift positions. -/
 
 public theorem synth_xorWord {n w : ℕ} (A B : (Fin n → Bool) → BitVec w) :
     Synthesis gf2Interp (wordBits A ∪ wordBits B) (wordBits fun x => A x ^^^ B x) w := by

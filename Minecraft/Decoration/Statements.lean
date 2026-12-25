@@ -3,7 +3,6 @@ module
 public import Minecraft.Decoration.Choose1of2
 public import Minecraft.Decoration.Choose2of4
 public import Minecraft.Decoration.Choose3of8
-public import Minecraft.Decoration.Definition
 import Minecraft.Decoration.Naive
 
 -- **"trivial" case**

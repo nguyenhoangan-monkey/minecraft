@@ -3,6 +3,7 @@ module
 public import Minecraft.Computability.Statements
 public import Minecraft.Xoroshiro.LinearAlgebra
 public import Minecraft.Xoroshiro.Tetrahedron
+import Batteries.Data.BitVec.Lemmas
 import Mathlib.Tactic.Lemma
 meta import Minecraft.Xoroshiro.CircuitSynth  -- shake: keep
 meta import Minecraft.Xoroshiro.Definition  -- shake: keep
@@ -16,20 +17,16 @@ public def next64QuadrupleDistinguishable (Fast : DecoderXoro) (B : ℝ) : Prop 
   ∀ ε : ℝ≥0, (ε : ℝ) < B⁻¹ - ((2 ^ 128 : Nat) : ℝ)⁻¹ →
     ¬ next64QuadrupleGen.Secure (SingleShotAdmissible Fast next64QuadrupleGen firstTwoOfFour) ε
 
-/--
-A certified bound of at most `B` guesses for the seed (real-valued, so exact volumes,
-powers of two `2^39` / `2^38`, and stretched powers like `2^37 · (35397 / 32768)` share one
-statement), together with the implied 3-output and 4-output distinguishability bounds.
--/
-public structure JohnSeedBound (UFast : UnrankerXoro) (B : ℝ) : Prop where
-  exists_guess : InversionBound From2NextLongs
-      (PrunedXoro UFast) B
-  triple_distinguishable : next64TripleDistinguishable (PrunedXoro UFast) B
-  quadruple_distinguishable : next64QuadrupleDistinguishable (PrunedXoro UFast) B
+public structure JohnSeedBound (maxGates : Nat) (B : ℝ) : Prop where
+  exists_guess : InversionBound From2NextLongs (CircuitDecoder SeedPair TwoOutputs maxGates) B
+  triple_distinguishable :
+    next64TripleDistinguishable (CircuitDecoder SeedPair TwoOutputs maxGates) B
+  quadruple_distinguishable :
+    next64QuadrupleDistinguishable (CircuitDecoder SeedPair TwoOutputs maxGates) B
 
-theorem JohnSeedBound.mono {UFast : UnrankerXoro} {B₁ B₂ : ℝ}
-    (h : JohnSeedBound UFast B₁) (hB₁ : 0 < B₁) (hle : B₁ ≤ B₂) :
-    JohnSeedBound UFast B₂ where
+theorem JohnSeedBound.mono {maxGates : Nat} {B₁ B₂ : ℝ}
+    (h : JohnSeedBound maxGates B₁) (hB₁ : 0 < B₁) (hle : B₁ ≤ B₂) :
+    JohnSeedBound maxGates B₂ where
   exists_guess := h.exists_guess.mono hle
   triple_distinguishable ε hε :=
     h.triple_distinguishable ε (lt_of_lt_of_le hε (sub_le_sub_right (inv_anti₀ hB₁ hle) _))
@@ -185,45 +182,61 @@ public theorem fast_tetra_unranker_conjecture :
         UFast N k U.unrank :=
   exists_fastTetraUnranker
 
-theorem john_seed_theorem {maxGates : Nat} {B : ℝ}
-    (h : JohnSeedBound (ConcreteUFastXoro maxGates) B) :
-    ∃ UFast : UnrankerXoro,
-      ConcreteCostClass UFast maxGates ∧ JohnSeedBound UFast B :=
-  ⟨ConcreteUFastXoro maxGates, concreteCostClass TwoOutputs maxGates, h⟩
+theorem seedPair_toBits_injective :
+    Function.Injective (RawBits.toBits : SeedPair → BitVec 128) := by
+  rintro ⟨a, b⟩ ⟨c, d⟩ h
+  obtain ⟨rfl, rfl⟩ := BitVec.append_inj_iff.mp h
+  rfl
 
-lemma of_unranker {maxGates N : Nat} [NeZero N]
-    (h : ∃ U : VerifiedUnrankerXoro tetraWitness N, ConcreteUFastXoro maxGates N 40 U.unrank) :
-    JohnSeedBound (ConcreteUFastXoro maxGates) (N : ℝ) :=
+def xoroshiroWiring : xoroshiroModel.RawWiring 128 128 where
+  obsWire j := ⟨(j.val + 64) % 128, Nat.mod_lt _ (by norm_num)⟩
+  extractObs_getLsbD o j := by
+    have hj : j.val < 128 := length_xoroshiro_obs ▸ j.isLt
+    simp only [xoroshiroModel, BitVec.getLsbD_cast]
+    change (o.2 ++ o.1).getLsbD j = (o.1 ++ o.2).getLsbD ((j.val + 64) % 128)
+    rw [BitVec.getLsbD_append, BitVec.getLsbD_append]
+    by_cases h : j.val < 64
+    · rw [Nat.mod_eq_of_lt (by omega)]
+      simp [h, show ¬ (j.val + 64 < 64) by omega]
+    · rw [show (j.val + 64) % 128 = j.val - 64 by omega]
+      simp [h, show j.val - 64 < 64 by omega]
+  targetWire i :=
+    Fin.cast length_xoroshiro_targets.symm ⟨(i.val + 64) % 128, Nat.mod_lt _ (by norm_num)⟩
+  packTarget_getLsbD t i := by
+    change (t.extractLsb' 0 64 ++ t.extractLsb' 64 64).getLsbD i = t.getLsbD ((i.val + 64) % 128)
+    rw [BitVec.getLsbD_append]
+    by_cases h : i.val < 64
+    · rw [Nat.mod_eq_of_lt (by omega)]
+      simp [h, Nat.add_comm]
+    · rw [show (i.val + 64) % 128 = i.val - 64 by omega]
+      simp [h, show i.val - 64 < 64 by omega]
+  toBits_injective := seedPair_toBits_injective
+
+lemma of_unranker {G N : Nat} [NeZero N]
+    (h : ∃ U : VerifiedUnrankerXoro tetraWitness N, ConcreteUFastXoro G N 40 U.unrank) :
+    JohnSeedBound (G + 2246) (N : ℝ) :=
   let ⟨U, hfast⟩ := h
-  let ⟨hGuess, hDist3, hDist4⟩ := pruned_hook_any_volume_conjecture (ConcreteUFastXoro maxGates) N 40
-    tetraCirc tetraCirc_check tetraCirc_guesses_len U hfast
-  ⟨.of_haveToGuessXTimes hGuess, hDist3, hDist4⟩
+  have hguess := haveToGuessXTimes_circuitDecoder xoroshiroWiring tetraCirc tetraCirc_check
+    tetraCirc_guesses_len U hfast
+  have hguess : HaveToGuessXTimes From2NextLongs (CircuitDecoder SeedPair TwoOutputs (G + 2246)) N := by
+    rwa [tetraCirc_gateCost] at hguess
+  let ⟨hDist3, hDist4⟩ := probabilistic_more_output hguess
+  ⟨.of_haveToGuessXTimes hguess, hDist3, hDist4⟩
 
-/-! ## Certified `(maxGates, N)` Decompositions -/
+lemma tri3 : JohnSeedBound 2262 (27 * 2 ^ 34 : Nat) :=
+  of_unranker (G := 16) exists_unranker_tri3
 
-lemma tri3 : JohnSeedBound (ConcreteUFastXoro 16) (27 * 2 ^ 34 : Nat) :=
-  of_unranker exists_unranker_tri3
+public theorem john_seed_2pow39_proof : JohnSeedBound 2262 (2 ^ 39) :=
+  tri3.mono (by positivity) (by norm_num)
 
-public theorem john_seed_2pow39_proof :
-    ∃ UFast : UnrankerXoro,
-      ConcreteCostClass UFast 16 ∧
-      JohnSeedBound UFast (2 ^ 39) :=
-  john_seed_theorem (tri3.mono (by positivity) (by norm_num))
+lemma coupled14 : JohnSeedBound 2284 (3969 * 2 ^ 26 : Nat) :=
+  of_unranker (G := 38) exists_unranker_coupled14
 
-lemma coupled14 : JohnSeedBound (ConcreteUFastXoro 38) (3969 * 2 ^ 26 : Nat) :=
-  of_unranker exists_unranker_coupled14
+public theorem john_seed_2pow38_proof : JohnSeedBound 2284 (2 ^ 38) :=
+  coupled14.mono (by positivity) (by norm_num)
 
-public theorem john_seed_2pow38_proof :
-    ∃ UFast : UnrankerXoro,
-      ConcreteCostClass UFast 38 ∧
-      JohnSeedBound UFast (2 ^ 38) :=
-  john_seed_theorem (coupled14.mono (by positivity) (by norm_num))
+lemma coupled18 : JohnSeedBound 145101 (27 * 1311 * 2 ^ 22 : Nat) :=
+  of_unranker (G := 142855) exists_unranker_coupled18
 
-lemma coupled18 : JohnSeedBound (ConcreteUFastXoro 142855) (27 * 1311 * 2 ^ 22 : Nat) :=
-  of_unranker exists_unranker_coupled18
-
-public theorem john_seed_almost37_proof :
-    ∃ UFast : UnrankerXoro,
-      ConcreteCostClass UFast 142855 ∧
-      JohnSeedBound UFast (2 ^ 37 * (35397 / 32768)) :=
-  john_seed_theorem (coupled18.mono (by positivity) (by norm_num))
+public theorem john_seed_almost37_proof : JohnSeedBound 145101 (2 ^ 37 * (35397 / 32768)) :=
+  coupled18.mono (by positivity) (by norm_num)
