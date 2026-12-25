@@ -4,7 +4,6 @@ public import Minecraft.Computability.Statements
 public import Minecraft.Xoroshiro.LinearAlgebra
 public import Minecraft.Xoroshiro.Tetrahedron
 import Mathlib.Tactic.Lemma
-import Minecraft.Xoroshiro.Decomposition
 meta import Minecraft.Xoroshiro.CircuitSynth  -- shake: keep
 meta import Minecraft.Xoroshiro.Definition  -- shake: keep
 open scoped NNReal

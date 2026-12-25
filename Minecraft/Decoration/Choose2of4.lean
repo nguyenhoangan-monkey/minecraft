@@ -2159,31 +2159,32 @@ theorem gf2Circuit_to_lutCircuit {n m : ℕ} (d : Gf2Circuit n m) :
   funext x
   simp only [Circuit.eval, Program.trace, heval]
 
-theorem decoration_seed_of_twoOfFourGen (X Z : u64) {budget : ℕ}
-    (circ : LUTCircuit nIn 59)
-    (hcost : circ.program.cost affineLUTCost ≤ budget)
-    (hspec : ∀ (o : u64) (g : Fin [2 ^ 57, 2].prod),
-      BitVec.ofFnLE (circ.eval affineLUTInterp (inputWires [2 ^ 57, 2] o g)) =
-        twoOfFourGen X Z o (cosetOf (inputWires [2 ^ 57, 2] o g))
-          (selOf (inputWires [2 ^ 57, 2] o g)))
-    (htri : NoTriple X Z) :
-    DecorationSeedTheorem X Z (budget + 2) (2 ^ 58) := by
-  -- Output bits `0..4` are observation wires, with bit 4 flipped when `X + Z` is odd (the mask
-  -- `16 * X + 16 * Z` has bit 4 equal to `(X + Z)[0]`). Output bits `5..63` come from `circ`.
+/--
+A circuit that recovers world bits `5..63` from the observation and a guess gives a full
+decoder for two more gates. Output bits `0..4` are observation wires, except that bit 4 is
+flipped when `X + Z` is odd: the mask `16 * X + 16 * Z` has bit 4 equal to `(X + Z)[0]`.
+-/
+theorem decorationSeedTheorem_of_high59 (X Z : u64) (rs : List ℕ) {budget B : ℕ}
+    (circ : LUTCircuit (64 + digitWidth rs) 59)
+    (hcost : circ.program.cost affineLUTCost ≤ budget) (hB : rs.prod ≤ B)
+    (hcov : ∀ w : u64, ∃ g : Fin rs.prod,
+      BitVec.ofFnLE (circ.eval affineLUTInterp (inputWires rs (decorationSeed w X Z) g)) =
+        w.extractLsb' 5 59) :
+    DecorationSeedTheorem X Z (budget + 2) B := by
   let b4 : Bool := (X + Z).getLsbD 0
-  let low5 : LUTCircuit nIn 5 :=
-    Circuit.wiring _ fun i : Fin 5 => Fin.castAdd (digitWidth [2 ^ 57, 2]) ⟨i.val, by omega⟩
-  let c64 : LUTCircuit nIn 64 := (xorConstInto b4 (4 : Fin 64)).comp (low5.append circ)
+  let low5 : LUTCircuit (64 + digitWidth rs) 5 :=
+    Circuit.wiring _ fun i : Fin 5 => Fin.castAdd (digitWidth rs) ⟨i.val, by omega⟩
+  let c64 : LUTCircuit (64 + digitWidth rs) 64 :=
+    (xorConstInto b4 (4 : Fin 64)).comp (low5.append circ)
   have hcost64 : c64.program.cost affineLUTCost ≤ budget + 2 := by
     simp only [c64, low5]
     rw [Circuit.cost_comp, Circuit.cost_append, Circuit.cost_wiring, cost_xorConstInto]
     omega
-  let spec : AffineLUTSpec u64 [2 ^ 57, 2] 64 := ⟨c64⟩
-  have heval : ∀ (o : u64) (g : Fin [2 ^ 57, 2].prod) (j : ℕ) (hj : j < 64),
+  let spec : AffineLUTSpec u64 rs 64 := ⟨c64⟩
+  have heval : ∀ (o : u64) (g : Fin rs.prod) (j : ℕ) (hj : j < 64),
       (spec.eval o g).getLsbD j =
         if j < 5 then (o.getLsbD j ^^ (decide (j = 4) && b4))
-        else (twoOfFourGen X Z o (cosetOf (inputWires [2 ^ 57, 2] o g))
-          (selOf (inputWires [2 ^ 57, 2] o g))).getLsbD (j - 5) := by
+        else (BitVec.ofFnLE (circ.eval affineLUTInterp (inputWires rs o g))).getLsbD (j - 5) := by
     intro o g j hj
     simp only [spec, AffineLUTSpec.eval, BitVec.getLsbD_ofFnLE, hj, ↓reduceDIte, c64,
       Circuit.eval_comp, eval_xorConstInto, Circuit.eval_append]
@@ -2206,23 +2207,19 @@ theorem decoration_seed_of_twoOfFourGen (X Z : u64) {budget : ℕ}
     · have hne : (⟨j, hj⟩ : Fin 64) ≠ (4 : Fin 64) := fun h =>
         h5 (by have : j = 4 := congrArg Fin.val h; omega)
       rw [Function.update_of_ne hne, append_val_ge _ _ j hj (by omega)]
-      simp only [h5, ↓reduceIte]
-      have h := congrArg (fun v => v.getLsbD (j - 5)) (hspec o g)
-      simpa [BitVec.getLsbD_ofFnLE, show j - 5 < 59 by omega] using h
+      simp [h5, show j - 5 < 59 by omega]
   have hex : ∀ w : u64, ∃ g, spec.eval (decorationObs X Z w) g = w := by
     intro w
-    obtain ⟨c, t, hct⟩ := twoOfFourGen_covers X Z htri w
-    obtain ⟨g, hgc, hgs⟩ := exists_guess (decorationSeed w X Z) c t
+    obtain ⟨g, hg⟩ := hcov w
     refine ⟨g, BitVec.eq_of_getLsbD_eq fun j hj => ?_⟩
     have hwj := congrArg (fun v => v.getLsbD j) (worldOfGen_decorationSeed X Z w)
-    rw [decorationObs, heval _ _ j hj, hgc, hgs, hct]
+    rw [decorationObs, heval _ _ j hj, hg]
     split_ifs with h5
     · rw [← hwj, worldOfGen_getLsbD_low _ _ _ _ h5]
-    · obtain ⟨k, rfl⟩ : ∃ k, j = 5 + k := ⟨j - 5, by omega⟩
-      rw [← hwj, worldOfGen_getLsbD_high _ _ _ _ (by omega), show 5 + k - 5 = k by omega]
-  refine ⟨[2 ^ 57, 2].prod, by simp [List.prod],
+    · simp [show j - 5 < 59 by omega, show 5 + (j - 5) = j by omega]
+  refine ⟨rs.prod, hB,
     ⟨⟨spec.eval, fun w => Classical.choose (hex w), fun w => Classical.choose_spec (hex w)⟩,
-      [2 ^ 57, 2], rfl, spec, hcost64, fun o g => rfl⟩⟩
+      rs, rfl, spec, hcost64, fun o g => rfl⟩⟩
 
 /-- The SplitMix input `world ^^^ kSilver` of the coset representative. -/
 def x0Gen (X Z o : u64) (c : BitVec 57) : u64 :=
@@ -2508,10 +2505,13 @@ public theorem decorationSeedTheorem_oddChunk (chunkX chunkZ : u64)
         (twoOfFourGen chunkX chunkZ (obsOf x) (cosetOf x) (selOf x)).getLsbD j)
       (synth_twoOfFourGen chunkX chunkZ hX hZ)
     obtain ⟨c, hc, hcost⟩ := gf2Circuit_to_lutCircuit d
-    refine decoration_seed_of_twoOfFourGen chunkX chunkZ c (hcost.trans hsize) (fun o g => ?_)
-      (htri hodd)
-    rw [hc, hd]
-    simp only [obsOf_inputWires]
+    refine decorationSeedTheorem_of_high59 chunkX chunkZ [2 ^ 57, 2] c (hcost.trans hsize)
+      (by simp [List.prod]) fun w => ?_
+    obtain ⟨cs, t, hct⟩ := twoOfFourGen_covers chunkX chunkZ (htri hodd) w
+    obtain ⟨g, hgc, hgs⟩ := exists_guess (decorationSeed w chunkX chunkZ) cs t
+    refine ⟨g, ?_⟩
+    rw [← hct, hc, hd]
+    simp only [obsOf_inputWires, hgc, hgs]
     apply BitVec.eq_of_getLsbD_eq
     intro i hi
     simp [hi]
