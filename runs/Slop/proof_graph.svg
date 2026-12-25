@@ -62,9 +62,9 @@
 <!-- decorationSeed_empirical_props -->
 <g id="node5" class="node">
 <title>decorationSeed_empirical_props</title>
-<ellipse fill="#ffffff" stroke="black" cx="881.08" cy="-40.66" rx="137.53" ry="40.66"/>
+<ellipse fill="#90caf9" stroke="black" cx="881.08" cy="-40.66" rx="137.53" ry="40.66"/>
 <text xml:space="preserve" text-anchor="middle" x="881.08" y="-52.11" font-family="Times,serif" font-size="14.00">decorationSeed_empirical_props</text>
-<text xml:space="preserve" text-anchor="middle" x="881.08" y="-35.61" font-family="Times,serif" font-size="14.00">left the machine</text>
+<text xml:space="preserve" text-anchor="middle" x="881.08" y="-35.61" font-family="Times,serif" font-size="14.00">phase: formal</text>
 <text xml:space="preserve" text-anchor="middle" x="881.08" y="-19.11" font-family="Times,serif" font-size="14.00">(h: 5.0, P: 0.70)</text>
 </g>
 <!-- decoration_seed_3_2pow58_impossible&#45;&gt;decorationSeed_empirical_props -->

@@ -204,10 +204,13 @@
         "decoration_seed_3_2pow58_impossible"
       ],
       "search_metadata": {
-        "processing": true,
+        "processing": false,
         "dispatch_count": 2,
         "informal_dispatches": 2,
-        "claim_timestamp": 1798195010.865427
+        "phase": "formal",
+        "last_action": "planned",
+        "revision": 1,
+        "last_error": "Blueprint rev 1 is written to scratch/blueprint.md. It has four children: obsTable_eq (kernel decide over 64 seeds), obsTable_lin_indep (crux, a dual-basis certificate restated in row-combination form plus a GF(2) sum-swap induction, with weight witnesses), and obsTable_bit_facts / obsTable_pair_facts (closed decide). Low bits come from decorationSeed_xor_mask_setWidth at k=0, and an explicit assembly step finishes the proof. All data was re-verified independently in Python. Note that the scaffold lacks CircuitIR, so the gf2 helpers are re-proved under obs_* names, and obsTable/dualRows/u62Cert/u65Cert must be copied into the definitions block."
       }
     },
     "obsOnly_gate_bounds": {

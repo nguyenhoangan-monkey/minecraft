@@ -33,3 +33,4 @@
 - [RETURN] a856e6bc189e777b8 -> `digitBits_pow_two_bijective` recorded `submit` (no subgoals) — node proved.
 - [RETURN] a3f0ebd46ef9de69d -> `digitBits_allOnes_forcing` recorded `planned` (popcount invariant; hsurj/hpos unused).
 - [DISPATCH] aa38d356f9563cd4b -> `digitBits_allOnes_forcing`, formal, lemma_proof_worker.
+- [RETURN] aa38d356f9563cd4b -> `digitBits_allOnes_forcing` recorded `submit` (no subgoals) — node proved.
