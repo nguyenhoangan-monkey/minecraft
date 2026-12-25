@@ -3,9 +3,11 @@ import Minecraft.Decoration.SeedSpace
 import Minecraft.Computability.Reconstructor
 import Minecraft.Computability.Unranker
 
-#print Cslib.Circuits.Circuit
+def testFold (S : Finset (Fin 64)) (f : Fin 64 → u64) : u64 :=
+  S.fold (· ^^^ ·) (0 : u64) f
 
-def testFilter (rs : List Nat) (S : Finset (Fin (digitWidth rs))) (v : S → Bool) :=
-  Finset.univ.filter fun g : Fin rs.prod => (fun i : S => digitBits rs g i.1) = v
-
-#check @testFilter
+#check @testFold
+#check @BitVec.xor_comm
+#check @BitVec.xor_assoc
+#check @Finset.fold_insert
+#check @Finset.fold_empty

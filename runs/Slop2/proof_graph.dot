@@ -1,3 +1,13 @@
 digraph ProofGraph {
-  "decoration_seed_1_1_3_2pow58_impossible" [label="decoration_seed_1_1_3_2pow58_impossible\nphase: formal (held 0m)\n(h: 5.0, P: 0.70)", style="filled", fillcolor="#90CAF9", fontcolor="black"];
+  "decoration_seed_1_1_3_2pow58_impossible" [label="decoration_seed_1_1_3_2pow58_impossible\nphase: blocked\n(h: 5.0, P: 0.70)", style="filled", fillcolor="#FFFFFF", fontcolor="black"];
+  "decoration_seed_1_1_3_2pow58_impossible" -> "decObsProps_1_1" [color="black"];
+  "decoration_seed_1_1_3_2pow58_impossible" -> "mixedRadix_allOnes_fiber_structure" [color="black"];
+  "decoration_seed_1_1_3_2pow58_impossible" -> "no_three_gate_single_bit_match" [color="black"];
+  "decoration_seed_1_1_3_2pow58_impossible" -> "no_three_gate_m57_k2_obstruction" [color="black"];
+  "decoration_seed_1_1_3_2pow58_impossible" -> "no_three_gate_k3_obstruction" [color="black"];
+  "decObsProps_1_1" [label="decObsProps_1_1\nleft the machine\n(h: 5.0, P: 0.70)", style="filled", fillcolor="#FFFFFF", fontcolor="black"];
+  "mixedRadix_allOnes_fiber_structure" [label="mixedRadix_allOnes_fiber_structure\nleft the machine\n(h: 5.0, P: 0.70)", style="filled", fillcolor="#FFFFFF", fontcolor="black"];
+  "no_three_gate_single_bit_match" [label="no_three_gate_single_bit_match\nleft the machine\n(h: 5.0, P: 0.70)", style="filled", fillcolor="#FFFFFF", fontcolor="black"];
+  "no_three_gate_m57_k2_obstruction" [label="no_three_gate_m57_k2_obstruction\nleft the machine\n(h: 5.0, P: 0.70)", style="filled", fillcolor="#FFFFFF", fontcolor="black"];
+  "no_three_gate_k3_obstruction" [label="no_three_gate_k3_obstruction\nleft the machine\n(h: 5.0, P: 0.70)", style="filled", fillcolor="#FFFFFF", fontcolor="black"];
 }
