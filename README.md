@@ -15,3 +15,5 @@ https://github.com/pseudogravity/xoroshiro/blob/main/fullsystem-003-tosymbolic.i
 lake env lean --run DepGraph.lean
 
 python -c "import json, networkx as nx; from pyvis.network import Network; net = Network(height='100vh', directed=True, layout=True); net.from_nx(nx.nx_pydot.read_dot('deps.dot')); [e.update({'color': {'color': e.get('color', '#87CEFA'), 'highlight': '#00008B'}}) for e in net.edges]; net.set_options(json.dumps({'nodes': {'shape': 'box'}, 'edges': {'color': {'highlight': '#00008B'}}, 'layout': {'hierarchical': {'enabled': True, 'direction': 'LR', 'sortMethod': 'directed', 'levelSeparation': 220, 'nodeSpacing': 60}}})); net.show('deps.html', notebook=False)"
+
+python3 Python/strip.py Minecraft/Decoration/Example_1_0.lean > a.lean

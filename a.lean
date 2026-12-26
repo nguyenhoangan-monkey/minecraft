@@ -8,7 +8,7 @@ import Init.Data.Vector.Lemmas
 
 open Cslib.Circuits
 
-def boolBin (isXor x y : Bool) : Bool := if isXor then (x ^^ y) else (x && y)
+def boolBin (isXor x y : Bool) : Bool := sorry
 @[simp] lemma boolBin_true (x y : Bool) : boolBin true x y = (x ^^ y) := sorry
 @[simp] lemma boolBin_false (x y : Bool) : boolBin false x y = (x && y) := sorry
 lemma boolBin_comm (isXor x y : Bool) : boolBin isXor x y = boolBin isXor y x := sorry
@@ -90,6 +90,8 @@ lemma two_pow_factor_of_mul_eq {r P M : ℕ} (h : r * P = 2 ^ M) :
     ∃ a b : ℕ, r = 2 ^ a ∧ P = 2 ^ b ∧ a + b = M := sorry
 lemma digitWidth_of_prod_eq_two_pow (rs : List ℕ) (M : ℕ) (h : rs.prod = 2 ^ M) :
     digitWidth rs = M := sorry
+lemma digitBits_zero (rs : List ℕ) (h : 0 < rs.prod) (j : Fin (digitWidth rs)) :
+    digitBits rs ⟨0, h⟩ j = false := sorry
 lemma two_pow_card_testBit_le (c d : ℕ) :
     2 ^ (Finset.univ.filter (fun i : Fin c => d.testBit i.val = true)).card ≤
       d % 2 ^ c + 1 := sorry
@@ -387,12 +389,6 @@ lemma gf2Gate_atoms_ne_highBit {obs : u64 → u64} (hobs : DecObsProps obs)
     (hA : ∀ a, (∃ i : Fin 64, ∀ w : u64, A a w = (obs w).getLsbD i.val) ∨
       (∀ w : u64, A a w = w.getLsbD 4) ∨ ∃ b : Bool, ∀ w : u64, A a w = b)
     (h : ∀ w : u64, gf2Interp op (fun a => A a w) = w.getLsbD k.val) : False := sorry
-lemma highBit_ne_bin_obs_or_w4 {obs : u64 → u64} (hobs : DecObsProps obs)
-    {b m : Fin 64} (hb : 5 ≤ b.val) (hmb : m ≠ b)
-    (isXor : Bool) (Y : u64 → Bool)
-    (hY : (∃ i : Fin 64, ∀ w : u64, Y w = (obs w).getLsbD i.val) ∨
-      ∀ w : u64, Y w = w.getLsbD 4) :
-    ¬ ∀ w : u64, w.getLsbD b.val = boolBin isXor (w.getLsbD m.val) (Y w) := sorry
 lemma obs_bin_zeroOnLow_ne_highBit {obs : u64 → u64} (hobs : DecObsProps obs)
     (S : Finset (Fin 64)) {a i : Fin 64} (ha : 4 ≤ a.val)
     (hS : ∀ k ∈ S, 4 ≤ k.val ∧ k ≠ a) (isXor : Bool) (Y : u64 → Bool)
@@ -611,6 +607,10 @@ lemma S_obs_card_le_four_add_high {D : ℕ} (c : Gf2Circuit (64 + D) 64) :
 lemma mix_outputs_onto_gates {D : ℕ} (c : Gf2Circuit (64 + D) 64)
     (hinj : Function.Injective c.outputs) (hcard : c.size ≤ (S_mix c).card) :
     ∀ r : Fin c.size, ∃ x ∈ S_mix c, c.outputs x = Wire.gate r := sorry
+lemma S_guess_eval_surjective {obs : u64 → u64} {rs : List ℕ}
+    {c : Gf2Circuit (64 + digitWidth rs) 64} (hinv : CircuitInverts obs rs c) :
+    Function.Surjective fun (g : Fin rs.prod) (k : S_guess c) =>
+      c.program.trace gf2Interp (inputWires rs 0#64 g) (c.outputs k.val) := sorry
 lemma circuitInverts_basic {obs : u64 → u64} {rs : List ℕ}
     {c : Gf2Circuit (64 + digitWidth rs) 64} (hinv : CircuitInverts obs rs c) :
     Function.Injective c.outputs ∧
@@ -642,6 +642,21 @@ lemma gf2_gate_nonempty_cases {D : ℕ} (c : Gf2Circuit (64 + D) 64) (r : Fin c.
         c.program.wireSupport v ∪ c.program.wireSupport v' ∧
       ∀ x : Fin (64 + D) → Bool, c.program.trace gf2Interp x (Wire.gate r) =
         boolBin isXor (c.program.trace gf2Interp x v) (c.program.trace gf2Interp x v') := sorry
+lemma obsFree_guessWire_false_of_guess_zero {rs : List ℕ}
+    {c : Gf2Circuit (64 + digitWidth rs) 64}
+    (hpos : 0 < rs.prod) (hdisj : G_const c = ∅ ∨ G_guess c = ∅)
+    (o : u64) (v : Wire (64 + digitWidth rs) c.size)
+    (hnO : ¬ wireUsesObs c v) (hG : wireUsesGuess c v) :
+    c.program.trace gf2Interp (inputWires rs o ⟨0, hpos⟩) v = false := sorry
+lemma S_guess_clear_forces_guess_zero {obs : u64 → u64} {rs : List ℕ}
+    {c : Gf2Circuit (64 + digitWidth rs) 64} (W : InvWitness obs rs c)
+    (hinv : CircuitInverts obs rs c) (hprod : rs.prod = 2 ^ (S_guess c).card)
+    (hdisj : G_const c = ∅ ∨ G_guess c = ∅) :
+    ∀ w : u64, (∀ k ∈ S_guess c, w.getLsbD k.val = false) →
+      (W.guess w).val = 0 ∧
+      (∀ j : Fin (digitWidth rs), W.digit w j = false) ∧
+      (∀ v : Wire (64 + digitWidth rs) c.size,
+        ¬ wireUsesObs c v → wireUsesGuess c v → W.tr w v = false) := sorry
 lemma gate_op_const_of_zero_no_support {D : ℕ} (c : Gf2Circuit (64 + D) 64)
     {r : Fin c.size} (hr0 : r.val = 0) (hr : r ∈ G_const c) :
     ∃ b : Bool, (c.program.lines r).op = Gf2Op.const b := sorry
@@ -734,36 +749,17 @@ lemma Gate1Decomp.eval_eq {obs : u64 → u64} {rs : List ℕ}
 lemma gate1_mixed_decomp {D : ℕ} (c : Gf2Circuit (64 + D) 64)
     {r₀ r₁ : Fin c.size} (hr₀ : r₀.val = 0) (hr₁ : r₁.val = 1) (hr₁Mix : r₁ ∈ G_mix c) :
     Nonempty (Gate1Decomp c r₀ r₁) := sorry
-lemma regimeA_arg_classify {D : ℕ} (c : Gf2Circuit (64 + D) 64)
-    {rm ro : Fin c.size} (hGg : G_guess c = ∅) (hGm : G_mix c = {rm}) (hGo : G_obs c = {ro})
-    (u : Wire (64 + D) c.size) (hu : ∀ j : Fin c.size, u = .gate j → j.val < rm.val) :
-    (¬ wireUsesObs c u ∧ ∃ j : Fin D, u = .input (Fin.natAdd 64 j)) ∨
-    (¬ wireUsesGuess c u ∧ (wireUsesObs c u →
-      (∃ i : Fin 64, u = .input (Fin.castAdd D i)) ∨ u = .gate ro)) := sorry
-lemma earliestMixGate_arg_split {D : ℕ} (c : Gf2Circuit (64 + D) 64)
-    {r₀ : Fin c.size} (hr₀O : wireUsesObs c (.gate r₀))
-    (hprev : ∀ k : Fin c.size, k < r₀ → ¬ wireUsesGuess c (.gate k))
-    (isXor : Bool) {u u' : Wire (64 + D) c.size}
-    (hu : ∀ k : Fin c.size, u = .gate k → k.val < r₀.val)
-    (hu' : ∀ k : Fin c.size, u' = .gate k → k.val < r₀.val)
-    (hsupp : c.program.wireSupport (.gate r₀) =
-      c.program.wireSupport u ∪ c.program.wireSupport u')
-    (htr : ∀ x : Fin (64 + D) → Bool, c.program.trace gf2Interp x (.gate r₀) =
-      boolBin isXor (c.program.trace gf2Interp x u) (c.program.trace gf2Interp x u'))
-    (huG : wireUsesGuess c u) :
-    ∃ (j : Fin D) (Y : Wire (64 + D) c.size),
-      ((∃ i : Fin 64, Y = .input (Fin.castAdd D i)) ∨
-        ∃ r' : Fin c.size, r' < r₀ ∧ r' ∈ G_obs c ∧ Y = .gate r') ∧
-      ∀ x : Fin (64 + D) → Bool, c.program.trace gf2Interp x (.gate r₀) =
-        boolBin isXor (x (Fin.natAdd 64 j)) (c.program.trace gf2Interp x Y) := sorry
-lemma earliestMixGate_shape_noGuessGate {D : ℕ} (c : Gf2Circuit (64 + D) 64)
-    {r₀ : Fin c.size} (hGg : G_guess c = ∅) (hr₀ : r₀ ∈ G_mix c)
-    (hmin : ∀ r ∈ G_mix c, r₀ ≤ r) :
-    ∃ (isXor : Bool) (j : Fin D) (Y : Wire (64 + D) c.size),
-      ((∃ i : Fin 64, Y = .input (Fin.castAdd D i)) ∨
-        ∃ r' : Fin c.size, r' < r₀ ∧ r' ∈ G_obs c ∧ Y = .gate r') ∧
-      ∀ x : Fin (64 + D) → Bool, c.program.trace gf2Interp x (.gate r₀) =
-        boolBin isXor (x (Fin.natAdd 64 j)) (c.program.trace gf2Interp x Y) := sorry
+lemma earliestMixGate_inputs {D : ℕ} (c : Gf2Circuit (64 + D) 64)
+    {r₀ : Fin c.size} (hr₀ : r₀ ∈ G_mix c) (hmin : ∀ r ∈ G_mix c, r₀ ≤ r) :
+    ∃ (isXor : Bool) (uObs uGuess : Wire (64 + D) c.size),
+      (wireUsesObs c uObs ∧ ¬ wireUsesGuess c uObs) ∧
+      (¬ wireUsesObs c uGuess ∧ wireUsesGuess c uGuess) ∧
+      (∀ k : Fin c.size, uObs = .gate k → k.val < r₀.val) ∧
+      (∀ k : Fin c.size, uGuess = .gate k → k.val < r₀.val) ∧
+      ∀ x : Fin (64 + D) → Bool,
+        c.program.trace gf2Interp x (.gate r₀) =
+          boolBin isXor (c.program.trace gf2Interp x uObs)
+            (c.program.trace gf2Interp x uGuess) := sorry
 lemma obsGate_before_earliestMix_val_zero {D : ℕ} (c : Gf2Circuit (64 + D) 64)
     {r' r₀ : Fin c.size} (hGc : G_const c = ∅) (hGg : G_guess c = ∅)
     (hGo : (G_obs c).card = 1) (hr'O : r' ∈ G_obs c) (hr'lt : r' < r₀)
@@ -773,33 +769,6 @@ lemma obsGate_zero_shape {D : ℕ} (c : Gf2Circuit (64 + D) 64)
     ∃ (isXor : Bool) (p q : Fin 64), ∀ x : Fin (64 + D) → Bool,
       c.program.trace gf2Interp x (.gate r') =
         boolBin isXor (x (Fin.castAdd D p)) (x (Fin.castAdd D q)) := sorry
-lemma unique_guessGate_shape {D : ℕ} (c : Gf2Circuit (64 + D) 64) {γ : Fin c.size}
-    (hGc : G_const c = ∅) (hGg : G_guess c = {γ}) :
-    ∃ (isXor : Bool) (p q : Fin D), ∀ x : Fin (64 + D) → Bool,
-      c.program.trace gf2Interp x (.gate γ) =
-        boolBin isXor (x (Fin.natAdd 64 p)) (x (Fin.natAdd 64 q)) := sorry
-lemma oneGuessGate_zero_of_output {obs : u64 → u64} {rs : List ℕ}
-    {c : Gf2Circuit (64 + digitWidth rs) 64} (W : InvWitness obs rs c)
-    (hinj : Function.Injective c.outputs) (hguessD : (S_guess c).card = digitWidth rs)
-    {γ : Fin c.size} (hGg : G_guess c = {γ}) {k₀ : Fin 64} (hk₀ : c.outputs k₀ = .gate γ)
-    (isXor : Bool) (p q : Fin (digitWidth rs))
-    (hγval : ∀ w : u64, W.tr w (.gate γ) = boolBin isXor (W.digit w p) (W.digit w q)) :
-    ∀ w : u64, (∀ k ∈ S_guess c, w.getLsbD k.val = false) →
-      (∀ j : Fin (digitWidth rs), W.digit w j = false) ∧ W.tr w (.gate γ) = false := sorry
-lemma oneGuessGate_zero_on_S_guess {obs : u64 → u64} {rs : List ℕ}
-    {c : Gf2Circuit (64 + digitWidth rs) 64} (W : InvWitness obs rs c)
-    (hinj : Function.Injective c.outputs) (hguessD : (S_guess c).card = digitWidth rs)
-    {γ : Fin c.size} (hGg : G_guess c = {γ})
-    (isXor : Bool) (p q : Fin (digitWidth rs))
-    (hγval : ∀ w : u64, W.tr w (.gate γ) = boolBin isXor (W.digit w p) (W.digit w q)) :
-    ∀ w : u64, (∀ k ∈ S_guess c, w.getLsbD k.val = false) →
-      (∀ j : Fin (digitWidth rs), W.digit w j = false) ∧ W.tr w (.gate γ) = false := sorry
-lemma earliestMixGate_arg_of_oneGuessGate {D : ℕ} (c : Gf2Circuit (64 + D) 64)
-    {γ r₀ : Fin c.size} (hGc : G_const c = ∅) (hGo : G_obs c = ∅) (hGg : G_guess c = {γ})
-    (hmin : ∀ r ∈ G_mix c, r₀ ≤ r) (u : Wire (64 + D) c.size)
-    (hu : ∀ k : Fin c.size, u = .gate k → k.val < r₀.val) :
-    (∃ i : Fin 64, u = .input (Fin.castAdd D i)) ∨
-    (¬ wireUsesObs c u ∧ (u = .gate γ ∨ ∃ j : Fin D, u = .input (Fin.natAdd 64 j))) := sorry
 lemma obsInput_output_lt_four {obs : u64 → u64} {rs : List ℕ}
     {c : Gf2Circuit (64 + digitWidth rs) 64} (hobs : DecObsProps obs)
     (hinv : CircuitInverts obs rs c) {k : Fin 64} {i : Fin (64 + digitWidth rs)}
@@ -837,18 +806,24 @@ lemma obsOnly_gate_bounds {obs : u64 → u64} {rs : List ℕ}
       (S_guess c).card = 57 ∧ (S_mix c).card = 3)) := sorry
 lemma card58_regimeA_impossible {obs : u64 → u64} {rs : List ℕ}
     {c : Gf2Circuit (64 + digitWidth rs) 64} (hobs : DecObsProps obs)
-    (hinv : CircuitInverts obs rs c) (hinj : Function.Injective c.outputs)
-    (hguessD : (S_guess c).card = digitWidth rs)
+    (hinv : CircuitInverts obs rs c) (hprod : rs.prod = 2 ^ 58)
+    (hguess : (S_guess c).card = 58)
     (hobsSet : S_obs c = ({0, 1, 2, 3, 4} : Finset (Fin 64)))
     (hGobs : (G_obs c).card = 1) (hGguess : (G_guess c).card = 0)
     (hGmix : (G_mix c).card = 1) (hSmix : (S_mix c).card = 1) : False := sorry
-lemma card58_firstMixedOutput_impossible {obs : u64 → u64} {rs : List ℕ}
+lemma card58_lowObs_impossible {obs : u64 → u64} {rs : List ℕ}
     {c : Gf2Circuit (64 + digitWidth rs) 64} (hobs : DecObsProps obs)
     (hinv : CircuitInverts obs rs c) (hinj : Function.Injective c.outputs)
     (hguessD : (S_guess c).card = digitWidth rs)
     (hcount : (S_obs c).card + (S_mix c).card = 6)
     (hobsSub : S_obs c ⊆ ({0, 1, 2, 3} : Finset (Fin 64)))
-    (hsize : c.size ≤ 3) (hGguess : (G_guess c).card = 0)
+    (hobsLt : (S_obs c).card < 4) (hsize : c.size ≤ 3) : False := sorry
+lemma card58_earliestMixedOutput_impossible {obs : u64 → u64} {rs : List ℕ}
+    {c : Gf2Circuit (64 + digitWidth rs) 64} (hobs : DecObsProps obs)
+    (hinv : CircuitInverts obs rs c) (hinj : Function.Injective c.outputs)
+    (hprod : rs.prod = 2 ^ 58) (hguess : (S_guess c).card = 58)
+    (hobsSet : S_obs c = ({0, 1, 2, 3} : Finset (Fin 64)))
+    (hsize : c.size ≤ 3) (hGmix2 : 2 ≤ (G_mix c).card)
     {r₀ : Fin c.size} (hleast : r₀ ∈ G_mix c ∧ ∀ r ∈ G_mix c, r₀ ≤ r)
     {a : Fin 64} (ha : c.outputs a = .gate r₀) : False := sorry
 lemma card58_secondGateOutput_impossible {obs : u64 → u64} {rs : List ℕ}
@@ -858,16 +833,9 @@ lemma card58_secondGateOutput_impossible {obs : u64 → u64} {rs : List ℕ}
     (hobsSet : S_obs c = ({0, 1, 2, 3} : Finset (Fin 64)))
     (hGmix : G_mix c = Finset.univ) (h1 : 1 < c.size)
     {a : Fin 64} (ha : c.outputs a = .gate ⟨1, h1⟩) : False := sorry
-lemma card58_oneGuessGate_impossible {obs : u64 → u64} {rs : List ℕ}
-    {c : Gf2Circuit (64 + digitWidth rs) 64} (hobs : DecObsProps obs)
-    (hinv : CircuitInverts obs rs c) (hinj : Function.Injective c.outputs)
-    (hguessD : (S_guess c).card = digitWidth rs)
-    (hobsSet : S_obs c = ({0, 1, 2, 3} : Finset (Fin 64)))
-    (hsize : c.size ≤ 3) (hGguess : (G_guess c).card = 1) (hGmix : (G_mix c).card = 2)
-    (hhit : ∀ r ∈ G_mix c, ∃ k, c.outputs k = .gate r) : False := sorry
 lemma mixed_regime_card58_impossible {obs : u64 → u64} {rs : List ℕ}
     {c : Gf2Circuit (64 + digitWidth rs) 64} (hobs : DecObsProps obs)
-    (hw : digitWidth rs = 58) (hsize : c.size ≤ 3) (hinv : CircuitInverts obs rs c)
+    (hprod : rs.prod = 2 ^ 58) (hsize : c.size ≤ 3) (hinv : CircuitInverts obs rs c)
     (hinj : Function.Injective c.outputs)
     (hnonconst : ∀ k : Fin 64, (c.program.wireSupport (c.outputs k)).Nonempty)
     (hguess : (S_guess c).card = 58)
@@ -885,3 +853,4 @@ lemma mixed_allThree_impossible {obs : u64 → u64} {rs : List ℕ}
     (hmixCard : (S_mix c).card = 3) : False := sorry
 public theorem example_1_0 :
   ¬ DecorationSeedTheorem 1 0 3 (2 ^ 58) := sorry
+
