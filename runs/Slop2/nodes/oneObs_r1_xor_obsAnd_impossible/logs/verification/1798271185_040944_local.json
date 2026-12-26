@@ -1,0 +1,15 @@
+{
+  "phase": "local",
+  "node_id": "oneObs_r1_xor_obsAnd_impossible",
+  "target_name": "oneObs_r1_xor_obsAnd_impossible",
+  "is_valid": true,
+  "used_axioms": [
+    "propext",
+    "Classical.choice",
+    "Quot.sound"
+  ],
+  "error_message": null,
+  "info_messages": "[INFORMATION] Line 327 ('#print axioms oneObs_r1_xor_obsAnd_impossible'): 'oneObs_r1_xor_obsAnd_impossible' depends on axioms: [propext, Classical.choice, Quot.sound]",
+  "code_line_count": 325,
+  "sorry_occurrences": 1
+}

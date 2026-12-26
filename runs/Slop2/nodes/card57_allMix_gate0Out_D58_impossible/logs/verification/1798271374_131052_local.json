@@ -1,0 +1,15 @@
+{
+  "phase": "local",
+  "node_id": "card57_allMix_gate0Out_D58_impossible",
+  "target_name": "card57_allMix_gate0Out_D58_impossible",
+  "is_valid": true,
+  "used_axioms": [
+    "propext",
+    "Classical.choice",
+    "Quot.sound"
+  ],
+  "error_message": null,
+  "info_messages": "[INFORMATION] Line 640 ('#print axioms card57_allMix_gate0Out_D58_impossible'): 'card57_allMix_gate0Out_D58_impossible' depends on axioms: [propext, Classical.choice, Quot.sound]",
+  "code_line_count": 638,
+  "sorry_occurrences": 1
+}

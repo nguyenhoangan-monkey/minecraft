@@ -1,0 +1,15 @@
+{
+  "phase": "local",
+  "node_id": "card57_oneGuess_output_impossible",
+  "target_name": "card57_oneGuess_output_impossible",
+  "is_valid": true,
+  "used_axioms": [
+    "propext",
+    "Classical.choice",
+    "Quot.sound"
+  ],
+  "error_message": null,
+  "info_messages": "[INFORMATION] Line 1079 ('#print axioms card57_oneGuess_output_impossible'): 'card57_oneGuess_output_impossible' depends on axioms: [propext, Classical.choice, Quot.sound]",
+  "code_line_count": 1077,
+  "sorry_occurrences": 1
+}

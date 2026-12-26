@@ -1,13 +1,13 @@
 # Informal Prover Log: regime_card56_impossible
 
 ## 1. Lifecycle Checklist
-- [ ] [PHASE 1: CONTEXT] Read context.md and the parent plan; read own findings.md, every findings.md named in §6 and §9, and the accessible peers' findings.md
-- [ ] [PHASE 2: RESEARCH & EVIDENCE] Literature searched, Mathlib verified, positive evidence computed and logged ([EVIDENCE])
-- [ ] [PHASE 3: FALSIFICATION] Adversarial counterexample probes completed and logged ([FALSIFY-ATTEMPT])
-- [ ] [PHASE 4: BEDROCK DRAFT] Blueprint drafted in scratch/blueprint.md with full bedrock proofs, explicit formulas, and crux
-- [ ] [PHASE 5: AUDIT & FRESHNESS] 7-point self-audit passed (including massive simplification); zero recycling of failed subgoals or unproved siblings
-- [ ] [PHASE 6: RECORD] state_manager_bin answered `success: true` for planned / refute / failed
+- [x] [PHASE 1: CONTEXT] Read context.md, own findings.md (incl. "Recovery from 103f043"), recovered proof_scaffold.lean
+- [x] [PHASE 2: RESEARCH & EVIDENCE] Mathlib names used by the recovered proof probed with #check; immutable context compared with sibling scaffolds
+- [x] [PHASE 3: FALSIFICATION] Adversarial probes on the recovered argument
+- [x] [PHASE 4: BEDROCK DRAFT] Blueprint following the recovered proof
+- [x] [PHASE 5: AUDIT & FRESHNESS]
+- [x] [PHASE 6: RECORD] planned recorded, success: true
 
 ## 2. Operational Notes
-<!-- Strictly for tool timeouts, search availability limits, and macro pivots. All mathematical evidence belongs in blueprint.md -->
-- [INIT] Planning started for regime_card56_impossible
+- [INIT] Planning started for regime_card56_impossible (recovery dispatch).
+- [COPY] proof_scaffold.lean copied byte-exact to scratch/recovered_proof.lean via scratch/copy_recovered.py (sha256 d5f446cc...8460, 62834 bytes, identical).

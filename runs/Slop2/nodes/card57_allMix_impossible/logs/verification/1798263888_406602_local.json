@@ -1,0 +1,19 @@
+{
+  "phase": "local",
+  "node_id": "card57_allMix_impossible",
+  "target_name": "card57_allMix_impossible",
+  "is_valid": true,
+  "used_axioms": [
+    "card57_allMix_gate0Out_D58_impossible",
+    "card57_allMix_out12_inJ_impossible",
+    "card57_allMix_out12_outJ_D58_and_impossible",
+    "card57_allMix_out12_outJ_D58_xor_impossible",
+    "propext",
+    "Classical.choice",
+    "Quot.sound"
+  ],
+  "error_message": null,
+  "info_messages": "[WARNING] Line 246 ('(hnonconst : \u2200 k : Fin 64, (c.program.wireSupport (c.outputs k)).Nonempty)'): Variable name `hnonconst` is not explicitly referenced.\n\nHint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:\n  [apply] _hnonconst\n\nNote: This linter can be disabled with `set_option linter.unusedVariables false`\n[WARNING] Line 681 ('simp [boolBin] at h; done)'): Unused tactic linter: there are no goals left for `done`.\n\nNote: This linter can be disabled with `set_option linter.unusedTactic false`\n[WARNING] Line 699 ('simp [boolBin] at h; done)'): Unused tactic linter: there are no goals left for `done`.\n\nNote: This linter can be disabled with `set_option linter.unusedTactic false`\n[WARNING] Line 703 ('simp [boolBin] at h; done)'): Unused tactic linter: there are no goals left for `done`.\n\nNote: This linter can be disabled with `set_option linter.unusedTactic false`\n[INFORMATION] Line 705 ('#print axioms card57_allMix_impossible'): 'card57_allMix_impossible' depends on axioms: [card57_allMix_gate0Out_D58_impossible,\n card57_allMix_out12_inJ_impossible,\n card57_allMix_out12_outJ_D58_and_impossible,\n card57_allMix_out12_outJ_D58_xor_impossible,\n propext,\n Classical.choice,\n Quot.sound]",
+  "code_line_count": 703,
+  "sorry_occurrences": 0
+}

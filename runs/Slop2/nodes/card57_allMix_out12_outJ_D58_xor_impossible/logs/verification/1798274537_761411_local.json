@@ -1,0 +1,15 @@
+{
+  "phase": "local",
+  "node_id": "card57_allMix_out12_outJ_D58_xor_impossible",
+  "target_name": "card57_allMix_out12_outJ_D58_xor_impossible",
+  "is_valid": true,
+  "used_axioms": [
+    "propext",
+    "Classical.choice",
+    "Quot.sound"
+  ],
+  "error_message": null,
+  "info_messages": "[INFORMATION] Line 776 ('#print axioms card57_allMix_out12_outJ_D58_xor_impossible'): 'card57_allMix_out12_outJ_D58_xor_impossible' depends on axioms: [propext, Classical.choice, Quot.sound]",
+  "code_line_count": 774,
+  "sorry_occurrences": 1
+}

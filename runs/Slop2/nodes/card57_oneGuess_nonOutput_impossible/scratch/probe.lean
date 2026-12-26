@@ -1,0 +1,25 @@
+import Mathlib.Data.Finset.Card
+import Mathlib.Data.Fintype.Card
+import Batteries.Data.BitVec.Lemmas
+import Minecraft.Decoration.Definition
+import Minecraft.Computability.CircuitIR
+
+#check @Finset.card_eq_one
+#check @Finset.card_eq_two
+#check @Finset.card_bij
+#check @Finset.eq_of_subset_of_card_le
+#check @Finset.card_filter_add_card_filter_not
+#check @Finset.card_univ_sdiff
+#check @Finset.card_le_one
+#check @Finset.pair_comm
+#check @Finset.card_image_of_injective
+#check @BitVec.getLsbD_twoPow
+#check @BitVec.getLsbD_ofNat
+#check @BitVec.getLsbD_xor
+#check @BitVec.getLsbD_allOnes
+#check @Nat.testBit_lt_two_pow
+#check @Cslib.Circuits.Program.wireSupport_input
+#check @Cslib.Circuits.Program.trace_input
+#check @Cslib.Circuits.Program.lines_eval
+#check @Cslib.Circuits.Program.lines_gate_last
+#check @Cslib.Circuits.Program.lines_gate_castSucc

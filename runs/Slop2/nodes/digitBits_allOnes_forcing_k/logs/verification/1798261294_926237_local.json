@@ -1,0 +1,15 @@
+{
+  "phase": "local",
+  "node_id": "digitBits_allOnes_forcing_k",
+  "target_name": "digitBits_allOnes_forcing_k",
+  "is_valid": true,
+  "used_axioms": [
+    "propext",
+    "Classical.choice",
+    "Quot.sound"
+  ],
+  "error_message": null,
+  "info_messages": "[INFORMATION] Line 319 ('#print axioms digitBits_allOnes_forcing_k'): 'digitBits_allOnes_forcing_k' depends on axioms: [propext, Classical.choice, Quot.sound]",
+  "code_line_count": 317,
+  "sorry_occurrences": 1
+}

@@ -1,0 +1,22 @@
+{
+  "phase": "local",
+  "node_id": "regime_card57_impossible",
+  "target_name": "regime_card57_impossible",
+  "is_valid": true,
+  "used_axioms": [
+    "card57_allMix_impossible",
+    "card57_obs4_mix3_impossible",
+    "card57_oneConst_impossible",
+    "card57_oneGuess_nonOutput_impossible",
+    "card57_oneGuess_output_impossible",
+    "card57_oneObs_impossible",
+    "digitBits_allOnes_forcing_k",
+    "propext",
+    "Classical.choice",
+    "Quot.sound"
+  ],
+  "error_message": null,
+  "info_messages": "[WARNING] Line 264 ('(hcap : 2 ^ (S_guess c).card \u2264 rs.prod)'): Variable name `hcap` is not explicitly referenced.\n\nHint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:\n  [apply] _hcap\n\nNote: This linter can be disabled with `set_option linter.unusedVariables false`\n[INFORMATION] Line 389 ('#print axioms regime_card57_impossible'): 'regime_card57_impossible' depends on axioms: [card57_allMix_impossible,\n card57_obs4_mix3_impossible,\n card57_oneConst_impossible,\n card57_oneGuess_nonOutput_impossible,\n card57_oneGuess_output_impossible,\n card57_oneObs_impossible,\n digitBits_allOnes_forcing_k,\n propext,\n Classical.choice,\n Quot.sound]",
+  "code_line_count": 387,
+  "sorry_occurrences": 0
+}

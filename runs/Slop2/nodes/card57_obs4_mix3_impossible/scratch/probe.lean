@@ -1,0 +1,27 @@
+import Minecraft.Decoration.Definition
+import Minecraft.Computability.CircuitIR
+import Batteries.Data.BitVec.Lemmas
+
+#check @Finset.card_le_card_of_injOn
+#check @Finset.card_bij
+#check @Finset.eq_univ_of_card
+#check @Finset.eq_of_subset_of_card_le
+#check @Finset.card_sdiff_of_subset
+#check @Finset.card_eq_one
+#check @Finset.card_insert_of_notMem
+#check @Finset.card_insert_le
+#check @Finset.card_le_univ
+#check @BitVec.getLsbD_twoPow
+#check @BitVec.getLsbD_allOnes
+#check @BitVec.getLsbD_xor
+#check @BitVec.getLsbD_ofNat
+#check @Nat.testBit_lt_two_pow
+#check @Cslib.Circuits.Program.lines_eval
+#check @Cslib.Circuits.Program.lines_gate_last
+#check @Cslib.Circuits.Program.lines_gate_castSucc
+#check @Cslib.Circuits.Program.wireSupport_input
+#check @Cslib.Circuits.Program.trace_input
+#check @gf2Dot_zero
+#check @gf2Dot_xor
+#check @gf2Dot_unit
+#check @inputWires

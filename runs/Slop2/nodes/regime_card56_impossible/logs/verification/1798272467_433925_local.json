@@ -1,0 +1,15 @@
+{
+  "phase": "local",
+  "node_id": "regime_card56_impossible",
+  "target_name": "regime_card56_impossible",
+  "is_valid": true,
+  "used_axioms": [
+    "propext",
+    "Classical.choice",
+    "Quot.sound"
+  ],
+  "error_message": null,
+  "info_messages": "[WARNING] Line 212 ('(hcap : 2 ^ (S_guess c).card \u2264 rs.prod)'): Variable name `hcap` is not explicitly referenced.\n\nHint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:\n  [apply] _hcap\n\nNote: This linter can be disabled with `set_option linter.unusedVariables false`\n[INFORMATION] Line 1254 ('#print axioms regime_card56_impossible'): 'regime_card56_impossible' depends on axioms: [propext, Classical.choice, Quot.sound]",
+  "code_line_count": 1252,
+  "sorry_occurrences": 1
+}

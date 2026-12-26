@@ -1,0 +1,21 @@
+import Minecraft.Decoration.Definition
+import Minecraft.Decoration.SeedSpace
+import Minecraft.Computability.CircuitIR
+
+#check @BitVec.getLsbD_twoPow
+#check @BitVec.getLsbD_ofNat
+#check @BitVec.getLsbD_allOnes
+#check @BitVec.getLsbD_xor
+#check @Nat.testBit_lt_two_pow
+#check @Finset.card_le_card
+#check @Finset.card_le_univ
+#check @Finset.card_insert_of_notMem
+#check @Finset.card_pair
+#check @Cslib.Circuits.Program.trace_input
+#check @Cslib.Circuits.Program.lines_eval
+#check @Cslib.Circuits.Program.wireSupport_input
+#check @BitVec.getLsbD_ofFnLE
+#check @Bool.xor_comm
+#check @Bool.xor_assoc
+#check @Bool.xor_self
+#check @Bool.and_comm

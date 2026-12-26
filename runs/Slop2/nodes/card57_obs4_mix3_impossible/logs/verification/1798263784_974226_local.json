@@ -1,0 +1,15 @@
+{
+  "phase": "local",
+  "node_id": "card57_obs4_mix3_impossible",
+  "target_name": "card57_obs4_mix3_impossible",
+  "is_valid": true,
+  "used_axioms": [
+    "propext",
+    "Classical.choice",
+    "Quot.sound"
+  ],
+  "error_message": null,
+  "info_messages": "[WARNING] Line 192 ('(hnonconst : \u2200 k : Fin 64, (c.program.wireSupport (c.outputs k)).Nonempty)'): Variable name `hnonconst` is not explicitly referenced.\n\nHint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:\n  [apply] _hnonconst\n\nNote: This linter can be disabled with `set_option linter.unusedVariables false`\n[INFORMATION] Line 825 ('#print axioms card57_obs4_mix3_impossible'): 'card57_obs4_mix3_impossible' depends on axioms: [propext, Classical.choice, Quot.sound]",
+  "code_line_count": 823,
+  "sorry_occurrences": 1
+}

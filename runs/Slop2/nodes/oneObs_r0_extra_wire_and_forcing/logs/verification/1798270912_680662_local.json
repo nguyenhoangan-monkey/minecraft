@@ -1,0 +1,15 @@
+{
+  "phase": "local",
+  "node_id": "oneObs_r0_extra_wire_and_forcing",
+  "target_name": "oneObs_r0_extra_wire_and_forcing",
+  "is_valid": true,
+  "used_axioms": [
+    "propext",
+    "Classical.choice",
+    "Quot.sound"
+  ],
+  "error_message": null,
+  "info_messages": "[INFORMATION] Line 301 ('#print axioms oneObs_r0_extra_wire_and_forcing'): 'oneObs_r0_extra_wire_and_forcing' depends on axioms: [propext, Classical.choice, Quot.sound]",
+  "code_line_count": 299,
+  "sorry_occurrences": 1
+}

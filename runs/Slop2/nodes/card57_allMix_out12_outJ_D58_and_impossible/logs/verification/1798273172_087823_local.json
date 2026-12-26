@@ -1,0 +1,15 @@
+{
+  "phase": "local",
+  "node_id": "card57_allMix_out12_outJ_D58_and_impossible",
+  "target_name": "card57_allMix_out12_outJ_D58_and_impossible",
+  "is_valid": true,
+  "used_axioms": [
+    "propext",
+    "Classical.choice",
+    "Quot.sound"
+  ],
+  "error_message": null,
+  "info_messages": "[INFORMATION] Line 761 ('#print axioms card57_allMix_out12_outJ_D58_and_impossible'): 'card57_allMix_out12_outJ_D58_and_impossible' depends on axioms: [propext, Classical.choice, Quot.sound]",
+  "code_line_count": 759,
+  "sorry_occurrences": 1
+}

@@ -21,3 +21,114 @@
 - [DISPATCH] Subagent `f80db9c1-b79b-432d-9583-10e4a89d5fc7`, node `regime_card57_impossible`, phase `informal`, role `lemma_informal_prover`.
 - [DISPATCH] Subagent `db985f55-e6d3-4a8b-9730-be31c2a8ba36`, node `regime_card56_impossible`, phase `informal`, role `lemma_informal_prover`.
 - [HANDOFF] Per user request, killed all 5 active subagents (`3a38d8e4-bdc1-469a-acf6-ba239925964e`, `825eeae2-f33c-474d-b182-f9abcfc41f0c`, `116dba51-d2bd-4c12-bafa-8ddd17dc9496`, `f80db9c1-b79b-432d-9583-10e4a89d5fc7`, `db985f55-e6d3-4a8b-9730-be31c2a8ba36`) and released all 5 claims so the proof graph is cleanly paused with 0 active workers and 0 stranded claims after the approved root decomposition.
+- [RESUME] Resumed `runs/Slop2` with 4 user-parked nodes (`decorationSeed_1_1_empirical_props`, `obs_only_regime_bounds`, `regime_card58_impossible`, `regime_card56_impossible`) left claimed per user instruction. Target: prove `regime_card57_impossible` and stop once only parked nodes remain.
+- [DISPATCH] Subagent `449191d4-04bd-438d-a35a-74dd75d3f000`, node `regime_card57_impossible`, phase `informal`, role `lemma_informal_prover` (instructed to read `Minecraft/Decoration/Example_1_0.lean` first).
+- [RETURN] Subagent `449191d4-04bd-438d-a35a-74dd75d3f000` on `regime_card57_impossible`: `planned` (blueprint written with 7-lemma decomposition, moved to `formal`).
+- [DISPATCH] Subagent `45223943-f626-4fc2-8783-89b7314fccd4`, node `regime_card57_impossible`, phase `formal`, role `lemma_proof_worker` (instructed to read `Minecraft/Decoration/Example_1_0.lean` first).
+- [RETURN] Subagent `45223943-f626-4fc2-8783-89b7314fccd4` on `regime_card57_impossible`: `submit` (decomposition with 7 subgoals created and held; node moved to `review`).
+- [DISPATCH] Subagent `9273a72e-04cf-49fd-8433-31c3d1a16b65`, node `regime_card57_impossible`, phase `review`, role `lemma_decomposition_reviewer`.
+- [REVIEW] Subagent `9273a72e-04cf-49fd-8433-31c3d1a16b65` on `regime_card57_impossible`: `approved` (7 children released to pool).
+- [DISPATCH] Subagent `aa2d0e87-c93b-4a0c-a9a3-b467a98208ae`, node `digitBits_allOnes_forcing_k`, phase `informal`, role `lemma_informal_prover`.
+- [DISPATCH] Subagent `b780f4f3-7d6a-42a9-8be4-11ab88401a70`, node `card57_obs4_mix3_impossible`, phase `informal`, role `lemma_informal_prover`.
+- [DISPATCH] Subagent `1b690a5e-dbda-455a-979c-ae9f0da98678`, node `card57_allMix_impossible`, phase `informal`, role `lemma_informal_prover`.
+- [DISPATCH] Subagent `376de2a4-2ff8-468f-94f5-0f936f6f7b09`, node `card57_oneObs_impossible`, phase `informal`, role `lemma_informal_prover`.
+- [DISPATCH] Subagent `c79f71e3-ba48-46a4-90b5-0ade875886fd`, node `card57_oneConst_impossible`, phase `informal`, role `lemma_informal_prover`.
+- [DISPATCH] Subagent `a064cfe8-a181-457a-b6ea-ead22a0b30a9`, node `card57_oneGuess_nonOutput_impossible`, phase `informal`, role `lemma_informal_prover`.
+- [DISPATCH] Subagent `c245805a-ed46-437b-aa2c-a810ac879a5d`, node `card57_oneGuess_output_impossible`, phase `informal`, role `lemma_informal_prover`.
+- [RETURN] Subagent `aa2d0e87-c93b-4a0c-a9a3-b467a98208ae` on `digitBits_allOnes_forcing_k`: `planned` (direct leaf proof plan, moved to `formal`).
+- [DISPATCH] Subagent `1fb84395-344f-4031-b902-e7d06f4754a6`, node `digitBits_allOnes_forcing_k`, phase `formal`, role `lemma_proof_worker`.
+- [RETURN] Subagent `c79f71e3-ba48-46a4-90b5-0ade875886fd` on `card57_oneConst_impossible`: `planned` (2-lemma decomposition, moved to `formal`).
+- [RETURN] Subagent `376de2a4-2ff8-468f-94f5-0f936f6f7b09` on `card57_oneObs_impossible`: `planned` (5-lemma decomposition, moved to `formal`).
+- [RETURN] Subagent `a064cfe8-a181-457a-b6ea-ead22a0b30a9` on `card57_oneGuess_nonOutput_impossible`: `planned` (3-lemma decomposition, moved to `formal`).
+- [RETURN] Subagent `b780f4f3-7d6a-42a9-8be4-11ab88401a70` on `card57_obs4_mix3_impossible`: `planned` (5-lemma decomposition, moved to `formal`).
+- [DISPATCH] Subagent `bed2144a-1d3a-45e7-bde1-e83e304bf766`, node `card57_oneObs_impossible`, phase `formal`, role `lemma_proof_worker`.
+- [DISPATCH] Subagent `c4d26e92-8d52-47e6-9622-aee516e866b0`, node `card57_obs4_mix3_impossible`, phase `formal`, role `lemma_proof_worker`.
+- [DISPATCH] Subagent `2dae8574-c10f-42f7-85e6-1a3cb58c4214`, node `card57_oneConst_impossible`, phase `formal`, role `lemma_proof_worker`.
+- [DISPATCH] Subagent `4376f00b-033c-4083-a7e5-ed19e18b7ed4`, node `card57_oneGuess_nonOutput_impossible`, phase `formal`, role `lemma_proof_worker`.
+- [RETURN] Subagent `1b690a5e-dbda-455a-979c-ae9f0da98678` on `card57_allMix_impossible`: `planned` (5-lemma decomposition, moved to `formal`).
+- [RETURN] Subagent `1fb84395-344f-4031-b902-e7d06f4754a6` on `digitBits_allOnes_forcing_k`: `submit` (direct leaf proof verified — PROVED).
+- [DISPATCH] Subagent `0d4b3962-3de6-4594-9bbb-9eb2a7996ae5`, node `card57_allMix_impossible`, phase `formal`, role `lemma_proof_worker`.
+- [RETURN] Subagent `c245805a-ed46-437b-aa2c-a810ac879a5d` on `card57_oneGuess_output_impossible`: `planned` (4-lemma decomposition, moved to `formal`).
+- [DISPATCH] Subagent `0d9327a3-c550-4efe-b3ca-9a2d0a4eec43`, node `card57_oneGuess_output_impossible`, phase `formal`, role `lemma_proof_worker`.
+- [HANDOFF] Per user request after the previous model exhausted, released all 9 stranded claims (`decorationSeed_1_1_empirical_props`, `obs_only_regime_bounds`, `regime_card58_impossible`, `regime_card56_impossible`, `card57_allMix_impossible`, `card57_oneObs_impossible`, `card57_oneConst_impossible`, `card57_oneGuess_nonOutput_impossible`, `card57_oneGuess_output_impossible`) via `release_all`. Graph is paused with 0 active workers and 0 claimed nodes. Progress preserved: `digitBits_allOnes_forcing_k` proved; six card57 children in `formal` after blueprints; four parked root children still unplanned.
+- [RESUME] Resumed `runs/Slop2` again. The 4 user-parked nodes (`decorationSeed_1_1_empirical_props`, `obs_only_regime_bounds`, `regime_card58_impossible`, `regime_card56_impossible`) are claimed and stay parked (never dispatched or released). Target: the `regime_card57_impossible` subtree, at most 3 workers at once; stop when only the parked nodes remain; do not assemble.
+- [DISPATCH] Subagent `a2f2f4e8a55797629`, node `card57_obs4_mix3_impossible`, phase `formal`, role `lemma_proof_worker`.
+- [DISPATCH] Subagent `a3d29db67845ffb49`, node `card57_allMix_impossible`, phase `formal`, role `lemma_proof_worker`.
+- [DISPATCH] Subagent `a8d5b1fa7b9f27c87`, node `card57_oneObs_impossible`, phase `formal`, role `lemma_proof_worker`.
+- [USER_RULE] User instruction: any node that has to be decomposed is halted (kept claimed, not dispatched) so the user can research why.
+- [RETURN] Subagent `a8d5b1fa7b9f27c87` on `card57_oneObs_impossible`: `submit` (decomposition with 5 subgoals created and held; node moved to `review`). Glue compiled; subgoals: `card57_oneObs_circuit_extract`, `oneObs_r0_extra_wire_and_forcing`, `oneObs_r1_and_impossible`, `oneObs_r1_xor_linear_impossible`, `oneObs_r1_xor_obsAnd_impossible`.
+- [HALT] `card57_oneObs_impossible` claimed in `review` and held per user rule; no reviewer dispatched. Children stay held.
+- [HOLD] Not dispatching `card57_oneConst_impossible`, `card57_oneGuess_nonOutput_impossible`, `card57_oneGuess_output_impossible` (each blueprint plans a 2/3/4-subgoal decomposition); left unclaimed pending user decision.
+- [RETURN] Subagent `a2f2f4e8a55797629` on `card57_obs4_mix3_impossible`: `submit` with empty subgoal block — PROVED directly (status `formal_proved`), even though the blueprint planned 5 subgoals. Reusable inline helpers (`gate_lt`, `gate_cases`, `tr_out`, `tr_obs`, `tr_guess`, `and_bar`, `xor2_bar`, `xb_bar`) noted in its `findings.md`.
+- [RETURN] Subagent `a3d29db67845ffb49` on `card57_allMix_impossible`: `submit` (decomposition with 4 subgoals created and held; node moved to `review`). Glue proves blueprint s1, s2, s8 and s5 inline; children: `card57_allMix_gate0Out_D58_impossible` (s3), `card57_allMix_out12_inJ_impossible` (s4), `card57_allMix_out12_outJ_D58_and_impossible` (s6), `card57_allMix_out12_outJ_D58_xor_impossible` (s7). Worker self-reported one protocol slip (a `python3` heredoc to write a scratch file).
+- [HALT] `card57_allMix_impossible` claimed in `review` and held per user rule; no reviewer dispatched. Children stay held.
+- [STATUS] 0 active workers. Claimed/held: 4 parked + `card57_oneObs_impossible` + `card57_allMix_impossible`. Unclaimed and not dispatched pending user decision: `card57_oneConst_impossible`, `card57_oneGuess_nonOutput_impossible`, `card57_oneGuess_output_impossible`.
+- [USER] User approved dispatching the three held formal nodes (any decomposition still gets halted at review).
+- [DISPATCH] Subagent `a228e5ae925545c9f`, node `card57_oneConst_impossible`, phase `formal`, role `lemma_proof_worker`.
+- [DISPATCH] Subagent `a5783e1bffbe5230b`, node `card57_oneGuess_nonOutput_impossible`, phase `formal`, role `lemma_proof_worker`.
+- [DISPATCH] Subagent `a7a89296b033af339`, node `card57_oneGuess_output_impossible`, phase `formal`, role `lemma_proof_worker`.
+- [RETURN] Subagent `a5783e1bffbe5230b` on `card57_oneGuess_nonOutput_impossible`: `submit` with empty subgoal block — PROVED directly (status `formal_proved`); blueprint's 3 planned subgoals proved inline.
+- [RETURN] Subagent `a228e5ae925545c9f` on `card57_oneConst_impossible`: `submit` with empty subgoal block — PROVED directly (status `formal_proved`); blueprint's 2 planned subgoals proved inline.
+- [RETURN] Subagent `a7a89296b033af339` on `card57_oneGuess_output_impossible`: `submit` with empty subgoal block — PROVED directly (status `formal_proved`); blueprint's 4 planned subgoals proved inline. Worker self-reported one protocol slip (a one-off `python3` edit to its own scaffold; re-verified afterwards).
+- [PAUSE] 0 active workers. Graph: 22 nodes, 5 proved, 6 claimed = 4 user-parked + 2 halted at review (`card57_oneObs_impossible`, `card57_allMix_impossible`); their 9 children are held. Nothing else dispatchable in the `regime_card57_impossible` subtree; paused for user research. Root not assembled.
+- [USER] User: continue until `regime_card57_impossible` is proved. Halt-on-decompose rule lifted for this subtree; 4 parked nodes remain parked; max 3 workers; no root assembly.
+- [DISPATCH] Subagent `a4e8d1839d0cd1088`, node `card57_oneObs_impossible`, phase `review`, role `lemma_decomposition_reviewer` (using the claim held since the halt).
+- [DISPATCH] Subagent `a6956e44fdd22a024`, node `card57_allMix_impossible`, phase `review`, role `lemma_decomposition_reviewer` (using the claim held since the halt).
+- [REVIEW] Subagent `a4e8d1839d0cd1088` on `card57_oneObs_impossible`: `approved` (5 children released). Reviewer's suggestion to hold the children not followed: the user lifted the halt rule.
+- [DISPATCH] Subagent `a3a1a445c06da6717`, node `card57_oneObs_circuit_extract`, phase `informal`, role `lemma_informal_prover`.
+- [DISPATCH] Subagent `a3e5f3e932d7694a8`, node `oneObs_r0_extra_wire_and_forcing`, phase `informal`, role `lemma_informal_prover`.
+- [REVIEW] Subagent `a6956e44fdd22a024` on `card57_allMix_impossible`: `approved` (4 children released). Same note on the halt rule.
+- [DISPATCH] Subagent `a28c0535ad5aa5c63`, node `card57_allMix_gate0Out_D58_impossible`, phase `informal`, role `lemma_informal_prover`.
+- [RETURN] Subagent `a3e5f3e932d7694a8` on `oneObs_r0_extra_wire_and_forcing`: `planned` (direct leaf plan, moved to `formal`).
+- [DISPATCH] Subagent `a312a0ed3229f52e3`, node `card57_allMix_out12_inJ_impossible`, phase `informal`, role `lemma_informal_prover`.
+- [RETURN] Subagent `a3a1a445c06da6717` on `card57_oneObs_circuit_extract`: `planned` (direct leaf plan s1–s9, moved to `formal`).
+- [USER] "unleash 6-8 agents to solve regime_card57_impossible" — pool filled.
+- [DISPATCH] Subagent `a4fae06b6d932ddb1`, node `card57_allMix_out12_outJ_D58_and_impossible`, phase `informal`, role `lemma_informal_prover`.
+- [DISPATCH] Subagent `a47cc534b818a2da1`, node `card57_allMix_out12_outJ_D58_xor_impossible`, phase `informal`, role `lemma_informal_prover`.
+- [DISPATCH] Subagent `a3dba4e403dc6f727`, node `card57_oneObs_circuit_extract`, phase `formal`, role `lemma_proof_worker`.
+- [DISPATCH] Subagent `ae07ff6680d5012d5`, node `oneObs_r0_extra_wire_and_forcing`, phase `formal`, role `lemma_proof_worker`.
+- [DISPATCH] Subagent `ae8856172d6983527`, node `oneObs_r1_and_impossible`, phase `informal`, role `lemma_informal_prover`.
+- [DISPATCH] Subagent `afcbddf509f5837e4`, node `oneObs_r1_xor_linear_impossible`, phase `informal`, role `lemma_informal_prover`.
+- [DISPATCH] Subagent `a017ccf0be22b604a`, node `oneObs_r1_xor_obsAnd_impossible`, phase `informal`, role `lemma_informal_prover`.
+- [STATUS] 9 workers active (one over the pool limit of 8 by miscount; no further claims until it drops). Every open leaf under `regime_card57_impossible` is now assigned.
+- [RETURN] Subagent `ae07ff6680d5012d5` on `oneObs_r0_extra_wire_and_forcing`: `submit` from `formal`, subgoal block empty — node proved (VALID, standard axioms). 8 workers active.
+- [RECOVERY] User reports recovering the old proof of `regime_card56_impossible` outside the pipeline. Graph status unchanged: `get_node_report` still shows `processing` / `informal`, held (parked), 3 dispatches / 0 actions recorded. The orchestrator cannot record a `submit` on anyone's behalf, so the node stays parked and open in the graph until a worker or the user submits the recovered proof through `state_manager_bin`.
+- [RETURN] Subagent `a28c0535ad5aa5c63` on `card57_allMix_gate0Out_D58_impossible`: `planned` (all-[ELEM] plan, moved to `formal`).
+- [DISPATCH] Formal worker on `card57_allMix_gate0Out_D58_impossible`, phase `formal`, role `lemma_proof_worker` (8 active).
+- [RETURN] Subagent `ae8856172d6983527` on `oneObs_r1_and_impossible`: `planned` (all-[ELEM] plan s1–s4, moved to `formal`).
+- [DISPATCH] Formal worker on `oneObs_r1_and_impossible`, phase `formal`, role `lemma_proof_worker` (8 active).
+- [RETURN] Subagent `a3dba4e403dc6f727` on `card57_oneObs_circuit_extract`: `submit` from `formal`, subgoal block empty — node proved (VALID, standard axioms). 7 active; `claim_next` reports nothing free (all remaining open nodes held).
+- [USER] "hand regime_card56_impossible to a worker" — user un-parked `regime_card56_impossible`; recovered proof is in its `proof_scaffold.lean` (findings: "Recovery from 103f043").
+- [RECOVERY] Released parked `regime_card56_impossible` (user-authorized).
+- [RETURN] Subagent `a312a0ed3229f52e3` on `card57_allMix_out12_inJ_impossible`: `planned` (all-[ELEM], moved to `formal`).
+- [RETURN] Subagent `a017ccf0be22b604a` on `oneObs_r1_xor_obsAnd_impossible`: `planned` (moved to `formal`; seen via claim before its report arrived).
+- [DISPATCH] Subagent `aeaf0f4d94a1ad615`, node `card57_allMix_out12_inJ_impossible`, phase `formal`, role `lemma_proof_worker`.
+- [DISPATCH] Subagent `ac0bd2864c8911fa0`, node `oneObs_r1_xor_obsAnd_impossible`, phase `formal`, role `lemma_proof_worker`.
+- [RECOVERY] `claim_next` returned `regime_card56_impossible` in phase `informal` (dispatch #4). Dispatched `lemma_informal_prover`, told to preserve the recovered proof in `scratch/recovered_proof.lean` and plan from it so the formal worker can check and submit it. 8 active.
+- [RETURN] (report) `a017ccf0be22b604a` plan for `oneObs_r1_xor_obsAnd_impossible` names two child lemmas (`obsAnd_wire_collapse`, `obsAnd_xor_table_impossible`) + glue; formal worker `ac0bd2864c8911fa0` may decompose.
+- [USER] "from now on, don't spawn more agents." — dispatching paused. No further `claim_next` (a claim without a worker would strand the node). Running workers are left to finish.
+- [RETURN] Subagent `aac193d09d5957e09` on `oneObs_r1_and_impossible`: `submit` from `formal`, subgoal block empty — node proved (VALID, standard axioms). 7 active; no new dispatch (user rule).
+- [RETURN] Subagent `afcbddf509f5837e4` on `oneObs_r1_xor_linear_impossible`: `planned` (all-[ELEM] s1–s7, crux s6 via `lin_indep`; moved to `formal`). Awaiting a formal worker — not dispatched (user rule). 6 active.
+- [USER] Exception to the no-spawn rule: "spawn agents to cleanup and verify regime card56". Applies to `regime_card56_impossible` only. Waiting for its planner (`a9ca057728664a08c`) to record `planned`, then a formal worker will clean up and submit the recovered proof.
+- [DISPATCH] Subagent `ac3aa37937b59a303` (lemma_proof_worker, no claim): clean up + verify the recovered card56 proof into `nodes/regime_card56_impossible/scratch/recovered_proof_clean.lean`; no graph actions.
+- [RETURN] Subagent `ac0bd2864c8911fa0` on `oneObs_r1_xor_obsAnd_impossible`: `submit` from `formal`, subgoal block empty — node proved (VALID, standard axioms).
+- [USER] "submit regime_card56 once the cleanup passes."
+- [RETURN] Subagent `a4fae06b6d932ddb1` on `card57_allMix_out12_outJ_D58_and_impossible`: `planned` (s1/s5 [ELEM], three [LEMMA]s s2–s4; moved to `formal`). Not dispatched (user rule).
+- [RECOVERY] Subagent `a9ca057728664a08c` on `regime_card56_impossible`: `planned` (blueprint rev 2 = use recovered proof; copy at `scratch/recovered_proof.lean`, sha-matched; moved to `formal`). Submission waits on cleanup agent `ac3aa37937b59a303` passing.
+- [RETURN] Subagent `a0125e6f23945ba71` on `card57_allMix_gate0Out_D58_impossible`: `submit` from `formal`, subgoal block empty — node proved (VALID, standard axioms). Worker self-reported one python + one grep shell call during editing.
+- [RETURN] Subagent `a47cc534b818a2da1` on `card57_allMix_out12_outJ_D58_xor_impossible`: `planned` (five child lemmas s1–s5 + glue; moved to `formal`). Not dispatched (user rule).
+- [RETURN] Subagent `aeaf0f4d94a1ad615` on `card57_allMix_out12_inJ_impossible`: `submit` from `formal`, subgoal block empty — node proved (VALID, standard axioms). Only the card56 cleanup agent remains active.
+- [RECOVERY] Cleanup agent `ac3aa37937b59a303` returned: original recovered proof VALID; cleaned `scratch/recovered_proof_clean.lean` VALID, statement matches `context.md`, standard axioms only. Report in `scratch/cleanup_report.md`.
+- [STATUS] Tried to claim `regime_card56_impossible` for submission. `claim_next` instead returned the root `decoration_seed_1_1_3_2pow58_impossible` in phase `review` (reviewer role, 4 dispatches / 3 actions); a second `claim_next` found nothing else free. Node reports: card56 `formal_statement`/formal, unheld; `oneObs_r1_xor_linear_impossible` `formal_statement`/formal, unheld — both not offered while the root review is pending. Released the root claim (taken without a worker). No agents active.
+- [USER] Ran `state_manager_bin --root_dir=runs/Slop2 --action release_all` at user request: released `decorationSeed_1_1_empirical_props`, `obs_only_regime_bounds`, `regime_card58_impossible` (the remaining parked claims). No nodes are claimed now.
+- [USER] "claim regime_card56_impossible and prove it."
+- [DISPATCH] `claim_next` returned only the root `decoration_seed_1_1_3_2pow58_impossible` (phase `review`, dispatch #5); card56 is not offered while the root review is pending. Attempted to dispatch `lemma_decomposition_reviewer` on the root as the prerequisite; the dispatch was BLOCKED by the host's auto-mode permission classifier (no agent started). Root claim released. Awaiting user approval.
+- [USER] "card56 is now proved. get one new formal task to prove." (card56 proved by the user outside this orchestrator.)
+- [STATUS] `claim_next` returned three `informal` nodes first (`decorationSeed_1_1_empirical_props`, `obs_only_regime_bounds`, `regime_card58_impossible`), then the formal `card57_allMix_out12_outJ_D58_and_impossible`. The three informal claims were released undispatched.
+- [DISPATCH] Subagent `a56d60800c64c5977`, node `card57_allMix_out12_outJ_D58_and_impossible`, phase `formal`, role `lemma_proof_worker`. 1 active.
+- [RETURN] Subagent `a56d60800c64c5977` on `card57_allMix_out12_outJ_D58_and_impossible`: `submit` from `formal`, subgoal block empty — node proved (VALID, standard axioms). No agents active.
+- [USER] "claim two nodes." Claimed `card57_allMix_out12_outJ_D58_xor_impossible` (formal, dispatch #5) and `oneObs_r1_xor_linear_impossible` (formal, dispatch #5). Both held, no worker dispatched yet.
+- [DISPATCH] User: "run on them". Formal `lemma_proof_worker` dispatched on `card57_allMix_out12_outJ_D58_xor_impossible` and on `oneObs_r1_xor_linear_impossible`. 2 active.
+- [RETURN] Subagent `a3bc2c3e2362ad1f9` on `oneObs_r1_xor_linear_impossible`: `submit` from `formal`, subgoal block empty — node proved (VALID, standard axioms). 1 active.
+- [RETURN] Subagent `a2ab31fdc17898985` on `card57_allMix_out12_outJ_D58_xor_impossible`: `submit` from `formal`, subgoal block empty — node proved (VALID, standard axioms). No agents active.
+- [MILESTONE] `card57_oneObs_impossible`, `card57_allMix_impossible` and `regime_card57_impossible` all report `formal_proved` (resolved automatically from their children). User goal reached. Root not assembled (per user instruction).

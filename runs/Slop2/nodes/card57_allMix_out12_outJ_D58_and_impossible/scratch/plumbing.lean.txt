@@ -1,0 +1,130 @@
+  classical
+  have hc0 : 0 < c.size := by omega
+  /- Bit facts about the test words `B0 r = ofNat r`, `B1 r = allOnes ^^^ ofNat r`, `2^t`. -/
+  have hboolBin_comm : ∀ (isXor x y : Bool), boolBin isXor x y = boolBin isXor y x := by
+    intro isXor x y; cases isXor <;> cases x <;> cases y <;> rfl
+  have hbb_false : ∀ (isXor x : Bool), boolBin isXor x false = (isXor && x) := by
+    intro isXor x; cases isXor <;> cases x <;> rfl
+  have hofNat_false : ∀ (r : Fin 32) (k : Fin 64), 5 ≤ k.val →
+      (BitVec.ofNat 64 r.val).getLsbD k.val = false := by
+    intro r k hk
+    rw [BitVec.getLsbD_ofNat,
+      Nat.testBit_lt_two_pow (lt_of_lt_of_le r.isLt (Nat.pow_le_pow_right Nat.zero_lt_two hk)),
+      Bool.and_false]
+  have hallOnes_xor_true : ∀ (r : Fin 32) (k : Fin 64), 5 ≤ k.val →
+      (BitVec.allOnes 64 ^^^ BitVec.ofNat 64 r.val).getLsbD k.val = true := by
+    intro r k hk
+    rw [BitVec.getLsbD_xor, BitVec.getLsbD_allOnes, hofNat_false r k hk,
+      decide_eq_true k.isLt, Bool.xor_false]
+  have htwoPow_self : ∀ t : Fin 64, (BitVec.twoPow 64 t.val).getLsbD t.val = true := by
+    intro t; simp [t.isLt]
+  have htwoPow_ne : ∀ t s : Fin 64, s ≠ t → (BitVec.twoPow 64 t.val).getLsbD s.val = false := by
+    intro t s hst
+    have h1 : s.val ≠ t.val := fun h => hst (Fin.ext h)
+    simp [h1]
+  /- Circuit facts: traces of outputs, inputs, and the shape of a gate. -/
+  have htr_out : ∀ (w : u64) (k : Fin 64), W.tr w (c.outputs k) = w.getLsbD k.val := by
+    intro w k
+    have hbit := congrArg (fun bv : u64 => bv.getLsbD k.val) (W.eval_eq w)
+    simp only [BitVec.getLsbD_ofFnLE, k.isLt, ↓reduceDIte] at hbit
+    exact hbit
+  have htr_obs : ∀ (w : u64) (i : Fin 64),
+      W.tr w (Cslib.Circuits.Wire.input (Fin.castAdd (digitWidth rs) i)) =
+        (obs w).getLsbD i.val := by
+    intro w i
+    rw [InvWitness.tr, Cslib.Circuits.Program.trace_input, InvWitness.env, inputWires_castAdd]
+    rfl
+  have htr_guess : ∀ (w : u64) (j : Fin (digitWidth rs)),
+      W.tr w (Cslib.Circuits.Wire.input (Fin.natAdd 64 j)) = W.digit w j := by
+    intro w j
+    rw [InvWitness.tr, Cslib.Circuits.Program.trace_input, InvWitness.env, inputWires_natAdd]
+  have hinput_class : ∀ idx : Fin (64 + digitWidth rs),
+      (∃ i : Fin 64, idx = Fin.castAdd (digitWidth rs) i) ∨
+        (∃ j : Fin (digitWidth rs), idx = Fin.natAdd 64 j) := by
+    intro idx
+    by_cases hlt : idx.val < 64
+    · exact Or.inl ⟨⟨idx.val, hlt⟩, Fin.ext rfl⟩
+    · exact Or.inr ⟨⟨idx.val - 64, by omega⟩, Fin.ext (by simp [Fin.natAdd]; omega)⟩
+  have hwire_gate_lt : ∀ {n g : ℕ} (p : Cslib.Circuits.Program gf2Sig n g)
+      (r : Fin g) a (j : Fin g),
+      (p.lines r).wires a = Cslib.Circuits.Wire.gate j → j < r := by
+    intro n g p
+    induction p with
+    | empty => intro r; exact r.elim0
+    | @gate g q line ih =>
+      intro r
+      refine Fin.lastCases ?_ (fun r' => ?_) r
+      · have key : ∀ l : Cslib.Circuits.Line gf2Sig n (g + 1),
+            l = line.mapWires Cslib.Circuits.Wire.Renaming.castSucc.apply →
+            ∀ a (j : Fin (g + 1)), l.wires a = Cslib.Circuits.Wire.gate j → j < Fin.last g := by
+          rintro _ rfl a j h
+          change Cslib.Circuits.Wire.Renaming.castSucc.apply (line.wires a) = _ at h
+          rw [Cslib.Circuits.Wire.Renaming.castSucc_apply] at h
+          cases hw : line.wires a with
+          | input _ => rw [hw] at h; simp [Cslib.Circuits.Wire.castSucc] at h
+          | gate j' =>
+            rw [hw] at h; simp [Cslib.Circuits.Wire.castSucc] at h; subst h
+            exact Fin.castSucc_lt_last j'
+        exact key _ (Cslib.Circuits.Program.lines_gate_last q line)
+      · have key : ∀ l : Cslib.Circuits.Line gf2Sig n (g + 1),
+            l = (q.lines r').mapWires Cslib.Circuits.Wire.Renaming.castSucc.apply →
+            ∀ a (j : Fin (g + 1)), l.wires a = Cslib.Circuits.Wire.gate j → j < r'.castSucc := by
+          rintro _ rfl a j h
+          change Cslib.Circuits.Wire.Renaming.castSucc.apply ((q.lines r').wires a) = _ at h
+          rw [Cslib.Circuits.Wire.Renaming.castSucc_apply] at h
+          cases hw : (q.lines r').wires a with
+          | input _ => rw [hw] at h; simp [Cslib.Circuits.Wire.castSucc] at h
+          | gate j' =>
+            rw [hw] at h; simp [Cslib.Circuits.Wire.castSucc] at h; subst h
+            exact Fin.castSucc_lt_castSucc_iff.mpr (ih r' a j' hw)
+        exact key _ (Cslib.Circuits.Program.lines_gate_castSucc q line r')
+  have hgf2_nonempty : ∀ (r : Fin c.size),
+      (wireUsesObs c (Cslib.Circuits.Wire.gate r) ∨
+        wireUsesGuess c (Cslib.Circuits.Wire.gate r)) →
+      ∃ (isXor : Bool) (v v' : Cslib.Circuits.Wire (64 + digitWidth rs) c.size),
+        (∀ k : Fin c.size, v = Cslib.Circuits.Wire.gate k → k.val < r.val) ∧
+        (∀ k : Fin c.size, v' = Cslib.Circuits.Wire.gate k → k.val < r.val) ∧
+        c.program.wireSupport (Cslib.Circuits.Wire.gate r) =
+          c.program.wireSupport v ∪ c.program.wireSupport v' ∧
+        ∀ x : Fin (64 + digitWidth rs) → Bool,
+          c.program.trace gf2Interp x (Cslib.Circuits.Wire.gate r) =
+            boolBin isXor (c.program.trace gf2Interp x v) (c.program.trace gf2Interp x v') := by
+    intro r hne
+    have hs : c.program.wireSupport (Cslib.Circuits.Wire.gate r) =
+        Finset.univ.biUnion (fun a => c.program.wireSupport ((c.program.lines r).wires a)) := by
+      show c.program.eval _ _ r = _; rw [← Cslib.Circuits.Program.lines_eval]; rfl
+    have hv : ∀ x, c.program.trace gf2Interp x (Cslib.Circuits.Wire.gate r) =
+        gf2Interp (c.program.lines r).op
+          (fun a => c.program.trace gf2Interp x ((c.program.lines r).wires a)) := by
+      intro x; show c.program.eval gf2Interp x r = _; rw [← Cslib.Circuits.Program.lines_eval]; rfl
+    have ho : ∀ a (k : Fin c.size),
+        (c.program.lines r).wires a = Cslib.Circuits.Wire.gate k → k.val < r.val :=
+      fun a k h => hwire_gate_lt c.program r a k h
+    have hbi2 : ∀ (ws : Fin 2 → Cslib.Circuits.Wire (64 + digitWidth rs) c.size)
+        (t : Fin (64 + digitWidth rs)),
+        t ∈ Finset.univ.biUnion (fun a : Fin 2 => c.program.wireSupport (ws a)) ↔
+          t ∈ c.program.wireSupport (ws 0) ∪ c.program.wireSupport (ws 1) := by
+      intro ws t
+      simp only [Finset.mem_biUnion, Finset.mem_univ, true_and, Finset.mem_union]
+      exact ⟨fun ⟨a, ha⟩ => match a, ha with | ⟨0, _⟩, ha => Or.inl ha | ⟨1, _⟩, ha => Or.inr ha,
+        fun h => h.elim (fun h => ⟨0, h⟩) (fun h => ⟨1, h⟩)⟩
+    generalize c.program.lines r = L at hs hv ho
+    obtain ⟨op, ws⟩ := L
+    cases op with
+    | const b =>
+      exfalso
+      have hemp : c.program.wireSupport (Cslib.Circuits.Wire.gate r) = ∅ := by
+        rw [hs]; ext t
+        simp only [Finset.mem_biUnion, Finset.mem_univ, true_and, Finset.notMem_empty, iff_false]
+        rintro ⟨a, _⟩; exact Fin.elim0 a
+      rcases hne with ⟨t, ht, _⟩ | ⟨t, ht, _⟩ <;> (rw [hemp] at ht; exact Finset.notMem_empty t ht)
+    | xor =>
+      exact ⟨true, ws 0, ws 1, ho 0, ho 1, by rw [hs]; ext t; exact hbi2 ws t,
+        fun x => (hv x).trans rfl⟩
+    | and =>
+      exact ⟨false, ws 0, ws 1, ho 0, ho 1, by rw [hs]; ext t; exact hbi2 ws t,
+        fun x => (hv x).trans rfl⟩
+  have hwa : ∀ w : u64, W.tr w (Cslib.Circuits.Wire.gate ⟨1, by omega⟩) = w.getLsbD a.val := by
+    intro w; rw [← htr_out w a, ha_out]
+  have hwb : ∀ w : u64, W.tr w (Cslib.Circuits.Wire.gate ⟨2, by omega⟩) = w.getLsbD b.val := by
+    intro w; rw [← htr_out w b, hb_out]

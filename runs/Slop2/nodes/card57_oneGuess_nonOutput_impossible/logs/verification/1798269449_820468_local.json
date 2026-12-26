@@ -1,0 +1,15 @@
+{
+  "phase": "local",
+  "node_id": "card57_oneGuess_nonOutput_impossible",
+  "target_name": "card57_oneGuess_nonOutput_impossible",
+  "is_valid": true,
+  "used_axioms": [
+    "propext",
+    "Classical.choice",
+    "Quot.sound"
+  ],
+  "error_message": null,
+  "info_messages": "[WARNING] Line 667 ('| (right; intro w hw; simp [hH w, boolBin, hF w hw, hF' w hw]; done)'): Unused tactic linter: there are no goals left for `done`.\n\nNote: This linter can be disabled with `set_option linter.unusedTactic false`\n[INFORMATION] Line 806 ('#print axioms card57_oneGuess_nonOutput_impossible'): 'card57_oneGuess_nonOutput_impossible' depends on axioms: [propext, Classical.choice, Quot.sound]",
+  "code_line_count": 804,
+  "sorry_occurrences": 1
+}

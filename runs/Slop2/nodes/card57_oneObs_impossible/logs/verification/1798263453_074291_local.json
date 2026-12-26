@@ -1,0 +1,20 @@
+{
+  "phase": "local",
+  "node_id": "card57_oneObs_impossible",
+  "target_name": "card57_oneObs_impossible",
+  "is_valid": true,
+  "used_axioms": [
+    "card57_oneObs_circuit_extract",
+    "oneObs_r0_extra_wire_and_forcing",
+    "oneObs_r1_and_impossible",
+    "oneObs_r1_xor_linear_impossible",
+    "oneObs_r1_xor_obsAnd_impossible",
+    "propext",
+    "Classical.choice",
+    "Quot.sound"
+  ],
+  "error_message": null,
+  "info_messages": "[INFORMATION] Line 336 ('#print axioms card57_oneObs_impossible'): 'card57_oneObs_impossible' depends on axioms: [card57_oneObs_circuit_extract,\n oneObs_r0_extra_wire_and_forcing,\n oneObs_r1_and_impossible,\n oneObs_r1_xor_linear_impossible,\n oneObs_r1_xor_obsAnd_impossible,\n propext,\n Classical.choice,\n Quot.sound]",
+  "code_line_count": 334,
+  "sorry_occurrences": 0
+}

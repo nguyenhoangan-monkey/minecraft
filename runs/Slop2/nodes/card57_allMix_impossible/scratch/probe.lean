@@ -1,0 +1,26 @@
+import Mathlib
+import Minecraft.Decoration.Definition
+import Minecraft.Computability.CircuitIR
+
+#check @Finset.card_eq_two
+#check @Finset.card_bij
+#check @Finset.card_le_card_of_injOn
+#check @Finset.card_filter_add_card_filter_not
+#check @Finset.card_image_of_injective
+#check @Finset.card_insert_of_notMem
+#check @Finset.card_le_univ
+#check @Finset.eq_univ_of_card
+#check @Finset.card_eq_zero
+#check @BitVec.twoPow
+#check @BitVec.getLsbD_twoPow
+#check @BitVec.getLsbD_xor
+#check @BitVec.getLsbD_allOnes
+#check @BitVec.getLsbD_ofNat
+#check @gf2Dot_zero
+#check @gf2Dot_xor
+#check @gf2Dot_unit
+#check @Cslib.Circuits.Program.trace_input
+#check @Cslib.Circuits.Program.wireSupport_input
+#check @Cslib.Circuits.Program.lines_eval
+#check @Cslib.Circuits.Program.lines_gate_last
+#check @Cslib.Circuits.Program.lines_gate_castSucc

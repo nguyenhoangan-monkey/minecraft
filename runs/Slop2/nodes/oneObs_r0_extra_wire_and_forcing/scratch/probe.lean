@@ -1,0 +1,9 @@
+import Mathlib
+#check @BitVec.getLsbD_ofNat
+#check @BitVec.getLsbD_xor
+#check @BitVec.getLsbD_allOnes
+#check @BitVec.getLsbD_twoPow
+#check @Nat.testBit_lt_two_pow
+#check @Nat.pow_le_pow_right
+#check @Bool.xor_false
+#check @Fin.val_ne_of_ne
