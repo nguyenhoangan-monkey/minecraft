@@ -49,6 +49,8 @@ Isolate all `decorationSeed · 1 1` reasoning at the end of the file to discharg
 - **Algebraic `lin_indep` certificate:** Certify GF(2) linear independence via
   an explicit dual/inverse matrix (`V_inv` on concrete seeds), not low-weight
   mask enumeration.
+
+hint: Minecraft/Decoration/Example_1_0.lean
 -/
 
 /-- Both-odd `G = 3` lower bound: Layer 1 discharges 3-gate circuits

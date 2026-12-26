@@ -1,0 +1,13 @@
+digraph ProofGraph {
+  "decoration_seed_1_1_3_2pow58_impossible" [label="decoration_seed_1_1_3_2pow58_impossible\nphase: blocked\n(h: 5.0, P: 0.70)", style="filled", fillcolor="#FFFFFF", fontcolor="black"];
+  "decoration_seed_1_1_3_2pow58_impossible" -> "decorationSeed_1_1_empirical_props" [color="black"];
+  "decoration_seed_1_1_3_2pow58_impossible" -> "obs_only_regime_bounds" [color="black"];
+  "decoration_seed_1_1_3_2pow58_impossible" -> "regime_card58_impossible" [color="black"];
+  "decoration_seed_1_1_3_2pow58_impossible" -> "regime_card57_impossible" [color="black"];
+  "decoration_seed_1_1_3_2pow58_impossible" -> "regime_card56_impossible" [color="black"];
+  "decorationSeed_1_1_empirical_props" [label="decorationSeed_1_1_empirical_props\nleft the machine\n(h: 5.0, P: 0.70)", style="filled", fillcolor="#FFFFFF", fontcolor="black"];
+  "obs_only_regime_bounds" [label="obs_only_regime_bounds\nleft the machine\n(h: 5.0, P: 0.70)", style="filled", fillcolor="#FFFFFF", fontcolor="black"];
+  "regime_card58_impossible" [label="regime_card58_impossible\nleft the machine\n(h: 5.0, P: 0.70)", style="filled", fillcolor="#FFFFFF", fontcolor="black"];
+  "regime_card57_impossible" [label="regime_card57_impossible\nleft the machine\n(h: 5.0, P: 0.70)", style="filled", fillcolor="#FFFFFF", fontcolor="black"];
+  "regime_card56_impossible" [label="regime_card56_impossible\nleft the machine\n(h: 5.0, P: 0.70)", style="filled", fillcolor="#FFFFFF", fontcolor="black"];
+}

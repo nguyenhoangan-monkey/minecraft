@@ -1,0 +1,18 @@
+{
+  "phase": "global",
+  "node_id": "decoration_seed_1_1_3_2pow58_impossible",
+  "target_name": "decoration_seed_1_1_3_2pow58_impossible",
+  "is_valid": true,
+  "used_axioms": [
+    "propext",
+    "sorryAx",
+    "Classical.choice",
+    "Quot.sound"
+  ],
+  "error_message": null,
+  "info_messages": "[WARNING] Line 174 ('theorem decorationSeed_1_1_empirical_props : DecObsProps11 (decorationObs 1 1) :='): declaration uses `sorry`\n[WARNING] Line 178 ('theorem obs_only_regime_bounds {obs : u64 \u2192 u64} {rs : List \u2115} {c : Gf2Circuit (64 + digitWidth rs) 64}'): declaration uses `sorry`\n[WARNING] Line 189 ('theorem regime_card58_impossible {obs : u64 \u2192 u64} {rs : List \u2115} {c : Gf2Circuit (64 + digitWidth rs) 64}'): declaration uses `sorry`\n[WARNING] Line 199 ('theorem regime_card57_impossible {obs : u64 \u2192 u64} {rs : List \u2115} {c : Gf2Circuit (64 + digitWidth rs) 64}'): declaration uses `sorry`\n[WARNING] Line 209 ('theorem regime_card56_impossible {obs : u64 \u2192 u64} {rs : List \u2115} {c : Gf2Circuit (64 + digitWidth rs) 64}'): declaration uses `sorry`\n[INFORMATION] Line 238 ('#print axioms decoration_seed_1_1_3_2pow58_impossible'): 'decoration_seed_1_1_3_2pow58_impossible' depends on axioms: [propext, sorryAx, Classical.choice, Quot.sound]",
+  "code_line_count": 236,
+  "sorry_occurrences": 5,
+  "assembled_from_root": "decoration_seed_1_1_3_2pow58_impossible",
+  "global_check_mode": "full"
+}
