@@ -3,6 +3,7 @@ module
 public import Minecraft.Decoration.Choose1of2
 public import Minecraft.Decoration.Choose2of4
 public import Minecraft.Decoration.Choose3of8
+public import Minecraft.Decoration.SingleBit
 import Minecraft.Decoration.Naive
 import Minecraft.Decoration.Example_1_0
 
@@ -44,15 +45,6 @@ theorem example_1_0_whitebox :
   example_1_0
 
 example : ¬ DecorationSeedTheorem 1 1 3 (2 ^ 58) := by
-  sorry
-
--- *then we have the whitebox hypothesis*
-theorem decoration_seed_no_single_bit_match
-    (chunkX chunkZ : u64)
-    (hX : WorldBorder chunkX) (hZ : WorldBorder chunkZ)
-    (hodd : NotEvenChunkCoords chunkX chunkZ)
-    (i k : Fin 64) (hk : 5 ≤ k.val) :
-    ∃ w : u64, (decorationSeed w chunkX chunkZ).getLsbD i.val ≠ w.getLsbD k.val := by
   sorry
 
 theorem decoration_seed_3_2pow58_impossible (chunkX chunkZ : u64)
