@@ -4,8 +4,8 @@ public import Minecraft.Decoration.Definition
 import Minecraft.Decoration.SeedSpace
 import Minecraft.Computability.CircuitIR
 import Batteries.Data.BitVec.Lemmas
-import Init.Data.Vector.Lemmas
-
+import Mathlib.Tactic.Lemma
+import Mathlib.Tactic.Linter.Style
 open Cslib.Circuits
 
 def boolBin (isXor x y : Bool) : Bool := sorry
@@ -45,30 +45,20 @@ lemma digitWidth_of_prod_eq_two_pow (rs : List ℕ) (M : ℕ) (h : rs.prod = 2 ^
     digitWidth rs = M := sorry
 lemma digitBits_zero (rs : List ℕ) (h : 0 < rs.prod) (j : Fin (digitWidth rs)) :
     digitBits rs ⟨0, h⟩ j = false := sorry
+def weight {n : ℕ} (f : Fin n → Bool) : ℕ := sorry
 lemma two_pow_card_testBit_le (c d : ℕ) :
-    2 ^ (Finset.univ.filter (fun i : Fin c => d.testBit i.val = true)).card ≤
-      d % 2 ^ c + 1 := sorry
+    2 ^ weight (fun i : Fin c => d.testBit i.val) ≤ d % 2 ^ c + 1 := sorry
 lemma digit_two_pow_card_testBit_bound (r d : ℕ) (hd : d < r) :
-    2 ^ (Finset.univ.filter (fun i : Fin (Nat.clog 2 r) => d.testBit i.val = true)).card ≤ r ∧
-      ((Finset.univ.filter (fun i : Fin (Nat.clog 2 r) => d.testBit i.val = true)).card
-          < Nat.clog 2 r →
-        2 ^ (Finset.univ.filter (fun i : Fin (Nat.clog 2 r) => d.testBit i.val = true)).card
-          < r) := sorry
+    2 ^ weight (fun i : Fin (Nat.clog 2 r) => d.testBit i.val) ≤ r ∧
+      (weight (fun i : Fin (Nat.clog 2 r) => d.testBit i.val) < Nat.clog 2 r →
+        2 ^ weight (fun i : Fin (Nat.clog 2 r) => d.testBit i.val) < r) := sorry
 lemma digitBits_trueBits_card_cons (r : ℕ) (rs : List ℕ) (g : Fin (r :: rs).prod) :
-    (Finset.univ.filter
-        (fun e : Fin (digitWidth (r :: rs)) => digitBits (r :: rs) g e = true)).card =
-      (Finset.univ.filter
-          (fun i : Fin (Nat.clog 2 r) => (g.val / rs.prod).testBit i.val = true)).card +
-        (Finset.univ.filter
-          (fun j : Fin (digitWidth rs) =>
-            digitBits rs (Fin.modNat (m := r) g) j = true)).card := sorry
+    weight (digitBits (r :: rs) g) =
+      weight (fun i : Fin (Nat.clog 2 r) => (g.val / rs.prod).testBit i.val) +
+        weight (digitBits rs (Fin.modNat (m := r) g)) := sorry
 lemma digitBits_support_bound (rs : List ℕ) (g : Fin rs.prod) :
-    2 ^ (Finset.univ.filter (fun e : Fin (digitWidth rs) => digitBits rs g e = true)).card
-        ≤ rs.prod ∧
-      ((Finset.univ.filter (fun e : Fin (digitWidth rs) => digitBits rs g e = true)).card
-          < digitWidth rs →
-        2 ^ (Finset.univ.filter (fun e : Fin (digitWidth rs) => digitBits rs g e = true)).card
-          < rs.prod) := sorry
+    2 ^ weight (digitBits rs g) ≤ rs.prod ∧
+      (weight (digitBits rs g) < digitWidth rs → 2 ^ weight (digitBits rs g) < rs.prod) := sorry
 lemma digitBits_allOnes_forcing (rs : List ℕ) (M : ℕ) (J : Finset (Fin (digitWidth rs)))
     (hle : rs.prod ≤ 2 ^ (M + 1)) (hcard : J.card = M) :
     digitWidth rs ≤ M + 1 ∨
@@ -81,8 +71,7 @@ structure DecObsProps (obs : u64 → u64) : Prop where
   low_lt4 : ∀ (w : u64) (j : ℕ), j < 4 → (obs w).getLsbD j = w.getLsbD j
   low_eq4 : ∀ (w : u64), (obs w).getLsbD 4 = !(w.getLsbD 4)
   lin_indep : ∀ (mask : u64) (c1 chi : Bool),
-    (Finset.univ.filter (fun i : Fin 64 => mask.getLsbD i.val = true)).card +
-      c1.toNat + chi.toNat ≤ 6 →
+    weight (fun i : Fin 64 => mask.getLsbD i.val) + c1.toNat + chi.toNat ≤ 6 →
     (∀ r : Fin 64,
       (gf2InnerProduct mask (obs (seed64 r)) ^^ c1 ^^ (chi && decide (32 ≤ r.val))) = false) →
     mask = 0 ∧ c1 = false ∧ chi = false
@@ -180,15 +169,14 @@ lemma obsDual_vHi :
 lemma obsDualPiv_62 : obsDualPiv 62 = BitVec.twoPow 64 63 := sorry
 lemma obsDualPiv_63 : obsDualPiv 63 = 0#64 := sorry
 lemma weight_lo62_of_witness (v : u64) (t : Finset (Fin 64)) (hcard : t.card = 7)
-    (h : ∀ x ∈ t, x.val < 62 ∧ v.getLsbD x.val = true) :
-    7 ≤ (Finset.univ.filter (fun x : Fin 64 => x.val < 62 ∧ v.getLsbD x.val = true)).card := sorry
+    (h : ∀ x ∈ t, (x.val < 62 && v.getLsbD x.val) = true) :
+    7 ≤ weight (fun x : Fin 64 => x.val < 62 && v.getLsbD x.val) := sorry
 lemma u65Cert_weight_lo62 :
-    7 ≤ (Finset.univ.filter (fun t : Fin 64 => t.val < 62 ∧ u65Cert.getLsbD t.val = true)).card := sorry
+    7 ≤ weight (fun t : Fin 64 => t.val < 62 && u65Cert.getLsbD t.val) := sorry
 lemma u62Cert_weight_lo62 :
-    7 ≤ (Finset.univ.filter (fun t : Fin 64 => t.val < 62 ∧ u62Cert.getLsbD t.val = true)).card := sorry
+    7 ≤ weight (fun t : Fin 64 => t.val < 62 && u62Cert.getLsbD t.val) := sorry
 lemma u62_xor_u65_weight_lo62 :
-    7 ≤ (Finset.univ.filter (fun t : Fin 64 =>
-      t.val < 62 ∧ (u62Cert ^^^ u65Cert).getLsbD t.val = true)).card := sorry
+    7 ≤ weight (fun t : Fin 64 => t.val < 62 && (u62Cert ^^^ u65Cert).getLsbD t.val) := sorry
 lemma obsLin_swap_step (A B C D E c1 chi h : Bool)
     (ih : (A ^^ (c1 && B) ^^ (chi && C)) = false)
     (hrow : (E ^^ c1 ^^ (chi && h)) = false) :
@@ -234,13 +222,11 @@ lemma obsLin_c1 (mask : u64) (c1 chi : Bool)
       (gf2InnerProduct mask obsTable[r] ^^ c1 ^^ (chi && decide (32 ≤ r.val))) = false) :
     c1 = ((u62Cert.getLsbD 63 && mask.getLsbD 62) ^^ (chi && u65Cert.getLsbD 63)) := sorry
 lemma obsLin_weight_of_lo62 (mask V : u64)
-    (hV : 7 ≤ (Finset.univ.filter (fun t : Fin 64 => t.val < 62 ∧ V.getLsbD t.val = true)).card)
+    (hV : 7 ≤ weight (fun t : Fin 64 => t.val < 62 && V.getLsbD t.val))
     (hm : ∀ t : Fin 64, t.val < 62 → mask.getLsbD t.val = V.getLsbD t.val) :
-    7 ≤ (Finset.univ.filter (fun i : Fin 64 => mask.getLsbD i.val = true)).card := sorry
+    7 ≤ weight (fun i : Fin 64 => mask.getLsbD i.val) := sorry
 lemma obsTable_lin_indep (mask : u64) (c1 chi : Bool)
-    (hcard :
-      (Finset.univ.filter (fun i : Fin 64 => mask.getLsbD i.val = true)).card +
-        c1.toNat + chi.toNat ≤ 6)
+    (hcard : weight (fun i : Fin 64 => mask.getLsbD i.val) + c1.toNat + chi.toNat ≤ 6)
     (h : ∀ r : Fin 64,
       (gf2InnerProduct mask obsTable[r] ^^ c1 ^^ (chi && decide (32 ≤ r.val))) = false) :
     mask = 0 ∧ c1 = false ∧ chi = false := sorry

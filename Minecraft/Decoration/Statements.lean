@@ -43,20 +43,20 @@ theorem example_1_0_whitebox :
     ¬ DecorationSeedTheorem 1 0 3 (2 ^ 58) :=
   example_1_0
 
-example : ¬ DecorationSeedTheorem 1 1 3 (2 ^ 58) := by
-  sorry
+-- example : ¬ DecorationSeedTheorem 1 1 3 (2 ^ 58) := by
+--   sorry
 
--- *then we have the whitebox hypothesis*
-theorem decoration_seed_no_single_bit_match
-    (chunkX chunkZ : u64)
-    (hX : WorldBorder chunkX) (hZ : WorldBorder chunkZ)
-    (hodd : NotEvenChunkCoords chunkX chunkZ)
-    (i k : Fin 64) (hk : 5 ≤ k.val) :
-    ∃ w : u64, (decorationSeed w chunkX chunkZ).getLsbD i.val ≠ w.getLsbD k.val := by
-  sorry
+-- -- *then we have the whitebox hypothesis*
+-- theorem decoration_seed_no_single_bit_match
+--     (chunkX chunkZ : u64)
+--     (hX : WorldBorder chunkX) (hZ : WorldBorder chunkZ)
+--     (hodd : NotEvenChunkCoords chunkX chunkZ)
+--     (i k : Fin 64) (hk : 5 ≤ k.val) :
+--     ∃ w : u64, (decorationSeed w chunkX chunkZ).getLsbD i.val ≠ w.getLsbD k.val := by
+--   sorry
 
-theorem decoration_seed_3_2pow58_impossible (chunkX chunkZ : u64)
-    (hX : WorldBorder chunkX) (hZ : WorldBorder chunkZ)
-    (hodd : NotEvenChunkCoords chunkX chunkZ) :
-    ¬ DecorationSeedTheorem chunkX chunkZ 3 (2 ^ 58) := by
-  sorry
+-- theorem decoration_seed_3_2pow58_impossible (chunkX chunkZ : u64)
+--     (hX : WorldBorder chunkX) (hZ : WorldBorder chunkZ)
+--     (hodd : NotEvenChunkCoords chunkX chunkZ) :
+--     ¬ DecorationSeedTheorem chunkX chunkZ 3 (2 ^ 58) := by
+--   sorry
