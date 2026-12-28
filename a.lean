@@ -343,6 +343,11 @@ lemma obs_and_xor_ne_highBit {obs : u64 → u64} (hobs : DecObsProps obs)
     (i j l k : Fin 64) (hk : 4 ≤ k.val) :
     ¬ ∀ w : u64, (((obs w).getLsbD i.val && (obs w).getLsbD j.val) ^^ (obs w).getLsbD l.val) =
       w.getLsbD k.val := sorry
+def ObsSimple (obs : u64 → u64) (hasConst : Prop) (F : u64 → Bool) : Prop := sorry
+lemma ObsSimple.output_eq_four {obs : u64 → u64} {hasConst : Prop} (hobs : DecObsProps obs)
+    {k : Fin 64} (hk : 4 ≤ k.val)
+    (h : ObsSimple obs hasConst (fun w => w.getLsbD k.val)) :
+    k.val = 4 ∧ hasConst := sorry
 lemma obs_bin_zeroOnLow_ne_highBit {obs : u64 → u64} (hobs : DecObsProps obs)
     (S : Finset (Fin 64)) {a i : Fin 64} (ha : 4 ≤ a.val)
     (hS : ∀ k ∈ S, 4 ≤ k.val ∧ k ≠ a) (isXor : Bool) (Y : u64 → Bool)
@@ -609,13 +614,6 @@ lemma guessFree_gate_cases {D : ℕ} (c : Gf2Circuit (64 + D) 64) (r : Fin c.siz
         ∃ j : Fin c.size, v = Wire.gate j ∧ j < r ∧ j ∈ G_const c ∪ G_obs c) ∧
       ((∃ i : Fin 64, v' = Wire.input (Fin.castAdd D i)) ∨
         ∃ j : Fin c.size, v' = Wire.gate j ∧ j < r ∧ j ∈ G_const c ∪ G_obs c) := sorry
-def ObsSimple (obs : u64 → u64) {D : ℕ} (c : Gf2Circuit (64 + D) 64)
-    (r : Fin c.size) (F : u64 → Bool) : Prop := sorry
-lemma ObsSimple.output_eq_four {obs : u64 → u64} {D : ℕ}
-    {c : Gf2Circuit (64 + D) 64} {r : Fin c.size} (hobs : DecObsProps obs)
-    {k : Fin 64} (hk : 4 ≤ k.val)
-    (h : ObsSimple obs c r (fun w => w.getLsbD k.val)) :
-    k.val = 4 ∧ ∃ s ∈ G_const c, s < r := sorry
 lemma guessFree_cone_atom {obs : u64 → u64} {rs : List ℕ}
     {c : Gf2Circuit (64 + digitWidth rs) 64} (W : InvWitness obs rs c) (r s : Fin c.size)
     (hs : s ∈ (G_const c ∪ G_obs c).filter (fun t => t < r))
@@ -629,7 +627,7 @@ lemma obsGate_obsSimple_of_le_one {obs : u64 → u64} {rs : List ℕ}
     {c : Gf2Circuit (64 + digitWidth rs) 64} (W : InvWitness obs rs c) (r : Fin c.size)
     (hr : r ∈ G_obs c)
     (hsmall : ((G_const c ∪ G_obs c).filter (fun s => s < r)).card ≤ 1) :
-    ObsSimple obs c r (fun w => W.tr w (.gate r)) := sorry
+    ObsSimple obs (∃ s ∈ G_const c, s < r) (fun w => W.tr w (.gate r)) := sorry
 lemma obsCone_card_le_one_of_lt_three {D : ℕ} (c : Gf2Circuit (64 + D) 64) {r : Fin c.size}
     (hr : r ∈ G_obs c) (hlt : (G_const c).card + (G_obs c).card < 3) :
     ((G_const c ∪ G_obs c).filter (fun s => s < r)).card ≤ 1 := sorry

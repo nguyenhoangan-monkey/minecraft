@@ -1297,6 +1297,45 @@ lemma obs_and_xor_ne_highBit {obs : u64 → u64} (hobs : DecObsProps obs)
     simp at hs1
 
 /--
+A boolean function of the seed is *obs-simple* (with constant-gate witness
+`hasConst`) if it is either:
+- equal on `seed64` to an `ObsAffine` of mask weight ≤ 3 and `chi = false`
+  (requiring `hasConst` when `c1 = true`),
+- an AND of an observation bit with some function `Y`, or
+- `(o_i ∧ o_j) ⊕ o_l`.
+-/
+def ObsSimple (obs : u64 → u64) (hasConst : Prop) (F : u64 → Bool) : Prop :=
+  (∃ f : ObsAffine, f.maskWeight ≤ 3 ∧ f.chi = false ∧
+      (f.c1 = true → hasConst) ∧
+      ∀ t : Fin 64, F (seed64 t) = f.eval obs t) ∨
+  (∃ (i : Fin 64) (Y : u64 → Bool), ∀ w : u64, F w = ((obs w).getLsbD i.val && Y w)) ∨
+  (∃ i j l : Fin 64, ∀ w : u64,
+      F w = (((obs w).getLsbD i.val && (obs w).getLsbD j.val) ^^ (obs w).getLsbD l.val))
+
+/-- An `ObsSimple` function can equal a high seed bit `w_k` (`k ≥ 4`) only when
+`k = 4` and `hasConst` holds. -/
+lemma ObsSimple.output_eq_four {obs : u64 → u64} {hasConst : Prop} (hobs : DecObsProps obs)
+    {k : Fin 64} (hk : 4 ≤ k.val)
+    (h : ObsSimple obs hasConst (fun w => w.getLsbD k.val)) :
+    k.val = 4 ∧ hasConst := by
+  rcases h with ⟨f, hw, hchi, hc1, heval⟩ | ⟨i, Y, hand⟩ | ⟨i, j, l, hax⟩
+  · have hfeq : f = ObsAffine.seedBit k :=
+      ObsAffine.eq_of_eval_eq hobs
+        (by have := ObsAffine.maskWeight_seedBit k; omega)
+        (fun t => (heval t).symm.trans (ObsAffine.eval_seedBit hobs k t).symm)
+    have hk4 : k.val = 4 := by
+      have hchi' : (ObsAffine.seedBit k).chi = false := hfeq ▸ hchi
+      unfold ObsAffine.seedBit at hchi'
+      split_ifs at hchi'
+      · omega
+      · assumption
+    have hfc1 : f.c1 = true := by
+      rw [hfeq]; simp [ObsAffine.seedBit, hk4]
+    exact ⟨hk4, hc1 hfc1⟩
+  · exact (obs_and_ne_highBit hobs i k hk Y (fun w => (hand w).symm)).elim
+  · exact (obs_and_xor_ne_highBit hobs i j l k hk (fun w => (hax w).symm)).elim
+
+/--
 If `Y w = false` whenever all bits in `S` are clear, and every bit of `S` is
 high (`≥ 4`) and distinct from `a ≥ 4`, then `boolBin isXor (o_i) (Y w)` cannot
 compute `w_a`.
@@ -2129,46 +2168,6 @@ lemma guessFree_gate_cases {D : ℕ} (c : Gf2Circuit (64 + D) 64) (r : Fin c.siz
       harg v hvlt (by rw [hsupp]; exact Finset.subset_union_left),
       harg v' hv'lt (by rw [hsupp]; exact Finset.subset_union_right)⟩
 
-/--
-A boolean function of the seed is *obs-simple* at gate `r` if it is either:
-- equal on `seed64` to an `ObsAffine` of mask weight ≤ 3 and `chi = false`
-  (requiring an earlier constant gate when `c1 = true`),
-- an AND of an observation bit with some function `Y`, or
-- `(o_i ∧ o_j) ⊕ o_l`.
--/
-def ObsSimple (obs : u64 → u64) {D : ℕ} (c : Gf2Circuit (64 + D) 64)
-    (r : Fin c.size) (F : u64 → Bool) : Prop :=
-  (∃ f : ObsAffine, f.maskWeight ≤ 3 ∧ f.chi = false ∧
-      (f.c1 = true → ∃ s ∈ G_const c, s < r) ∧
-      ∀ t : Fin 64, F (seed64 t) = f.eval obs t) ∨
-  (∃ (i : Fin 64) (Y : u64 → Bool), ∀ w : u64, F w = ((obs w).getLsbD i.val && Y w)) ∨
-  (∃ i j l : Fin 64, ∀ w : u64,
-      F w = (((obs w).getLsbD i.val && (obs w).getLsbD j.val) ^^ (obs w).getLsbD l.val))
-
-/-- An `ObsSimple` gate can output a high seed bit `w_k` (`k ≥ 4`) only when
-`k = 4` and an earlier constant gate exists. -/
-lemma ObsSimple.output_eq_four {obs : u64 → u64} {D : ℕ}
-    {c : Gf2Circuit (64 + D) 64} {r : Fin c.size} (hobs : DecObsProps obs)
-    {k : Fin 64} (hk : 4 ≤ k.val)
-    (h : ObsSimple obs c r (fun w => w.getLsbD k.val)) :
-    k.val = 4 ∧ ∃ s ∈ G_const c, s < r := by
-  rcases h with ⟨f, hw, hchi, hc1, heval⟩ | ⟨i, Y, hand⟩ | ⟨i, j, l, hax⟩
-  · have hfeq : f = ObsAffine.seedBit k :=
-      ObsAffine.eq_of_eval_eq hobs
-        (by have := ObsAffine.maskWeight_seedBit k; omega)
-        (fun t => (heval t).symm.trans (ObsAffine.eval_seedBit hobs k t).symm)
-    have hk4 : k.val = 4 := by
-      have hchi' : (ObsAffine.seedBit k).chi = false := hfeq ▸ hchi
-      unfold ObsAffine.seedBit at hchi'
-      split_ifs at hchi'
-      · omega
-      · assumption
-    have hfc1 : f.c1 = true := by
-      rw [hfeq]; simp [ObsAffine.seedBit, hk4]
-    exact ⟨hk4, hc1 hfc1⟩
-  · exact (obs_and_ne_highBit hobs i k hk Y (fun w => (hand w).symm)).elim
-  · exact (obs_and_xor_ne_highBit hobs i j l k hk (fun w => (hax w).symm)).elim
-
 /-- An earlier constant/obs-only gate in a cone of size at most 1 is either an
 `ObsAffine` of mask weight ≤ 2 (`const b` or `o_i ⊕ o_j`, with `c1 = true`
 requiring `s ∈ G_const c`) or an AND of two observation bits. -/
@@ -2215,12 +2214,12 @@ lemma guessFree_cone_atom {obs : u64 → u64} {rs : List ℕ}
           W.tr_obs, W.tr_obs, ObsAffine.eval_xor, ObsAffine.eval_obsBit, ObsAffine.eval_obsBit]⟩
 
 /-- Along an inverting witness, an obs-only gate with at most one earlier
-constant/obs-only gate is `ObsSimple`. -/
+constant/obs-only gate is `ObsSimple` with `hasConst := ∃ s ∈ G_const c, s < r`. -/
 lemma obsGate_obsSimple_of_le_one {obs : u64 → u64} {rs : List ℕ}
     {c : Gf2Circuit (64 + digitWidth rs) 64} (W : InvWitness obs rs c) (r : Fin c.size)
     (hr : r ∈ G_obs c)
     (hsmall : ((G_const c ∪ G_obs c).filter (fun s => s < r)).card ≤ 1) :
-    ObsSimple obs c r (fun w => W.tr w (.gate r)) := by
+    ObsSimple obs (∃ s ∈ G_const c, s < r) (fun w => W.tr w (.gate r)) := by
   obtain ⟨ho, hng⟩ := mem_G_obs.mp hr
   rcases guessFree_gate_cases c r hng with ⟨hemp, _⟩ | ⟨isXor, v, v', htr, hv, hv'⟩
   · exact (wireUsesObs_empty_false hemp ho).elim
@@ -2256,7 +2255,7 @@ lemma obsGate_obsSimple_of_le_one {obs : u64 → u64} {rs : List ℕ}
       have hXorIG : ∀ (l : Fin 64) {s : Fin c.size}
           (hsF : s ∈ (G_const c ∪ G_obs c).filter (fun t => t < r)),
           (∀ w : u64, W.tr w (.gate r) = ((obs w).getLsbD l.val ^^ W.tr w (.gate s))) →
-          ObsSimple obs c r (fun w => W.tr w (.gate r)) := by
+          ObsSimple obs (∃ s ∈ G_const c, s < r) (fun w => W.tr w (.gate r)) := by
         intro l s hsF hlr
         rcases guessFree_cone_atom W r s hsF hsmall with ⟨f, hfw, hchi, hc1, hf⟩ | ⟨i, j, ha⟩
         · refine Or.inl ⟨ObsAffine.obsBit l ^^^ f,
@@ -2619,7 +2618,7 @@ lemma obsGates_three_high_card_le_one {obs : u64 → u64} {rs : List ℕ}
       have h1 : s.val < ra.val := (Finset.mem_filter.mp hs).2
       have h2 : s'.val < ra.val := (Finset.mem_filter.mp hs').2
       exact Fin.ext (by omega)
-    have hsimpA : ObsSimple obs c ra (fun w => w.getLsbD ka.val) := by
+    have hsimpA : ObsSimple obs (∃ s ∈ G_const c, s < ra) (fun w => w.getLsbD ka.val) := by
       simpa only [W.tr_gate_of_output houta] using obsGate_obsSimple_of_le_one W ra hra hsmall
     obtain ⟨hka4, κ, hκ, hκlt⟩ :=
       ObsSimple.output_eq_four hobs (Finset.mem_filter.mp hka).2 hsimpA
@@ -2641,7 +2640,7 @@ lemma obsGates_three_high_card_le_one {obs : u64 → u64} {rs : List ℕ}
       intro t
       rw [W.tr_gate_of_output houta, hka4, ObsAffine.eval_seedBit hobs 4 t]
       rfl
-    have hsimpB : ObsSimple obs c rb (fun w => w.getLsbD kb.val) := by
+    have hsimpB : ObsSimple obs True (fun w => w.getLsbD kb.val) := by
       rcases guessFree_gate_cases c rb (mem_G_obs.mp hrb).2 with
           ⟨hemp, _⟩ | ⟨isXor, v, v', htr, hv, hv'⟩
       · exact (wireUsesObs_empty_false hemp (mem_G_obs.mp hrb).1).elim
@@ -2676,18 +2675,18 @@ lemma obsGates_three_high_card_le_one {obs : u64 → u64} {rs : List ℕ}
           exact Or.inl ⟨f ^^^ g,
             by have := ObsAffine.maskWeight_xor_le f g; omega,
             by rw [ObsAffine.xor_chi, hfχ, hgχ]; rfl,
-            fun _ => ⟨κ, hκ, lt_trans hκlt hlt⟩,
+            fun _ => trivial,
             fun t => by dsimp only; rw [htrB, boolBin_true, hf, hg, ObsAffine.eval_xor]⟩
         | false =>
           have hconst_and_w4 :
               (∀ t : Fin 64, (seed64 t).getLsbD kb.val = (b₀ && (ObsAffine.seedBit 4).eval obs t)) →
-              ObsSimple obs c rb (fun w => w.getLsbD kb.val) := fun hbw =>
+              ObsSimple obs True (fun w => w.getLsbD kb.val) := fun hbw =>
             Or.inl ⟨if b₀ then ObsAffine.seedBit 4 else ObsAffine.const false,
               by cases b₀
                  · simp [ObsAffine.maskWeight_const]
                  · exact (ObsAffine.maskWeight_seedBit 4).trans (by decide),
               by cases b₀ <;> rfl,
-              fun _ => ⟨κ, hκ, lt_trans hκlt hlt⟩,
+              fun _ => trivial,
               fun t => by
                 dsimp only; rw [hbw]
                 cases b₀ <;> simp [ObsAffine.eval_const]⟩
@@ -2698,7 +2697,7 @@ lemma obsGates_three_high_card_le_one {obs : u64 → u64} {rs : List ℕ}
             · exact Or.inr (Or.inl ⟨i, fun w => W.tr w (.gate κ), fun w => by
                 dsimp only; rw [htrB, boolBin_false, W.tr_obs, Bool.and_comm]⟩)
             · exact Or.inl ⟨ObsAffine.const (b₀ && b₀), by simp [ObsAffine.maskWeight_const], rfl,
-                fun _ => ⟨κ, hκ, lt_trans hκlt hlt⟩,
+                fun _ => trivial,
                 fun t => by dsimp only; rw [htrB, boolBin_false, hκval, ObsAffine.eval_const]⟩
             · exact hconst_and_w4 fun t => by rw [htrB, boolBin_false, hκval, hraval]
           · rcases hv'W with ⟨i, rfl⟩ | rfl | rfl
@@ -2708,7 +2707,7 @@ lemma obsGates_three_high_card_le_one {obs : u64 → u64} {rs : List ℕ}
                 rw [htrB, boolBin_false, hκval, hraval, Bool.and_comm]
             · exact Or.inl ⟨ObsAffine.seedBit 4,
                 (ObsAffine.maskWeight_seedBit 4).trans (by decide), rfl,
-                fun _ => ⟨κ, hκ, lt_trans hκlt hlt⟩,
+                fun _ => trivial,
                 fun t => by dsimp only; rw [htrB, boolBin_false, hraval, Bool.and_self]⟩
     have hkb4 := (ObsSimple.output_eq_four hobs (Finset.mem_filter.mp hkb).2 hsimpB).1
     exact hkab (Fin.ext (by omega))
@@ -2763,7 +2762,7 @@ lemma obsOnly_gate_bounds {obs : u64 → u64} {rs : List ℕ}
       intro k hk
       obtain ⟨r, hr, hout⟩ := hTgate k hk
       have hsmall := obsCone_card_le_one_of_lt_three c hr (by omega)
-      have hsimp : ObsSimple obs c r (fun w => w.getLsbD k.val) := by
+      have hsimp : ObsSimple obs (∃ s ∈ G_const c, s < r) (fun w => w.getLsbD k.val) := by
         simpa only [hinv.witness.tr_gate_of_output hout] using
           obsGate_obsSimple_of_le_one hinv.witness r hr hsmall
       obtain ⟨hk4', s, hs, _⟩ := ObsSimple.output_eq_four hobs (Finset.mem_filter.mp hk).2 hsimp
