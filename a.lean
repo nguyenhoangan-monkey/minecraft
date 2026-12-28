@@ -9,8 +9,8 @@ import Mathlib.Tactic.Linter.Style
 open Cslib.Circuits
 
 def boolBin (isXor x y : Bool) : Bool := sorry
-@[simp] lemma boolBin_true (x y : Bool) : boolBin true x y = (x ^^ y) := sorry
-@[simp] lemma boolBin_false (x y : Bool) : boolBin false x y = (x && y) := sorry
+lemma boolBin_true (x y : Bool) : boolBin true x y = (x ^^ y) := sorry
+lemma boolBin_false (x y : Bool) : boolBin false x y = (x && y) := sorry
 lemma boolBin_comm (isXor x y : Bool) : boolBin isXor x y = boolBin isXor y x := sorry
 lemma ofNat_getLsbD_false_of_lt_two_pow {w n k e : ℕ} (hn : n < 2 ^ e) (hk : e ≤ k) :
     (BitVec.ofNat w n).getLsbD k = false := sorry
@@ -29,14 +29,9 @@ lemma highBit_ne_bit_and {w : ℕ} {b m : Fin w} (hmb : m ≠ b) (Y : BitVec w �
     ¬ ∀ x : BitVec w, x.getLsbD b.val = (x.getLsbD m.val && Y x) := sorry
 lemma highBit_ne_xor_other_bits {w : ℕ} {b m n : Fin w} (hmb : m ≠ b) (hnb : n ≠ b) :
     ¬ ∀ x : BitVec w, x.getLsbD b.val = (x.getLsbD m.val ^^ x.getLsbD n.val) := sorry
-lemma mem_fin64_lt4_iff (k : Fin 64) :
-    k ∈ ({0, 1, 2, 3} : Finset (Fin 64)) ↔ k.val < 4 := sorry
-lemma mem_fin64_lt5_iff (k : Fin 64) :
-    k ∈ ({0, 1, 2, 3, 4} : Finset (Fin 64)) ↔ k.val < 5 := sorry
-lemma card_fin64_lt4 : ({0, 1, 2, 3} : Finset (Fin 64)).card = 4 := sorry
-lemma card_fin64_lt5 : ({0, 1, 2, 3, 4} : Finset (Fin 64)).card = 5 := sorry
-lemma ge_four_of_notMem_lt4 {k : Fin 64} (hk : k ∉ ({0, 1, 2, 3} : Finset (Fin 64))) :
-    4 ≤ k.val := sorry
+def lowBits (n : ℕ) : Finset (Fin 64) := sorry
+lemma mem_lowBits {n : ℕ} {k : Fin 64} : k ∈ lowBits n ↔ k.val < n := sorry
+lemma card_lowBits {n : ℕ} (hn : n ≤ 64) : (lowBits n).card = n := sorry
 lemma eq_of_two_notMem_of_card_le {D : ℕ} {J : Finset (Fin D)} {α₀ α₁ : Fin D}
     (hα₀ : α₀ ∉ J) (hα₁ : α₁ ∉ J) (hD : D ≤ J.card + 1) : α₀ = α₁ := sorry
 lemma two_pow_factor_of_mul_eq {r P M : ℕ} (h : r * P = 2 ^ M) :
@@ -67,14 +62,43 @@ lemma digitBits_allOnes_forcing (rs : List ℕ) (M : ℕ) (J : Finset (Fin (digi
 def seed64 (r : Fin 64) : u64 := sorry
 lemma seed64_getLsbD_hi (r : Fin 64) (k : ℕ) (hk5 : 5 ≤ k) (hk : k < 64) :
     (seed64 r).getLsbD k = decide (32 ≤ r.val) := sorry
+@[ext]
+structure ObsAffine where
+  mask : u64
+  c1 : Bool
+  chi : Bool
+
+namespace ObsAffine
+
+def const (b : Bool) : ObsAffine := sorry
+def obsBit (i : Fin 64) : ObsAffine := sorry
+def seedBit (k : Fin 64) : ObsAffine := sorry
+def xor (a b : ObsAffine) : ObsAffine := sorry
+instance : XorOp ObsAffine := sorry
+lemma xor_mask (a b : ObsAffine) : (a ^^^ b).mask = a.mask ^^^ b.mask := sorry
+lemma xor_c1 (a b : ObsAffine) : (a ^^^ b).c1 = (a.c1 ^^ b.c1) := sorry
+lemma xor_chi (a b : ObsAffine) : (a ^^^ b).chi = (a.chi ^^ b.chi) := sorry
+def eval (f : ObsAffine) (obs : u64 → u64) (r : Fin 64) : Bool := sorry
+def evalVec (f : ObsAffine) (tbl : Vector u64 64) (r : Fin 64) : Bool := sorry
+def maskWeight (f : ObsAffine) : ℕ := sorry
+def totalWeight (f : ObsAffine) : ℕ := sorry
+instance : Zero ObsAffine := sorry
+lemma eval_const (b : Bool) (obs : u64 → u64) (r : Fin 64) : (const b).eval obs r = b := sorry
+lemma eval_obsBit (i : Fin 64) (obs : u64 → u64) (r : Fin 64) :
+    (obsBit i).eval obs r = (obs (seed64 r)).getLsbD i.val := sorry
+lemma eval_xor (a b : ObsAffine) (obs : u64 → u64) (r : Fin 64) :
+    (a ^^^ b).eval obs r = (a.eval obs r ^^ b.eval obs r) := sorry
+lemma maskWeight_const (b : Bool) : (const b).maskWeight = 0 := sorry
+lemma maskWeight_obsBit (i : Fin 64) : (obsBit i).maskWeight ≤ 1 := sorry
+lemma maskWeight_seedBit (k : Fin 64) : (seedBit k).maskWeight ≤ 1 := sorry
+lemma maskWeight_xor_le (a b : ObsAffine) :
+    (a ^^^ b).maskWeight ≤ a.maskWeight + b.maskWeight := sorry
+end ObsAffine
+
 structure DecObsProps (obs : u64 → u64) : Prop where
   low_lt4 : ∀ (w : u64) (j : ℕ), j < 4 → (obs w).getLsbD j = w.getLsbD j
   low_eq4 : ∀ (w : u64), (obs w).getLsbD 4 = !(w.getLsbD 4)
-  lin_indep : ∀ (mask : u64) (c1 chi : Bool),
-    weight (fun i : Fin 64 => mask.getLsbD i.val) + c1.toNat + chi.toNat ≤ 6 →
-    (∀ r : Fin 64,
-      (gf2InnerProduct mask (obs (seed64 r)) ^^ c1 ^^ (chi && decide (32 ≤ r.val))) = false) →
-    mask = 0 ∧ c1 = false ∧ chi = false
+  lin_indep : ∀ f : ObsAffine, f.totalWeight ≤ 6 → (∀ r : Fin 64, f.eval obs r = false) → f = 0
   not_zero_B0_16 : ∀ i : Fin 64, ∃ r : Fin 16,
     (obs (BitVec.ofNat 64 r.val)).getLsbD i.val = true
   not_one_B1_16 : ∀ i : Fin 64, ∃ r : Fin 16,
@@ -181,86 +205,45 @@ lemma obsLin_swap_step (A B C D E c1 chi h : Bool)
     (ih : (A ^^ (c1 && B) ^^ (chi && C)) = false)
     (hrow : (E ^^ c1 ^^ (chi && h)) = false) :
     ((A ^^ (D && E)) ^^ (c1 && (B ^^ (D && true))) ^^ (chi && (C ^^ (D && h)))) = false := sorry
-lemma obsLin_swap_list (mask : u64) (c1 chi : Bool)
-    (hrow : ∀ r : Fin 64,
-      (gf2InnerProduct mask obsTable[r] ^^ c1 ^^ (chi && decide (32 ≤ r.val))) = false)
+lemma obsLin_swap_list (f : ObsAffine) (hrow : ∀ r : Fin 64, f.evalVec obsTable r = false)
     (d : u64) :
     ∀ (r : ℕ) (xs : List u64) (acc : u64),
       r + xs.length = 64 →
       xs = obsTable.toList.drop r →
-      (gf2InnerProduct mask acc ^^ (c1 && gf2DotAux r d (BitVec.allOnes 64)) ^^
-        (chi && gf2DotAux r d obsVHi)) = false →
-      (gf2InnerProduct mask (obsRowCombAux d r xs acc) ^^
-        (c1 && gf2DotAux 64 d (BitVec.allOnes 64)) ^^
-        (chi && gf2DotAux 64 d obsVHi)) = false := sorry
-lemma obsLin_swap (mask : u64) (c1 chi : Bool)
-    (hrow : ∀ r : Fin 64,
-      (gf2InnerProduct mask obsTable[r] ^^ c1 ^^ (chi && decide (32 ≤ r.val))) = false)
+      (gf2InnerProduct f.mask acc ^^ (f.c1 && gf2DotAux r d (BitVec.allOnes 64)) ^^
+        (f.chi && gf2DotAux r d obsVHi)) = false →
+      (gf2InnerProduct f.mask (obsRowCombAux d r xs acc) ^^
+        (f.c1 && gf2DotAux 64 d (BitVec.allOnes 64)) ^^
+        (f.chi && gf2DotAux 64 d obsVHi)) = false := sorry
+lemma obsLin_swap (f : ObsAffine) (hrow : ∀ r : Fin 64, f.evalVec obsTable r = false)
     (d : u64) :
-    (gf2InnerProduct mask (obsRowCombAux d 0 obsTable.toList 0#64) ^^
-      (c1 && gf2DotAux 64 d (BitVec.allOnes 64)) ^^
-      (chi && gf2DotAux 64 d obsVHi)) = false := sorry
-lemma obsLin_key (mask : u64) (c1 chi : Bool)
-    (hrow : ∀ r : Fin 64,
-      (gf2InnerProduct mask obsTable[r] ^^ c1 ^^ (chi && decide (32 ≤ r.val))) = false)
+    (gf2InnerProduct f.mask (obsRowCombAux d 0 obsTable.toList 0#64) ^^
+      (f.c1 && gf2DotAux 64 d (BitVec.allOnes 64)) ^^
+      (f.chi && gf2DotAux 64 d obsVHi)) = false := sorry
+lemma obsLin_key (f : ObsAffine) (hrow : ∀ r : Fin 64, f.evalVec obsTable r = false)
     (j : Fin 64) :
-    ((gf2InnerProduct mask (obsDualPiv j) ^^ (u62Cert.getLsbD j.val && mask.getLsbD 62)) ^^
-      (c1 && decide (j.val = 63)) ^^ (chi && u65Cert.getLsbD j.val)) = false := sorry
-lemma obsLin_mask_lo (mask : u64) (c1 chi : Bool)
-    (hrow : ∀ r : Fin 64,
-      (gf2InnerProduct mask obsTable[r] ^^ c1 ^^ (chi && decide (32 ≤ r.val))) = false)
+    ((gf2InnerProduct f.mask (obsDualPiv j) ^^ (u62Cert.getLsbD j.val && f.mask.getLsbD 62)) ^^
+      (f.c1 && decide (j.val = 63)) ^^ (f.chi && u65Cert.getLsbD j.val)) = false := sorry
+lemma obsLin_mask_lo (f : ObsAffine) (hrow : ∀ r : Fin 64, f.evalVec obsTable r = false)
     (t : Fin 64) (ht : t.val < 62) :
-    mask.getLsbD t.val =
-      ((u62Cert.getLsbD t.val && mask.getLsbD 62) ^^ (chi && u65Cert.getLsbD t.val)) := sorry
-lemma obsLin_mask_63 (mask : u64) (c1 chi : Bool)
-    (hrow : ∀ r : Fin 64,
-      (gf2InnerProduct mask obsTable[r] ^^ c1 ^^ (chi && decide (32 ≤ r.val))) = false) :
-    mask.getLsbD 63 =
-      ((u62Cert.getLsbD 62 && mask.getLsbD 62) ^^ (chi && u65Cert.getLsbD 62)) := sorry
-lemma obsLin_c1 (mask : u64) (c1 chi : Bool)
-    (hrow : ∀ r : Fin 64,
-      (gf2InnerProduct mask obsTable[r] ^^ c1 ^^ (chi && decide (32 ≤ r.val))) = false) :
-    c1 = ((u62Cert.getLsbD 63 && mask.getLsbD 62) ^^ (chi && u65Cert.getLsbD 63)) := sorry
+    f.mask.getLsbD t.val =
+      ((u62Cert.getLsbD t.val && f.mask.getLsbD 62) ^^ (f.chi && u65Cert.getLsbD t.val)) := sorry
+lemma obsLin_mask_63 (f : ObsAffine) (hrow : ∀ r : Fin 64, f.evalVec obsTable r = false) :
+    f.mask.getLsbD 63 =
+      ((u62Cert.getLsbD 62 && f.mask.getLsbD 62) ^^ (f.chi && u65Cert.getLsbD 62)) := sorry
+lemma obsLin_c1 (f : ObsAffine) (hrow : ∀ r : Fin 64, f.evalVec obsTable r = false) :
+    f.c1 = ((u62Cert.getLsbD 63 && f.mask.getLsbD 62) ^^ (f.chi && u65Cert.getLsbD 63)) := sorry
 lemma obsLin_weight_of_lo62 (mask V : u64)
     (hV : 7 ≤ weight (fun t : Fin 64 => t.val < 62 && V.getLsbD t.val))
     (hm : ∀ t : Fin 64, t.val < 62 → mask.getLsbD t.val = V.getLsbD t.val) :
     7 ≤ weight (fun i : Fin 64 => mask.getLsbD i.val) := sorry
-lemma obsTable_lin_indep (mask : u64) (c1 chi : Bool)
-    (hcard : weight (fun i : Fin 64 => mask.getLsbD i.val) + c1.toNat + chi.toNat ≤ 6)
-    (h : ∀ r : Fin 64,
-      (gf2InnerProduct mask obsTable[r] ^^ c1 ^^ (chi && decide (32 ≤ r.val))) = false) :
-    mask = 0 ∧ c1 = false ∧ chi = false := sorry
+lemma obsTable_lin_indep (f : ObsAffine) (hcard : f.totalWeight ≤ 6)
+    (h : ∀ r : Fin 64, f.evalVec obsTable r = false) : f = 0 := sorry
 lemma decorationSeed_empirical_props : DecObsProps (decorationObs 1 0) := sorry
-@[ext]
-structure ObsAffine where
-  mask : u64
-  c1 : Bool
-  chi : Bool
-
 namespace ObsAffine
 
-def const (b : Bool) : ObsAffine := sorry
-def obsBit (i : Fin 64) : ObsAffine := sorry
-def seedBit (k : Fin 64) : ObsAffine := sorry
-def xor (a b : ObsAffine) : ObsAffine := sorry
-instance : XorOp ObsAffine := sorry
-@[simp] lemma xor_mask (a b : ObsAffine) : (a ^^^ b).mask = a.mask ^^^ b.mask := sorry
-@[simp] lemma xor_c1 (a b : ObsAffine) : (a ^^^ b).c1 = (a.c1 ^^ b.c1) := sorry
-@[simp] lemma xor_chi (a b : ObsAffine) : (a ^^^ b).chi = (a.chi ^^ b.chi) := sorry
-def eval (f : ObsAffine) (obs : u64 → u64) (r : Fin 64) : Bool := sorry
-def maskWeight (f : ObsAffine) : ℕ := sorry
-lemma eval_const (b : Bool) (obs : u64 → u64) (r : Fin 64) : (const b).eval obs r = b := sorry
-lemma eval_obsBit (i : Fin 64) (obs : u64 → u64) (r : Fin 64) :
-    (obsBit i).eval obs r = (obs (seed64 r)).getLsbD i.val := sorry
 lemma eval_seedBit {obs : u64 → u64} (hobs : DecObsProps obs) (k r : Fin 64) :
     (seedBit k).eval obs r = (seed64 r).getLsbD k.val := sorry
-lemma eval_xor (a b : ObsAffine) (obs : u64 → u64) (r : Fin 64) :
-    (a ^^^ b).eval obs r = (a.eval obs r ^^ b.eval obs r) := sorry
-lemma maskWeight_const (b : Bool) : (const b).maskWeight = 0 := sorry
-lemma maskWeight_obsBit (i : Fin 64) : (obsBit i).maskWeight ≤ 1 := sorry
-lemma maskWeight_seedBit (k : Fin 64) : (seedBit k).maskWeight ≤ 1 := sorry
-lemma maskWeight_xor_le (a b : ObsAffine) :
-    (a ^^^ b).maskWeight ≤ a.maskWeight + b.maskWeight := sorry
 lemma eq_of_eval_eq {obs : u64 → u64} (hobs : DecObsProps obs)
     {f g : ObsAffine} (hw : f.maskWeight + g.maskWeight ≤ 4)
     (h : ∀ r : Fin 64, f.eval obs r = g.eval obs r) : f = g := sorry
@@ -583,15 +566,19 @@ lemma guessFree_gate_cases {D : ℕ} (c : Gf2Circuit (64 + D) 64) (r : Fin c.siz
         ∃ j : Fin c.size, v = Wire.gate j ∧ j < r ∧ j ∈ G_const c ∪ G_obs c) ∧
       ((∃ i : Fin 64, v' = Wire.input (Fin.castAdd D i)) ∨
         ∃ j : Fin c.size, v' = Wire.gate j ∧ j < r ∧ j ∈ G_const c ∪ G_obs c) := sorry
+inductive ObsAtom (hasConst : Prop) where
+  | affine (f : ObsAffine) (hw : f.maskWeight ≤ 2) (hchi : f.chi = false)
+      (hc : f.c1 = true → hasConst)
+  | and (i j : Fin 64)
+
+def ObsAtom.MatchesOn {hasConst : Prop} (obs : u64 → u64) (F : u64 → Bool) :
+    ObsAtom hasConst → Prop
+  := sorry
 lemma guessFree_cone_atom {obs : u64 → u64} {rs : List ℕ}
     {c : Gf2Circuit (64 + digitWidth rs) 64} (W : InvWitness obs rs c) (r s : Fin c.size)
     (hs : s ∈ (G_const c ∪ G_obs c).filter (fun t => t < r))
     (hsmall : ((G_const c ∪ G_obs c).filter (fun t => t < r)).card ≤ 1) :
-    (∃ f : ObsAffine, f.maskWeight ≤ 2 ∧ f.chi = false ∧
-        (f.c1 = true → s ∈ G_const c) ∧
-        ∀ t : Fin 64, W.tr (seed64 t) (.gate s) = f.eval obs t) ∨
-    (∃ i j : Fin 64, ∀ w : u64,
-        W.tr w (.gate s) = ((obs w).getLsbD i.val && (obs w).getLsbD j.val)) := sorry
+    ∃ a : ObsAtom (s ∈ G_const c), a.MatchesOn obs (fun w => W.tr w (.gate s)) := sorry
 lemma obsGate_obsSimple_of_le_one {obs : u64 → u64} {rs : List ℕ}
     {c : Gf2Circuit (64 + digitWidth rs) 64} (W : InvWitness obs rs c) (r : Fin c.size)
     (hr : r ∈ G_obs c)
@@ -677,7 +664,7 @@ inductive Regime (rs : List ℕ) (c : Gf2Circuit (64 + digitWidth rs) 64) : Prop
       (hobsHigh : ∀ k ∈ S_obs c, 4 ≤ k.val → k.val = 4 ∧ 1 ≤ (G_const c).card)
   | oneSlack
       (hprod : rs.prod ≤ 2 ^ ((S_guess c).card + 1))
-      (hobsSet : S_obs c = ({0, 1, 2, 3} : Finset (Fin 64)))
+      (hobsSet : S_obs c = lowBits 4)
       (hmix : (S_mix c).card = 3)
 
 lemma classify_circuit {obs : u64 → u64} {rs : List ℕ}
@@ -705,8 +692,7 @@ lemma oneSlack_impossible {obs : u64 → u64} {rs : List ℕ}
     {c : Gf2Circuit (64 + digitWidth rs) 64} (hobs : DecObsProps obs)
     (hsize : c.size ≤ 3) (hinv : CircuitInverts obs rs c) (hinj : Function.Injective c.outputs)
     (hprod : rs.prod ≤ 2 ^ ((S_guess c).card + 1))
-    (hobsSet : S_obs c = ({0, 1, 2, 3} : Finset (Fin 64)))
+    (hobsSet : S_obs c = lowBits 4)
     (hmixCard : (S_mix c).card = 3) : False := sorry
 public theorem example_1_0 :
   ¬ DecorationSeedTheorem 1 0 3 (2 ^ 58) := sorry
-
