@@ -734,4 +734,3 @@ lemma mixed_allThree_impossible {obs : u64 → u64} {rs : List ℕ}
     (hmixCard : (S_mix c).card = 3) : False := sorry
 public theorem example_1_0 :
   ¬ DecorationSeedTheorem 1 0 3 (2 ^ 58) := sorry
-
