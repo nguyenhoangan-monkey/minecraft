@@ -2,7 +2,6 @@ module
 
 public import Minecraft.Computability.Unranker
 import Batteries.Data.BitVec.Lemmas
-import Minecraft.Computability.WordSynthesis
 import Mathlib.Tactic.Linter.Style
 
 open Cslib.Circuits
@@ -497,16 +496,6 @@ theorem Circuit.exists_gf2Circuit (sys : ArxGf2System nRows nCols) (c : Circuit 
   simp only [BitVec.getLsbD_ofFnLE, hj, ↓reduceDIte, Circuit.evalBool, getLsbD_packTrace]
   rfl
 
-theorem Circuit.exists_lutCircuit (sys : ArxGf2System nRows nCols) (c : Circuit nRows)
-    (hcheck : c.check sys = true) :
-    ∃ d : LUTCircuit (sys.obs.length + c.guesses.length) sys.targets.length,
-      (∀ y, BitVec.ofFnLE (d.eval affineLUTInterp y) =
-        c.evalBool sys (BitVec.ofFnLE (y ∘ Fin.castAdd _)) (BitVec.ofFnLE (y ∘ Fin.natAdd _))) ∧
-      d.program.cost affineLUTCost ≤ c.gateCost := by
-  obtain ⟨d, hd, hsize⟩ := c.exists_gf2Circuit sys hcheck
-  obtain ⟨e, he, hcost⟩ := gf2Circuit_to_lutCircuit d
-  exact ⟨e, fun y => by rw [he, hd], hcost.trans hsize⟩
-
 end Compile
 
 public structure traceBitModel {nRows nCols : Nat}
@@ -627,38 +616,34 @@ theorem circuitDecoder_of_unranker (wiring : model.RawWiring wObs wState)
     (hU : ConcreteUFast Obs G N circ.guesses.length unrank) :
     CircuitDecoder State Obs (G + circ.gateCost) N
       fun o g => (model.make circ h).reconstruct o (unrank o g) := by
-  obtain ⟨rs, hrs, spec, hcost, heval⟩ := hU
-  obtain ⟨R, hR, hRcost⟩ := circ.exists_lutCircuit sys h
-  let feed : LUTCircuit (wObs + digitWidth rs) (sys.obs.length + circ.guesses.length) :=
-    (Circuit.wiring _ fun j => Fin.castAdd (digitWidth rs) (wiring.obsWire j)).append spec.circuit
-  let D : LUTCircuit (wObs + digitWidth rs) wState :=
+  obtain ⟨rs, hrs, uCirc, hcost, heval⟩ := hU
+  obtain ⟨R, hR, hRcost⟩ := circ.exists_gf2Circuit sys h
+  let feed : Gf2Circuit (wObs + digitWidth rs) (sys.obs.length + circ.guesses.length) :=
+    (Circuit.wiring _ fun j => Fin.castAdd (digitWidth rs) (wiring.obsWire j)).append uCirc
+  let D : Gf2Circuit (wObs + digitWidth rs) wState :=
     (Circuit.wiring _ wiring.targetWire).comp (R.comp feed)
-  refine ⟨wiring.toBits_injective, rs, hrs, ⟨D⟩, ?_, fun o g => ?_⟩
-  · have hspec : spec.circuit.program.cost affineLUTCost ≤ G := hcost
-    show D.program.cost affineLUTCost ≤ G + circ.gateCost
-    simp only [D, feed]
-    rw [Circuit.cost_comp, Circuit.cost_comp, Circuit.cost_append, Circuit.cost_wiring,
-      Circuit.cost_wiring]
+  refine ⟨wiring.toBits_injective, rs, hrs, D, ?_, fun o g => ?_⟩
+  · simp only [D, feed, Circuit.size_comp, Circuit.size_append, Circuit.size_wiring]
     omega
   · let x := inputWires rs o g
-    have hobs : BitVec.ofFnLE (feed.eval affineLUTInterp x ∘ Fin.castAdd circ.guesses.length) =
+    have hobs : BitVec.ofFnLE (feed.eval gf2Interp x ∘ Fin.castAdd circ.guesses.length) =
         model.extractObs o := by
       apply BitVec.eq_of_getLsbD_eq
       intro j hj
       simp only [BitVec.getLsbD_ofFnLE, hj, ↓reduceDIte, Function.comp_apply, feed,
         Circuit.eval_append, Fin.append_left, Circuit.eval_wiring, x, inputWires_castAdd]
       exact (wiring.extractObs_getLsbD o ⟨j, hj⟩).symm
-    have hguess : BitVec.ofFnLE (feed.eval affineLUTInterp x ∘ Fin.natAdd sys.obs.length) =
+    have hguess : BitVec.ofFnLE (feed.eval gf2Interp x ∘ Fin.natAdd sys.obs.length) =
         unrank o (g.cast hrs) := by
-      rw [← heval o g, AffineLUTSpec.eval]
+      rw [← heval o g]
       congr 1
       funext j
       simp only [Function.comp_apply, feed, Circuit.eval_append, Fin.append_right, x]
     apply BitVec.eq_of_getLsbD_eq
     intro i hi
-    have hbit := congrArg (fun v => v.getLsbD (wiring.targetWire ⟨i, hi⟩)) (hR (feed.eval affineLUTInterp x))
+    have hbit := congrArg (fun v => v.getLsbD (wiring.targetWire ⟨i, hi⟩)) (hR (feed.eval gf2Interp x))
     simp only [BitVec.getLsbD_ofFnLE, (wiring.targetWire _).isLt, ↓reduceDIte, hobs, hguess] at hbit
-    simp only [AffineLUTSpec.eval, BitVec.getLsbD_ofFnLE, hi, ↓reduceDIte, D, Circuit.eval_comp,
+    simp only [BitVec.getLsbD_ofFnLE, hi, ↓reduceDIte, D, Circuit.eval_comp,
       Circuit.eval_wiring, Function.comp_apply]
     rw [hbit]
     exact (wiring.packTarget_getLsbD _ ⟨i, hi⟩).symm

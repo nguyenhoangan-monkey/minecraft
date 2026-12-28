@@ -57,11 +57,11 @@ def decorationBitWire (j : Fin 64) : Fin (64 + digitWidth [2 ^ 59]) :=
   if j.val < 5 then Fin.castAdd _ j
   else Fin.natAdd 64 ⟨j.val - 5, by rw [digitWidth_two_pow_59]; omega⟩
 
-def decorationWiring : LUTCircuit (64 + digitWidth [2 ^ 59]) 64 :=
+def decorationWiring : Gf2Circuit (64 + digitWidth [2 ^ 59]) 64 :=
   Cslib.Circuits.Circuit.wiring _ decorationBitWire
 
 theorem decorationWiring_eval (o : u64) (g : Fin [2 ^ 59].prod) (i : Fin 64) :
-    decorationWiring.eval affineLUTInterp (inputWires [2 ^ 59] o g) i =
+    decorationWiring.eval gf2Interp (inputWires [2 ^ 59] o g) i =
       if i.val < 5 then o.getLsbD i.val else g.val.testBit (i.val - 5) := by
   rw [decorationWiring, Cslib.Circuits.Circuit.eval_wiring, Function.comp_apply]
   by_cases hlow : i.val < 5
@@ -74,15 +74,12 @@ public theorem decorationSeedTheorem_twoAdic (chunkX chunkZ : u64) :
     DecorationSeedTheorem chunkX chunkZ 2 (2 ^ 59) := by
   let mask : u64 := (16 : u64) * chunkX + (16 : u64) * chunkZ
   refine ⟨2 ^ 59, le_rfl, twoAdicInversion chunkX chunkZ, circuitDecoder_bitVec_iff.mpr
-    ⟨[2 ^ 59], by simp, ⟨(xorConstInto (mask.getLsbD 4) (4 : Fin 64)).comp decorationWiring⟩, ?_,
+    ⟨[2 ^ 59], by simp, (xorConstInto (mask.getLsbD 4) (4 : Fin 64)).comp decorationWiring, ?_,
       fun o g => ?_⟩⟩
-  · show ((xorConstInto (mask.getLsbD 4) (4 : Fin 64)).comp decorationWiring).program.cost
-      affineLUTCost ≤ 2
-    rw [Cslib.Circuits.Circuit.cost_comp, decorationWiring, Cslib.Circuits.Circuit.cost_wiring,
-      cost_xorConstInto]
+  · simp [decorationWiring, xorConstInto]
   · apply BitVec.eq_of_getLsbD_eq
     intro j hj
-    simp only [twoAdicInversion, AffineLUTSpec.eval, BitVec.getLsbD_ofFnLE, hj, ↓reduceDIte,
+    simp only [twoAdicInversion, BitVec.getLsbD_ofFnLE, hj, ↓reduceDIte,
       Fin.val_cast, Cslib.Circuits.Circuit.eval_comp, eval_xorConstInto, Function.update_apply]
     rw [decorationCandidate_getLsbD _ _ _ _ j hj]
     by_cases hj4 : j = 4
@@ -512,7 +509,7 @@ public theorem decorationSeedTheorem_minusOne (chunkX chunkZ : u64) :
   have htables : ∀ k y, (tables k).getLsbD (Nat.ofBits y) = outBit chunkX chunkZ k.val y :=
     fun k => getLsbD_lutTableOf _
   refine ⟨2 ^ 59 - 1, le_rfl, minusOneInversion chunkX chunkZ, circuitDecoder_bitVec_iff.mpr
-    ⟨[2 ^ 59 - 1], by simp, ⟨lutLayer 64 lutInputs tables⟩, ?_, fun o g => ?_⟩⟩
+    (concreteUFast_of_lut [2 ^ 59 - 1] (by simp) (lutLayer 64 lutInputs tables) ?_ fun o g => ?_)⟩
   · show (lutLayer 64 lutInputs tables).program.cost affineLUTCost ≤ 317
     rw [cost_lutLayer_eq]
     have hrx : chunkX.toNat % 4 < 4 := Nat.mod_lt _ (by decide)
@@ -604,7 +601,7 @@ public theorem decorationSeedTheorem_minusOne (chunkX chunkZ : u64) :
     exact (List.sum_le_sum (l := List.finRange 64) fun k _ => hbound k).trans (residue_bound_sum_le rx rz)
   · apply BitVec.eq_of_getLsbD_eq
     intro k hk
-    simp only [AffineLUTSpec.eval, BitVec.getLsbD_ofFnLE, hk, ↓reduceDIte]
+    simp only [BitVec.getLsbD_ofFnLE, hk, ↓reduceDIte]
     change (lutLayer 64 lutInputs tables).eval affineLUTInterp
         (inputWires [2 ^ 59 - 1] o g) ⟨k, hk⟩ =
       (decorationCandidate chunkX chunkZ o (unmaskGuess chunkX chunkZ o g.val)).getLsbD k

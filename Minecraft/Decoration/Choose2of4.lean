@@ -1,6 +1,5 @@
 module
 
-public import Minecraft.Computability.WordSynthesis
 public import Minecraft.Decoration.Definition
 import Batteries.Data.BitVec.Lemmas
 import Minecraft.Decoration.SeedSpace
@@ -1559,28 +1558,28 @@ theorem exists_guess (o : u64) (c : BitVec 57) (t : Bool) :
   · rw [selOf, inputWires_guessSel, hgs]
 
 public theorem decorationSeedTheorem_of_high59 (X Z : u64) (rs : List ℕ) {budget B : ℕ}
-    (circ : LUTCircuit (64 + digitWidth rs) 59)
-    (hcost : circ.program.cost affineLUTCost ≤ budget) (hB : rs.prod ≤ B)
+    (circ : Gf2Circuit (64 + digitWidth rs) 59)
+    (hcost : circ.size ≤ budget) (hB : rs.prod ≤ B)
     (hcov : ∀ w : u64, ∃ g : Fin rs.prod,
-      BitVec.ofFnLE (circ.eval affineLUTInterp (inputWires rs (decorationSeed w X Z) g)) =
+      BitVec.ofFnLE (circ.eval gf2Interp (inputWires rs (decorationSeed w X Z) g)) =
         w.extractLsb' 5 59) :
     DecorationSeedTheorem X Z (budget + 2) B := by
   let b4 : Bool := (X + Z).getLsbD 0
-  let low5 : LUTCircuit (64 + digitWidth rs) 5 :=
+  let low5 : Gf2Circuit (64 + digitWidth rs) 5 :=
     Circuit.wiring _ fun i : Fin 5 => Fin.castAdd (digitWidth rs) ⟨i.val, by omega⟩
-  let c64 : LUTCircuit (64 + digitWidth rs) 64 :=
+  let c64 : Gf2Circuit (64 + digitWidth rs) 64 :=
     (xorConstInto b4 (4 : Fin 64)).comp (low5.append circ)
-  have hcost64 : c64.program.cost affineLUTCost ≤ budget + 2 := by
-    simp only [c64, low5]
-    rw [Circuit.cost_comp, Circuit.cost_append, Circuit.cost_wiring, cost_xorConstInto]
+  have hcost64 : c64.size ≤ budget + 2 := by
+    simp only [c64, low5, xorConstInto, Circuit.size_comp, Circuit.size_append, Circuit.size_wiring]
     omega
-  let spec : AffineLUTSpec u64 rs 64 := ⟨c64⟩
+  let eval64 : u64 → Fin rs.prod → u64 :=
+    fun o g => BitVec.ofFnLE (c64.eval gf2Interp (inputWires rs o g))
   have heval : ∀ (o : u64) (g : Fin rs.prod) (j : ℕ) (hj : j < 64),
-      (spec.eval o g).getLsbD j =
+      (eval64 o g).getLsbD j =
         if j < 5 then (o.getLsbD j ^^ (decide (j = 4) && b4))
-        else (BitVec.ofFnLE (circ.eval affineLUTInterp (inputWires rs o g))).getLsbD (j - 5) := by
+        else (BitVec.ofFnLE (circ.eval gf2Interp (inputWires rs o g))).getLsbD (j - 5) := by
     intro o g j hj
-    simp only [spec, AffineLUTSpec.eval, BitVec.getLsbD_ofFnLE, hj, ↓reduceDIte, c64,
+    simp only [eval64, BitVec.getLsbD_ofFnLE, hj, ↓reduceDIte, c64,
       Circuit.eval_comp, eval_xorConstInto, Circuit.eval_append]
     by_cases h5 : j < 5
     · simp only [h5, ↓reduceIte]
@@ -1602,7 +1601,7 @@ public theorem decorationSeedTheorem_of_high59 (X Z : u64) (rs : List ℕ) {budg
         h5 (by have : j = 4 := congrArg Fin.val h; omega)
       rw [Function.update_of_ne hne, append_val_ge _ _ j hj (by omega)]
       simp [h5, show j - 5 < 59 by omega]
-  have hex : ∀ w : u64, ∃ g, spec.eval (decorationObs X Z w) g = w := by
+  have hex : ∀ w : u64, ∃ g, eval64 (decorationObs X Z w) g = w := by
     intro w
     obtain ⟨g, hg⟩ := hcov w
     refine ⟨g, BitVec.eq_of_getLsbD_eq fun j hj => ?_⟩
@@ -1612,8 +1611,8 @@ public theorem decorationSeedTheorem_of_high59 (X Z : u64) (rs : List ℕ) {budg
     · rw [← hwj, worldOfGen_getLsbD_low _ _ _ _ h5]
     · simp [show j - 5 < 59 by omega, show 5 + (j - 5) = j by omega]
   refine ⟨rs.prod, hB,
-    ⟨⟨spec.eval, fun w => Classical.choose (hex w), fun w => Classical.choose_spec (hex w)⟩,
-      circuitDecoder_bitVec_iff.mpr ⟨rs, rfl, spec, hcost64, fun o g => rfl⟩⟩⟩
+    ⟨⟨eval64, fun w => Classical.choose (hex w), fun w => Classical.choose_spec (hex w)⟩,
+      circuitDecoder_bitVec_iff.mpr ⟨rs, rfl, c64, hcost64, fun o g => rfl⟩⟩⟩
 
 def x0Gen (X Z o : u64) (c : BitVec 57) : u64 :=
   worldOfGen X Z o (cosetRep c) ^^^ kSilver
@@ -1819,13 +1818,13 @@ theorem decoration_seed_even_even (X Z : u64) (hx : X.getLsbD 0 = false)
       rfl
   let wire : Fin 64 → Fin (64 + digitWidth [2 ^ 58]) := fun j =>
     if j.val < 6 then Fin.castAdd _ j else Fin.natAdd 64 ⟨j.val - 6, by rw [hwidth]; omega⟩
-  let c64 : LUTCircuit (64 + digitWidth [2 ^ 58]) 64 :=
+  let c64 : Gf2Circuit (64 + digitWidth [2 ^ 58]) 64 :=
     (xorConstInto ((16 * X + 16 * Z : u64).getLsbD 5) (5 : Fin 64)).comp (Circuit.wiring _ wire)
-  let spec : AffineLUTSpec u64 [2 ^ 58] 64 := ⟨c64⟩
-  have hcost : spec.gateCost ≤ 2 := by
-    simp only [spec, AffineLUTSpec.gateCost, c64]
-    rw [Circuit.cost_comp, Circuit.cost_wiring, cost_xorConstInto]
-  have hex : ∀ w : u64, ∃ g, spec.eval (decorationObs X Z w) g = w := by
+  let eval64 : u64 → Fin [2 ^ 58].prod → u64 :=
+    fun o g => BitVec.ofFnLE (c64.eval gf2Interp (inputWires [2 ^ 58] o g))
+  have hcost : c64.size ≤ 2 := by
+    simp [c64, xorConstInto]
+  have hex : ∀ w : u64, ∃ g, eval64 (decorationObs X Z w) g = w := by
     intro w
     have hlt : w.toNat / 64 < [2 ^ 58].prod := by
       have := w.isLt
@@ -1836,7 +1835,7 @@ theorem decoration_seed_even_even (X Z : u64) (hx : X.getLsbD 0 = false)
       (by simpa using hdiv2 hz)
     apply BitVec.eq_of_getLsbD_eq
     intro j hj
-    simp only [spec, AffineLUTSpec.eval, decorationObs, BitVec.getLsbD_ofFnLE, hj, ↓reduceDIte,
+    simp only [eval64, decorationObs, BitVec.getLsbD_ofFnLE, hj, ↓reduceDIte,
       c64, Circuit.eval_comp, eval_xorConstInto, Circuit.eval_wiring]
     by_cases h6 : j < 6
     · have hb := congrArg (fun v => v.getLsbD j) hlow
@@ -1861,8 +1860,8 @@ theorem decoration_seed_even_even (X Z : u64) (hx : X.getLsbD 0 = false)
       rw [show w.toNat / 64 = w.toNat / 2 ^ 6 from rfl, Nat.testBit_div_two_pow,
         show j - 6 + 6 = j by omega, BitVec.testBit_toNat]
   refine ⟨[2 ^ 58].prod, by simp,
-    ⟨⟨spec.eval, fun w => Classical.choose (hex w), fun w => Classical.choose_spec (hex w)⟩,
-      circuitDecoder_bitVec_iff.mpr ⟨[2 ^ 58], rfl, spec, hcost, fun o g => rfl⟩⟩⟩
+    ⟨⟨eval64, fun w => Classical.choose (hex w), fun w => Classical.choose_spec (hex w)⟩,
+      circuitDecoder_bitVec_iff.mpr ⟨[2 ^ 58], rfl, c64, hcost, fun o g => rfl⟩⟩⟩
 
 public theorem choose_2_of_4 (chunkX chunkZ : u64)
     (hX : WorldBorder chunkX) (hZ : WorldBorder chunkZ)
@@ -1876,13 +1875,12 @@ public theorem choose_2_of_4 (chunkX chunkZ : u64)
       (f := fun (j : Fin 59) (x : Fin nIn → Bool) =>
         (twoOfFourGen chunkX chunkZ (obsOf x) (cosetOf x) (selOf x)).getLsbD j)
       (synth_twoOfFourGen chunkX chunkZ hX hZ)
-    obtain ⟨c, hc, hcost⟩ := gf2Circuit_to_lutCircuit d
-    refine decorationSeedTheorem_of_high59 chunkX chunkZ [2 ^ 57, 2] c (hcost.trans hsize)
+    refine decorationSeedTheorem_of_high59 chunkX chunkZ [2 ^ 57, 2] d hsize
       (by simp [List.prod]) fun w => ?_
     obtain ⟨cs, t, hct⟩ := twoOfFourGen_covers chunkX chunkZ (htri hodd) w
     obtain ⟨g, hgc, hgs⟩ := exists_guess (decorationSeed w chunkX chunkZ) cs t
     refine ⟨g, ?_⟩
-    rw [← hct, hc, hd]
+    rw [← hct, hd]
     simp only [obsOf_inputWires, hgc, hgs]
     apply BitVec.eq_of_getLsbD_eq
     intro i hi

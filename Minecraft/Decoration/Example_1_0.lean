@@ -2748,7 +2748,7 @@ lemma oneSlack_impossible {obs : u64 → u64} {rs : List ℕ}
 public theorem example_1_0 :
   ¬ DecorationSeedTheorem 1 0 3 (2 ^ 58) := by
   rintro ⟨N, hNle, R, hdec⟩
-  obtain ⟨rs, hrs, c, hsize, heval⟩ := concreteUFast_gf2Fast (circuitDecoder_bitVec_iff.mp hdec)
+  obtain ⟨rs, hrs, c, hsize, heval⟩ := circuitDecoder_bitVec_iff.mp hdec
   have hprod_le : rs.prod ≤ 2 ^ 58 := by omega
   have hinv : CircuitInverts (decorationObs 1 0) rs c := fun w => by
     refine ⟨(R.witness w).cast hrs.symm, ?_⟩

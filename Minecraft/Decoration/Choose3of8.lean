@@ -1162,13 +1162,12 @@ public theorem choose_3_of_8 (chunkX chunkZ : u64)
     (f := fun (j : Fin 59) (x : Fin nIn8 → Bool) =>
       (threeOfEightGen chunkX chunkZ (obsOf8 x) (cosetOf8 x) (selOf8 x)).getLsbD j)
     (synth_threeOfEightGen chunkX chunkZ hX hZ)
-  obtain ⟨c, hc, hcost⟩ := gf2Circuit_to_lutCircuit d
-  refine decorationSeedTheorem_of_high59 chunkX chunkZ [2 ^ 56, 3] c (hcost.trans hsize)
+  refine decorationSeedTheorem_of_high59 chunkX chunkZ [2 ^ 56, 3] d hsize
     (by simp [List.prod]) fun w => ?_
   obtain ⟨cs, t, ht, hct⟩ := threeOfEightGen_covers chunkX chunkZ hq w
   obtain ⟨g, hgc, hgs⟩ := exists_guess8 (decorationSeed w chunkX chunkZ) cs t ht
   refine ⟨g, ?_⟩
-  rw [← hct, hc, hd]
+  rw [← hct, hd]
   simp only [obsOf8_inputWires, hgc, hgs]
   apply BitVec.eq_of_getLsbD_eq
   intro i hi

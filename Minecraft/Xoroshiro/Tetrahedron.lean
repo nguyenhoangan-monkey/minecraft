@@ -7,6 +7,181 @@ import Mathlib.Tactic.Lemma
 meta import Minecraft.Xoroshiro.CircuitSynth  -- shake: keep
 meta import Minecraft.Xoroshiro.Definition  -- shake: keep
 
+section LocalUnrankerHelpers
+
+variable {m : Nat}
+
+def updateWire {g : Nat} (k : Fin m)
+    (prog : Cslib.Circuits.Program affineLUTSig m (g + 1)) : LUTCircuit m m :=
+  ⟨prog, fun j => if j = k then .gate ⟨g, Nat.lt_succ_self g⟩ else .input j⟩
+
+lemma eval_updateWire {g : Nat} (k : Fin m)
+    (prog : Cslib.Circuits.Program affineLUTSig m (g + 1)) (x : Fin m → Bool) :
+    (updateWire k prog).eval affineLUTInterp x =
+      Function.update x k (prog.eval affineLUTInterp x ⟨g, Nat.lt_succ_self g⟩) := by
+  funext j
+  by_cases hj : j = k <;> simp [updateWire, Cslib.Circuits.Circuit.eval,
+    Cslib.Circuits.Program.trace, hj]
+
+def xorInto (i k : Fin m) : LUTCircuit m m :=
+  updateWire k (.gate .empty ⟨.gate .xor, fun idx => if idx.val = 0 then .input i else .input k⟩)
+
+def xorConstIntoLUT (b : Bool) (k : Fin m) : LUTCircuit m m :=
+  updateWire k
+    (.gate (.gate .empty ⟨.gate (.const b), Fin.elim0⟩)
+      ⟨.gate .xor, fun idx => if idx.val = 0 then .gate 0 else .input k⟩)
+
+def andXorInto (i j k : Fin m) : LUTCircuit m m :=
+  updateWire k
+    (.gate (.gate .empty ⟨.gate .and, fun idx => if idx.val = 0 then .input i else .input j⟩)
+      ⟨.gate .xor, fun idx => if idx.val = 0 then .gate 0 else .input k⟩)
+
+lemma eval_xorInto (i k : Fin m) (x : Fin m → Bool) :
+    (xorInto i k).eval affineLUTInterp x = Function.update x k (x i ^^ x k) := by
+  rw [xorInto, eval_updateWire]; rfl
+
+lemma eval_xorConstIntoLUT (b : Bool) (k : Fin m) (x : Fin m → Bool) :
+    (xorConstIntoLUT b k).eval affineLUTInterp x = Function.update x k (b ^^ x k) := by
+  rw [xorConstIntoLUT, eval_updateWire]; rfl
+
+lemma eval_andXorInto (i j k : Fin m) (x : Fin m → Bool) :
+    (andXorInto i j k).eval affineLUTInterp x = Function.update x k ((x i && x j) ^^ x k) := by
+  rw [andXorInto, eval_updateWire]; rfl
+
+def parity (x : Fin m → Bool) (ts : List (Fin m)) : Bool :=
+  ts.foldr (fun i acc => x i ^^ acc) false
+
+lemma parity.append (x : Fin m → Bool) (l₁ l₂ : List (Fin m)) :
+    parity x (l₁ ++ l₂) = (parity x l₁ ^^ parity x l₂) := by
+  induction l₁ with
+  | nil => simp [parity]
+  | cons i l ih =>
+    simp only [parity, List.cons_append, List.foldr_cons] at ih ⊢
+    rw [ih, Bool.xor_assoc]
+
+lemma parity.map {n : Nat} (x : Fin m → Bool) (f : Fin n → Fin m) (l : List (Fin n)) :
+    parity x (l.map f) = parity (x ∘ f) l := by
+  simp [parity, List.foldr_map]
+
+lemma parity.congr {x y : Fin m → Bool} {l : List (Fin m)}
+    (h : ∀ a ∈ l, x a = y a) : parity x l = parity y l := by
+  induction l with
+  | nil => rfl
+  | cons a l ih =>
+    simp only [parity, List.foldr_cons] at ih ⊢
+    rw [h a List.mem_cons_self, ih (fun b hb => h b (List.mem_cons_of_mem a hb))]
+
+def xorList (ts : List (Fin m)) (k : Fin m) : LUTCircuit m m :=
+  ts.foldr (fun i c => (xorInto i k).comp c) (Cslib.Circuits.Circuit.wiring _ id)
+
+lemma eval_xorList (ts : List (Fin m)) (k : Fin m) (hk : k ∉ ts) (x : Fin m → Bool) :
+    (xorList ts k).eval affineLUTInterp x = Function.update x k (x k ^^ parity x ts) := by
+  induction ts with
+  | nil => simp [xorList, parity]
+  | cons i ts ih =>
+    have hik : i ≠ k := fun h => hk (h ▸ List.mem_cons_self)
+    simp only [List.mem_cons, not_or] at hk
+    simp only [xorList, List.foldr_cons, Cslib.Circuits.Circuit.eval_comp] at ih ⊢
+    rw [ih hk.2, eval_xorInto]
+    simp [Function.update_of_ne hik, parity, Bool.xor_left_comm]
+
+def andParityXorInto (ctrl : Fin m) (terms : List (Fin m)) (dst : Fin m) :
+    LUTCircuit m m :=
+  match terms with
+  | [] => Cslib.Circuits.Circuit.wiring _ id
+  | c :: cs =>
+    (Cslib.Circuits.Circuit.wiring _ Fin.castSucc).comp
+      (((andXorInto ctrl.castSucc (Fin.last m) dst.castSucc).comp
+        (xorList (cs.map Fin.castSucc) (Fin.last m))).comp
+        (Cslib.Circuits.Circuit.wiring _ (Fin.lastCases c id)))
+
+lemma eval_andParityXorInto (ctrl : Fin m) (terms : List (Fin m)) (dst : Fin m)
+    (x : Fin m → Bool) :
+    (andParityXorInto ctrl terms dst).eval affineLUTInterp x =
+      Function.update x dst (x dst ^^ (x ctrl && parity x terms)) := by
+  cases terms with
+  | nil =>
+    funext j
+    by_cases hj : j = dst <;> simp [andParityXorInto, parity, hj]
+  | cons c cs =>
+    have hlast : Fin.last m ∉ cs.map Fin.castSucc := by
+      simp only [List.mem_map, not_exists, not_and]
+      intro j _ h
+      exact Fin.castSucc_ne_last j h
+    simp only [andParityXorInto, Cslib.Circuits.Circuit.eval_comp,
+      Cslib.Circuits.Circuit.eval_wiring, eval_xorList _ _ hlast, eval_andXorInto]
+    have hpar : parity (x ∘ Fin.lastCases c id) (cs.map Fin.castSucc) = parity x cs := by
+      simp [parity, List.foldr_map]
+    rw [hpar]
+    funext j
+    by_cases hj : j = dst
+    · subst hj
+      simp only [Function.comp_apply, Function.update_self,
+        Function.update_of_ne (Fin.castSucc_ne_last _),
+        Fin.lastCases_castSucc, Fin.lastCases_last, id, parity, List.foldr_cons]
+      rw [Bool.xor_comm]
+    · simp only [Function.comp_apply, Function.update_of_ne hj,
+        Function.update_of_ne (Fin.castSucc_inj.ne.mpr hj),
+        Function.update_of_ne (Fin.castSucc_ne_last _),
+        Fin.lastCases_castSucc, id]
+
+def DigitsFit : (rs : List Nat) → (Fin (digitWidth rs) → Bool) → Prop
+  | [], _ => True
+  | r :: rs, t => (BitVec.ofFnLE fun i : Fin (Nat.clog 2 r) => t (Fin.castAdd _ i)).toNat < r ∧
+      DigitsFit rs fun j => t (Fin.natAdd _ j)
+
+lemma exists_digitBits_eq :
+    ∀ (rs : List Nat) (t : Fin (digitWidth rs) → Bool), DigitsFit rs t → ∃ g, digitBits rs g = t
+  | [], t, _ => ⟨⟨0, Nat.one_pos⟩, funext fun l => l.elim0⟩
+  | r :: rs, t, ⟨hx, hrest⟩ => by
+    obtain ⟨g', hg'⟩ := exists_digitBits_eq rs _ hrest
+    set x := (BitVec.ofFnLE fun i : Fin (Nat.clog 2 r) => t (Fin.castAdd _ i)).toNat with hxdef
+    let g : Fin (r * rs.prod) := finProdFinEquiv (⟨x, hx⟩, g')
+    have h1 : g.val / rs.prod = x :=
+      congrArg (fun p : Fin r × Fin rs.prod => p.1.val) (finProdFinEquiv.symm_apply_apply (⟨x, hx⟩, g'))
+    have h2 : Fin.modNat (m := r) g = g' :=
+      congrArg Prod.snd (finProdFinEquiv.symm_apply_apply (⟨x, hx⟩, g'))
+    refine ⟨g, funext fun l => ?_⟩
+    refine Fin.addCases (fun i => ?_) (fun j => ?_) l
+    · refine (digitBits_cons_castAdd r rs g i).trans ?_
+      rw [h1, hxdef, BitVec.testBit_toNat, BitVec.getLsbD_ofFnLE]
+      simp
+    · refine (digitBits_cons_natAdd r rs g j).trans ?_
+      rw [h2, hg']
+
+lemma digitFit_three (f : Fin (Nat.clog 2 3) → Bool)
+    (h : (!(f ⟨0, by decide⟩ && f ⟨1, by decide⟩)) = true) : (BitVec.ofFnLE f).toNat < 3 := by
+  revert f; decide
+
+lemma digitFit_seven (f : Fin (Nat.clog 2 7) → Bool)
+    (h : (!(f ⟨0, by decide⟩ && f ⟨1, by decide⟩ && f ⟨2, by decide⟩)) = true) :
+    (BitVec.ofFnLE f).toNat < 7 := by
+  revert f; decide
+
+def filterList {n : Nat} (p : BitVec n → Bool) : List (BitVec n) :=
+  ((List.range (2 ^ n)).map (BitVec.ofNat n)).filter p
+
+def filterUnrank {n : Nat} (p : BitVec n → Bool) (i : Nat) : BitVec n :=
+  (filterList p).getD i 0
+
+lemma mem_filterList {n : Nat} (p : BitVec n → Bool) (u : BitVec n) :
+    u ∈ filterList p ↔ p u = true := by
+  simp only [filterList, List.mem_filter, List.mem_map, List.mem_range]
+  constructor
+  · rintro ⟨⟨a, _, hau⟩, hpa⟩
+    exact hau ▸ hpa
+  · exact fun hu => ⟨⟨u.toNat, u.isLt, by simp⟩, hu⟩
+
+lemma filterUnrank_surj {n M : Nat} (p : BitVec n → Bool)
+    (hlen : (filterList p).length ≤ M) (u : BitVec n) (hu : p u = true) :
+    ∃ i < M, filterUnrank p i = u := by
+  obtain ⟨k, hk, hget⟩ := List.getElem_of_mem ((mem_filterList p u).mpr hu)
+  refine ⟨k, hk.trans_le hlen, ?_⟩
+  rw [filterUnrank, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hk]
+  exact hget
+
+end LocalUnrankerHelpers
+
 public structure AffineBit (k : Nat) where
   obsMask   : BitVec 128
   guessMask : BitVec k
@@ -675,7 +850,7 @@ lemma ShearStep.guessWire_p_not_mem_formWires (st : ShearStep) : guessWire st.p 
 
 def ShearStep.affineCircuit (st : ShearStep) : LUTCircuit 168 168 :=
   if st.form.const then
-    (xorConstInto true (guessWire st.p)).comp (xorList st.formWires (guessWire st.p))
+    (xorConstIntoLUT true (guessWire st.p)).comp (xorList st.formWires (guessWire st.p))
   else
     xorList st.formWires (guessWire st.p)
 
@@ -705,7 +880,7 @@ lemma ShearStep.eval_affineCircuit (st : ShearStep) (out : TwoOutputs) (v : Gues
     st.form.eval_zeroGuess out
   unfold ShearStep.affineCircuit
   split_ifs with hConst
-  · rw [Cslib.Circuits.Circuit.eval_comp, hEvalTerms, eval_xorConstInto, hTermsParity]
+  · rw [Cslib.Circuits.Circuit.eval_comp, hEvalTerms, eval_xorConstIntoLUT, hTermsParity]
     simp only [Function.update_self, Function.update_idem, stateWires_guess]
     congr 1
     rw [hOffset, hConst]
@@ -1099,11 +1274,11 @@ theorem SplitPlan.concreteUFast : ConcreteUFastXoro P.cost P.N 40 P.unrank := by
   let invShears : LUTCircuit (128 + digitWidth P.radices) 168 :=
     (applyShearsInvCircuit P.steps).comp P.stateWiresCircuit
   let extractGuesses : LUTCircuit 168 40 := Cslib.Circuits.Circuit.wiring _ guessWire
-  refine ⟨P.radices, rfl, ⟨extractGuesses.comp invShears⟩, ?_, fun out g => ?_⟩
-  · simp only [AffineLUTSpec.gateCost, extractGuesses, invShears,
+  refine concreteUFast_of_lut P.radices rfl (extractGuesses.comp invShears) ?_ fun out g => ?_
+  · simp only [extractGuesses, invShears,
       Cslib.Circuits.Circuit.cost_comp, SplitPlan.cost_stateWiresCircuit]
     simp [SplitPlan.cost]
-  · simp only [AffineLUTSpec.eval, extractGuesses, invShears,
+  · simp only [extractGuesses, invShears,
       Cslib.Circuits.Circuit.eval_comp, Cslib.Circuits.Circuit.eval_wiring,
       SplitPlan.eval_stateWiresCircuit, eval_applyShearsInvCircuit]
     refine BitVec.eq_of_getLsbD_eq fun i hi => ?_
