@@ -147,61 +147,28 @@ lemma exists_of_getLsbD_orMaskList (p : ℕ → u64 → Bool) (f : ℕ → u64 �
 lemma obsTable_toList_length : obsTable.toList.length = 64 := sorry
 lemma obsTable_toList_getElem? (k : Fin 64) :
     obsTable.toList[k.val]? = some obsTable[k] := sorry
-def obsTableLo32 : List u64 := sorry
-lemma obsTableLo32_length : obsTableLo32.length = 32 := sorry
-lemma obsTableLo32_getElem? (k : ℕ) (hk : k < 32) :
-    obsTableLo32[k]? =
-      some obsTable[(⟨k, Nat.lt_of_lt_of_le hk (by decide : (32 : ℕ) ≤ 64)⟩ : Fin 64)] := sorry
 lemma exists_of_orMask_eq_allOnes (p : ℕ → u64 → Bool) (f : ℕ → u64 → u64)
     (h : orMaskList p f 0 obsTable.toList = BitVec.allOnes 64) (i : Fin 64) :
     ∃ r : Fin 64, p r.val obsTable[r] = true ∧
       (f r.val obsTable[r]).getLsbD i.val = true := sorry
-lemma seed64_getLsbD_4 :
-    ∀ r : Fin 64, (seed64 r).getLsbD 4 = decide (16 ≤ r.val ∧ r.val < 48) := sorry
-lemma obsTable_mask_not_imp_hi :
-    ∀ l : Fin 64,
-      orMaskList (fun r x => x.getLsbD l.val ^^ decide (32 ≤ r)) (fun _ x => ~~~x)
-        0 obsTable.toList = BitVec.allOnes 64 := sorry
-lemma obsTable_mask_not_imp_w4 :
-    ∀ l : Fin 64,
-      orMaskList (fun r x => x.getLsbD l.val ^^ decide (16 ≤ r ∧ r < 48)) (fun _ x => ~~~x)
-        0 obsTable.toList = BitVec.allOnes 64 := sorry
-lemma obsTable_mask_and_B0 :
-    ∀ i : Fin 64,
-      orMaskList (fun _ x => x.getLsbD i.val) (fun _ x => x)
-        0 obsTableLo32 = BitVec.allOnes 64 := sorry
-lemma obsTable_mask_B0_16 :
+def obsCovers (p : ℕ → u64 → Bool) (f : ℕ → u64 → u64) : Bool := sorry
+def obsTableCheck : Bool := sorry
+lemma obsTableCheck_eq_true : obsTableCheck = true := sorry
+lemma obsTableCheck_valid (h : obsTableCheck = true) :
     orMaskList (fun r _ => decide (r < 16)) (fun _ x => x)
-      0 obsTable.toList = BitVec.allOnes 64 := sorry
-lemma obsTable_mask_not_B1_16 :
-    orMaskList (fun r _ => decide (32 ≤ r ∧ r < 48)) (fun _ x => ~~~x)
-      0 obsTable.toList = BitVec.allOnes 64 := sorry
-lemma obsTable_mask_not_B0_hi16 :
-    orMaskList (fun r _ => decide (16 ≤ r ∧ r < 32)) (fun _ x => ~~~x)
-      0 obsTable.toList = BitVec.allOnes 64 := sorry
-lemma obsTable_not_zero_B0_16 :
-    ∀ i : Fin 64, ∃ r : Fin 64, r.val < 16 ∧ (obsTable[r]).getLsbD i.val = true := sorry
-lemma obsTable_not_one_B1_16 :
-    ∀ i : Fin 64, ∃ r : Fin 64, 32 ≤ r.val ∧ r.val < 48 ∧
-      (obsTable[r]).getLsbD i.val = false := sorry
-lemma obsTable_not_one_B0_hi16 :
-    ∀ i : Fin 64, ∃ r : Fin 64, 16 ≤ r.val ∧ r.val < 32 ∧
-      (obsTable[r]).getLsbD i.val = false := sorry
-lemma obsTable_pair_not_imp_hi :
-    ∀ l i : Fin 64, ∃ r : Fin 64,
-      ((obsTable[r]).getLsbD l.val ^^ decide (32 ≤ r.val)) = true ∧
-        (obsTable[r]).getLsbD i.val = false := sorry
-lemma obsTable_pair_not_imp_w4 :
-    ∀ l i : Fin 64, ∃ r : Fin 64,
-      ((obsTable[r]).getLsbD l.val ^^ (seed64 r).getLsbD 4) = true ∧
-        (obsTable[r]).getLsbD i.val = false := sorry
-lemma exists_of_orMaskLo32_eq_allOnes (p : ℕ → u64 → Bool) (f : ℕ → u64 → u64)
-    (h : orMaskList p f 0 obsTableLo32 = BitVec.allOnes 64) (i : Fin 64) :
-    ∃ r : Fin 64, r.val < 32 ∧ p r.val obsTable[r] = true ∧
-      (f r.val obsTable[r]).getLsbD i.val = true := sorry
-lemma obsTable_pair_and_not_zero_B0 :
-    ∀ i j : Fin 64, ∃ r : Fin 64, r.val < 32 ∧
-      (obsTable[r]).getLsbD i.val = true ∧ (obsTable[r]).getLsbD j.val = true := sorry
+        0 obsTable.toList = BitVec.allOnes 64 ∧
+      orMaskList (fun r _ => decide (32 ≤ r ∧ r < 48)) (fun _ x => ~~~x)
+        0 obsTable.toList = BitVec.allOnes 64 ∧
+      orMaskList (fun r _ => decide (16 ≤ r ∧ r < 32)) (fun _ x => ~~~x)
+        0 obsTable.toList = BitVec.allOnes 64 ∧
+      (∀ l : Fin 64,
+        orMaskList (fun r x => x.getLsbD l.val ^^ decide (32 ≤ r)) (fun _ x => ~~~x)
+            0 obsTable.toList = BitVec.allOnes 64 ∧
+          orMaskList (fun r x => x.getLsbD l.val ^^ decide (16 ≤ r ∧ r < 48)) (fun _ x => ~~~x)
+            0 obsTable.toList = BitVec.allOnes 64 ∧
+          orMaskList (fun r x => decide (r < 32) && x.getLsbD l.val) (fun _ x => x)
+            0 obsTable.toList = BitVec.allOnes 64) ∧
+      (∀ r : Fin 64, (seed64 r).getLsbD 4 = decide (16 ≤ r.val ∧ r.val < 48)) := sorry
 lemma obsVHi_getLsbD : ∀ k : Fin 64, obsVHi.getLsbD k.val = decide (32 ≤ k.val) := sorry
 lemma obs_gf2Dot_ite_right (m a : u64) (b : Bool) :
     gf2InnerProduct m (if b then a else 0#64) = (b && gf2InnerProduct m a) := sorry
