@@ -14,12 +14,13 @@ open Cslib.Circuits
 The main theorem `example_1_0` (`¬ DecorationSeedTheorem 1 0 3 (2 ^ 58)`) is
 proved at the bottom of this file, organized into four decoupled layers:
 
-1. **Pure `BitVec` / `Bool` / `Fin` / mixed-radix layer** — bit-level facts,
-   GF(2) masks, and mixed-radix encoding bounds
-   (`digitWidth_of_prod_eq_two_pow`, `digitBits_allOnes_forcing`).
-2. **Pure `DecObsProps` layer** — the 64-seed empirical certificate for
-   `decorationObs 1 0` (`decorationSeed_empirical_props`) and its abstract
-   observation-exclusion consequences.
+1. **Pure `BitVec` / `Bool` / `Fin` / mixed-radix layer** — bit-level facts
+   and mixed-radix encoding bounds (`digitWidth_of_prod_eq_two_pow`,
+   `digitBits_allOnes_forcing`).
+2. **Pure `DecObsProps` & `ObsAffine` layer** — the 64-seed empirical
+   certificate for `decorationObs 1 0` (`decorationSeed_empirical_props`), the
+   `ObsAffine` normal form on `seed64`, and its observation-exclusion
+   consequences.
 3. **Pure circuit / wire layer** — support partitions, `InvWitness`, GF(2) gate
    decompositions, small-cone shapes, and structural wire classifications.
 4. **Regime-impossibility orchestrators & `example_1_0`** — obs-only gate
@@ -42,28 +43,6 @@ def boolBin (isXor x y : Bool) : Bool :=
 /-- `xor` and `and` do not depend on the order of their arguments. -/
 lemma boolBin_comm (isXor x y : Bool) : boolBin isXor x y = boolBin isXor y x := by
   cases isXor <;> simp [Bool.xor_comm, Bool.and_comm]
-
-/-- From a vanishing XOR of three bits, the first bit is the XOR of the other two. -/
-lemma bool_eq_xor_of_xor3_false {a b c : Bool}
-    (h : ((a ^^ b) ^^ c) = false) : a = (b ^^ c) := by
-  revert a b c; decide
-
-lemma bool_xor_eq_right {a b c : Bool} (h : a = (b ^^ c)) : c = (a ^^ b) := by
-  revert a b c h; decide
-
-lemma bool_xor_eq_left {a b c : Bool} (h : a = (b ^^ c)) : b = (a ^^ c) := by
-  revert a b c h; decide
-
-lemma bool_xor_eq_xor_iff {a b c d : Bool} (h : (a ^^ b) = (c ^^ d)) :
-    (b ^^ d) = (a ^^ c) := by
-  revert a b c d h; decide
-
-lemma bool_xor_cancel_left {a b c : Bool} (h : (a ^^ b) = (a ^^ c)) : b = c := by
-  revert a b c h; decide
-
-lemma bool_xor_swap_mid {a b c d : Bool} (h : a = ((b ^^ c) ^^ d)) :
-    (b ^^ d) = (a ^^ c) := by
-  revert a b c d h; decide
 
 /-- A number smaller than `2^e` has every bit at position `≥ e` clear. -/
 lemma ofNat_getLsbD_false_of_lt_two_pow {w n k e : ℕ} (hn : n < 2 ^ e) (hk : e ≤ k) :
@@ -161,52 +140,6 @@ lemma eq_of_two_notMem_of_card_le {D : ℕ} {J : Finset (Fin D)} {α₀ α₁ : 
     simpa [Fintype.card_fin] using Finset.card_le_univ (insert α₀ (insert α₁ J))
   rw [Finset.card_insert_of_notMem hα₀ins, Finset.card_insert_of_notMem hα₁] at hle
   omega
-
-/--
-The GF(2) mask whose bits are the indices listed in `L`. Duplicate indices
-cancel, so the Hamming weight is at most `L.length`.
--/
-def obsMask (L : List (Fin 64)) : u64 :=
-  L.foldr (fun i m => BitVec.twoPow 64 i.val ^^^ m) 0#64
-
-lemma obsMask_nil : obsMask [] = 0#64 := rfl
-
-lemma obsMask_cons (i : Fin 64) (L : List (Fin 64)) :
-    obsMask (i :: L) = BitVec.twoPow 64 i.val ^^^ obsMask L := rfl
-
-/-- Inner product against `obsMask L` recovers the XOR of the listed bits. -/
-lemma gf2Dot_obsMask (L : List (Fin 64)) (b : Bool) (v : u64) :
-    (gf2InnerProduct (obsMask L) v ^^ b) =
-      L.foldr (fun i acc => v.getLsbD i.val ^^ acc) b := by
-  induction L with
-  | nil => rw [obsMask_nil, gf2Dot_zero]; simp
-  | cons i L ih =>
-    rw [obsMask_cons, gf2Dot_xor, gf2Dot_unit, Bool.xor_assoc, ih, List.foldr_cons]
-
-/-- The mask of a list has Hamming weight at most the list length. -/
-lemma obsMask_weight_le (L : List (Fin 64)) :
-    (Finset.univ.filter (fun t : Fin 64 => (obsMask L).getLsbD t.val = true)).card ≤
-      L.length := by
-  induction L with
-  | nil =>
-    rw [obsMask_nil]
-    simp
-  | cons i L ih =>
-    calc _ ≤ (insert i (Finset.univ.filter (fun t : Fin 64 =>
-            (obsMask L).getLsbD t.val = true))).card := by
-          apply Finset.card_le_card
-          intro t ht
-          rw [Finset.mem_filter, obsMask_cons, BitVec.getLsbD_xor] at ht
-          rw [Finset.mem_insert, Finset.mem_filter]
-          by_cases hti : i = t
-          · exact Or.inl hti.symm
-          · right
-            refine ⟨Finset.mem_univ t, ?_⟩
-            have h2 : (BitVec.twoPow 64 i.val).getLsbD t.val = false :=
-              twoPow_getLsbD_ne i t (Ne.symm hti)
-            rw [h2, Bool.false_xor] at ht
-            exact ht.2
-      _ ≤ _ := (Finset.card_insert_le _ _).trans (by simp only [List.length_cons]; omega)
 
 /--
 If a product of two naturals is a power of two, each factor is a power of two
@@ -430,8 +363,6 @@ structure DecObsProps (obs : u64 → u64) : Prop where
     (obs (BitVec.allOnes 64 ^^^ BitVec.ofNat 64 r.val)).getLsbD i.val = false
   not_one_B0_hi16 : ∀ i : Fin 64, ∃ r : Fin 16,
     (obs (BitVec.ofNat 64 (16 + r.val))).getLsbD i.val = false
-  ne_w4_B0 : ∀ i : Fin 64, ∃ r : Fin 32,
-    (obs (BitVec.ofNat 64 r.val)).getLsbD i.val ≠ (BitVec.ofNat 64 r.val).getLsbD 4
   pair_not_imp_hi : ∀ l i : Fin 64, ∃ r : Fin 64,
     ((obs (seed64 r)).getLsbD l.val ^^ decide (32 ≤ r.val)) = true ∧
     (obs (seed64 r)).getLsbD i.val = false
@@ -719,17 +650,6 @@ lemma obsTable_mask_not_B0_hi16 :
       0 obsTable.toList = BitVec.allOnes 64 := by
   decide +kernel
 
-/--
-On rows `0..31`, bit 4 of `seed64` is false below 16 and true from 16 onward,
-so OR-ing the row or its complement witnesses every output bit disagreeing
-with bit 4.
--/
-lemma obsTable_mask_ne_w4_B0 :
-    orMaskList (fun r _ => decide (r < 32))
-      (fun r x => if 16 ≤ r then ~~~x else x)
-      0 obsTable.toList = BitVec.allOnes 64 := by
-  decide +kernel
-
 lemma obsTable_not_zero_B0_16 :
     ∀ i : Fin 64, ∃ r : Fin 64, r.val < 16 ∧ (obsTable[r]).getLsbD i.val = true := by
   intro i
@@ -751,22 +671,6 @@ lemma obsTable_not_one_B0_hi16 :
   obtain ⟨r, hp, hf⟩ := exists_of_orMask_eq_allOnes _ _ obsTable_mask_not_B0_hi16 i
   simp only [decide_eq_true_eq] at hp
   exact ⟨r, hp.1, hp.2, getLsbD_eq_false_of_not hf⟩
-
-lemma obsTable_ne_w4_B0 :
-    ∀ i : Fin 64, ∃ r : Fin 64, r.val < 32 ∧
-      (obsTable[r]).getLsbD i.val ≠ (seed64 r).getLsbD 4 := by
-  intro i
-  obtain ⟨r, hp, hf⟩ := exists_of_orMask_eq_allOnes _ _ obsTable_mask_ne_w4_B0 i
-  have hr : r.val < 32 := of_decide_eq_true hp
-  refine ⟨r, hr, ?_⟩
-  rw [seed64_getLsbD_4 r]
-  by_cases h16 : 16 ≤ r.val
-  · rw [ite_eq_left h16] at hf
-    rw [getLsbD_eq_false_of_not hf, decide_eq_true ⟨h16, by omega⟩]
-    exact Bool.false_ne_true
-  · rw [ite_eq_right h16] at hf
-    rw [hf, decide_eq_false (fun h => h16 h.1)]
-    exact Bool.false_ne_true.symm
 
 lemma obsTable_pair_not_imp_hi :
     ∀ l i : Fin 64, ∃ r : Fin 64,
@@ -978,7 +882,7 @@ lemma obsLin_mask_lo (mask : u64) (c1 chi : Bool)
   have hk := obsLin_key mask c1 chi hrow t
   simp only [obsDualPiv, ht, ↓reduceIte, gf2Dot_unit_right mask t,
     decide_eq_false (by omega : t.val ≠ 63), Bool.and_false, Bool.xor_false] at hk
-  exact bool_eq_xor_of_xor3_false hk
+  simpa [Bool.xor_assoc] using hk
 
 lemma obsLin_mask_63 (mask : u64) (c1 chi : Bool)
     (hrow : ∀ r : Fin 64,
@@ -989,7 +893,7 @@ lemma obsLin_mask_63 (mask : u64) (c1 chi : Bool)
   rw [obsDualPiv_62, gf2Dot_unit_right mask ⟨63, by decide⟩,
       (by decide : decide ((62 : Fin 64).val = 63) = false),
       Bool.and_false, Bool.xor_false] at hk
-  exact bool_eq_xor_of_xor3_false hk
+  simpa [Bool.xor_assoc] using hk
 
 lemma obsLin_c1 (mask : u64) (c1 chi : Bool)
     (hrow : ∀ r : Fin 64,
@@ -999,7 +903,7 @@ lemma obsLin_c1 (mask : u64) (c1 chi : Bool)
   rw [obsDualPiv_63, gf2Dot_zero_right, Bool.false_xor,
       (by decide : decide ((63 : Fin 64).val = 63) = true),
       Bool.and_true, Bool.xor_comm _ c1] at hk
-  exact bool_eq_xor_of_xor3_false hk
+  simpa [Bool.xor_assoc] using hk
 
 /-- If `mask` agrees with a vector of weight at least 7 on bits `0..61`, then
 `mask` itself has weight at least 7. -/
@@ -1063,7 +967,7 @@ each remaining table fact is an `orMaskList` all-ones check transported along
 `obsTable_eq`.
 -/
 lemma decorationSeed_empirical_props : DecObsProps (decorationObs 1 0) := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · exact decorationObs_low_lt4
   · exact decorationObs_low_eq4
   · intro mask c1 chi hcard h
@@ -1091,13 +995,6 @@ lemma decorationSeed_empirical_props : DecObsProps (decorationObs 1 0) := by
     show (decorationObs 1 0 (BitVec.ofNat 64 (16 + (r.val - 16)))).getLsbD i.val = false
     rw [show 16 + (r.val - 16) = r.val by omega, seed64_of_lt32 r h2, obsTable_eq]
     exact hb
-  · intro i
-    obtain ⟨r, hr, hb⟩ := obsTable_ne_w4_B0 i
-    refine ⟨⟨r.val, hr⟩, ?_⟩
-    show (decorationObs 1 0 (BitVec.ofNat 64 r.val)).getLsbD i.val ≠
-      (BitVec.ofNat 64 r.val).getLsbD 4
-    rw [seed64_of_lt32 r hr, obsTable_eq]
-    exact hb
   · intro l i
     simp only [obsTable_eq]
     exact obsTable_pair_not_imp_hi l i
@@ -1111,6 +1008,210 @@ lemma decorationSeed_empirical_props : DecObsProps (decorationObs 1 0) := by
       (decorationObs 1 0 (BitVec.ofNat 64 r.val)).getLsbD j.val = true
     rw [seed64_of_lt32 r hr, obsTable_eq]
     exact ⟨h1, h2⟩
+
+/-! ### `ObsAffine` normal form on `seed64` -/
+
+/--
+An affine GF(2) form `⟨mask, obs (seed64 r)⟩ ⊕ c1 ⊕ (chi ∧ (32 ≤ r))` on the
+64-seed test suite. On `seed64`, every seed bit `w_k` is already such a form
+(`ObsAffine.seedBit k`), so all low-weight linear exclusions reduce to comparing
+`ObsAffine` coefficients via a single call to `hobs.lin_indep`.
+-/
+@[ext]
+structure ObsAffine where
+  mask : u64
+  c1 : Bool
+  chi : Bool
+
+namespace ObsAffine
+
+def const (b : Bool) : ObsAffine := ⟨0#64, b, false⟩
+def obsBit (i : Fin 64) : ObsAffine := ⟨BitVec.twoPow 64 i.val, false, false⟩
+
+/-- On `seed64`, bits `< 4` match `obs`, bit `4` is `obs[4] ⊕ 1`, and every bit
+`≥ 5` equals `decide (32 ≤ r)`. -/
+def seedBit (k : Fin 64) : ObsAffine :=
+  if k.val < 4 then ⟨BitVec.twoPow 64 k.val, false, false⟩
+  else if k.val = 4 then ⟨BitVec.twoPow 64 4, true, false⟩
+  else ⟨0#64, false, true⟩
+
+def xor (a b : ObsAffine) : ObsAffine :=
+  ⟨a.mask ^^^ b.mask, a.c1 ^^ b.c1, a.chi ^^ b.chi⟩
+
+instance : XorOp ObsAffine := ⟨ObsAffine.xor⟩
+
+@[simp] lemma xor_mask (a b : ObsAffine) : (a ^^^ b).mask = a.mask ^^^ b.mask := rfl
+@[simp] lemma xor_c1 (a b : ObsAffine) : (a ^^^ b).c1 = (a.c1 ^^ b.c1) := rfl
+@[simp] lemma xor_chi (a b : ObsAffine) : (a ^^^ b).chi = (a.chi ^^ b.chi) := rfl
+
+def eval (f : ObsAffine) (obs : u64 → u64) (r : Fin 64) : Bool :=
+  gf2InnerProduct f.mask (obs (seed64 r)) ^^ f.c1 ^^ (f.chi && decide (32 ≤ r.val))
+
+def maskWeight (f : ObsAffine) : ℕ :=
+  (Finset.univ.filter (fun i : Fin 64 => f.mask.getLsbD i.val = true)).card
+
+lemma eval_const (b : Bool) (obs : u64 → u64) (r : Fin 64) : (const b).eval obs r = b := by
+  simp [eval, const]
+
+lemma eval_obsBit (i : Fin 64) (obs : u64 → u64) (r : Fin 64) :
+    (obsBit i).eval obs r = (obs (seed64 r)).getLsbD i.val := by
+  rw [eval, obsBit, gf2Dot_unit]
+  simp
+
+/-- On `seed64 r`, every seed bit `k` evaluates as `ObsAffine.seedBit k`. -/
+lemma eval_seedBit {obs : u64 → u64} (hobs : DecObsProps obs) (k r : Fin 64) :
+    (seedBit k).eval obs r = (seed64 r).getLsbD k.val := by
+  unfold seedBit eval
+  split_ifs with h4 heq
+  · rw [gf2Dot_unit, hobs.low_lt4 _ _ h4]; simp
+  · rw [gf2Dot_unit _ ⟨4, by decide⟩, hobs.low_eq4, heq]; simp
+  · rw [gf2Dot_zero, seed64_getLsbD_hi r k.val (by omega) k.isLt]; simp
+
+lemma eval_xor (a b : ObsAffine) (obs : u64 → u64) (r : Fin 64) :
+    (a ^^^ b).eval obs r = (a.eval obs r ^^ b.eval obs r) := by
+  rw [eval, eval, eval, xor_mask, xor_c1, xor_chi, gf2Dot_xor]
+  exact (by decide : ∀ x y ca cb xa xb h : Bool,
+    (((x ^^ y) ^^ (ca ^^ cb)) ^^ ((xa ^^ xb) && h)) =
+      (((x ^^ ca) ^^ (xa && h)) ^^ ((y ^^ cb) ^^ (xb && h)))) _ _ _ _ _ _ _
+
+lemma maskWeight_const (b : Bool) : (const b).maskWeight = 0 := by
+  simp [maskWeight, const]
+
+lemma maskWeight_obsBit (i : Fin 64) : (obsBit i).maskWeight ≤ 1 := by
+  have hsub : Finset.univ.filter (fun t : Fin 64 =>
+      (BitVec.twoPow 64 i.val).getLsbD t.val = true) ⊆ {i} := by
+    intro t ht
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_singleton] at ht ⊢
+    by_contra hne
+    rw [twoPow_getLsbD_ne i t hne] at ht
+    exact Bool.noConfusion ht
+  exact (Finset.card_le_card hsub).trans (by simp)
+
+lemma maskWeight_seedBit (k : Fin 64) : (seedBit k).maskWeight ≤ 1 := by
+  unfold seedBit
+  split_ifs
+  · exact maskWeight_obsBit k
+  · exact maskWeight_obsBit ⟨4, by decide⟩
+  · simp [maskWeight]
+
+lemma maskWeight_xor_le (a b : ObsAffine) :
+    (a ^^^ b).maskWeight ≤ a.maskWeight + b.maskWeight := by
+  have hsub : Finset.univ.filter (fun t : Fin 64 => (a.mask ^^^ b.mask).getLsbD t.val = true) ⊆
+      Finset.univ.filter (fun t : Fin 64 => a.mask.getLsbD t.val = true) ∪
+      Finset.univ.filter (fun t : Fin 64 => b.mask.getLsbD t.val = true) := by
+    intro t ht
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_union,
+      BitVec.getLsbD_xor] at ht ⊢
+    cases ha : a.mask.getLsbD t.val <;> cases hb : b.mask.getLsbD t.val <;> simp_all
+  exact (Finset.card_le_card hsub).trans (Finset.card_union_le _ _)
+
+/-- Two `ObsAffine` forms of combined mask weight at most 4 that agree on all 64
+test seeds must have identical coefficients: their XOR has total weight at most
+`4 + 1 + 1 = 6` and vanishes on `seed64`, so `hobs.lin_indep` forces it to `0`. -/
+lemma eq_of_eval_eq {obs : u64 → u64} (hobs : DecObsProps obs)
+    {f g : ObsAffine} (hw : f.maskWeight + g.maskWeight ≤ 4)
+    (h : ∀ r : Fin 64, f.eval obs r = g.eval obs r) : f = g := by
+  have hfg := maskWeight_xor_le f g
+  rw [maskWeight, xor_mask] at hfg
+  have hc1 : (f.c1 ^^ g.c1).toNat ≤ 1 := by cases f.c1 <;> cases g.c1 <;> decide
+  have hchi : (f.chi ^^ g.chi).toNat ≤ 1 := by cases f.chi <;> cases g.chi <;> decide
+  have h0 := hobs.lin_indep (f.mask ^^^ g.mask) (f.c1 ^^ g.c1) (f.chi ^^ g.chi)
+    (by omega)
+    (fun r => by
+      have hr := congrArg (· ^^ g.eval obs r) (h r)
+      rw [Bool.xor_self, ← eval_xor] at hr
+      exact hr)
+  apply ObsAffine.ext
+  · have := congrArg (· ^^^ g.mask) h0.1
+    rw [BitVec.xor_assoc, BitVec.xor_self, BitVec.xor_zero,
+      show (0 : u64) = 0#64 from rfl, BitVec.zero_xor] at this
+    exact this
+  · cases hfc : f.c1 <;> cases hgc : g.c1 <;> simp_all
+  · cases hfx : f.chi <;> cases hgx : g.chi <;> simp_all
+
+/-- An observation bit cannot match a seed bit `k ≥ 4` on `seed64`: `eq_of_eval_eq`
+equates `obsBit i` with `seedBit k`, contradicting `c1` (at `k = 4`) or `chi` (at `k ≥ 5`). -/
+lemma eval_obsBit_ne_seedBit {obs : u64 → u64} (hobs : DecObsProps obs)
+    (i k : Fin 64) (hk : 4 ≤ k.val)
+    (h : ∀ r : Fin 64, (obs (seed64 r)).getLsbD i.val = (seed64 r).getLsbD k.val) : False := by
+  have heq : obsBit i = seedBit k :=
+    eq_of_eval_eq hobs
+      (by have := maskWeight_obsBit i; have := maskWeight_seedBit k; omega)
+      (fun r => by rw [eval_obsBit, eval_seedBit hobs]; exact h r)
+  unfold seedBit at heq
+  split_ifs at heq with h4 heq4
+  · omega
+  · have := congrArg ObsAffine.c1 heq; simp [obsBit] at this
+  · have := congrArg ObsAffine.chi heq; simp [obsBit] at this
+
+/-- An observation bit cannot equal `w_a ⊕ w_m` on `seed64` when `a ≥ 4` or `m ≥ 4`:
+either `c1`/`chi` is nonzero, or both `seedBit`s cancel to mask `0#64 ≠ 2^i`. -/
+lemma eval_obsBit_ne_xor_seedBits {obs : u64 → u64} (hobs : DecObsProps obs)
+    (i a m : Fin 64) (hpos : 4 ≤ a.val ∨ 4 ≤ m.val)
+    (h : ∀ r : Fin 64, (obs (seed64 r)).getLsbD i.val =
+      ((seed64 r).getLsbD a.val ^^ (seed64 r).getLsbD m.val)) : False := by
+  have heq : obsBit i = seedBit a ^^^ seedBit m :=
+    eq_of_eval_eq hobs
+      (by have := maskWeight_obsBit i
+          have := maskWeight_xor_le (seedBit a) (seedBit m)
+          have := maskWeight_seedBit a; have := maskWeight_seedBit m; omega)
+      (fun r => by rw [eval_obsBit, eval_xor, eval_seedBit hobs, eval_seedBit hobs]; exact h r)
+  have hm := congrArg ObsAffine.mask heq
+  have hc := congrArg ObsAffine.c1 heq
+  have hχ := congrArg ObsAffine.chi heq
+  simp only [obsBit, seedBit, xor_mask, xor_c1, xor_chi] at hm hc hχ
+  split_ifs at hm hc hχ
+  all_goals
+    dsimp only at hm hc hχ
+    first
+    | omega
+    | (simp at hc; done)
+    | (simp at hχ; done)
+    | (rw [BitVec.xor_self] at hm
+       have hb := congrArg (fun v : u64 => v.getLsbD i.val) hm
+       rw [twoPow_getLsbD_self i, BitVec.getLsbD_zero] at hb
+       exact Bool.noConfusion hb)
+
+/-- The XOR of two observation bits cannot equal `w_a ⊕ w_b` for distinct high
+seed bits `a, b ≥ 4`: `eq_of_eval_eq` rules out `4` via `c1` and forces `i₀ = i₁`,
+contradicting `w_a ⊕ w_b = true` at `2^a`. -/
+lemma eval_xor_obsBits_ne_xor_highSeedBits {obs : u64 → u64} (hobs : DecObsProps obs)
+    (i₀ i₁ a b : Fin 64) (ha : 4 ≤ a.val) (hb : 4 ≤ b.val) (hab : a ≠ b)
+    (h : ∀ w : u64, ((obs w).getLsbD i₀.val ^^ (obs w).getLsbD i₁.val) =
+      (w.getLsbD a.val ^^ w.getLsbD b.val)) : False := by
+  have heq : obsBit i₀ ^^^ obsBit i₁ = seedBit a ^^^ seedBit b :=
+    eq_of_eval_eq hobs
+      (by have := maskWeight_xor_le (obsBit i₀) (obsBit i₁)
+          have := maskWeight_xor_le (seedBit a) (seedBit b)
+          have := maskWeight_obsBit i₀; have := maskWeight_obsBit i₁
+          have := maskWeight_seedBit a; have := maskWeight_seedBit b; omega)
+      (fun r => by
+        rw [eval_xor, eval_xor, eval_obsBit, eval_obsBit, eval_seedBit hobs, eval_seedBit hobs]
+        exact h (seed64 r))
+  have hc := congrArg ObsAffine.c1 heq
+  have hm := congrArg ObsAffine.mask heq
+  simp only [obsBit, seedBit, xor_mask, xor_c1] at hc hm
+  have ha4 : ¬ a.val < 4 := by omega
+  have hb4 : ¬ b.val < 4 := by omega
+  simp only [ha4, hb4, ↓reduceIte] at hc hm
+  have hi : i₀ = i₁ := by
+    split_ifs at hc hm with hae hbe hbe
+    · exact absurd (Fin.ext (by omega)) hab
+    · simp at hc
+    · simp at hc
+    · rw [BitVec.xor_self] at hm
+      by_contra hne
+      have hb' := congrArg (fun v : u64 => v.getLsbD i₀.val) hm
+      simp only [BitVec.getLsbD_xor, twoPow_getLsbD_self i₀, twoPow_getLsbD_ne i₁ i₀ hne,
+        BitVec.getLsbD_zero, Bool.xor_false] at hb'
+      exact Bool.noConfusion hb'
+  subst hi
+  have htp := h (BitVec.twoPow 64 a.val)
+  rw [Bool.xor_self, twoPow_getLsbD_self a, twoPow_getLsbD_ne a b (Ne.symm hab),
+    Bool.xor_false] at htp
+  exact Bool.noConfusion htp
+
+end ObsAffine
 
 /-! ### Abstract `DecObsProps` consequences -/
 
@@ -1145,117 +1246,6 @@ lemma obs_and_ne_highBit {obs : u64 → u64} (hobs : DecObsProps obs)
   have hspec := h w
   rw [hi, hhigh x hx, Bool.false_and] at hspec
   exact Bool.false_ne_true hspec
-
-/-- An observation bit cannot equal any seed bit `≥ 4`. -/
-lemma obs_ne_highBit {obs : u64 → u64} (hobs : DecObsProps obs)
-    (i p : Fin 64) (hp : 4 ≤ p.val) :
-    ¬ ∀ w : u64, (obs w).getLsbD i.val = w.getLsbD p.val := by
-  intro h
-  obtain ⟨w, hlow, hi⟩ := obs_exists_highZeros_set hobs i
-  have h1 := h w
-  rw [hi, hlow p hp] at h1
-  exact Bool.noConfusion h1
-
-/-- An observation bit cannot equal the XOR of a low seed bit (`< 4`) and a high
-seed bit (`≥ 4`). -/
-lemma obs_ne_xor_low_high {obs : u64 → u64} (hobs : DecObsProps obs)
-    (i l h : Fin 64) (hl : l.val < 4) (hh : 4 ≤ h.val) :
-    ¬ ∀ w : u64, (obs w).getLsbD i.val = (w.getLsbD l.val ^^ w.getLsbD h.val) := by
-  intro H
-  by_cases h4 : h.val = 4
-  · obtain ⟨r, hr1, hr2⟩ := hobs.pair_not_imp_w4 l i
-    have := H (seed64 r)
-    rw [hr2, ← hobs.low_lt4 _ _ hl, h4, hr1] at this
-    exact Bool.false_ne_true this
-  · obtain ⟨r, hr1, hr2⟩ := hobs.pair_not_imp_hi l i
-    have := H (seed64 r)
-    rw [hr2, ← hobs.low_lt4 _ _ hl, seed64_getLsbD_hi r h.val (by omega) h.isLt, hr1] at this
-    exact Bool.false_ne_true this
-
-/-- An observation bit cannot equal `w_a ⊕ w_m` whenever at least one of `a, m`
-is a high bit (`≥ 4`). -/
-lemma obs_xor_ne_bits {obs : u64 → u64} (hobs : DecObsProps obs)
-    (i a m : Fin 64) (hpos : 4 ≤ a.val ∨ 4 ≤ m.val) :
-    ¬ ∀ w : u64, (obs w).getLsbD i.val = (w.getLsbD a.val ^^ w.getLsbD m.val) := by
-  intro H
-  by_cases ha : 4 ≤ a.val
-  · by_cases hm : 4 ≤ m.val
-    · obtain ⟨w, hlow, hi⟩ := obs_exists_highZeros_set hobs i
-      have h := H w
-      rw [hi, hlow a ha, hlow m hm] at h
-      exact Bool.noConfusion h
-    · exact obs_ne_xor_low_high hobs i m a (by omega) ha (fun w => by rw [H w, Bool.xor_comm])
-  · exact obs_ne_xor_low_high hobs i a m (by omega) (by omega) H
-
-/--
-The XOR of two observation bits cannot equal `w_4 ⊕ w_q` for `q ≥ 5`: adding
-`o_4` produces a weight-≤5 GF(2) relation against `v_hi` and `1`.
--/
-lemma obs_pair_xor_ne_w4_hi {obs : u64 → u64} (hobs : DecObsProps obs)
-    (i₀ i₁ p q : Fin 64) (hp4 : p.val = 4) (hq5 : 5 ≤ q.val) :
-    ¬ ∀ w : u64, ((obs w).getLsbD i₀.val ^^ (obs w).getLsbD i₁.val) =
-      (w.getLsbD p.val ^^ w.getLsbD q.val) := by
-  intro hpq
-  let i4 : Fin 64 := ⟨4, by decide⟩
-  have hweight : (Finset.univ.filter (fun i : Fin 64 =>
-      (obsMask [i₀, i₁, i4]).getLsbD i.val = true)).card ≤ 3 :=
-    (obsMask_weight_le _).trans (by simp)
-  have hrel : ∀ r : Fin 64,
-      (gf2InnerProduct (obsMask [i₀, i₁, i4]) (obs (seed64 r)) ^^ true ^^
-        (true && decide (32 ≤ r.val))) = false := by
-    intro r
-    have e1 := hpq (seed64 r)
-    rw [hp4, seed64_getLsbD_hi r q.val hq5 q.isLt] at e1
-    have e2 := hobs.low_eq4 (seed64 r)
-    rw [gf2Dot_obsMask [i₀, i₁, i4] true]
-    simp only [List.foldr_cons, List.foldr_nil]
-    generalize (obs (seed64 r)).getLsbD i₀.val = A0 at *
-    generalize (obs (seed64 r)).getLsbD i₁.val = A1 at *
-    generalize (obs (seed64 r)).getLsbD i4.val = A4 at *
-    generalize (seed64 r).getLsbD 4 = A at *
-    generalize decide (32 ≤ r.val) = B at *
-    revert e1 e2 A0 A1 A4 A B
-    decide
-  have := (hobs.lin_indep _ true true (by simp only [Bool.toNat_true]; omega) hrel).2.1
-  exact absurd this (by decide)
-
-/--
-The XOR of two observation bits cannot equal the XOR of two distinct high seed
-bits. Equal observation bits cancel, and a mixed pair has weight at most 3
-against a linear form of weight 7.
--/
-lemma obs_pair_xor_ne_highBits {obs : u64 → u64} (hobs : DecObsProps obs)
-    (i₀ i₁ a b : Fin 64) (ha : 4 ≤ a.val) (hb : 4 ≤ b.val) (hab : a ≠ b) :
-    ¬ ∀ w : u64, ((obs w).getLsbD i₀.val ^^ (obs w).getLsbD i₁.val) =
-      (w.getLsbD a.val ^^ w.getLsbD b.val) := by
-  intro h
-  by_cases hi : i₀ = i₁
-  · subst hi
-    have := h (BitVec.twoPow 64 a.val)
-    rw [twoPow_getLsbD_self a, twoPow_getLsbD_ne a b (Ne.symm hab), Bool.xor_self] at this
-    exact Bool.false_ne_true this
-  by_cases ha4 : a.val = 4
-  · exact obs_pair_xor_ne_w4_hi hobs i₀ i₁ a b ha4 (by omega) h
-  by_cases hb4 : b.val = 4
-  · exact obs_pair_xor_ne_w4_hi hobs i₀ i₁ b a hb4 (by omega) (fun w => by rw [h w, Bool.xor_comm])
-  have hweight : (Finset.univ.filter (fun i : Fin 64 =>
-      (obsMask [i₀, i₁]).getLsbD i.val = true)).card ≤ 2 :=
-    (obsMask_weight_le _).trans (by simp)
-  have hrel : ∀ r : Fin 64,
-      (gf2InnerProduct (obsMask [i₀, i₁]) (obs (seed64 r)) ^^
-        false ^^ (false && decide (32 ≤ r.val))) = false := by
-    intro r
-    rw [gf2Dot_obsMask [i₀, i₁] false]
-    simp only [List.foldr_cons, List.foldr_nil, Bool.xor_false, Bool.false_and]
-    rw [h (seed64 r), seed64_getLsbD_hi r a.val (by omega) a.isLt,
-      seed64_getLsbD_hi r b.val (by omega) b.isLt, Bool.xor_self]
-  have hmask := (hobs.lin_indep _ false false (by simp only [Bool.toNat_false]; omega) hrel).1
-  have := congrArg (fun x : u64 => x.getLsbD i₀.val) hmask
-  simp only [obsMask, List.foldr_cons, List.foldr_nil, BitVec.getLsbD_xor, BitVec.getLsbD_zero,
-    twoPow_getLsbD_self i₀, twoPow_getLsbD_ne i₁ i₀ hi] at this
-  have h0 : BitVec.getLsbD (0 : u64) i₀.val = false := BitVec.getLsbD_zero
-  rw [h0, Bool.xor_false, Bool.xor_false] at this
-  exact Bool.noConfusion this
 
 /-- The AND of two observation bits cannot equal the XOR of two distinct high seed bits. -/
 lemma obs_and_ne_xor_highBits {obs : u64 → u64} (hobs : DecObsProps obs)
@@ -1307,140 +1297,6 @@ lemma obs_and_xor_ne_highBit {obs : u64 → u64} (hobs : DecObsProps obs)
     simp at hs1
 
 /--
-An obs-affine form of length at most 4 equals a high bit `w_k` (`k ≥ 4`) only for
-bit 4 with constant term `true` (`o_4 ⊕ 1`). For `k ≥ 5` the form plus `v_hi` is a
-low-weight GF(2) relation; for `k = 4` the same holds after adding `o_4`.
--/
-lemma obs_affine_ne_bit {obs : u64 → u64} (hobs : DecObsProps obs)
-    (L : List (Fin 64)) (hL : L.length ≤ 4) (b : Bool) (k : Fin 64) (hk : 4 ≤ k.val)
-    (h : ∀ w : u64, L.foldr (fun i acc => (obs w).getLsbD i.val ^^ acc) b = w.getLsbD k.val) :
-    k.val = 4 ∧ b = true := by
-  by_cases h5 : 5 ≤ k.val
-  · exfalso
-    have hw := obsMask_weight_le L
-    have hb1 : b.toNat ≤ 1 := by cases b <;> decide
-    have hli := hobs.lin_indep (obsMask L) b true
-      (by simp only [Bool.toNat_true]; omega)
-      (by
-        intro s
-        rw [gf2Dot_obsMask L b (obs (seed64 s)), h (seed64 s),
-          seed64_getLsbD_hi s k.val h5 k.isLt, Bool.true_and]
-        cases b <;> cases decide (32 ≤ s.val) <;> rfl)
-    exact Bool.noConfusion hli.2.2
-  · have hk4 : k.val = 4 := by omega
-    refine ⟨hk4, ?_⟩
-    let i4 : Fin 64 := ⟨4, by decide⟩
-    have hw := obsMask_weight_le (i4 :: L)
-    simp only [List.length_cons] at hw
-    have hb1 : (!b).toNat ≤ 1 := by cases b <;> decide
-    have hli := hobs.lin_indep (obsMask (i4 :: L)) (!b) false
-      (by simp only [Bool.toNat_false]; omega)
-      (by
-        intro s
-        have e1 := gf2Dot_obsMask L b (obs (seed64 s))
-        rw [h (seed64 s), hk4] at e1
-        have hbool : ∀ (X b W : Bool), (X ^^ b) = W → (((!W) ^^ X) ^^ (!b)) = false := by
-          decide
-        rw [obsMask_cons, gf2Dot_xor, gf2Dot_unit (obs (seed64 s)) i4, hobs.low_eq4 (seed64 s),
-          Bool.false_and, Bool.xor_false]
-        exact hbool _ _ _ e1)
-    have hb := hli.2.1
-    cases b
-    · exact Bool.noConfusion hb
-    · rfl
-
-/-- Each atom (`o_i`, `w_4`, or a constant) is an obs-affine form of length at most 1. -/
-lemma atom_obs_affine {obs : u64 → u64} (hobs : DecObsProps obs) (A : u64 → Bool)
-    (hA : (∃ i : Fin 64, ∀ w : u64, A w = (obs w).getLsbD i.val) ∨
-      (∀ w : u64, A w = w.getLsbD 4) ∨ ∃ b : Bool, ∀ w : u64, A w = b) :
-    ∃ (L : List (Fin 64)) (b : Bool), L.length ≤ 1 ∧
-      ∀ w : u64, A w = L.foldr (fun i acc => (obs w).getLsbD i.val ^^ acc) b := by
-  rcases hA with ⟨i, hi⟩ | h4 | ⟨b, hb⟩
-  · exact ⟨[i], false, by simp, fun w => by simp [hi]⟩
-  · refine ⟨[⟨4, by decide⟩], true, by simp, fun w => ?_⟩
-    simp only [List.foldr_cons, List.foldr_nil, h4, hobs.low_eq4]
-    cases w.getLsbD 4 <;> rfl
-  · exact ⟨[], b, by simp, fun w => hb w⟩
-
-/-- An XOR of two length-≤1 obs-affine forms is an obs-affine form of length ≤ 2. -/
-lemma obs_affine_xor (obs : u64 → u64)
-    (L₀ L₁ : List (Fin 64)) (b₀ b₁ : Bool) (h₀ : L₀.length ≤ 1) (h₁ : L₁.length ≤ 1) :
-    (L₀ ++ L₁).length ≤ 2 ∧
-      ∀ w : u64,
-        ((L₀.foldr (fun i acc => (obs w).getLsbD i.val ^^ acc) b₀) ^^
-          (L₁.foldr (fun i acc => (obs w).getLsbD i.val ^^ acc) b₁)) =
-        (L₀ ++ L₁).foldr (fun i acc => (obs w).getLsbD i.val ^^ acc) (b₀ ^^ b₁) := by
-  have hfx : ∀ (L : List (Fin 64)) (b : Bool) (w : u64),
-      L.foldr (fun i acc => (obs w).getLsbD i.val ^^ acc) b =
-        (L.foldr (fun i acc => (obs w).getLsbD i.val ^^ acc) false ^^ b) := by
-    intro L b w
-    induction L with
-    | nil => exact (Bool.false_xor b).symm
-    | cons i L ih =>
-      rw [List.foldr_cons, ih, List.foldr_cons, Bool.xor_assoc]
-  refine ⟨by rw [List.length_append]; omega, fun w => ?_⟩
-  rw [hfx L₀ b₀ w, hfx L₁ b₁ w, List.foldr_append]
-  rw [hfx L₀ (L₁.foldr (fun i acc => (obs w).getLsbD i.val ^^ acc) (b₀ ^^ b₁)) w]
-  rw [hfx L₁ (b₀ ^^ b₁) w]
-  exact (by decide : ∀ A B b₀ b₁ : Bool,
-    ((A ^^ b₀) ^^ (B ^^ b₁)) = (A ^^ (B ^^ (b₀ ^^ b₁)))) _ _ _ _
-
-/--
-A GF(2) gate whose arguments are atoms `o_i`, `w_4`, or constants never computes
-a bit `w_k` with `k ≥ 5`. XOR reduces to an obs-affine form; AND with an obs bit
-is killed by `obs_and_ne_highBit`; AND of `w_4`/constants is invariant between
-`0` and `2^k`.
--/
-lemma gf2Gate_atoms_ne_highBit {obs : u64 → u64} (hobs : DecObsProps obs)
-    (k : Fin 64) (hk : 5 ≤ k.val) (op : Gf2Op) (A : Fin (gf2Sig.Arity op) → u64 → Bool)
-    (hA : ∀ a, (∃ i : Fin 64, ∀ w : u64, A a w = (obs w).getLsbD i.val) ∨
-      (∀ w : u64, A a w = w.getLsbD 4) ∨ ∃ b : Bool, ∀ w : u64, A a w = b)
-    (h : ∀ w : u64, gf2Interp op (fun a => A a w) = w.getLsbD k.val) : False := by
-  have htp4 : (BitVec.twoPow 64 k.val).getLsbD 4 = false :=
-    twoPow_getLsbD_ne k ⟨4, by decide⟩ (fun heq => by
-      have : (4 : ℕ) = k.val := congrArg Fin.val heq
-      omega)
-  have hinv : ∀ a,
-      ((∀ w : u64, A a w = w.getLsbD 4) ∨ ∃ b : Bool, ∀ w : u64, A a w = b) →
-        A a 0#64 = A a (BitVec.twoPow 64 k.val) := by
-    intro a ha
-    rcases ha with h4 | ⟨b, hb⟩
-    · rw [h4, h4, BitVec.getLsbD_zero, htp4]
-    · rw [hb, hb]
-  cases op with
-  | const b0 =>
-    have h0 := h 0#64
-    have htp := h (BitVec.twoPow 64 k.val)
-    simp [gf2Interp] at h0 htp
-    exact Bool.noConfusion (h0.symm.trans htp)
-  | xor =>
-    obtain ⟨L0, b0, hL0, hf0⟩ := atom_obs_affine hobs (A 0) (hA 0)
-    obtain ⟨L1, b1, hL1, hf1⟩ := atom_obs_affine hobs (A 1) (hA 1)
-    obtain ⟨hlen, hxor⟩ := obs_affine_xor obs L0 L1 b0 b1 hL0 hL1
-    have hform : ∀ w : u64,
-        (L0 ++ L1).foldr (fun i acc => (obs w).getLsbD i.val ^^ acc) (b0 ^^ b1) =
-          w.getLsbD k.val := fun w => by
-      have := h w
-      change (A 0 w ^^ A 1 w) = w.getLsbD k.val at this
-      rw [hf0, hf1, hxor] at this
-      exact this
-    have := obs_affine_ne_bit hobs (L0 ++ L1) (by omega) (b0 ^^ b1) k (by omega) hform
-    omega
-  | and =>
-    have hand : ∀ w : u64, (A 0 w && A 1 w) = w.getLsbD k.val := h
-    rcases hA 0 with ⟨i, hi⟩ | h0
-    · exact obs_and_ne_highBit hobs i k (by omega) (A 1) (fun w => by rw [← hi w]; exact hand w)
-    · rcases hA 1 with ⟨i, hi⟩ | h1
-      · exact obs_and_ne_highBit hobs i k (by omega) (A 0) (fun w => by
-          rw [← hi w, Bool.and_comm]; exact hand w)
-      · have h0z := hand 0#64
-        have htp := hand (BitVec.twoPow 64 k.val)
-        rw [BitVec.getLsbD_zero] at h0z
-        rw [twoPow_getLsbD_self k] at htp
-        rw [hinv 0 h0, hinv 1 h1, htp] at h0z
-        exact Bool.noConfusion h0z
-
-/--
 If `Y w = false` whenever all bits in `S` are clear, and every bit of `S` is
 high (`≥ 4`) and distinct from `a ≥ 4`, then `boolBin isXor (o_i) (Y w)` cannot
 compute `w_a`.
@@ -1471,29 +1327,15 @@ lemma gate0_extra_wire {obs : u64 → u64} {D : ℕ} (hobs : DecObsProps obs)
     j ∉ J ∧ ∀ w : u64, U w j = (w.getLsbD a.val ^^ (obs w).getLsbD i.val) := by
   cases isXor
   · exact (obs_and_ne_highBit hobs i a ha (fun w => U w j) (fun w => (hval w).symm)).elim
-  · have hU : ∀ w : u64, U w j = (w.getLsbD a.val ^^ (obs w).getLsbD i.val) :=
-      fun w => bool_xor_eq_right (hval w)
+  · have hU : ∀ w : u64, U w j = (w.getLsbD a.val ^^ (obs w).getLsbD i.val) := fun w => by
+      rw [hval w, boolBin_true]; cases (obs w).getLsbD i.val <;> cases U w j <;> rfl
     refine ⟨?_, hU⟩
     intro hjJ
-    obtain ⟨m, hm4, _, hmw⟩ := hJ j hjJ
-    exact obs_xor_ne_bits hobs i a m (Or.inl ha) (fun w => by
-      have hw := hval w
-      rw [boolBin_true, hmw w] at hw
-      exact bool_xor_eq_left hw)
-
-/-- A single guess wire `u` cannot simultaneously equal `w_a ⊕ o_{i₀}` and either
-`w_b ⊕ o_{i₁}` or `w_b ⊕ w_a` for distinct high bits `a, b ≥ 4`. -/
-lemma obs_extra_wire_pair_impossible {obs : u64 → u64} (hobs : DecObsProps obs)
-    {a b i₀ : Fin 64} (ha : 4 ≤ a.val) (hb : 4 ≤ b.val) (hab : a ≠ b)
-    (u : u64 → Bool)
-    (h0 : ∀ w : u64, u w = (w.getLsbD a.val ^^ (obs w).getLsbD i₀.val))
-    (h1 : (∃ i₁ : Fin 64, ∀ w : u64, u w = (w.getLsbD b.val ^^ (obs w).getLsbD i₁.val)) ∨
-          (∀ w : u64, u w = (w.getLsbD b.val ^^ w.getLsbD a.val))) : False := by
-  rcases h1 with ⟨i₁, h1'⟩ | h1'
-  · exact obs_pair_xor_ne_highBits hobs i₀ i₁ a b ha hb hab
-      (fun w => bool_xor_eq_xor_iff ((h0 w).symm.trans (h1' w)))
-  · exact obs_ne_highBit hobs i₀ b hb (fun w =>
-      bool_xor_cancel_left ((h0 w).symm.trans ((h1' w).trans (Bool.xor_comm _ _))))
+    obtain ⟨m, _, _, hmw⟩ := hJ j hjJ
+    exact ObsAffine.eval_obsBit_ne_xor_seedBits hobs i a m (Or.inl ha) fun r => by
+      have hw := hval (seed64 r)
+      rw [boolBin_true, hmw (seed64 r)] at hw
+      rw [hw, Bool.xor_assoc, Bool.xor_self, Bool.xor_false]
 
 /-! ## Layer 3: Pure circuit / wire layer -/
 
@@ -2252,34 +2094,6 @@ lemma S_guess_clear_forces_guess_zero {obs : u64 → u64} {rs : List ℕ}
     rw [htr, hg]
     exact obsFree_guessWire_false_of_guess_zero hpos hdisj 0#64 v hnO hG
 
-/-- A support-free gate at index `0` has no earlier gates and cannot read inputs,
-so its line operation must be a `const`. -/
-lemma gate_op_const_of_zero_no_support {D : ℕ} (c : Gf2Circuit (64 + D) 64)
-    {r : Fin c.size} (hr0 : r.val = 0) (hr : r ∈ G_const c) :
-    ∃ b : Bool, (c.program.lines r).op = Gf2Op.const b := by
-  have hmem := mem_G_const.mp hr
-  have hall : ∀ a : Fin (gf2Sig.Arity (c.program.lines r).op), False := by
-    intro a
-    cases hw : (c.program.lines r).wires a with
-    | input i =>
-      have hi : i ∈ c.program.wireSupport (Wire.gate r) := by
-        rw [program_wireSupport_gate, Finset.mem_biUnion]
-        refine ⟨a, Finset.mem_univ a, ?_⟩
-        rw [hw, Program.wireSupport_input]; exact Finset.mem_singleton_self i
-      by_cases hi64 : i.val < 64
-      · exact hmem.1 ⟨i, hi, hi64⟩
-      · exact hmem.2 ⟨i, hi, by omega⟩
-    | gate j =>
-      have hj : j.val < r.val := program_wire_gate_lt c.program r a j hw
-      omega
-  revert hall
-  generalize (c.program.lines r).op = op
-  intro hall
-  cases op with
-  | const b => exact ⟨b, rfl⟩
-  | xor => exact (hall ⟨0, Nat.zero_lt_two⟩).elim
-  | and => exact (hall ⟨0, Nat.zero_lt_two⟩).elim
-
 /-- A guess-free gate is either a constant with empty support, or `boolBin` of two
 earlier wires, each an observation input or an earlier constant/obs-only gate. -/
 lemma guessFree_gate_cases {D : ℕ} (c : Gf2Circuit (64 + D) 64) (r : Fin c.size)
@@ -2315,31 +2129,72 @@ lemma guessFree_gate_cases {D : ℕ} (c : Gf2Circuit (64 + D) 64) (r : Fin c.siz
       harg v hvlt (by rw [hsupp]; exact Finset.subset_union_left),
       harg v' hv'lt (by rw [hsupp]; exact Finset.subset_union_right)⟩
 
-/-- An earlier constant/obs-only gate in a cone of size at most 1 is a constant,
-an XOR of two observation bits, or an AND of two observation bits. -/
-lemma guessFree_cone_atom {D : ℕ} (c : Gf2Circuit (64 + D) 64) (r s : Fin c.size)
+/--
+A boolean function of the seed is *obs-simple* at gate `r` if it is either:
+- equal on `seed64` to an `ObsAffine` of mask weight ≤ 3 and `chi = false`
+  (requiring an earlier constant gate when `c1 = true`),
+- an AND of an observation bit with some function `Y`, or
+- `(o_i ∧ o_j) ⊕ o_l`.
+-/
+def ObsSimple (obs : u64 → u64) {D : ℕ} (c : Gf2Circuit (64 + D) 64)
+    (r : Fin c.size) (F : u64 → Bool) : Prop :=
+  (∃ f : ObsAffine, f.maskWeight ≤ 3 ∧ f.chi = false ∧
+      (f.c1 = true → ∃ s ∈ G_const c, s < r) ∧
+      ∀ t : Fin 64, F (seed64 t) = f.eval obs t) ∨
+  (∃ (i : Fin 64) (Y : u64 → Bool), ∀ w : u64, F w = ((obs w).getLsbD i.val && Y w)) ∨
+  (∃ i j l : Fin 64, ∀ w : u64,
+      F w = (((obs w).getLsbD i.val && (obs w).getLsbD j.val) ^^ (obs w).getLsbD l.val))
+
+/-- An `ObsSimple` gate can output a high seed bit `w_k` (`k ≥ 4`) only when
+`k = 4` and an earlier constant gate exists. -/
+lemma ObsSimple.output_eq_four {obs : u64 → u64} {D : ℕ}
+    {c : Gf2Circuit (64 + D) 64} {r : Fin c.size} (hobs : DecObsProps obs)
+    {k : Fin 64} (hk : 4 ≤ k.val)
+    (h : ObsSimple obs c r (fun w => w.getLsbD k.val)) :
+    k.val = 4 ∧ ∃ s ∈ G_const c, s < r := by
+  rcases h with ⟨f, hw, hchi, hc1, heval⟩ | ⟨i, Y, hand⟩ | ⟨i, j, l, hax⟩
+  · have hfeq : f = ObsAffine.seedBit k :=
+      ObsAffine.eq_of_eval_eq hobs
+        (by have := ObsAffine.maskWeight_seedBit k; omega)
+        (fun t => (heval t).symm.trans (ObsAffine.eval_seedBit hobs k t).symm)
+    have hk4 : k.val = 4 := by
+      have hchi' : (ObsAffine.seedBit k).chi = false := hfeq ▸ hchi
+      unfold ObsAffine.seedBit at hchi'
+      split_ifs at hchi'
+      · omega
+      · assumption
+    have hfc1 : f.c1 = true := by
+      rw [hfeq]; simp [ObsAffine.seedBit, hk4]
+    exact ⟨hk4, hc1 hfc1⟩
+  · exact (obs_and_ne_highBit hobs i k hk Y (fun w => (hand w).symm)).elim
+  · exact (obs_and_xor_ne_highBit hobs i j l k hk (fun w => (hax w).symm)).elim
+
+/-- An earlier constant/obs-only gate in a cone of size at most 1 is either an
+`ObsAffine` of mask weight ≤ 2 (`const b` or `o_i ⊕ o_j`, with `c1 = true`
+requiring `s ∈ G_const c`) or an AND of two observation bits. -/
+lemma guessFree_cone_atom {obs : u64 → u64} {rs : List ℕ}
+    {c : Gf2Circuit (64 + digitWidth rs) 64} (W : InvWitness obs rs c) (r s : Fin c.size)
     (hs : s ∈ (G_const c ∪ G_obs c).filter (fun t => t < r))
     (hsmall : ((G_const c ∪ G_obs c).filter (fun t => t < r)).card ≤ 1) :
-    (s ∈ G_const c ∧ ∃ b : Bool, ∀ x : Fin (64 + D) → Bool,
-        c.program.trace gf2Interp x (Wire.gate s) = b) ∨
-    (∃ i j : Fin 64, ∀ x : Fin (64 + D) → Bool,
-        c.program.trace gf2Interp x (Wire.gate s) =
-          (x (Fin.castAdd D i) ^^ x (Fin.castAdd D j))) ∨
-    (∃ i j : Fin 64, ∀ x : Fin (64 + D) → Bool,
-        c.program.trace gf2Interp x (Wire.gate s) =
-          (x (Fin.castAdd D i) && x (Fin.castAdd D j))) := by
+    (∃ f : ObsAffine, f.maskWeight ≤ 2 ∧ f.chi = false ∧
+        (f.c1 = true → s ∈ G_const c) ∧
+        ∀ t : Fin 64, W.tr (seed64 t) (.gate s) = f.eval obs t) ∨
+    (∃ i j : Fin 64, ∀ w : u64,
+        W.tr w (.gate s) = ((obs w).getLsbD i.val && (obs w).getLsbD j.val)) := by
   have hsF : s < r := (Finset.mem_filter.mp hs).2
   have hsG : s ∈ G_const c ∪ G_obs c := (Finset.mem_filter.mp hs).1
-  have hng : ¬ wireUsesGuess c (Wire.gate s) := by
+  have hng : ¬ wireUsesGuess c (.gate s) := by
     rcases Finset.mem_union.mp hsG with h | h
     · exact (mem_G_const.mp h).2
     · exact (mem_G_obs.mp h).2
   rcases guessFree_gate_cases c s hng with ⟨hemp, b, hb⟩ | ⟨isXor, u, u', htr, hu, hu'⟩
-  · exact Or.inl ⟨mem_G_const.mpr ⟨fun ho => wireUsesObs_empty_false hemp ho, hng⟩, b, hb⟩
-  · have hnotGate : ∀ w : Wire (64 + D) c.size,
-        ((∃ i : Fin 64, w = Wire.input (Fin.castAdd D i)) ∨
-          ∃ j : Fin c.size, w = Wire.gate j ∧ j < s ∧ j ∈ G_const c ∪ G_obs c) →
-        ∃ i : Fin 64, w = Wire.input (Fin.castAdd D i) := by
+  · exact Or.inl ⟨ObsAffine.const b, by simp [ObsAffine.maskWeight_const], rfl,
+      fun _ => mem_G_const.mpr ⟨fun ho => wireUsesObs_empty_false hemp ho, hng⟩,
+      fun t => by rw [InvWitness.tr, hb, ObsAffine.eval_const]⟩
+  · have hnotGate : ∀ w : Wire (64 + digitWidth rs) c.size,
+        ((∃ i : Fin 64, w = .input (Fin.castAdd _ i)) ∨
+          ∃ j : Fin c.size, w = .gate j ∧ j < s ∧ j ∈ G_const c ∪ G_obs c) →
+        ∃ i : Fin 64, w = .input (Fin.castAdd _ i) := by
       rintro w (h | ⟨j, rfl, hjlt, hjG⟩)
       · exact h
       · have hjF : j ∈ (G_const c ∪ G_obs c).filter (fun t => t < r) :=
@@ -2349,102 +2204,90 @@ lemma guessFree_cone_atom {D : ℕ} (c : Gf2Circuit (64 + D) 64) (r s : Fin c.si
     obtain ⟨i, rfl⟩ := hnotGate u hu
     obtain ⟨j, rfl⟩ := hnotGate u' hu'
     cases isXor
-    · exact Or.inr (Or.inr ⟨i, j, fun x => by simpa [Program.trace_input] using htr x⟩)
-    · exact Or.inr (Or.inl ⟨i, j, fun x => by simpa [Program.trace_input] using htr x⟩)
+    · exact Or.inr ⟨i, j, fun w => by
+        rw [InvWitness.tr, htr, boolBin_false, ← InvWitness.tr, ← InvWitness.tr,
+          W.tr_obs, W.tr_obs]⟩
+    · refine Or.inl ⟨ObsAffine.obsBit i ^^^ ObsAffine.obsBit j,
+        (ObsAffine.maskWeight_xor_le _ _).trans
+          (Nat.add_le_add (ObsAffine.maskWeight_obsBit i) (ObsAffine.maskWeight_obsBit j)),
+        rfl, fun h => Bool.noConfusion h, fun t => by
+        rw [InvWitness.tr, htr, boolBin_true, ← InvWitness.tr, ← InvWitness.tr,
+          W.tr_obs, W.tr_obs, ObsAffine.eval_xor, ObsAffine.eval_obsBit, ObsAffine.eval_obsBit]⟩
 
-/-- The three shapes an obs-only gate can take when at most one earlier gate is
-constant or obs-only: an obs-affine form of length ≤ 3 (needing a constant gate
-when the constant bit is `true`), an AND with an observation bit, or `(o_i ∧ o_j) ⊕ o_l`. -/
-def SmallObsConeShape {D : ℕ} (c : Gf2Circuit (64 + D) 64) (r : Fin c.size) : Prop :=
-  (∃ (L : List (Fin 64)) (b : Bool), L.length ≤ 3 ∧
-      (b = true → ∃ s ∈ G_const c, s < r) ∧
-      ∀ x : Fin (64 + D) → Bool,
-        c.program.trace gf2Interp x (Wire.gate r) =
-          L.foldr (fun i acc => x (Fin.castAdd D i) ^^ acc) b) ∨
-  (∃ (i : Fin 64) (Y : (Fin (64 + D) → Bool) → Bool), ∀ x : Fin (64 + D) → Bool,
-        c.program.trace gf2Interp x (Wire.gate r) = (x (Fin.castAdd D i) && Y x)) ∨
-  (∃ (i j l : Fin 64), ∀ x : Fin (64 + D) → Bool,
-        c.program.trace gf2Interp x (Wire.gate r) =
-          ((x (Fin.castAdd D i) && x (Fin.castAdd D j)) ^^ x (Fin.castAdd D l)))
-
-/-- Helper for `obsGate_small_cone_shapes`: XOR of an observation input and a cone gate. -/
-lemma obsGate_small_cone_xor_input_gate {D : ℕ} (c : Gf2Circuit (64 + D) 64)
-    {r s : Fin c.size} (hsF : s ∈ (G_const c ∪ G_obs c).filter (fun t => t < r))
-    (hsmall : ((G_const c ∪ G_obs c).filter (fun t => t < r)).card ≤ 1) (l : Fin 64)
-    (htr : ∀ x : Fin (64 + D) → Bool,
-      c.program.trace gf2Interp x (.gate r) =
-        (x (Fin.castAdd D l) ^^ c.program.trace gf2Interp x (.gate s))) :
-    SmallObsConeShape c r := by
-  rcases guessFree_cone_atom c r s hsF hsmall with ⟨hsC, b, hb⟩ | ⟨i, j, hx⟩ | ⟨i, j, ha⟩
-  · exact Or.inl ⟨[l], b, (by decide : (1 : ℕ) ≤ 3), fun _ => ⟨s, hsC, (Finset.mem_filter.mp hsF).2⟩,
-      fun x => by rw [htr x, hb, List.foldr_cons, List.foldr_nil]⟩
-  · exact Or.inl ⟨[l, i, j], false, (by decide : (3 : ℕ) ≤ 3), fun h => Bool.noConfusion h,
-      fun x => by
-        rw [htr x, hx, List.foldr_cons, List.foldr_cons, List.foldr_cons, List.foldr_nil,
-          Bool.xor_false]⟩
-  · exact Or.inr (Or.inr ⟨i, j, l, fun x => by rw [htr x, ha, Bool.xor_comm]⟩)
-
-/-- Helper for `obsGate_small_cone_shapes`: AND of two small-cone arguments. -/
-lemma obsGate_small_cone_and {D : ℕ} (c : Gf2Circuit (64 + D) 64) {r : Fin c.size}
-    (hsmall : ((G_const c ∪ G_obs c).filter (fun t => t < r)).card ≤ 1)
-    {v v' : Wire (64 + D) c.size}
-    (hv : (∃ i : Fin 64, v = .input (Fin.castAdd D i)) ∨
-      ∃ s : Fin c.size, v = .gate s ∧ s ∈ (G_const c ∪ G_obs c).filter (fun t => t < r))
-    (hv' : (∃ i : Fin 64, v' = .input (Fin.castAdd D i)) ∨
-      ∃ s : Fin c.size, v' = .gate s ∧ s ∈ (G_const c ∪ G_obs c).filter (fun t => t < r))
-    (htr : ∀ x : Fin (64 + D) → Bool, c.program.trace gf2Interp x (.gate r) =
-      (c.program.trace gf2Interp x v && c.program.trace gf2Interp x v')) :
-    SmallObsConeShape c r := by
-  rcases hv with ⟨i, rfl⟩ | ⟨s, rfl, hsF⟩
-  · exact Or.inr (Or.inl ⟨i, fun x => c.program.trace gf2Interp x v',
-      fun x => by rw [htr x, Program.trace_input]⟩)
-  · rcases hv' with ⟨l, rfl⟩ | ⟨s', rfl, hsF'⟩
-    · exact Or.inr (Or.inl ⟨l, fun x => c.program.trace gf2Interp x (.gate s),
-        fun x => by rw [htr x, Program.trace_input, Bool.and_comm]⟩)
-    · obtain rfl : s = s' := (Finset.card_le_one.mp hsmall) s hsF s' hsF'
-      rcases guessFree_cone_atom c r s hsF hsmall with ⟨hsC, b, hb⟩ | ⟨i, j, hx⟩ | ⟨i, j, ha⟩
-      · exact Or.inl ⟨[], b, (by decide : (0 : ℕ) ≤ 3), fun _ => ⟨s, hsC, (Finset.mem_filter.mp hsF).2⟩,
-          fun x => by rw [htr x, hb, Bool.and_self]; rfl⟩
-      · exact Or.inl ⟨[i, j], false, (by decide : (2 : ℕ) ≤ 3), fun h => Bool.noConfusion h,
-          fun x => by
-            rw [htr x, hx, Bool.and_self, List.foldr_cons, List.foldr_cons, List.foldr_nil,
-              Bool.xor_false]⟩
-      · exact Or.inr (Or.inl ⟨i, fun x => x (Fin.castAdd D j),
-          fun x => by rw [htr x, ha, Bool.and_self]⟩)
-
-/-- An obs-only gate with at most one earlier constant/obs-only gate has `SmallObsConeShape`. -/
-lemma obsGate_small_cone_shapes {D : ℕ} (c : Gf2Circuit (64 + D) 64) (r : Fin c.size)
+/-- Along an inverting witness, an obs-only gate with at most one earlier
+constant/obs-only gate is `ObsSimple`. -/
+lemma obsGate_obsSimple_of_le_one {obs : u64 → u64} {rs : List ℕ}
+    {c : Gf2Circuit (64 + digitWidth rs) 64} (W : InvWitness obs rs c) (r : Fin c.size)
     (hr : r ∈ G_obs c)
     (hsmall : ((G_const c ∪ G_obs c).filter (fun s => s < r)).card ≤ 1) :
-    SmallObsConeShape c r := by
+    ObsSimple obs c r (fun w => W.tr w (.gate r)) := by
   obtain ⟨ho, hng⟩ := mem_G_obs.mp hr
   rcases guessFree_gate_cases c r hng with ⟨hemp, _⟩ | ⟨isXor, v, v', htr, hv, hv'⟩
   · exact (wireUsesObs_empty_false hemp ho).elim
-  · have toCone : ∀ {w : Wire (64 + D) c.size},
-        ((∃ i : Fin 64, w = .input (Fin.castAdd D i)) ∨
+  · have toCone : ∀ {w : Wire (64 + digitWidth rs) c.size},
+        ((∃ i : Fin 64, w = .input (Fin.castAdd _ i)) ∨
           ∃ j : Fin c.size, w = .gate j ∧ j < r ∧ j ∈ G_const c ∪ G_obs c) →
-        (∃ i : Fin 64, w = .input (Fin.castAdd D i)) ∨
+        (∃ i : Fin 64, w = .input (Fin.castAdd _ i)) ∨
           ∃ s : Fin c.size, w = .gate s ∧ s ∈ (G_const c ∪ G_obs c).filter (fun t => t < r) :=
       fun h => h.imp id (fun ⟨j, hw, hlt, hjG⟩ => ⟨j, hw, Finset.mem_filter.mpr ⟨hjG, hlt⟩⟩)
     have hvC := toCone hv
     have hv'C := toCone hv'
     cases isXor with
-    | false => exact obsGate_small_cone_and c hsmall hvC hv'C htr
+    | false =>
+      rcases hvC with ⟨i, rfl⟩ | ⟨s, rfl, hsF⟩
+      · exact Or.inr (Or.inl ⟨i, fun w => W.tr w v', fun w => by
+          dsimp only; rw [InvWitness.tr, htr, boolBin_false, ← InvWitness.tr, W.tr_obs]⟩)
+      · rcases hv'C with ⟨l, rfl⟩ | ⟨s', rfl, hsF'⟩
+        · exact Or.inr (Or.inl ⟨l, fun w => W.tr w (.gate s), fun w => by
+            dsimp only
+            rw [InvWitness.tr, htr, boolBin_false, ← InvWitness.tr, ← InvWitness.tr,
+              W.tr_obs, Bool.and_comm]⟩)
+        · obtain rfl : s = s' := (Finset.card_le_one.mp hsmall) s hsF s' hsF'
+          rcases guessFree_cone_atom W r s hsF hsmall with ⟨f, hfw, hchi, hc1, hf⟩ | ⟨i, j, ha⟩
+          · exact Or.inl ⟨f, by omega, hchi,
+              fun h => ⟨s, hc1 h, (Finset.mem_filter.mp hsF).2⟩,
+              fun t => by
+                dsimp only
+                rw [InvWitness.tr, htr, boolBin_false, ← InvWitness.tr, Bool.and_self, hf]⟩
+          · exact Or.inr (Or.inl ⟨i, fun w => (obs w).getLsbD j.val, fun w => by
+              dsimp only
+              rw [InvWitness.tr, htr, boolBin_false, ← InvWitness.tr, Bool.and_self, ha]⟩)
     | true =>
+      have hXorIG : ∀ (l : Fin 64) {s : Fin c.size}
+          (hsF : s ∈ (G_const c ∪ G_obs c).filter (fun t => t < r)),
+          (∀ w : u64, W.tr w (.gate r) = ((obs w).getLsbD l.val ^^ W.tr w (.gate s))) →
+          ObsSimple obs c r (fun w => W.tr w (.gate r)) := by
+        intro l s hsF hlr
+        rcases guessFree_cone_atom W r s hsF hsmall with ⟨f, hfw, hchi, hc1, hf⟩ | ⟨i, j, ha⟩
+        · refine Or.inl ⟨ObsAffine.obsBit l ^^^ f,
+            by have := ObsAffine.maskWeight_xor_le (ObsAffine.obsBit l) f
+               have := ObsAffine.maskWeight_obsBit l; omega,
+            by rw [ObsAffine.xor_chi, hchi]; rfl,
+            fun h => ⟨s, hc1 (by simpa [ObsAffine.obsBit] using h),
+              (Finset.mem_filter.mp hsF).2⟩,
+            fun t => by dsimp only; rw [hlr, hf, ObsAffine.eval_xor, ObsAffine.eval_obsBit]⟩
+        · exact Or.inr (Or.inr ⟨i, j, l, fun w => by dsimp only; rw [hlr, ha, Bool.xor_comm]⟩)
       rcases hvC with ⟨l, rfl⟩ | ⟨s, rfl, hsF⟩
       · rcases hv'C with ⟨j, rfl⟩ | ⟨s', rfl, hsF'⟩
-        · exact Or.inl ⟨[l, j], false, (by decide : (2 : ℕ) ≤ 3), fun h => Bool.noConfusion h,
-            fun x => by
-              rw [htr x, boolBin_true, Program.trace_input, Program.trace_input,
-                List.foldr_cons, List.foldr_cons, List.foldr_nil, Bool.xor_false]⟩
-        · exact obsGate_small_cone_xor_input_gate c hsF' hsmall l
-            (fun x => by rw [htr x, boolBin_true, Program.trace_input])
+        · refine Or.inl ⟨ObsAffine.obsBit l ^^^ ObsAffine.obsBit j,
+            by have := ObsAffine.maskWeight_xor_le (ObsAffine.obsBit l) (ObsAffine.obsBit j)
+               have := ObsAffine.maskWeight_obsBit l; have := ObsAffine.maskWeight_obsBit j; omega,
+            rfl, fun h => Bool.noConfusion h, fun t => by
+            dsimp only
+            rw [InvWitness.tr, htr, boolBin_true, ← InvWitness.tr, ← InvWitness.tr,
+              W.tr_obs, W.tr_obs, ObsAffine.eval_xor, ObsAffine.eval_obsBit, ObsAffine.eval_obsBit]⟩
+        · exact hXorIG l hsF' fun w => by
+            rw [InvWitness.tr, htr, boolBin_true, ← InvWitness.tr, ← InvWitness.tr, W.tr_obs]
       · rcases hv'C with ⟨l, rfl⟩ | ⟨s', rfl, hsF'⟩
-        · exact obsGate_small_cone_xor_input_gate c hsF hsmall l
-            (fun x => by rw [htr x, boolBin_true, Program.trace_input, Bool.xor_comm])
+        · exact hXorIG l hsF fun w => by
+            rw [InvWitness.tr, htr, boolBin_true, ← InvWitness.tr, ← InvWitness.tr,
+              W.tr_obs, Bool.xor_comm]
         · obtain rfl : s = s' := (Finset.card_le_one.mp hsmall) s hsF s' hsF'
-          exact Or.inl ⟨[], false, (by decide : (0 : ℕ) ≤ 3), fun h => Bool.noConfusion h,
-            fun x => by rw [htr x, boolBin_true, Bool.xor_self]; rfl⟩
+          exact Or.inl ⟨ObsAffine.const false, by simp [ObsAffine.maskWeight_const], rfl,
+            fun h => Bool.noConfusion h, fun t => by
+            dsimp only
+            rw [InvWitness.tr, htr, boolBin_true, ← InvWitness.tr, Bool.xor_self,
+              ObsAffine.eval_const]⟩
 
 /-- If fewer than 3 gates are constant/obs-only, any obs-only gate has at most 1 earlier one. -/
 lemma obsCone_card_le_one_of_lt_three {D : ℕ} (c : Gf2Circuit (64 + D) 64) {r : Fin c.size}
@@ -2461,31 +2304,6 @@ lemma obsCone_card_le_one_of_lt_three {D : ℕ} (c : Gf2Circuit (64 + D) 64) {r 
   have hunion := Finset.card_union_le (G_const c) (G_obs c)
   have hpos := Finset.card_pos.mpr ⟨r, hrmem⟩
   omega
-
-/-- Along an inverting witness, every argument of a guess-free line whose gate
-arguments are the bit-4 output gate or `const` lines evaluates to `o_i`, `w_4`, or a constant. -/
-lemma w4ConstGate_arg_atoms {obs : u64 → u64} {rs : List ℕ}
-    {c : Gf2Circuit (64 + digitWidth rs) 64} (W : InvWitness obs rs c)
-    (r : Fin c.size) (hr : ¬ wireUsesGuess c (Wire.gate r))
-    (hargs : ∀ a (j : Fin c.size), (c.program.lines r).wires a = Wire.gate j →
-      c.outputs 4 = Wire.gate j ∨ ∃ b, (c.program.lines j).op = Gf2Op.const b)
-    (a : Fin (gf2Sig.Arity (c.program.lines r).op)) :
-    (∃ i : Fin 64, ∀ w : u64, W.tr w ((c.program.lines r).wires a) = (obs w).getLsbD i.val) ∨
-    (∀ w : u64, W.tr w ((c.program.lines r).wires a) = w.getLsbD 4) ∨
-    ∃ b : Bool, ∀ w : u64, W.tr w ((c.program.lines r).wires a) = b := by
-  rcases wire_cases ((c.program.lines r).wires a) with ⟨i, hi⟩ | ⟨j, hj⟩ | ⟨k, hk⟩
-  · exact Or.inl ⟨i, fun w => by rw [hi]; exact W.tr_obs w i⟩
-  · exfalso
-    refine hr ⟨Fin.natAdd 64 j, ?_, by simp⟩
-    rw [program_wireSupport_gate, Finset.mem_biUnion]
-    exact ⟨a, Finset.mem_univ a, by rw [hj, Program.wireSupport_input]; exact Finset.mem_singleton_self _⟩
-  · rcases hargs a k hk with h4 | ⟨b, hb⟩
-    · exact Or.inr (Or.inl fun w => by rw [hk]; exact W.tr_gate_of_output h4 w)
-    · refine Or.inr (Or.inr ⟨b, fun w => ?_⟩)
-      rw [hk, InvWitness.tr, program_trace_gate]
-      have key : ∀ (op : Gf2Op) (args : Fin (gf2Sig.Arity op) → Bool),
-          op = Gf2Op.const b → gf2Interp op args = b := by rintro _ _ rfl; rfl
-      exact key _ _ hb
 
 /-- A mixed gate of index 0 can only read inputs, so it is `boolBin` of one
 observation bit and one guess bit. -/
@@ -2594,7 +2412,9 @@ lemma gate1_extra_wire {obs : u64 → u64} {rs : List ℕ}
     cases isXor
     · exact obs_and_ne_highBit hobs i b hb (fun w => w.getLsbD a.val)
         (fun w => by rw [Bool.and_comm]; exact (hv w).symm)
-    · exact obs_xor_ne_bits hobs i b a (Or.inl hb) (fun w => bool_xor_eq_right (hv w))
+    · exact ObsAffine.eval_obsBit_ne_xor_seedBits hobs i b a (Or.inl hb) fun r => by
+        rw [hv (seed64 r), boolBin_true]
+        cases (obs (seed64 r)).getLsbD i.val <;> cases (seed64 r).getLsbD a.val <;> rfl
   · have hv : ∀ w, w.getLsbD b.val = boolBin isXor (w.getLsbD a.val) (W.digit w j) :=
       fun w => by simpa [W.tr_gate_of_output hoa, W.tr_guess] using hval w
     cases isXor
@@ -2602,7 +2422,8 @@ lemma gate1_extra_wire {obs : u64 → u64} {rs : List ℕ}
     · by_cases hj : j ∈ J
       · obtain ⟨m, _, hmb, hmw⟩ := hJ j hj
         exact (highBit_ne_xor_other_bits hab hmb (fun w => by simpa [hmw w] using hv w)).elim
-      · exact ⟨j, hj, Or.inr fun w => bool_xor_eq_right (hv w)⟩
+      · exact ⟨j, hj, Or.inr fun w => by
+          rw [hv w, boolBin_true]; cases w.getLsbD a.val <;> cases W.digit w j <;> rfl⟩
   · obtain ⟨hj, hU⟩ := gate0_extra_wire hobs hb hJ isXor i j
       (fun w => by simpa [W.tr_obs, W.tr_guess] using hval w)
     exact ⟨j, hj, Or.inl ⟨i, hU⟩⟩
@@ -2658,10 +2479,13 @@ lemma gate1_covered_impossible {obs : u64 → u64} {rs : List ℕ}
         simp only [hg0, W.tr_obs, boolBin_true, boolBin_false, hm₀, hlow a ha, hlow m₀ hm₀4, hi,
           Bool.and_false, Bool.false_xor] at hw
         exact Bool.noConfusion hw
-      · exact obs_pair_xor_ne_highBits hobs i₀ i a m₀ ha hm₀4 (Ne.symm hm₀a) (fun w => by
-          have hw := hval w
-          simp only [hg0, W.tr_obs, boolBin_true, hm₀] at hw
-          exact bool_xor_swap_mid hw)
+      · exact ObsAffine.eval_xor_obsBits_ne_xor_highSeedBits hobs i₀ i a m₀ ha hm₀4 (Ne.symm hm₀a)
+          fun w => by
+            have hw := hval w
+            simp only [hg0, W.tr_obs, boolBin_true, hm₀] at hw
+            rw [hw]
+            cases (obs w).getLsbD i₀.val <;> cases (obs w).getLsbD i.val <;>
+              cases w.getLsbD m₀.val <;> rfl
     · obtain ⟨m', hm'4, hm'a, hm'⟩ := hU j
       cases isXor₀
       · have hw := hval (BitVec.twoPow 64 a.val)
@@ -2675,8 +2499,10 @@ lemma gate1_covered_impossible {obs : u64 → u64} {rs : List ℕ}
           hi₀, Bool.xor_false] at hw
         exact Bool.noConfusion hw
     · obtain ⟨m', _, _, hm'⟩ := hU j
-      exact obs_xor_ne_bits hobs i a m' (Or.inl ha) (fun w =>
-        bool_xor_eq_left (by simpa [boolBin_true, W.tr_obs, W.tr_guess, hm' w] using hval w))
+      exact ObsAffine.eval_obsBit_ne_xor_seedBits hobs i a m' (Or.inl ha) fun r => by
+        have hw := hval (seed64 r)
+        simp only [boolBin_true, W.tr_obs, W.tr_guess, hm'] at hw
+        rw [hw, Bool.xor_assoc, Bool.xor_self, Bool.xor_false]
 
 /--
 The earliest mixed gate combines one obs-only wire with one guess-only wire.
@@ -2765,49 +2591,12 @@ lemma obsInput_output_lt_four {obs : u64 → u64} {rs : List ℕ}
   by_contra hlt4
   have h4 : 4 ≤ k.val := Nat.le_of_not_lt hlt4
   let W := hinv.witness
-  have hi_eq : i = Fin.castAdd (digitWidth rs) ⟨i.val, hi⟩ := Fin.ext rfl
-  exact obs_ne_highBit hobs ⟨i.val, hi⟩ k h4 (fun w => by
-    have hbit := W.tr_output w k
-    rw [hk, hi_eq, W.tr_obs w ⟨i.val, hi⟩] at hbit
-    exact hbit)
-
-/--
-An obs-only gate with at most one earlier constant/obs-only gate can output a
-high bit (`k ≥ 4`) only when `k = 4` and an earlier constant gate exists.
--/
-lemma obsGate_cone_output_four {obs : u64 → u64} {rs : List ℕ}
-    {c : Gf2Circuit (64 + digitWidth rs) 64} (hobs : DecObsProps obs)
-    (hinv : CircuitInverts obs rs c) {k : Fin 64} (hk : 4 ≤ k.val) {r : Fin c.size}
-    (hout : c.outputs k = .gate r) (hr : r ∈ G_obs c)
-    (hsmall : ((G_const c ∪ G_obs c).filter (fun s => s < r)).card ≤ 1) :
-    k.val = 4 ∧ ∃ s ∈ G_const c, s < r := by
-  let W := hinv.witness
-  have hH : ∀ w : u64, W.tr w (.gate r) = w.getLsbD k.val := W.tr_gate_of_output hout
-  have hIN := fun w i => inputWires_obs_bit rs (obs w) (W.guess w) i
-  rcases obsGate_small_cone_shapes c r hr hsmall with
-      ⟨L, b, hL, hb, hf⟩ | ⟨i, Y, hf⟩ | ⟨i, j, l, hf⟩
-  · obtain ⟨hk4, hbt⟩ := obs_affine_ne_bit hobs L (by omega) b k hk (fun w => by
-      rw [← hH w, InvWitness.tr, hf]; simp only [InvWitness.env, hIN])
-    exact ⟨hk4, hb hbt⟩
-  · exact absurd (fun w => by rw [← hH w, InvWitness.tr, hf, InvWitness.env, hIN])
-      (obs_and_ne_highBit hobs i k hk (fun w => Y (W.env w)))
-  · exact (obs_and_xor_ne_highBit hobs i j l k hk (fun w => by
-      rw [← hH w, InvWitness.tr, hf]; simp only [InvWitness.env, hIN])).elim
-
-/-- A guess-free gate whose gate arguments are the bit-4 output gate or `const`
-lines cannot output a bit `k ≥ 5`. -/
-lemma obsGate_after_w4_not_high {obs : u64 → u64} {rs : List ℕ}
-    {c : Gf2Circuit (64 + digitWidth rs) 64} (hobs : DecObsProps obs)
-    (hinv : CircuitInverts obs rs c) {k : Fin 64} (hk : 5 ≤ k.val) {r : Fin c.size}
-    (hout : c.outputs k = Wire.gate r) (hr : ¬ wireUsesGuess c (Wire.gate r))
-    (hargs : ∀ a (j : Fin c.size), (c.program.lines r).wires a = Wire.gate j →
-      c.outputs 4 = Wire.gate j ∨ ∃ b, (c.program.lines j).op = Gf2Op.const b) :
-    False := by
-  let W := hinv.witness
-  exact gf2Gate_atoms_ne_highBit hobs k hk (c.program.lines r).op
-    (fun a w => W.tr w ((c.program.lines r).wires a))
-    (fun a => w4ConstGate_arg_atoms W r hr hargs a)
-    (fun w => (program_trace_gate c.program (W.env w) r).symm.trans (W.tr_gate_of_output hout w))
+  let i64 : Fin 64 := ⟨i.val, hi⟩
+  have hi_eq : i = Fin.castAdd (digitWidth rs) i64 := Fin.ext rfl
+  exact ObsAffine.eval_obsBit_ne_seedBit hobs i64 k h4 fun r => by
+    have hbit := W.tr_output (seed64 r) k
+    rw [hk, hi_eq, W.tr_obs] at hbit
+    exact hbit
 
 /-- A size-≤3 inverting circuit has at most one obs-only output at bit `≥ 4`. -/
 lemma obsGates_three_high_card_le_one {obs : u64 → u64} {rs : List ℕ}
@@ -2815,6 +2604,7 @@ lemma obsGates_three_high_card_le_one {obs : u64 → u64} {rs : List ℕ}
     (hsize : c.size ≤ 3) (hinv : CircuitInverts obs rs c)
     (hinj : Function.Injective c.outputs) :
     ((S_obs c).filter (fun k => 4 ≤ k.val)).card ≤ 1 := by
+  let W := hinv.witness
   set T := (S_obs c).filter (fun k => 4 ≤ k.val)
   have hTgate := high_obs_output_is_gate c (fun _ _ hk hi => obsInput_output_lt_four hobs hinv hk hi)
   have key : ∀ {ka kb : Fin 64} {ra rb : Fin c.size}, ka ∈ T → kb ∈ T → ka ≠ kb →
@@ -2829,27 +2619,99 @@ lemma obsGates_three_high_card_le_one {obs : u64 → u64} {rs : List ℕ}
       have h1 : s.val < ra.val := (Finset.mem_filter.mp hs).2
       have h2 : s'.val < ra.val := (Finset.mem_filter.mp hs').2
       exact Fin.ext (by omega)
+    have hsimpA : ObsSimple obs c ra (fun w => w.getLsbD ka.val) := by
+      simpa only [W.tr_gate_of_output houta] using obsGate_obsSimple_of_le_one W ra hra hsmall
     obtain ⟨hka4, κ, hκ, hκlt⟩ :=
-      obsGate_cone_output_four hobs hinv (Finset.mem_filter.mp hka).2 houta hra hsmall
+      ObsSimple.output_eq_four hobs (Finset.mem_filter.mp hka).2 hsimpA
     have hκlt' : κ.val < ra.val := hκlt
     have hκ0 : κ.val = 0 := by omega
     have hra1 : ra.val = 1 := by omega
     have hrb2 : rb.val = 2 := by omega
-    have hkb5 : 5 ≤ kb.val := by
-      have h4 : 4 ≤ kb.val := (Finset.mem_filter.mp hkb).2
-      by_contra hcon; exact hkab (Fin.ext (by omega))
-    have hκconst := gate_op_const_of_zero_no_support c hκ0 hκ
-    have hargs : ∀ a (j : Fin c.size), (c.program.lines rb).wires a = .gate j →
-        c.outputs 4 = .gate j ∨ ∃ b, (c.program.lines j).op = Gf2Op.const b := by
-      intro a j hj
-      have hjlt : j.val < rb.val := program_wire_gate_lt c.program rb a j hj
-      by_cases hj1 : j.val = 1
-      · left
-        have hjra : j = ra := Fin.ext (by omega)
-        have hka' : ka = 4 := Fin.ext (by rw [hka4]; rfl)
-        rw [← hka', houta, hjra]
-      · right; rw [show j = κ from Fin.ext (by omega)]; exact hκconst
-    exact obsGate_after_w4_not_high hobs hinv hkb5 houtb (mem_G_obs.mp hrb).2 hargs
+    have hκempty : c.program.wireSupport (.gate κ) = ∅ := by
+      ext t
+      simp only [Finset.notMem_empty, iff_false]
+      intro ht
+      by_cases hlt64 : t.val < 64
+      · exact (mem_G_const.mp hκ).1 ⟨t, ht, hlt64⟩
+      · exact (mem_G_const.mp hκ).2 ⟨t, ht, by omega⟩
+    let b₀ : Bool := W.tr 0#64 (.gate κ)
+    have hκval : ∀ w : u64, W.tr w (.gate κ) = b₀ := fun w =>
+      trace_const_of_empty_support c (.gate κ) hκempty (W.env w) (W.env 0#64)
+    have hraval : ∀ t : Fin 64, W.tr (seed64 t) (.gate ra) = (ObsAffine.seedBit 4).eval obs t := by
+      intro t
+      rw [W.tr_gate_of_output houta, hka4, ObsAffine.eval_seedBit hobs 4 t]
+      rfl
+    have hsimpB : ObsSimple obs c rb (fun w => w.getLsbD kb.val) := by
+      rcases guessFree_gate_cases c rb (mem_G_obs.mp hrb).2 with
+          ⟨hemp, _⟩ | ⟨isXor, v, v', htr, hv, hv'⟩
+      · exact (wireUsesObs_empty_false hemp (mem_G_obs.mp hrb).1).elim
+      · have hwire : ∀ u : Wire (64 + digitWidth rs) c.size,
+            ((∃ i : Fin 64, u = .input (Fin.castAdd _ i)) ∨
+              ∃ j : Fin c.size, u = .gate j ∧ j < rb ∧ j ∈ G_const c ∪ G_obs c) →
+            (∃ i : Fin 64, u = .input (Fin.castAdd _ i)) ∨ u = .gate κ ∨ u = .gate ra := by
+          rintro u (h | ⟨j, rfl, hjlt, _⟩)
+          · exact Or.inl h
+          · have hjlt' : j.val < rb.val := hjlt
+            by_cases hj0 : j.val = 0
+            · exact Or.inr (Or.inl (congrArg Wire.gate (Fin.ext (by omega))))
+            · exact Or.inr (Or.inr (congrArg Wire.gate (Fin.ext (by omega))))
+        have haff : ∀ u : Wire (64 + digitWidth rs) c.size,
+            ((∃ i : Fin 64, u = .input (Fin.castAdd _ i)) ∨ u = .gate κ ∨ u = .gate ra) →
+            ∃ f : ObsAffine, f.maskWeight ≤ 1 ∧ f.chi = false ∧
+              ∀ t : Fin 64, W.tr (seed64 t) u = f.eval obs t := by
+          rintro u (⟨i, rfl⟩ | rfl | rfl)
+          · exact ⟨ObsAffine.obsBit i, ObsAffine.maskWeight_obsBit i, rfl,
+              fun t => by rw [W.tr_obs, ObsAffine.eval_obsBit]⟩
+          · exact ⟨ObsAffine.const b₀, by simp [ObsAffine.maskWeight_const], rfl,
+              fun t => by rw [hκval, ObsAffine.eval_const]⟩
+          · exact ⟨ObsAffine.seedBit 4, ObsAffine.maskWeight_seedBit 4, rfl, hraval⟩
+        have hvW := hwire v hv
+        have hv'W := hwire v' hv'
+        have htrB : ∀ w : u64, w.getLsbD kb.val = boolBin isXor (W.tr w v) (W.tr w v') :=
+          fun w => (W.tr_gate_of_output houtb w).symm.trans (htr (W.env w))
+        cases isXor with
+        | true =>
+          obtain ⟨f, hfw, hfχ, hf⟩ := haff v hvW
+          obtain ⟨g, hgw, hgχ, hg⟩ := haff v' hv'W
+          exact Or.inl ⟨f ^^^ g,
+            by have := ObsAffine.maskWeight_xor_le f g; omega,
+            by rw [ObsAffine.xor_chi, hfχ, hgχ]; rfl,
+            fun _ => ⟨κ, hκ, lt_trans hκlt hlt⟩,
+            fun t => by dsimp only; rw [htrB, boolBin_true, hf, hg, ObsAffine.eval_xor]⟩
+        | false =>
+          have hconst_and_w4 :
+              (∀ t : Fin 64, (seed64 t).getLsbD kb.val = (b₀ && (ObsAffine.seedBit 4).eval obs t)) →
+              ObsSimple obs c rb (fun w => w.getLsbD kb.val) := fun hbw =>
+            Or.inl ⟨if b₀ then ObsAffine.seedBit 4 else ObsAffine.const false,
+              by cases b₀
+                 · simp [ObsAffine.maskWeight_const]
+                 · exact (ObsAffine.maskWeight_seedBit 4).trans (by decide),
+              by cases b₀ <;> rfl,
+              fun _ => ⟨κ, hκ, lt_trans hκlt hlt⟩,
+              fun t => by
+                dsimp only; rw [hbw]
+                cases b₀ <;> simp [ObsAffine.eval_const]⟩
+          rcases hvW with ⟨i, rfl⟩ | rfl | rfl
+          · exact Or.inr (Or.inl ⟨i, fun w => W.tr w v', fun w => by
+              dsimp only; rw [htrB, boolBin_false, W.tr_obs]⟩)
+          · rcases hv'W with ⟨i, rfl⟩ | rfl | rfl
+            · exact Or.inr (Or.inl ⟨i, fun w => W.tr w (.gate κ), fun w => by
+                dsimp only; rw [htrB, boolBin_false, W.tr_obs, Bool.and_comm]⟩)
+            · exact Or.inl ⟨ObsAffine.const (b₀ && b₀), by simp [ObsAffine.maskWeight_const], rfl,
+                fun _ => ⟨κ, hκ, lt_trans hκlt hlt⟩,
+                fun t => by dsimp only; rw [htrB, boolBin_false, hκval, ObsAffine.eval_const]⟩
+            · exact hconst_and_w4 fun t => by rw [htrB, boolBin_false, hκval, hraval]
+          · rcases hv'W with ⟨i, rfl⟩ | rfl | rfl
+            · exact Or.inr (Or.inl ⟨i, fun w => W.tr w (.gate ra), fun w => by
+                dsimp only; rw [htrB, boolBin_false, W.tr_obs, Bool.and_comm]⟩)
+            · exact hconst_and_w4 fun t => by
+                rw [htrB, boolBin_false, hκval, hraval, Bool.and_comm]
+            · exact Or.inl ⟨ObsAffine.seedBit 4,
+                (ObsAffine.maskWeight_seedBit 4).trans (by decide), rfl,
+                fun _ => ⟨κ, hκ, lt_trans hκlt hlt⟩,
+                fun t => by dsimp only; rw [htrB, boolBin_false, hraval, Bool.and_self]⟩
+    have hkb4 := (ObsSimple.output_eq_four hobs (Finset.mem_filter.mp hkb).2 hsimpB).1
+    exact hkab (Fin.ext (by omega))
   rw [Finset.card_le_one]
   intro k₁ hk₁ k₂ hk₂
   by_contra hne12
@@ -2901,8 +2763,10 @@ lemma obsOnly_gate_bounds {obs : u64 → u64} {rs : List ℕ}
       intro k hk
       obtain ⟨r, hr, hout⟩ := hTgate k hk
       have hsmall := obsCone_card_le_one_of_lt_three c hr (by omega)
-      obtain ⟨hk4', s, hs, _⟩ :=
-        obsGate_cone_output_four hobs hinv (Finset.mem_filter.mp hk).2 hout hr hsmall
+      have hsimp : ObsSimple obs c r (fun w => w.getLsbD k.val) := by
+        simpa only [hinv.witness.tr_gate_of_output hout] using
+          obsGate_obsSimple_of_le_one hinv.witness r hr hsmall
+      obtain ⟨hk4', s, hs, _⟩ := ObsSimple.output_eq_four hobs (Finset.mem_filter.mp hk).2 hsimp
       exact ⟨hk4', Finset.card_pos.mpr ⟨s, hs⟩⟩
     by_cases hTne : T.Nonempty
     · obtain ⟨k₀, hk₀⟩ := hTne
@@ -2996,7 +2860,7 @@ lemma card58_regimeA_impossible {obs : u64 → u64} {rs : List ℕ}
 /--
 If `|S_obs| < 4` in the card-58 mixed regime, then `|G_mix| = 3` and the earliest
 mixed gate is gate 0. That gate combines a covered guess bit with an observation
-input, which `highBit_ne_bit_and` and `obs_xor_ne_bits` rule out. B0_16 is not
+input, which `highBit_ne_bit_and` and `ObsAffine` rule out. B0_16 is not
 available here, because a bit `m < 4` may sit in `S_guess`.
 -/
 lemma card58_lowObs_impossible {obs : u64 → u64} {rs : List ℕ}
@@ -3050,8 +2914,8 @@ lemma card58_lowObs_impossible {obs : u64 → u64} {rs : List ℕ}
       have hcard := Finset.card_le_card hsub
       rw [Finset.card_insert_of_notMem haM, Finset.card_insert_of_notMem hmO, h4] at hcard
       omega
-    exact obs_xor_ne_bits hobs i a m hpos (fun w =>
-      bool_xor_eq_right (by simpa [boolBin_true, Bool.xor_comm] using hmain w))
+    exact ObsAffine.eval_obsBit_ne_xor_seedBits hobs i a m hpos fun r => by
+      rw [hmain (seed64 r), boolBin_true, Bool.xor_assoc, Bool.xor_self, Bool.xor_false]
 
 /--
 When `S_obs = {0,1,2,3}` and the earliest mixed gate `r₀` is output `a`, split
@@ -3132,10 +2996,10 @@ lemma card58_earliestMixedOutput_impossible {obs : u64 → u64} {rs : List ℕ}
         have hw := hmain w
         rw [boolBin_true, InvWitness.tr, htr', InvWitness.env,
           inputWires_obs_bit, inputWires_obs_bit] at hw
-        exact bool_xor_eq_left hw
+        rw [hw, Bool.xor_assoc, Bool.xor_self, Bool.xor_false]
       cases isXor'
       · exact obs_and_ne_xor_highBits hobs p q a m ham ha4 hm4 hmain'
-      · exact obs_pair_xor_ne_highBits hobs p q a m ha4 hm4 ham hmain'
+      · exact ObsAffine.eval_xor_obsBits_ne_xor_highSeedBits hobs p q a m ha4 hm4 ham hmain'
 
 /--
 Subregime B2 (`G_mix = univ`, `c.size > 1`, gate 1 is output `a`): every guess
@@ -3250,7 +3114,7 @@ lemma mixed_regime_card58_impossible {obs : u64 → u64} {rs : List ℕ}
 All-three-mixed-gates regime (`|S_mix| = 3`, `c.size ≤ 3`, `S_obs = {0,1,2,3}`,
 `rs.prod ≤ 2 ^ (|S_guess| + 1)`): gates 0 and 1 each require an extra guess
 wire outside `J = guessInIndices c`. If `digitWidth rs ≤ |J| + 1` those two
-wires coincide and contradict `obs_extra_wire_pair_impossible`; otherwise
+wires coincide and contradict `ObsAffine` linear independence; otherwise
 all-ones forcing clears the gate-0 extra wire on a high-ones witness.
 -/
 lemma mixed_allThree_impossible {obs : u64 → u64} {rs : List ℕ}
@@ -3300,7 +3164,17 @@ lemma mixed_allThree_impossible {obs : u64 → u64} {rs : List ℕ}
       hD | hF
   · have heq := eq_of_two_notMem_of_card_le hα₀ hα₁ (by omega)
     subst heq
-    exact obs_extra_wire_pair_impossible hobs ha hb hab (fun w => W.digit w α₀) h0 h1
+    rcases h1 with ⟨i₁, h1'⟩ | h1'
+    · exact ObsAffine.eval_xor_obsBits_ne_xor_highSeedBits hobs i₀ i₁ a b ha hb hab fun w => by
+        have hw := (h0 w).symm.trans (h1' w)
+        revert hw
+        cases (obs w).getLsbD i₀.val <;> cases (obs w).getLsbD i₁.val <;>
+          cases w.getLsbD a.val <;> cases w.getLsbD b.val <;> decide
+    · exact ObsAffine.eval_obsBit_ne_seedBit hobs i₀ b hb fun r => by
+        have hw := (h0 (seed64 r)).symm.trans (h1' (seed64 r))
+        revert hw
+        cases (obs (seed64 r)).getLsbD i₀.val <;> cases (seed64 r).getLsbD a.val <;>
+          cases (seed64 r).getLsbD b.val <;> decide
   · obtain ⟨w, hhigh, hi₀⟩ := obs_exists_highOnes_clear hobs i₀
     have hJtrue : ∀ j ∈ guessInIndices c, W.digit w j = true := fun j hj => by
       obtain ⟨m, hm4, _, _, hmw⟩ := hJw j hj
