@@ -60,32 +60,6 @@ lemma gf2Dot_obsMask (L : List (Fin 64)) (b : Bool) (v : u64) :
 lemma obsMask_weight_le (L : List (Fin 64)) :
     (Finset.univ.filter (fun t : Fin 64 => (obsMask L).getLsbD t.val = true)).card ≤
       L.length := sorry
-inductive Gate1Arg (D : ℕ) where
-  | gate0
-  | obs (i : Fin 64)
-  | guess (j : Fin D)
-
-def Gate1Arg.eval {D : ℕ} (g0 : u64 → Bool) (obs : u64 → u64) (U : u64 → Fin D → Bool)
-    (w : u64) : Gate1Arg D → Bool
-  := sorry
-def Gate1Arg.mayUseObs {D : ℕ} : Gate1Arg D → Prop
-  := sorry
-def Gate1Arg.mayUseGuess {D : ℕ} : Gate1Arg D → Prop
-  := sorry
-structure Gate1Pair (D : ℕ) where
-  arg0 : Gate1Arg D
-  arg1 : Gate1Arg D
-  obsUse : arg0.mayUseObs ∨ arg1.mayUseObs
-  guessUse : arg0.mayUseGuess ∨ arg1.mayUseGuess
-
-lemma Gate1Pair.cases_symm {D : ℕ} (P : Gate1Pair D) {motive : Prop}
-    (gg : P.arg0 = .gate0 → P.arg1 = .gate0 → motive)
-    (go : ∀ i, (P.arg0 = .gate0 ∧ P.arg1 = .obs i) ∨
-               (P.arg0 = .obs i ∧ P.arg1 = .gate0) → motive)
-    (gj : ∀ j, (P.arg0 = .gate0 ∧ P.arg1 = .guess j) ∨
-               (P.arg0 = .guess j ∧ P.arg1 = .gate0) → motive)
-    (oj : ∀ i j, (P.arg0 = .obs i ∧ P.arg1 = .guess j) ∨
-                 (P.arg0 = .guess j ∧ P.arg1 = .obs i) → motive) : motive := sorry
 lemma two_pow_factor_of_mul_eq {r P M : ℕ} (h : r * P = 2 ^ M) :
     ∃ a b : ℕ, r = 2 ^ a ∧ P = 2 ^ b ∧ a + b = M := sorry
 lemma digitWidth_of_prod_eq_two_pow (rs : List ℕ) (M : ℕ) (h : rs.prod = 2 ^ M) :
@@ -401,39 +375,12 @@ lemma gate0_extra_wire {obs : u64 → u64} {D : ℕ} (hobs : DecObsProps obs)
     (isXor : Bool) (i : Fin 64) (j : Fin D)
     (hval : ∀ w : u64, w.getLsbD a.val = boolBin isXor ((obs w).getLsbD i.val) (U w j)) :
     j ∉ J ∧ ∀ w : u64, U w j = (w.getLsbD a.val ^^ (obs w).getLsbD i.val) := sorry
-lemma gate1_extra_wire {obs : u64 → u64} {D : ℕ} (hobs : DecObsProps obs)
-    {J : Finset (Fin D)} {U : u64 → Fin D → Bool} {a b : Fin 64}
-    (hb : 4 ≤ b.val) (hab : a ≠ b)
-    (hJ : ∀ j ∈ J, ∃ m : Fin 64, 4 ≤ m.val ∧ m ≠ b ∧ ∀ w : u64, U w j = w.getLsbD m.val)
-    (isXor : Bool) (P : Gate1Pair D)
-    (hval : ∀ w : u64, w.getLsbD b.val =
-      boolBin isXor (P.arg0.eval (fun w => w.getLsbD a.val) obs U w)
-        (P.arg1.eval (fun w => w.getLsbD a.val) obs U w)) :
-    ∃ α₁ : Fin D, α₁ ∉ J ∧
-      ((∃ i₁ : Fin 64, ∀ w : u64, U w α₁ = (w.getLsbD b.val ^^ (obs w).getLsbD i₁.val)) ∨
-       (∀ w : u64, U w α₁ = (w.getLsbD b.val ^^ w.getLsbD a.val))) := sorry
 lemma obs_extra_wire_pair_impossible {obs : u64 → u64} (hobs : DecObsProps obs)
     {a b i₀ : Fin 64} (ha : 4 ≤ a.val) (hb : 4 ≤ b.val) (hab : a ≠ b)
     (u : u64 → Bool)
     (h0 : ∀ w : u64, u w = (w.getLsbD a.val ^^ (obs w).getLsbD i₀.val))
     (h1 : (∃ i₁ : Fin 64, ∀ w : u64, u w = (w.getLsbD b.val ^^ (obs w).getLsbD i₁.val)) ∨
           (∀ w : u64, u w = (w.getLsbD b.val ^^ w.getLsbD a.val))) : False := sorry
-lemma gate1_covered_and_impossible {obs : u64 → u64} {D : ℕ} (hobs : DecObsProps obs)
-    {U : u64 → Fin D → Bool} {a : Fin 64} (ha : 4 ≤ a.val)
-    (hU : ∀ j : Fin D, ∃ m : Fin 64, 4 ≤ m.val ∧ m ≠ a ∧ ∀ w : u64, U w j = w.getLsbD m.val)
-    (isXor₀ : Bool) (i₀ : Fin 64) (j₀ : Fin D) (d d' : Gate1Arg D)
-    (hval : ∀ w : u64, w.getLsbD a.val =
-      (d.eval (fun w => boolBin isXor₀ ((obs w).getLsbD i₀.val) (U w j₀)) obs U w &&
-       d'.eval (fun w => boolBin isXor₀ ((obs w).getLsbD i₀.val) (U w j₀)) obs U w)) :
-    False := sorry
-lemma gate1_covered_xor_impossible {obs : u64 → u64} {D : ℕ} (hobs : DecObsProps obs)
-    {U : u64 → Fin D → Bool} {a : Fin 64} (ha : 4 ≤ a.val)
-    (hU : ∀ j : Fin D, ∃ m : Fin 64, 4 ≤ m.val ∧ m ≠ a ∧ ∀ w : u64, U w j = w.getLsbD m.val)
-    (isXor₀ : Bool) (i₀ : Fin 64) (j₀ : Fin D) (P : Gate1Pair D)
-    (hval : ∀ w : u64, w.getLsbD a.val =
-      (P.arg0.eval (fun w => boolBin isXor₀ ((obs w).getLsbD i₀.val) (U w j₀)) obs U w ^^
-       P.arg1.eval (fun w => boolBin isXor₀ ((obs w).getLsbD i₀.val) (U w j₀)) obs U w)) :
-    False := sorry
 abbrev wireUsesObs {D : ℕ} (c : Gf2Circuit (64 + D) 64)
     (v : Wire (64 + D) c.size) : Prop :=
   ∃ i ∈ c.program.wireSupport v, i.val < 64
@@ -504,9 +451,10 @@ lemma inputWires_guess_bit (rs : List ℕ) (o : u64) (g : Fin rs.prod)
 lemma inputWires_guess_indep_obs (rs : List ℕ) (o o' : u64) (g : Fin rs.prod)
     (i : Fin (64 + digitWidth rs)) (hi : 64 ≤ i.val) :
     inputWires rs o g i = inputWires rs o' g i := sorry
-lemma inputIndex_obs_or_guess {D : ℕ} (ι : Fin (64 + D)) :
-    (∃ i : Fin 64, ι = Fin.castAdd D i) ∨
-      ∃ j : Fin D, ι = Fin.natAdd 64 j := sorry
+lemma wire_cases {D s : ℕ} (v : Wire (64 + D) s) :
+    (∃ i : Fin 64, v = .input (Fin.castAdd D i)) ∨
+    (∃ j : Fin D, v = .input (Fin.natAdd 64 j)) ∨
+    (∃ k : Fin s, v = .gate k) := sorry
 lemma trace_indep_obs (rs : List ℕ) (c : Gf2Circuit (64 + digitWidth rs) 64)
     (v : Wire (64 + digitWidth rs) c.size) (hnobs : ¬ wireUsesObs c v)
     (o o' : u64) (g : Fin rs.prod) :
@@ -520,6 +468,8 @@ lemma wireUsesObs_input {D : ℕ} (c : Gf2Circuit (64 + D) 64) (idx : Fin (64 + 
     wireUsesObs c (Wire.input idx) ↔ idx.val < 64 := sorry
 lemma wireUsesGuess_input {D : ℕ} (c : Gf2Circuit (64 + D) 64) (idx : Fin (64 + D)) :
     wireUsesGuess c (Wire.input idx) ↔ 64 ≤ idx.val := sorry
+lemma wireUsesObs_castAdd {D : ℕ} (c : Gf2Circuit (64 + D) 64) (i : Fin 64) :
+    wireUsesObs c (.input (Fin.castAdd D i)) := sorry
 lemma not_wireUsesGuess_castAdd {D : ℕ} (c : Gf2Circuit (64 + D) 64) (i : Fin 64) :
     ¬ wireUsesGuess c (.input (Fin.castAdd D i)) := sorry
 lemma not_wireUsesObs_natAdd {D : ℕ} (c : Gf2Circuit (64 + D) 64) (j : Fin D) :
@@ -642,6 +592,22 @@ lemma gf2_gate_nonempty_cases {D : ℕ} (c : Gf2Circuit (64 + D) 64) (r : Fin c.
         c.program.wireSupport v ∪ c.program.wireSupport v' ∧
       ∀ x : Fin (64 + D) → Bool, c.program.trace gf2Interp x (Wire.gate r) =
         boolBin isXor (c.program.trace gf2Interp x v) (c.program.trace gf2Interp x v') := sorry
+lemma gf2_gate_bin_symm {n g : ℕ} {p : Program gf2Sig n g} {r : Fin g} {isXor : Bool}
+    {u u' : Wire n g} {R : Wire n g → Wire n g → Prop} {motive : Prop}
+    (hu : ∀ k : Fin g, u = .gate k → k.val < r.val)
+    (hu' : ∀ k : Fin g, u' = .gate k → k.val < r.val)
+    (hsupp : p.wireSupport (.gate r) = p.wireSupport u ∪ p.wireSupport u')
+    (htr : ∀ x, p.trace gf2Interp x (.gate r) =
+      boolBin isXor (p.trace gf2Interp x u) (p.trace gf2Interp x u'))
+    (hR : R u u' ∨ R u' u)
+    (h : ∀ v v' : Wire n g,
+      R v v' →
+      (∀ k : Fin g, v = .gate k → k.val < r.val) →
+      (∀ k : Fin g, v' = .gate k → k.val < r.val) →
+      p.wireSupport (.gate r) = p.wireSupport v ∪ p.wireSupport v' →
+      (∀ x, p.trace gf2Interp x (.gate r) =
+        boolBin isXor (p.trace gf2Interp x v) (p.trace gf2Interp x v')) →
+      motive) : motive := sorry
 lemma obsFree_guessWire_false_of_guess_zero {rs : List ℕ}
     {c : Gf2Circuit (64 + digitWidth rs) 64}
     (hpos : 0 < rs.prod) (hdisj : G_const c = ∅ ∨ G_guess c = ∅)
@@ -723,32 +689,45 @@ lemma gate0_mixed_shape {D : ℕ} (c : Gf2Circuit (64 + D) 64)
       ∀ x : Fin (64 + D) → Bool,
         c.program.trace gf2Interp x (Wire.gate r) =
           boolBin isXor (x (Fin.castAdd D i)) (x (Fin.natAdd 64 j)) := sorry
-def Gate1Arg.toWire {D s : ℕ} (r₀ : Fin s) : Gate1Arg D → Wire (64 + D) s
-  := sorry
-structure Gate1Decomp {D : ℕ} (c : Gf2Circuit (64 + D) 64) (r₀ r₁ : Fin c.size) where
-  isXor : Bool
-  pair : Gate1Pair D
-  trace_eq : ∀ x : Fin (64 + D) → Bool,
-    c.program.trace gf2Interp x (.gate r₁) =
-      boolBin isXor
-        (c.program.trace gf2Interp x (pair.arg0.toWire r₀))
-        (c.program.trace gf2Interp x (pair.arg1.toWire r₀))
+abbrev Gate1MixedShape {D s : ℕ} (r₀ : Fin s) (u u' : Wire (64 + D) s) : Prop :=
+  (u = .gate r₀ ∧ u' = .gate r₀) ∨
+  (∃ i : Fin 64, u = .gate r₀ ∧ u' = .input (Fin.castAdd D i)) ∨
+  (∃ j : Fin D, u = .gate r₀ ∧ u' = .input (Fin.natAdd 64 j)) ∨
+  (∃ (i : Fin 64) (j : Fin D),
+    u = .input (Fin.castAdd D i) ∧ u' = .input (Fin.natAdd 64 j))
 
-lemma Gate1Arg.trace_eq_eval {obs : u64 → u64} {rs : List ℕ}
-    {c : Gf2Circuit (64 + digitWidth rs) 64} (W : InvWitness obs rs c) (r₀ : Fin c.size)
-    (g0 : u64 → Bool) (hg0 : ∀ w : u64, W.tr w (.gate r₀) = g0 w)
-    (d : Gate1Arg (digitWidth rs)) (w : u64) :
-    W.tr w (d.toWire r₀) = d.eval g0 obs W.digit w := sorry
-lemma Gate1Decomp.eval_eq {obs : u64 → u64} {rs : List ℕ}
-    {c : Gf2Circuit (64 + digitWidth rs) 64} (W : InvWitness obs rs c) {r₀ r₁ : Fin c.size}
-    (decomp : Gate1Decomp c r₀ r₁) (g0 : u64 → Bool) (hg0 : ∀ w : u64, W.tr w (.gate r₀) = g0 w)
-    (w : u64) :
-    W.tr w (.gate r₁) =
-      boolBin decomp.isXor (decomp.pair.arg0.eval g0 obs W.digit w)
-        (decomp.pair.arg1.eval g0 obs W.digit w) := sorry
 lemma gate1_mixed_decomp {D : ℕ} (c : Gf2Circuit (64 + D) 64)
     {r₀ r₁ : Fin c.size} (hr₀ : r₀.val = 0) (hr₁ : r₁.val = 1) (hr₁Mix : r₁ ∈ G_mix c) :
-    Nonempty (Gate1Decomp c r₀ r₁) := sorry
+    ∃ (isXor : Bool) (u u' : Wire (64 + D) c.size),
+      (∀ x : Fin (64 + D) → Bool, c.program.trace gf2Interp x (.gate r₁) =
+        boolBin isXor (c.program.trace gf2Interp x u) (c.program.trace gf2Interp x u')) ∧
+      Gate1MixedShape r₀ u u' := sorry
+lemma gate1_extra_wire {obs : u64 → u64} {rs : List ℕ}
+    {c : Gf2Circuit (64 + digitWidth rs) 64} (hobs : DecObsProps obs)
+    (W : InvWitness obs rs c) {J : Finset (Fin (digitWidth rs))}
+    {r₀ r₁ : Fin c.size} {a b : Fin 64} (hb : 4 ≤ b.val) (hab : a ≠ b)
+    (hoa : c.outputs a = .gate r₀) (hob : c.outputs b = .gate r₁)
+    (hJ : ∀ j ∈ J, ∃ m : Fin 64, 4 ≤ m.val ∧ m ≠ b ∧ ∀ w : u64, W.digit w j = w.getLsbD m.val)
+    {isXor : Bool} {u u' : Wire (64 + digitWidth rs) c.size}
+    (htr : ∀ x, c.program.trace gf2Interp x (.gate r₁) =
+      boolBin isXor (c.program.trace gf2Interp x u) (c.program.trace gf2Interp x u'))
+    (hshape : Gate1MixedShape r₀ u u') :
+    ∃ α₁ : Fin (digitWidth rs), α₁ ∉ J ∧
+      ((∃ i₁ : Fin 64, ∀ w : u64, W.digit w α₁ = (w.getLsbD b.val ^^ (obs w).getLsbD i₁.val)) ∨
+       (∀ w : u64, W.digit w α₁ = (w.getLsbD b.val ^^ w.getLsbD a.val))) := sorry
+lemma gate1_covered_impossible {obs : u64 → u64} {rs : List ℕ}
+    {c : Gf2Circuit (64 + digitWidth rs) 64} (hobs : DecObsProps obs)
+    (W : InvWitness obs rs c) {r₀ r₁ : Fin c.size} {a : Fin 64} (ha : 4 ≤ a.val)
+    (hoa : c.outputs a = .gate r₁)
+    (hU : ∀ j : Fin (digitWidth rs), ∃ m : Fin 64, 4 ≤ m.val ∧ m ≠ a ∧
+      ∀ w : u64, W.digit w j = w.getLsbD m.val)
+    {isXor₀ : Bool} {i₀ : Fin 64} {j₀ : Fin (digitWidth rs)}
+    (hg0 : ∀ w : u64, W.tr w (.gate r₀) = boolBin isXor₀ ((obs w).getLsbD i₀.val) (W.digit w j₀))
+    {isXor : Bool} {u u' : Wire (64 + digitWidth rs) c.size}
+    (htr : ∀ x, c.program.trace gf2Interp x (.gate r₁) =
+      boolBin isXor (c.program.trace gf2Interp x u) (c.program.trace gf2Interp x u'))
+    (hshape : Gate1MixedShape r₀ u u') :
+    False := sorry
 lemma earliestMixGate_inputs {D : ℕ} (c : Gf2Circuit (64 + D) 64)
     {r₀ : Fin c.size} (hr₀ : r₀ ∈ G_mix c) (hmin : ∀ r ∈ G_mix c, r₀ ≤ r) :
     ∃ (isXor : Bool) (uObs uGuess : Wire (64 + D) c.size),
