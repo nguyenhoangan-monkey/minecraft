@@ -8,62 +8,31 @@ import Init.Data.Vector.Lemmas
 
 open Cslib.Circuits
 
-/-!
-# `example_1_0`
-
-The main theorem `example_1_0` (`¬ DecorationSeedTheorem 1 0 3 (2 ^ 58)`) is
-proved at the bottom of this file, organized into four decoupled layers:
-
-1. **Pure `BitVec` / `Bool` / `Fin` / mixed-radix layer** — bit-level facts
-   and mixed-radix encoding bounds (`digitWidth_of_prod_eq_two_pow`,
-   `digitBits_allOnes_forcing`).
-2. **Pure `DecObsProps` & `ObsAffine` layer** — the 64-seed empirical
-   certificate for `decorationObs 1 0` (`decorationSeed_empirical_props`), the
-   `ObsAffine` normal form on `seed64`, and its observation-exclusion
-   consequences.
-3. **Pure circuit / wire layer** — support partitions, `InvWitness`, GF(2) gate
-   decompositions, small-cone shapes, and structural wire classifications.
-4. **Regime-impossibility orchestrators & `example_1_0`** — obs-only gate
-   bounds, the card-58 and all-3-mixed-gates regimes, and the main theorem.
-
-(`concreteUFast_gf2Fast` is `public` in `Minecraft.Computability.Unranker` and
-reused directly, and `gf2InnerProduct` / `gf2Dot_*` are reused from
-`Minecraft.Computability.CircuitIR`.)
--/
-
-/-! ## Layer 1: Pure `BitVec` / `Bool` / `Fin` / mixed-radix lemmas -/
-
-/-- Binary GF(2) gate operation: `xor` when `isXor = true`, `and` otherwise. -/
 def boolBin (isXor x y : Bool) : Bool :=
   if isXor then (x ^^ y) else (x && y)
 
 @[simp] lemma boolBin_true (x y : Bool) : boolBin true x y = (x ^^ y) := rfl
 @[simp] lemma boolBin_false (x y : Bool) : boolBin false x y = (x && y) := rfl
 
-/-- `xor` and `and` do not depend on the order of their arguments. -/
 lemma boolBin_comm (isXor x y : Bool) : boolBin isXor x y = boolBin isXor y x := by
   cases isXor <;> simp [Bool.xor_comm, Bool.and_comm]
 
-/-- A number smaller than `2^e` has every bit at position `≥ e` clear. -/
 lemma ofNat_getLsbD_false_of_lt_two_pow {w n k e : ℕ} (hn : n < 2 ^ e) (hk : e ≤ k) :
     (BitVec.ofNat w n).getLsbD k = false := by
   rw [BitVec.getLsbD_ofNat,
     Nat.testBit_lt_two_pow (lt_of_lt_of_le hn (Nat.pow_le_pow_right Nat.zero_lt_two hk)),
     Bool.and_false]
 
-/-- Adding a number smaller than `2^e` to `2^e` leaves bit `e` set (within width `w`). -/
 lemma ofNat_two_pow_add_getLsbD_true {w n e : ℕ} (he : e < w) (hn : n < 2 ^ e) :
     (BitVec.ofNat w (2 ^ e + n)).getLsbD e = true := by
   rw [BitVec.getLsbD_ofNat, Nat.testBit_two_pow_add_eq, Nat.testBit_lt_two_pow hn]
   simp [he]
 
-/-- Complementing a small number sets every bit at position `≥ e` (within width `w`). -/
 lemma allOnes_xor_ofNat_getLsbD_true {w n k e : ℕ} (hk : k < w) (hn : n < 2 ^ e) (he : e ≤ k) :
     (BitVec.allOnes w ^^^ BitVec.ofNat w n).getLsbD k = true := by
   rw [BitVec.getLsbD_xor, BitVec.getLsbD_allOnes,
     ofNat_getLsbD_false_of_lt_two_pow hn he, decide_eq_true hk, Bool.xor_false]
 
-/-- A set bit of the complement is a clear bit of the original word. -/
 lemma getLsbD_eq_false_of_not {w : ℕ} {v : BitVec w} {i : Fin w}
     (hf : (~~~v).getLsbD i.val = true) :
     v.getLsbD i.val = false := by
@@ -73,19 +42,16 @@ lemma getLsbD_eq_false_of_not {w : ℕ} {v : BitVec w} {i : Fin w}
   · rw [hv] at hf
     exact Bool.noConfusion hf
 
-/-- Bit `k` of `2^k` is set. -/
 lemma twoPow_getLsbD_self {w : ℕ} (k : Fin w) :
     (BitVec.twoPow w k.val).getLsbD k.val = true := by
   rw [BitVec.getLsbD_twoPow]
   simp [k.isLt]
 
-/-- Bit `m ≠ k` of `2^k` is clear. -/
 lemma twoPow_getLsbD_ne {w : ℕ} (k m : Fin w) (h : m ≠ k) :
     (BitVec.twoPow w k.val).getLsbD m.val = false := by
   rw [BitVec.getLsbD_twoPow]
   simp [Fin.val_ne_of_ne h.symm]
 
-/-- A seed bit `w_b` cannot equal `w_m ∧ Y w` for `m ≠ b` (test at `2^b`). -/
 lemma highBit_ne_bit_and {w : ℕ} {b m : Fin w} (hmb : m ≠ b) (Y : BitVec w → Bool) :
     ¬ ∀ x : BitVec w, x.getLsbD b.val = (x.getLsbD m.val && Y x) := by
   intro h
@@ -93,7 +59,6 @@ lemma highBit_ne_bit_and {w : ℕ} {b m : Fin w} (hmb : m ≠ b) (Y : BitVec w �
   rw [twoPow_getLsbD_self b, twoPow_getLsbD_ne b m hmb, Bool.false_and] at h'
   exact Bool.noConfusion h'
 
-/-- A seed bit `w_b` cannot equal `w_m ⊕ w_n` when neither `m` nor `n` is `b` (test at `2^b`). -/
 lemma highBit_ne_xor_other_bits {w : ℕ} {b m n : Fin w} (hmb : m ≠ b) (hnb : n ≠ b) :
     ¬ ∀ x : BitVec w, x.getLsbD b.val = (x.getLsbD m.val ^^ x.getLsbD n.val) := by
   intro h
@@ -102,13 +67,11 @@ lemma highBit_ne_xor_other_bits {w : ℕ} {b m n : Fin w} (hmb : m ≠ b) (hnb :
     Bool.xor_false] at h'
   exact Bool.noConfusion h'
 
-/-- Membership in `{0,1,2,3}` is the same as having value `< 4`. -/
 lemma mem_fin64_lt4_iff (k : Fin 64) :
     k ∈ ({0, 1, 2, 3} : Finset (Fin 64)) ↔ k.val < 4 := by
   simp only [Finset.mem_insert, Finset.mem_singleton, Fin.ext_iff]
   omega
 
-/-- Membership in `{0,1,2,3,4}` is the same as having value `< 5`. -/
 lemma mem_fin64_lt5_iff (k : Fin 64) :
     k ∈ ({0, 1, 2, 3, 4} : Finset (Fin 64)) ↔ k.val < 5 := by
   simp only [Finset.mem_insert, Finset.mem_singleton, Fin.ext_iff]
@@ -128,8 +91,6 @@ lemma ge_five_of_notMem_lt5 {k : Fin 64} (hk : k ∉ ({0, 1, 2, 3, 4} : Finset (
     5 ≤ k.val :=
   Nat.le_of_not_lt (mt (mem_fin64_lt5_iff k).mpr hk)
 
-/-- When a subset `J ⊆ Fin D` leaves at most one element outside, any two
-elements outside `J` must coincide. -/
 lemma eq_of_two_notMem_of_card_le {D : ℕ} {J : Finset (Fin D)} {α₀ α₁ : Fin D}
     (hα₀ : α₀ ∉ J) (hα₁ : α₁ ∉ J) (hD : D ≤ J.card + 1) : α₀ = α₁ := by
   by_contra hne
@@ -141,10 +102,6 @@ lemma eq_of_two_notMem_of_card_le {D : ℕ} {J : Finset (Fin D)} {α₀ α₁ : 
   rw [Finset.card_insert_of_notMem hα₀ins, Finset.card_insert_of_notMem hα₁] at hle
   omega
 
-/--
-If a product of two naturals is a power of two, each factor is a power of two
-and the exponents add. This is the unique factorization of `2 ^ M`.
--/
 lemma two_pow_factor_of_mul_eq {r P M : ℕ} (h : r * P = 2 ^ M) :
     ∃ a b : ℕ, r = 2 ^ a ∧ P = 2 ^ b ∧ a + b = M := by
   obtain ⟨a, -, hr⟩ := (Nat.dvd_prime_pow Nat.prime_two).1 (Dvd.intro _ h)
@@ -153,10 +110,6 @@ lemma two_pow_factor_of_mul_eq {r P M : ℕ} (h : r * P = 2 ^ M) :
   apply Nat.pow_right_injective (le_refl 2)
   simp only [pow_add, ← hr, ← hP, h]
 
-/--
-If the mixed-radix bases multiply to `2^M`, the encoding uses exactly `M` bits:
-each base is itself a power of two, and `Nat.clog 2 (2^a) = a`.
--/
 lemma digitWidth_of_prod_eq_two_pow (rs : List ℕ) (M : ℕ) (h : rs.prod = 2 ^ M) :
     digitWidth rs = M := by
   induction rs generalizing M with
@@ -171,7 +124,6 @@ lemma digitWidth_of_prod_eq_two_pow (rs : List ℕ) (M : ℕ) (h : rs.prod = 2 ^
     show Nat.clog 2 (2 ^ a) + digitWidth rs = M
     rw [Nat.clog_pow 2 a Nat.one_lt_two, ih b hP, hab]
 
-/-- Guess `0` has every mixed-radix digit clear: each digit is a block of bits of `0`. -/
 lemma digitBits_zero (rs : List ℕ) (h : 0 < rs.prod) (j : Fin (digitWidth rs)) :
     digitBits rs ⟨0, h⟩ j = false := by
   induction rs with
@@ -184,11 +136,6 @@ lemma digitBits_zero (rs : List ℕ) (h : 0 < rs.prod) (j : Fin (digitWidth rs))
       convert ih hrs j' using 2
       exact Fin.ext (by simp [Fin.coe_modNat])
 
-/--
-A natural with `k` one-bits among its low `c` bits is at least `2 ^ k − 1`,
-so `2 ^ k ≤ (d % 2 ^ c) + 1`. The bound is proved by peeling the highest of
-those `c` bits.
--/
 lemma two_pow_card_testBit_le (c d : ℕ) :
     2 ^ (Finset.univ.filter (fun i : Fin c => d.testBit i.val = true)).card ≤
       d % 2 ^ c + 1 := by
@@ -216,11 +163,6 @@ lemma two_pow_card_testBit_le (c d : ℕ) :
       simp only [decide_true, ite_true, mul_one, pow_succ]
       omega
 
-/--
-If `d < r` and `k` is the number of one-bits of `d` among its low `clog 2 r`
-bits, then `2 ^ k ≤ r`. If moreover `k < clog 2 r`, the inequality is strict:
-a missing bit forces `2 ^ k < r` by the defining property of `clog`.
--/
 lemma digit_two_pow_card_testBit_bound (r d : ℕ) (hd : d < r) :
     2 ^ (Finset.univ.filter (fun i : Fin (Nat.clog 2 r) => d.testBit i.val = true)).card ≤ r ∧
       ((Finset.univ.filter (fun i : Fin (Nat.clog 2 r) => d.testBit i.val = true)).card
@@ -232,11 +174,6 @@ lemma digit_two_pow_card_testBit_bound (r d : ℕ) (hd : d < r) :
   have h2 : d % 2 ^ (Nat.clog 2 r) ≤ d := Nat.mod_le _ _
   omega
 
-/--
-The one-bits of a mixed-radix encoding split into the head digit's bits and
-the tail encoding's bits. This is the counting form of
-`digitBits_cons_castAdd` / `digitBits_cons_natAdd`.
--/
 lemma digitBits_trueBits_card_cons (r : ℕ) (rs : List ℕ) (g : Fin (r :: rs).prod) :
     (Finset.univ.filter
         (fun e : Fin (digitWidth (r :: rs)) => digitBits (r :: rs) g e = true)).card =
@@ -251,12 +188,6 @@ lemma digitBits_trueBits_card_cons (r : ℕ) (rs : List ℕ) (g : Fin (r :: rs).
   refine this.trans ?_
   simp only [digitBits_cons_castAdd, digitBits_cons_natAdd]
 
-/--
-Let `s` be the number of `true` bits of `digitBits rs g`. Then `2 ^ s ≤ rs.prod`,
-and the inequality is strict whenever some encoded bit is `false`. Each digit
-`d < r` with `k` one-bits contributes a factor `2 ^ k ≤ r`, and a zero bit in
-any digit makes that factor strict.
--/
 lemma digitBits_support_bound (rs : List ℕ) (g : Fin rs.prod) :
     2 ^ (Finset.univ.filter (fun e : Fin (digitWidth rs) => digitBits rs g e = true)).card
         ≤ rs.prod ∧
@@ -294,13 +225,6 @@ lemma digitBits_support_bound (rs : List ℕ) (g : Fin rs.prod) :
     · exact Nat.mul_lt_mul_of_lt_of_le (hh2 h) ht1 hP
     · exact Nat.mul_lt_mul_of_le_of_lt hh1 (ht2 (by rw [hW] at hlt; omega)) hr
 
-/--
-If `|J| = M` and `rs.prod ≤ 2^{M+1}`, then either the encoding is at most `M+1`
-bits wide, or any guess that sets every bit of `J` must leave every bit outside
-`J` clear. A guess with `M+1` or more one-bits would force `rs.prod ≥ 2^{M+1}`,
-and equality with width `≥ M+2` is impossible because a missing encoded bit
-makes the support bound strict.
--/
 lemma digitBits_allOnes_forcing (rs : List ℕ) (M : ℕ) (J : Finset (Fin (digitWidth rs)))
     (hle : rs.prod ≤ 2 ^ (M + 1)) (hcard : J.card = M) :
     digitWidth rs ≤ M + 1 ∨
@@ -332,13 +256,10 @@ lemma digitBits_allOnes_forcing (rs : List ℕ) (M : ℕ) (J : Finset (Fin (digi
       rw [heq] at this
       omega
 
-/-! ## Layer 2: Pure `DecObsProps` layer & empirical certificate -/
-
 def seed64 (r : Fin 64) : u64 :=
   if r.val < 32 then BitVec.ofNat 64 r.val
   else BitVec.allOnes 64 ^^^ BitVec.ofNat 64 (r.val - 32)
 
-/-- On the 64 test seeds, bits `≥ 5` record whether the seed is in the upper half. -/
 lemma seed64_getLsbD_hi (r : Fin 64) (k : ℕ) (hk5 : 5 ≤ k) (hk : k < 64) :
     (seed64 r).getLsbD k = decide (32 ≤ r.val) := by
   unfold seed64
@@ -373,7 +294,6 @@ structure DecObsProps (obs : u64 → u64) : Prop where
     (obs (BitVec.ofNat 64 r.val)).getLsbD i.val = true ∧
     (obs (BitVec.ofNat 64 r.val)).getLsbD j.val = true
 
-/-- Precomputed outputs `decorationSeed (seed64 r) 1 0` for `r = 0, ..., 63`. -/
 def obsTable : Vector u64 64 := #v[
   0xa2ca487ccbc22d70#64, 0x1a7acb25988f2031#64, 0xb9029ab86e03caf2#64, 0x3244ef938e0877d3#64,
   0xc5cab0f7b09e01d4#64, 0x052afa155a9af4f5#64, 0x79d66ac581442e36#64, 0xa110cf8a48606d57#64,
@@ -393,7 +313,6 @@ def obsTable : Vector u64 64 := #v[
   0x42446519561e32b3#64, 0x6ca8df1657505cd2#64, 0xd13e3270def7b5f1#64, 0xff8ff0aedf20a330#64
 ]
 
-/-- Explicit 64×64 GF(2) inverse rows for pivot columns `[0..61, 63, 64]` of `[obsTable, 1, v_hi]`. -/
 def dualRows : Vector u64 64 := #v[
   0x1e660dc4a1f290b2#64, 0x8618758e9640ee6b#64, 0x0623d29f715ca1ed#64, 0x535bbfd09ca675cf#64,
   0x5a73723c9f2adf40#64, 0xad394cda9b6d6c19#64, 0xa0e0b9b700b38a22#64, 0xbeef185191f6f12b#64,
@@ -413,35 +332,21 @@ def dualRows : Vector u64 64 := #v[
   0xff2168bd136fd586#64, 0x3d3ac04d67290d48#64, 0x109472011f82d6a4#64, 0x26071bdaf11f5e7a#64
 ]
 
-/-- Dual-basis coordinates of non-pivot column 62 (popcount 28; total nullspace weight 29). -/
 def u62Cert : u64 := 0x213b40f2cde1868a#64
 
-/-- Dual-basis coordinates of non-pivot column 65 (popcount 36; total weight 37; XOR with `u62Cert` is `0xdcc0f2f3ca38c9b6#64`, popcount 34, total weight 36). -/
 def u65Cert : u64 := 0xfdfbb20107d94f3c#64
 
-/-- The column `v_hi` of the test matrix: bit `r` is set exactly when `32 ≤ r`. -/
 def obsVHi : u64 := 0xffffffff00000000#64
 
-/-- What the dual row `dualRows[j]` extracts from the 64 table columns: the unit
-vector of the pivot column `j` (for `j < 62`), of column `63` (for `j = 62`),
-and nothing for `j = 63`, whose pivot is the all-ones column. -/
 def obsDualPiv (j : Fin 64) : u64 :=
   if j.val < 62 then BitVec.twoPow 64 j.val
   else if j.val = 62 then BitVec.twoPow 64 63 else 0#64
 
-/--
-XOR of the remaining table rows selected by `d`, walking `xs` from index `r`.
-A tail-recursive pass over `obsTable.toList` avoids the quadratic cost of
-indexing a `Vector` from the front at every row.
--/
 def obsRowCombAux (d : u64) : ℕ → List u64 → u64 → u64
   | _, [], acc => acc
   | r, x :: xs, acc =>
     obsRowCombAux d (r + 1) xs (acc ^^^ if d.getLsbD r then x else 0#64)
 
-/-! ## The 64 concrete evaluations, in batches of 16 seeds -/
-
-/-- The seed index `base + r` of a 16-wide batch. -/
 def obsBatchIdx (base : ℕ) (hbase : base + 16 ≤ 64) (r : Fin 16) : Fin 64 :=
   ⟨base + r.val, by have := r.isLt; omega⟩
 
@@ -465,8 +370,6 @@ lemma obsTable_eq_48_64 :
       obsTable[obsBatchIdx 48 (by decide) r] := by
   decide +kernel
 
-/-- The only place `decorationSeed` is evaluated: each of the 64 test seeds
-matches the corresponding `obsTable` entry. -/
 lemma obsTable_eq : ∀ r : Fin 64, decorationObs 1 0 (seed64 r) = obsTable[r] := by
   intro r
   by_cases h16 : r.val < 16
@@ -496,10 +399,6 @@ lemma seed64_of_ge32 (r : Fin 64) (hr : 32 ≤ r.val) :
     BitVec.allOnes 64 ^^^ BitVec.ofNat 64 (r.val - 32) = seed64 r := by
   simp [seed64, show ¬ r.val < 32 by omega]
 
-/-! ## Low five bits, from the 2-adic mask identity at `k = 0` -/
-
-/-- At chunk `(1, 0)` the mask is `16`, so bits `0..4` of
-`decorationSeed w 1 0 ^^^ 16` equal those of `w`. -/
 lemma decorationObs_xor16_low5 (w : u64) (j : ℕ) (hj : j < 5) :
     ((decorationObs 1 0 w).getLsbD j ^^ (16#64 : u64).getLsbD j) = w.getLsbD j := by
   have h := decorationSeed_xor_mask_setWidth w 1 0 (k := 0) (Nat.one_dvd _) (Nat.one_dvd _)
@@ -530,13 +429,6 @@ lemma decorationObs_low_eq4 (w : u64) :
   rw [hb, Bool.xor_true] at h
   rw [← h, Bool.not_not]
 
-/-! ## Finite table facts, checked on `obsTable` -/
-
-/--
-OR the rows of `xs` that satisfy `p`, after transforming each selected row by
-`f`. A set bit of the result is a bit witnessed by some selected row, so one
-pass over the table replaces a nested `∀ i, ∃ r` search.
--/
 def orMaskList (p : ℕ → u64 → Bool) (f : ℕ → u64 → u64) : ℕ → List u64 → u64
   | _, [] => 0#64
   | r, x :: xs =>
@@ -577,20 +469,6 @@ lemma obsTable_toList_getElem? (k : Fin 64) :
       Vector.getElem_toList]
   rfl
 
-/-- The first 32 table rows, enough to witness every pair of bits on `B0`. -/
-def obsTableLo32 : List u64 := obsTable.toList.take 32
-
-lemma obsTableLo32_length : obsTableLo32.length = 32 := by
-  rw [obsTableLo32, List.length_take, obsTable_toList_length]
-  decide
-
-lemma obsTableLo32_getElem? (k : ℕ) (hk : k < 32) :
-    obsTableLo32[k]? =
-      some obsTable[(⟨k, Nat.lt_of_lt_of_le hk (by decide : (32 : ℕ) ≤ 64)⟩ : Fin 64)] := by
-  rw [obsTableLo32, List.getElem?_take]
-  simp only [hk, ↓reduceIte]
-  exact obsTable_toList_getElem? ⟨k, Nat.lt_of_lt_of_le hk (by decide)⟩
-
 lemma exists_of_orMask_eq_allOnes (p : ℕ → u64 → Bool) (f : ℕ → u64 → u64)
     (h : orMaskList p f 0 obsTable.toList = BitVec.allOnes 64) (i : Fin 64) :
     ∃ r : Fin 64, p r.val obsTable[r] = true ∧
@@ -610,118 +488,40 @@ lemma exists_of_orMask_eq_allOnes (p : ℕ → u64 → Bool) (f : ℕ → u64 �
   subst hx
   exact ⟨⟨k, hk64⟩, by simpa using hp, by simpa using hf⟩
 
-lemma seed64_getLsbD_4 :
-    ∀ r : Fin 64, (seed64 r).getLsbD 4 = decide (16 ≤ r.val ∧ r.val < 48) := by
+def obsCovers (p : ℕ → u64 → Bool) (f : ℕ → u64 → u64) : Bool :=
+  orMaskList p f 0 obsTable.toList == BitVec.allOnes 64
+
+def obsTableCheck : Bool :=
+  obsCovers (fun r _ => decide (r < 16)) (fun _ x => x) &&
+  obsCovers (fun r _ => decide (32 ≤ r ∧ r < 48)) (fun _ x => ~~~x) &&
+  obsCovers (fun r _ => decide (16 ≤ r ∧ r < 32)) (fun _ x => ~~~x) &&
+  (List.finRange 64).all (fun l =>
+    obsCovers (fun r x => x.getLsbD l.val ^^ decide (32 ≤ r)) (fun _ x => ~~~x) &&
+    obsCovers (fun r x => x.getLsbD l.val ^^ decide (16 ≤ r ∧ r < 48)) (fun _ x => ~~~x) &&
+    obsCovers (fun r x => decide (r < 32) && x.getLsbD l.val) (fun _ x => x)) &&
+  (List.finRange 64).all (fun r => (seed64 r).getLsbD 4 == decide (16 ≤ r.val ∧ r.val < 48))
+
+lemma obsTableCheck_eq_true : obsTableCheck = true := by
   decide +kernel
 
-lemma obsTable_mask_not_imp_hi :
-    ∀ l : Fin 64,
-      orMaskList (fun r x => x.getLsbD l.val ^^ decide (32 ≤ r)) (fun _ x => ~~~x)
-        0 obsTable.toList = BitVec.allOnes 64 := by
-  decide +kernel
-
-lemma obsTable_mask_not_imp_w4 :
-    ∀ l : Fin 64,
-      orMaskList (fun r x => x.getLsbD l.val ^^ decide (16 ≤ r ∧ r < 48)) (fun _ x => ~~~x)
-        0 obsTable.toList = BitVec.allOnes 64 := by
-  decide +kernel
-
-lemma obsTable_mask_and_B0 :
-    ∀ i : Fin 64,
-      orMaskList (fun _ x => x.getLsbD i.val) (fun _ x => x)
-        0 obsTableLo32 = BitVec.allOnes 64 := by
-  decide +kernel
-
-/-- Rows `0..15` together set every output bit. -/
-lemma obsTable_mask_B0_16 :
+lemma obsTableCheck_valid (h : obsTableCheck = true) :
     orMaskList (fun r _ => decide (r < 16)) (fun _ x => x)
-      0 obsTable.toList = BitVec.allOnes 64 := by
-  decide +kernel
+        0 obsTable.toList = BitVec.allOnes 64 ∧
+      orMaskList (fun r _ => decide (32 ≤ r ∧ r < 48)) (fun _ x => ~~~x)
+        0 obsTable.toList = BitVec.allOnes 64 ∧
+      orMaskList (fun r _ => decide (16 ≤ r ∧ r < 32)) (fun _ x => ~~~x)
+        0 obsTable.toList = BitVec.allOnes 64 ∧
+      (∀ l : Fin 64,
+        orMaskList (fun r x => x.getLsbD l.val ^^ decide (32 ≤ r)) (fun _ x => ~~~x)
+            0 obsTable.toList = BitVec.allOnes 64 ∧
+          orMaskList (fun r x => x.getLsbD l.val ^^ decide (16 ≤ r ∧ r < 48)) (fun _ x => ~~~x)
+            0 obsTable.toList = BitVec.allOnes 64 ∧
+          orMaskList (fun r x => decide (r < 32) && x.getLsbD l.val) (fun _ x => x)
+            0 obsTable.toList = BitVec.allOnes 64) ∧
+      (∀ r : Fin 64, (seed64 r).getLsbD 4 = decide (16 ≤ r.val ∧ r.val < 48)) := by
+  simpa only [obsTableCheck, obsCovers, Bool.and_eq_true, beq_iff_eq, List.all_eq_true,
+    List.mem_finRange, forall_const, and_assoc] using h
 
-/-- Complements of rows `32..47` together set every output bit. -/
-lemma obsTable_mask_not_B1_16 :
-    orMaskList (fun r _ => decide (32 ≤ r ∧ r < 48)) (fun _ x => ~~~x)
-      0 obsTable.toList = BitVec.allOnes 64 := by
-  decide +kernel
-
-/-- Complements of rows `16..31` together set every output bit. -/
-lemma obsTable_mask_not_B0_hi16 :
-    orMaskList (fun r _ => decide (16 ≤ r ∧ r < 32)) (fun _ x => ~~~x)
-      0 obsTable.toList = BitVec.allOnes 64 := by
-  decide +kernel
-
-lemma obsTable_not_zero_B0_16 :
-    ∀ i : Fin 64, ∃ r : Fin 64, r.val < 16 ∧ (obsTable[r]).getLsbD i.val = true := by
-  intro i
-  obtain ⟨r, hp, hf⟩ := exists_of_orMask_eq_allOnes _ _ obsTable_mask_B0_16 i
-  exact ⟨r, of_decide_eq_true hp, hf⟩
-
-lemma obsTable_not_one_B1_16 :
-    ∀ i : Fin 64, ∃ r : Fin 64, 32 ≤ r.val ∧ r.val < 48 ∧
-      (obsTable[r]).getLsbD i.val = false := by
-  intro i
-  obtain ⟨r, hp, hf⟩ := exists_of_orMask_eq_allOnes _ _ obsTable_mask_not_B1_16 i
-  simp only [decide_eq_true_eq] at hp
-  exact ⟨r, hp.1, hp.2, getLsbD_eq_false_of_not hf⟩
-
-lemma obsTable_not_one_B0_hi16 :
-    ∀ i : Fin 64, ∃ r : Fin 64, 16 ≤ r.val ∧ r.val < 32 ∧
-      (obsTable[r]).getLsbD i.val = false := by
-  intro i
-  obtain ⟨r, hp, hf⟩ := exists_of_orMask_eq_allOnes _ _ obsTable_mask_not_B0_hi16 i
-  simp only [decide_eq_true_eq] at hp
-  exact ⟨r, hp.1, hp.2, getLsbD_eq_false_of_not hf⟩
-
-lemma obsTable_pair_not_imp_hi :
-    ∀ l i : Fin 64, ∃ r : Fin 64,
-      ((obsTable[r]).getLsbD l.val ^^ decide (32 ≤ r.val)) = true ∧
-        (obsTable[r]).getLsbD i.val = false := by
-  intro l i
-  obtain ⟨r, hp, hf⟩ := exists_of_orMask_eq_allOnes _ _ (obsTable_mask_not_imp_hi l) i
-  refine ⟨r, hp, getLsbD_eq_false_of_not hf⟩
-
-lemma obsTable_pair_not_imp_w4 :
-    ∀ l i : Fin 64, ∃ r : Fin 64,
-      ((obsTable[r]).getLsbD l.val ^^ (seed64 r).getLsbD 4) = true ∧
-        (obsTable[r]).getLsbD i.val = false := by
-  intro l i
-  obtain ⟨r, hp, hf⟩ := exists_of_orMask_eq_allOnes _ _ (obsTable_mask_not_imp_w4 l) i
-  refine ⟨r, ?_, getLsbD_eq_false_of_not hf⟩
-  rwa [seed64_getLsbD_4 r]
-
-lemma exists_of_orMaskLo32_eq_allOnes (p : ℕ → u64 → Bool) (f : ℕ → u64 → u64)
-    (h : orMaskList p f 0 obsTableLo32 = BitVec.allOnes 64) (i : Fin 64) :
-    ∃ r : Fin 64, r.val < 32 ∧ p r.val obsTable[r] = true ∧
-      (f r.val obsTable[r]).getLsbD i.val = true := by
-  have hi : (orMaskList p f 0 obsTableLo32).getLsbD i.val = true := by
-    rw [h, BitVec.getLsbD_allOnes]
-    simp [i.isLt]
-  obtain ⟨k, x, hget, hp, hf⟩ := exists_of_getLsbD_orMaskList p f i.val 0 obsTableLo32 hi
-  have hk32 : k < 32 := by
-    by_contra hge
-    have hnone : obsTableLo32[k]? = none :=
-      List.getElem?_eq_none (by rw [obsTableLo32_length]; omega)
-    rw [hnone] at hget
-    cases hget
-  have hk64 : k < 64 := Nat.lt_of_lt_of_le hk32 (by decide)
-  have hx : x = obsTable[(⟨k, hk64⟩ : Fin 64)] :=
-    Option.some.inj (hget.symm.trans (obsTableLo32_getElem? k hk32))
-  subst hx
-  exact ⟨⟨k, hk64⟩, hk32, by simpa using hp, by simpa using hf⟩
-
-lemma obsTable_pair_and_not_zero_B0 :
-    ∀ i j : Fin 64, ∃ r : Fin 64, r.val < 32 ∧
-      (obsTable[r]).getLsbD i.val = true ∧ (obsTable[r]).getLsbD j.val = true := by
-  intro i j
-  obtain ⟨r, hr, hp, hf⟩ :=
-    exists_of_orMaskLo32_eq_allOnes _ _ (obsTable_mask_and_B0 i) j
-  exact ⟨r, hr, hp, hf⟩
-
-/-! ## Partial GF(2) inner products, for the row-combination swap
-
-`gf2InnerProduct` is the full 64-bit product. The swap below peels one table
-row at a time, so it needs the same linearity on a prefix of length `k`.
--/
 lemma obsVHi_getLsbD : ∀ k : Fin 64, obsVHi.getLsbD k.val = decide (32 ≤ k.val) := by
   decide +kernel
 
@@ -730,8 +530,6 @@ lemma obs_gf2Dot_ite_right (m a : u64) (b : Bool) :
   cases b
   · simp [gf2Dot_zero_right]
   · simp
-
-/-! ## Dual-basis certificate -/
 
 lemma obsDual_rowComb :
     ∀ j : Fin 64, obsRowCombAux dualRows[j] 0 obsTable.toList 0#64 =
@@ -750,10 +548,6 @@ lemma obsDualPiv_62 : obsDualPiv 62 = BitVec.twoPow 64 63 := rfl
 
 lemma obsDualPiv_63 : obsDualPiv 63 = 0#64 := rfl
 
-/--
-A 7-element witness of bits `< 62` that are set in `v` already shows that `v`
-has weight at least 7 on those bits.
--/
 lemma weight_lo62_of_witness (v : u64) (t : Finset (Fin 64)) (hcard : t.card = 7)
     (h : ∀ x ∈ t, x.val < 62 ∧ v.getLsbD x.val = true) :
     7 ≤ (Finset.univ.filter (fun x : Fin 64 => x.val < 62 ∧ v.getLsbD x.val = true)).card :=
@@ -774,8 +568,6 @@ lemma u62_xor_u65_weight_lo62 :
   weight_lo62_of_witness (u62Cert ^^^ u65Cert) {(1 : Fin 64), 2, 4, 5, 7, 8, 11}
     (by decide) (by decide)
 
-/-- Adding one selected row keeps the combined equation zero, because the new
-term is `D · (E ⊕ c1 ⊕ chi · h) = D · 0`. -/
 lemma obsLin_swap_step (A B C D E c1 chi h : Bool)
     (ih : (A ^^ (c1 && B) ^^ (chi && C)) = false)
     (hrow : (E ^^ c1 ^^ (chi && h)) = false) :
@@ -783,10 +575,6 @@ lemma obsLin_swap_step (A B C D E c1 chi h : Bool)
   revert A B C D E c1 chi h
   decide
 
-/--
-Peel the remaining table rows one at a time. The invariant `r + xs.length = 64`
-says `xs` is the unread suffix of `obsTable`, so the head of `xs` is row `r`.
--/
 lemma obsLin_swap_list (mask : u64) (c1 chi : Bool)
     (hrow : ∀ r : Fin 64,
       (gf2InnerProduct mask obsTable[r] ^^ c1 ^^ (chi && decide (32 ≤ r.val))) = false)
@@ -842,8 +630,6 @@ lemma obsLin_swap_list (mask : u64) (c1 chi : Bool)
       omega
     exact ih (r + 1) (acc ^^^ if d.getLsbD r then x else 0#64) hlen' hdrop' hacc'
 
-/-- XOR-ing the 64 row equations selected by `d` produces one equation on the
-combined observation, the combined constant, and the combined `v_hi` bit. -/
 lemma obsLin_swap (mask : u64) (c1 chi : Bool)
     (hrow : ∀ r : Fin 64,
       (gf2InnerProduct mask obsTable[r] ^^ c1 ^^ (chi && decide (32 ≤ r.val))) = false)
@@ -856,8 +642,6 @@ lemma obsLin_swap (mask : u64) (c1 chi : Bool)
     List.drop_zero.symm
     (by simp only [gf2DotAux, gf2Dot_zero_right, Bool.and_false, Bool.xor_false])
 
-/-- Dual-basis readout: coordinate `j` of any linear dependence is determined by
-the two free bits `mask[62]` and `chi`. -/
 lemma obsLin_key (mask : u64) (c1 chi : Bool)
     (hrow : ∀ r : Fin 64,
       (gf2InnerProduct mask obsTable[r] ^^ c1 ^^ (chi && decide (32 ≤ r.val))) = false)
@@ -905,8 +689,6 @@ lemma obsLin_c1 (mask : u64) (c1 chi : Bool)
       Bool.and_true, Bool.xor_comm _ c1] at hk
   simpa [Bool.xor_assoc] using hk
 
-/-- If `mask` agrees with a vector of weight at least 7 on bits `0..61`, then
-`mask` itself has weight at least 7. -/
 lemma obsLin_weight_of_lo62 (mask V : u64)
     (hV : 7 ≤ (Finset.univ.filter (fun t : Fin 64 => t.val < 62 ∧ V.getLsbD t.val = true)).card)
     (hm : ∀ t : Fin 64, t.val < 62 → mask.getLsbD t.val = V.getLsbD t.val) :
@@ -917,9 +699,6 @@ lemma obsLin_weight_of_lo62 (mask V : u64)
   rw [hm t ht.1]
   exact ht.2
 
-/-- No nonzero combination of at most 6 of the 66 columns
-`obs_0, …, obs_63, 1, v_hi` vanishes on the 64 test seeds. The three nonzero
-nullspace weights are 29, 37, and 36. -/
 lemma obsTable_lin_indep (mask : u64) (c1 chi : Bool)
     (hcard :
       (Finset.univ.filter (fun i : Fin 64 => mask.getLsbD i.val = true)).card +
@@ -958,15 +737,8 @@ lemma obsTable_lin_indep (mask : u64) (c1 chi : Bool)
     simp only [Bool.toNat_true] at hcard
     omega
 
-/-! ## Assembly -/
-
-/--
-The 64 test seeds give the empirical observation properties: the low bits match
-the seed, the dual rows certify linear independence of weight at most 6, and
-each remaining table fact is an `orMaskList` all-ones check transported along
-`obsTable_eq`.
--/
 lemma decorationSeed_empirical_props : DecObsProps (decorationObs 1 0) := by
+  obtain ⟨hB0, hB1, hB0hi, hpair, hseed4⟩ := obsTableCheck_valid obsTableCheck_eq_true
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · exact decorationObs_low_lt4
   · exact decorationObs_low_eq4
@@ -977,46 +749,47 @@ lemma decorationSeed_empirical_props : DecObsProps (decorationObs 1 0) := by
     rw [obsTable_eq r] at this
     exact this
   · intro i
-    obtain ⟨r, hr, hb⟩ := obsTable_not_zero_B0_16 i
+    obtain ⟨r, hp, hb⟩ := exists_of_orMask_eq_allOnes _ _ hB0 i
+    have hr : r.val < 16 := of_decide_eq_true hp
     refine ⟨⟨r.val, hr⟩, ?_⟩
     show (decorationObs 1 0 (BitVec.ofNat 64 r.val)).getLsbD i.val = true
     rw [seed64_of_lt32 r (by omega), obsTable_eq]
     exact hb
   · intro i
-    obtain ⟨r, h1, h2, hb⟩ := obsTable_not_one_B1_16 i
+    obtain ⟨r, hp, hb⟩ := exists_of_orMask_eq_allOnes _ _ hB1 i
+    obtain ⟨h1, h2⟩ := of_decide_eq_true hp
     refine ⟨⟨r.val - 32, by omega⟩, ?_⟩
     show (decorationObs 1 0 (BitVec.allOnes 64 ^^^ BitVec.ofNat 64 (r.val - 32))).getLsbD i.val
       = false
     rw [seed64_of_ge32 r h1, obsTable_eq]
-    exact hb
+    exact getLsbD_eq_false_of_not hb
   · intro i
-    obtain ⟨r, h1, h2, hb⟩ := obsTable_not_one_B0_hi16 i
+    obtain ⟨r, hp, hb⟩ := exists_of_orMask_eq_allOnes _ _ hB0hi i
+    obtain ⟨h1, h2⟩ := of_decide_eq_true hp
     refine ⟨⟨r.val - 16, by omega⟩, ?_⟩
     show (decorationObs 1 0 (BitVec.ofNat 64 (16 + (r.val - 16)))).getLsbD i.val = false
     rw [show 16 + (r.val - 16) = r.val by omega, seed64_of_lt32 r h2, obsTable_eq]
-    exact hb
+    exact getLsbD_eq_false_of_not hb
   · intro l i
-    simp only [obsTable_eq]
-    exact obsTable_pair_not_imp_hi l i
+    obtain ⟨r, hp, hb⟩ := exists_of_orMask_eq_allOnes _ _ (hpair l).1 i
+    refine ⟨r, ?_⟩
+    rw [obsTable_eq]
+    exact ⟨hp, getLsbD_eq_false_of_not hb⟩
   · intro l i
-    simp only [obsTable_eq]
-    exact obsTable_pair_not_imp_w4 l i
+    obtain ⟨r, hp, hb⟩ := exists_of_orMask_eq_allOnes _ _ (hpair l).2.1 i
+    refine ⟨r, ?_⟩
+    rw [obsTable_eq, hseed4 r]
+    exact ⟨hp, getLsbD_eq_false_of_not hb⟩
   · intro i j
-    obtain ⟨r, hr, h1, h2⟩ := obsTable_pair_and_not_zero_B0 i j
+    obtain ⟨r, hp, hb⟩ := exists_of_orMask_eq_allOnes _ _ (hpair i).2.2 j
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at hp
+    obtain ⟨hr, hi⟩ := hp
     refine ⟨⟨r.val, hr⟩, ?_⟩
     show (decorationObs 1 0 (BitVec.ofNat 64 r.val)).getLsbD i.val = true ∧
       (decorationObs 1 0 (BitVec.ofNat 64 r.val)).getLsbD j.val = true
     rw [seed64_of_lt32 r hr, obsTable_eq]
-    exact ⟨h1, h2⟩
+    exact ⟨hi, hb⟩
 
-/-! ### `ObsAffine` normal form on `seed64` -/
-
-/--
-An affine GF(2) form `⟨mask, obs (seed64 r)⟩ ⊕ c1 ⊕ (chi ∧ (32 ≤ r))` on the
-64-seed test suite. On `seed64`, every seed bit `w_k` is already such a form
-(`ObsAffine.seedBit k`), so all low-weight linear exclusions reduce to comparing
-`ObsAffine` coefficients via a single call to `hobs.lin_indep`.
--/
 @[ext]
 structure ObsAffine where
   mask : u64
@@ -1028,8 +801,6 @@ namespace ObsAffine
 def const (b : Bool) : ObsAffine := ⟨0#64, b, false⟩
 def obsBit (i : Fin 64) : ObsAffine := ⟨BitVec.twoPow 64 i.val, false, false⟩
 
-/-- On `seed64`, bits `< 4` match `obs`, bit `4` is `obs[4] ⊕ 1`, and every bit
-`≥ 5` equals `decide (32 ≤ r)`. -/
 def seedBit (k : Fin 64) : ObsAffine :=
   if k.val < 4 then ⟨BitVec.twoPow 64 k.val, false, false⟩
   else if k.val = 4 then ⟨BitVec.twoPow 64 4, true, false⟩
@@ -1058,7 +829,6 @@ lemma eval_obsBit (i : Fin 64) (obs : u64 → u64) (r : Fin 64) :
   rw [eval, obsBit, gf2Dot_unit]
   simp
 
-/-- On `seed64 r`, every seed bit `k` evaluates as `ObsAffine.seedBit k`. -/
 lemma eval_seedBit {obs : u64 → u64} (hobs : DecObsProps obs) (k r : Fin 64) :
     (seedBit k).eval obs r = (seed64 r).getLsbD k.val := by
   unfold seedBit eval
@@ -1105,9 +875,6 @@ lemma maskWeight_xor_le (a b : ObsAffine) :
     cases ha : a.mask.getLsbD t.val <;> cases hb : b.mask.getLsbD t.val <;> simp_all
   exact (Finset.card_le_card hsub).trans (Finset.card_union_le _ _)
 
-/-- Two `ObsAffine` forms of combined mask weight at most 4 that agree on all 64
-test seeds must have identical coefficients: their XOR has total weight at most
-`4 + 1 + 1 = 6` and vanishes on `seed64`, so `hobs.lin_indep` forces it to `0`. -/
 lemma eq_of_eval_eq {obs : u64 → u64} (hobs : DecObsProps obs)
     {f g : ObsAffine} (hw : f.maskWeight + g.maskWeight ≤ 4)
     (h : ∀ r : Fin 64, f.eval obs r = g.eval obs r) : f = g := by
@@ -1129,8 +896,6 @@ lemma eq_of_eval_eq {obs : u64 → u64} (hobs : DecObsProps obs)
   · cases hfc : f.c1 <;> cases hgc : g.c1 <;> simp_all
   · cases hfx : f.chi <;> cases hgx : g.chi <;> simp_all
 
-/-- An observation bit cannot match a seed bit `k ≥ 4` on `seed64`: `eq_of_eval_eq`
-equates `obsBit i` with `seedBit k`, contradicting `c1` (at `k = 4`) or `chi` (at `k ≥ 5`). -/
 lemma eval_obsBit_ne_seedBit {obs : u64 → u64} (hobs : DecObsProps obs)
     (i k : Fin 64) (hk : 4 ≤ k.val)
     (h : ∀ r : Fin 64, (obs (seed64 r)).getLsbD i.val = (seed64 r).getLsbD k.val) : False := by
@@ -1144,8 +909,6 @@ lemma eval_obsBit_ne_seedBit {obs : u64 → u64} (hobs : DecObsProps obs)
   · have := congrArg ObsAffine.c1 heq; simp [obsBit] at this
   · have := congrArg ObsAffine.chi heq; simp [obsBit] at this
 
-/-- An observation bit cannot equal `w_a ⊕ w_m` on `seed64` when `a ≥ 4` or `m ≥ 4`:
-either `c1`/`chi` is nonzero, or both `seedBit`s cancel to mask `0#64 ≠ 2^i`. -/
 lemma eval_obsBit_ne_xor_seedBits {obs : u64 → u64} (hobs : DecObsProps obs)
     (i a m : Fin 64) (hpos : 4 ≤ a.val ∨ 4 ≤ m.val)
     (h : ∀ r : Fin 64, (obs (seed64 r)).getLsbD i.val =
@@ -1172,9 +935,6 @@ lemma eval_obsBit_ne_xor_seedBits {obs : u64 → u64} (hobs : DecObsProps obs)
        rw [twoPow_getLsbD_self i, BitVec.getLsbD_zero] at hb
        exact Bool.noConfusion hb)
 
-/-- The XOR of two observation bits cannot equal `w_a ⊕ w_b` for distinct high
-seed bits `a, b ≥ 4`: `eq_of_eval_eq` rules out `4` via `c1` and forces `i₀ = i₁`,
-contradicting `w_a ⊕ w_b = true` at `2^a`. -/
 lemma eval_xor_obsBits_ne_xor_highSeedBits {obs : u64 → u64} (hobs : DecObsProps obs)
     (i₀ i₁ a b : Fin 64) (ha : 4 ≤ a.val) (hb : 4 ≤ b.val) (hab : a ≠ b)
     (h : ∀ w : u64, ((obs w).getLsbD i₀.val ^^ (obs w).getLsbD i₁.val) =
@@ -1213,9 +973,6 @@ lemma eval_xor_obsBits_ne_xor_highSeedBits {obs : u64 → u64} (hobs : DecObsPro
 
 end ObsAffine
 
-/-! ### Abstract `DecObsProps` consequences -/
-
-/-- Every observation bit is set on some seed whose bits `≥ 4` are all clear. -/
 lemma obs_exists_highZeros_set {obs : u64 → u64} (hobs : DecObsProps obs) (i : Fin 64) :
     ∃ w : u64, (∀ p : Fin 64, 4 ≤ p.val → w.getLsbD p.val = false) ∧
       (obs w).getLsbD i.val = true := by
@@ -1224,7 +981,6 @@ lemma obs_exists_highZeros_set {obs : u64 → u64} (hobs : DecObsProps obs) (i :
     fun p hp => ofNat_getLsbD_false_of_lt_two_pow (e := 4) (lt_of_lt_of_le r.isLt (by decide)) hp,
     hr⟩
 
-/-- Every observation bit is clear on some seed whose bits `≥ 4` are all set. -/
 lemma obs_exists_highOnes_clear {obs : u64 → u64} (hobs : DecObsProps obs) (i : Fin 64) :
     ∃ w : u64, (∀ p : Fin 64, 4 ≤ p.val → w.getLsbD p.val = true) ∧
       (obs w).getLsbD i.val = false := by
@@ -1234,10 +990,6 @@ lemma obs_exists_highOnes_clear {obs : u64 → u64} (hobs : DecObsProps obs) (i 
       (lt_of_lt_of_le r.isLt (by decide)) hp,
     hr⟩
 
-/--
-An observation bit AND an arbitrary function cannot equal a seed bit `≥ 4`:
-some seed with all high bits set clears the observation bit.
--/
 lemma obs_and_ne_highBit {obs : u64 → u64} (hobs : DecObsProps obs)
     (i x : Fin 64) (hx : 4 ≤ x.val) (Y : u64 → Bool) :
     ¬ ∀ w : u64, ((obs w).getLsbD i.val && Y w) = w.getLsbD x.val := by
@@ -1247,7 +999,6 @@ lemma obs_and_ne_highBit {obs : u64 → u64} (hobs : DecObsProps obs)
   rw [hi, hhigh x hx, Bool.false_and] at hspec
   exact Bool.false_ne_true hspec
 
-/-- The AND of two observation bits cannot equal the XOR of two distinct high seed bits. -/
 lemma obs_and_ne_xor_highBits {obs : u64 → u64} (hobs : DecObsProps obs)
     (i j a m : Fin 64) (ham : a ≠ m) (ha : 4 ≤ a.val) (hm : 4 ≤ m.val) :
     ¬ ∀ w : u64, ((obs w).getLsbD i.val && (obs w).getLsbD j.val) =
@@ -1277,7 +1028,6 @@ lemma obs_and_ne_xor_highBits {obs : u64 → u64} (hobs : DecObsProps obs)
       omega
     exact h4hi m hm5 (fun w => by rw [H w, show a.val = 4 by omega])
 
-/-- `(o_i ∧ o_j) ⊕ o_l` cannot equal any high seed bit `w_k` (`k ≥ 4`). -/
 lemma obs_and_xor_ne_highBit {obs : u64 → u64} (hobs : DecObsProps obs)
     (i j l k : Fin 64) (hk : 4 ≤ k.val) :
     ¬ ∀ w : u64, (((obs w).getLsbD i.val && (obs w).getLsbD j.val) ^^ (obs w).getLsbD l.val) =
@@ -1296,14 +1046,6 @@ lemma obs_and_xor_ne_highBit {obs : u64 → u64} (hobs : DecObsProps obs)
     rw [hw] at hs1
     simp at hs1
 
-/--
-A boolean function of the seed is *obs-simple* (with constant-gate witness
-`hasConst`) if it is either:
-- equal on `seed64` to an `ObsAffine` of mask weight ≤ 3 and `chi = false`
-  (requiring `hasConst` when `c1 = true`),
-- an AND of an observation bit with some function `Y`, or
-- `(o_i ∧ o_j) ⊕ o_l`.
--/
 def ObsSimple (obs : u64 → u64) (hasConst : Prop) (F : u64 → Bool) : Prop :=
   (∃ f : ObsAffine, f.maskWeight ≤ 3 ∧ f.chi = false ∧
       (f.c1 = true → hasConst) ∧
@@ -1312,8 +1054,6 @@ def ObsSimple (obs : u64 → u64) (hasConst : Prop) (F : u64 → Bool) : Prop :=
   (∃ i j l : Fin 64, ∀ w : u64,
       F w = (((obs w).getLsbD i.val && (obs w).getLsbD j.val) ^^ (obs w).getLsbD l.val))
 
-/-- An `ObsSimple` function can equal a high seed bit `w_k` (`k ≥ 4`) only when
-`k = 4` and `hasConst` holds. -/
 lemma ObsSimple.output_eq_four {obs : u64 → u64} {hasConst : Prop} (hobs : DecObsProps obs)
     {k : Fin 64} (hk : 4 ≤ k.val)
     (h : ObsSimple obs hasConst (fun w => w.getLsbD k.val)) :
@@ -1335,11 +1075,6 @@ lemma ObsSimple.output_eq_four {obs : u64 → u64} {hasConst : Prop} (hobs : Dec
   · exact (obs_and_ne_highBit hobs i k hk Y (fun w => (hand w).symm)).elim
   · exact (obs_and_xor_ne_highBit hobs i j l k hk (fun w => (hax w).symm)).elim
 
-/--
-If `Y w = false` whenever all bits in `S` are clear, and every bit of `S` is
-high (`≥ 4`) and distinct from `a ≥ 4`, then `boolBin isXor (o_i) (Y w)` cannot
-compute `w_a`.
--/
 lemma obs_bin_zeroOnLow_ne_highBit {obs : u64 → u64} (hobs : DecObsProps obs)
     (S : Finset (Fin 64)) {a i : Fin 64} (ha : 4 ≤ a.val)
     (hS : ∀ k ∈ S, 4 ≤ k.val ∧ k ≠ a) (isXor : Bool) (Y : u64 → Bool)
@@ -1356,8 +1091,6 @@ lemma obs_bin_zeroOnLow_ne_highBit {obs : u64 → u64} (hobs : DecObsProps obs)
     rw [hY w (fun k hk => hlow k (hS k hk).1), hlow a ha, hi, boolBin_true, Bool.xor_false] at h
     exact Bool.noConfusion h
 
-/-- Gate 0 computing high bit `w_a` from an observation bit and a guess wire must
-be an `xor` using an extra guess wire outside `J`. -/
 lemma gate0_extra_wire {obs : u64 → u64} {D : ℕ} (hobs : DecObsProps obs)
     {J : Finset (Fin D)} {U : u64 → Fin D → Bool} {a : Fin 64} (ha : 4 ≤ a.val)
     (hJ : ∀ j ∈ J, ∃ m : Fin 64, 4 ≤ m.val ∧ m ≠ a ∧ ∀ w : u64, U w j = w.getLsbD m.val)
@@ -1375,8 +1108,6 @@ lemma gate0_extra_wire {obs : u64 → u64} {D : ℕ} (hobs : DecObsProps obs)
       have hw := hval (seed64 r)
       rw [boolBin_true, hmw (seed64 r)] at hw
       rw [hw, Bool.xor_assoc, Bool.xor_self, Bool.xor_false]
-
-/-! ## Layer 3: Pure circuit / wire layer -/
 
 abbrev wireUsesObs {D : ℕ} (c : Gf2Circuit (64 + D) 64)
     (v : Wire (64 + D) c.size) : Prop :=
@@ -1423,8 +1154,6 @@ def CircuitInverts (obs : u64 → u64) (rs : List ℕ)
   ∀ w : u64, ∃ g : Fin rs.prod,
     BitVec.ofFnLE (c.eval gf2Interp (inputWires rs (obs w) g)) = w
 
-/-- A chosen inverting guess function for a circuit, bundling the trace and
-guess-digit accessors reused across the regime proofs. -/
 structure InvWitness (obs : u64 → u64) (rs : List ℕ)
     (c : Gf2Circuit (64 + digitWidth rs) 64) where
   guess : u64 → Fin rs.prod
@@ -1484,18 +1213,15 @@ lemma InvWitness.digit_of_output {obs : u64 → u64} {rs : List ℕ}
     (w : u64) : W.digit w j = w.getLsbD k.val := by
   rw [← W.tr_guess w j, ← h]; exact W.tr_output w k
 
-/-- An observation wire of `inputWires` is the corresponding observation bit. -/
 lemma inputWires_obs_bit (rs : List ℕ) (o : u64) (g : Fin rs.prod) (i : Fin 64) :
     inputWires rs o g (Fin.castAdd (digitWidth rs) i) = o.getLsbD i.val := by
   rw [inputWires_castAdd]; rfl
 
-/-- A guess wire of `inputWires` is the corresponding mixed-radix digit. -/
 lemma inputWires_guess_bit (rs : List ℕ) (o : u64) (g : Fin rs.prod)
     (j : Fin (digitWidth rs)) :
     inputWires rs o g (Fin.natAdd 64 j) = digitBits rs g j :=
   inputWires_natAdd rs o g j
 
-/-- Guess-digit inputs ignore the observation word. -/
 lemma inputWires_guess_indep_obs (rs : List ℕ) (o o' : u64) (g : Fin rs.prod)
     (i : Fin (64 + digitWidth rs)) (hi : 64 ≤ i.val) :
     inputWires rs o g i = inputWires rs o' g i := by
@@ -1503,7 +1229,6 @@ lemma inputWires_guess_indep_obs (rs : List ℕ) (o o' : u64) (g : Fin rs.prod)
     Fin.ext (by simp [Fin.natAdd]; omega)
   rw [hi', inputWires_natAdd, inputWires_natAdd]
 
-/-- Every wire is an observation input, a guess input, or a gate. -/
 lemma wire_cases {D s : ℕ} (v : Wire (64 + D) s) :
     (∃ i : Fin 64, v = .input (Fin.castAdd D i)) ∨
     (∃ j : Fin D, v = .input (Fin.natAdd 64 j)) ∨
@@ -1513,7 +1238,6 @@ lemma wire_cases {D s : ℕ} (v : Wire (64 + D) s) :
     exact Fin.addCases (fun i => Or.inl ⟨i, rfl⟩) (fun j => Or.inr (Or.inl ⟨j, rfl⟩)) ι
   | gate k => exact Or.inr (Or.inr ⟨k, rfl⟩)
 
-/-- If a wire uses no observation input, its trace is independent of the observation word. -/
 lemma trace_indep_obs (rs : List ℕ) (c : Gf2Circuit (64 + digitWidth rs) 64)
     (v : Wire (64 + digitWidth rs) c.size) (hnobs : ¬ wireUsesObs c v)
     (o o' : u64) (g : Fin rs.prod) :
@@ -1523,7 +1247,6 @@ lemma trace_indep_obs (rs : List ℕ) (c : Gf2Circuit (64 + digitWidth rs) 64)
   intro i hi
   exact inputWires_guess_indep_obs rs o o' g i (by by_contra hlt; exact hnobs ⟨i, hi, by omega⟩)
 
-/-- A wire with empty support evaluates to a constant, independent of all inputs. -/
 lemma trace_const_of_empty_support {D : ℕ} (c : Gf2Circuit (64 + D) 64)
     (v : Wire (64 + D) c.size) (he : c.program.wireSupport v = ∅)
     (x y : Fin (64 + D) → Bool) :
@@ -1620,7 +1343,6 @@ lemma mem_S_mix {D : ℕ} {c : Gf2Circuit (64 + D) 64} {k : Fin 64} :
     k ∈ S_mix c ↔ wireUsesObs c (c.outputs k) ∧ wireUsesGuess c (c.outputs k) := by
   simp [S_mix]
 
-/-- A mixed output cannot be an input wire, so it is a mixed gate. -/
 lemma S_mix_output_is_gate {D : ℕ} (c : Gf2Circuit (64 + D) 64) :
     ∀ k ∈ S_mix c, ∃ r ∈ G_mix c, c.outputs k = .gate r := by
   intro k hk
@@ -1630,7 +1352,6 @@ lemma S_mix_output_is_gate {D : ℕ} (c : Gf2Circuit (64 + D) 64) :
   · exact absurd (hj ▸ hmem.1) (not_wireUsesObs_natAdd c j)
   · exact ⟨r, mem_G_mix.mpr (hr ▸ hmem), hr⟩
 
-/-- A guess-only output is a guess input wire or a guess-only gate. -/
 lemma S_guess_output_shape {D : ℕ} (c : Gf2Circuit (64 + D) 64) :
     ∀ k ∈ S_guess c, (∃ j : Fin D, c.outputs k = .input (Fin.natAdd 64 j)) ∨
       ∃ r ∈ G_guess c, c.outputs k = .gate r := by
@@ -1641,7 +1362,6 @@ lemma S_guess_output_shape {D : ℕ} (c : Gf2Circuit (64 + D) 64) :
   · exact Or.inl ⟨j, hj⟩
   · exact Or.inr ⟨r, mem_G_guess.mpr (hr ▸ hmem), hr⟩
 
-/-- An obs-only output is an observation input wire or an obs-only gate. -/
 lemma S_obs_output_shape {D : ℕ} (c : Gf2Circuit (64 + D) 64) :
     ∀ k ∈ S_obs c, (∃ i : Fin 64, c.outputs k = .input (Fin.castAdd D i)) ∨
       ∃ r ∈ G_obs c, c.outputs k = .gate r := by
@@ -1652,7 +1372,6 @@ lemma S_obs_output_shape {D : ℕ} (c : Gf2Circuit (64 + D) 64) :
   · exact absurd (hj ▸ hmem.1) (not_wireUsesObs_natAdd c j)
   · exact Or.inr ⟨r, mem_G_obs.mpr (hr ▸ hmem), hr⟩
 
-/-- The four gate classes partition the gates. -/
 lemma gate_classes_card {D : ℕ} (c : Gf2Circuit (64 + D) 64) :
     (G_const c).card + (G_obs c).card + (G_guess c).card + (G_mix c).card = c.size := by
   have e1 := Finset.card_filter_add_card_filter_not (s := (Finset.univ : Finset (Fin c.size)))
@@ -1668,7 +1387,6 @@ lemma gate_classes_card {D : ℕ} (c : Gf2Circuit (64 + D) 64) :
   unfold G_const G_obs G_guess G_mix
   omega
 
-/-- If every output has nonempty support, the three output classes partition the 64 outputs. -/
 lemma output_classes_card {D : ℕ} (c : Gf2Circuit (64 + D) 64)
     (hne : ∀ k : Fin 64, (c.program.wireSupport (c.outputs k)).Nonempty) :
     (S_obs c).card + (S_guess c).card + (S_mix c).card = 64 := by
@@ -1694,7 +1412,6 @@ lemma output_classes_card {D : ℕ} (c : Gf2Circuit (64 + D) 64)
   unfold S_obs S_guess S_mix
   omega
 
-/-- If outputs are injective, mixed outputs plus unused mixed gates cannot exceed `|G_mix|`. -/
 lemma S_mix_card_add_unused_le {D : ℕ} (c : Gf2Circuit (64 + D) 64)
     (hinj : Function.Injective c.outputs) (R : Finset (Fin c.size))
     (hR : R ⊆ G_mix c) (hRout : ∀ r ∈ R, ∀ k, c.outputs k ≠ .gate r) :
@@ -1713,13 +1430,11 @@ lemma S_mix_card_add_unused_le {D : ℕ} (c : Gf2Circuit (64 + D) 64)
   have hRle := Finset.card_le_card hR
   omega
 
-/-- Injective outputs send mixed bits onto mixed gates, so `|S_mix| ≤ |G_mix|`. -/
 lemma S_mix_card_le {D : ℕ} (c : Gf2Circuit (64 + D) 64)
     (hinj : Function.Injective c.outputs) :
     (S_mix c).card ≤ (G_mix c).card := by
   simpa using S_mix_card_add_unused_le c hinj ∅ (Finset.empty_subset _) (by simp)
 
-/-- If no gate is guess-only, every guess-only output is a guess input wire. -/
 lemma S_guess_is_guess_input {D : ℕ} (c : Gf2Circuit (64 + D) 64)
     (hG : G_guess c = ∅) :
     ∀ k ∈ S_guess c, ∃ j : Fin D, c.outputs k = .input (Fin.natAdd 64 j) := by
@@ -1728,8 +1443,6 @@ lemma S_guess_is_guess_input {D : ℕ} (c : Gf2Circuit (64 + D) 64)
   · exact h
   · rw [hG] at hr; exact (Finset.notMem_empty r hr).elim
 
-/-- Injectivity of `j ↦ Wire.input (Fin.natAdd 64 j)` gives a cardinality bound on
-the guess inputs covered by any set `T` of guess-input outputs. -/
 lemma guessInput_cover_card_le {D : ℕ} (c : Gf2Circuit (64 + D) 64)
     (hinj : Function.Injective c.outputs) (T : Finset (Fin 64))
     (hT : ∀ k ∈ T, ∃ j : Fin D, c.outputs k = .input (Fin.natAdd 64 j)) :
@@ -1751,8 +1464,6 @@ lemma guessInput_cover_card_le {D : ℕ} (c : Gf2Circuit (64 + D) 64)
           ⟨j, Finset.mem_filter.mpr ⟨Finset.mem_univ _, k, hk, hj⟩, hj.symm⟩
     _ = _ := Finset.card_image_of_injective _ hφ
 
-/-- If outputs are injective, `|S_guess| = D`, and every guess-only output is a
-guess input wire, then every guess input appears as some guess-only output. -/
 lemma S_guess_covers_guess_inputs_of_input {D : ℕ} (c : Gf2Circuit (64 + D) 64)
     (hinj : Function.Injective c.outputs) (hcard : (S_guess c).card = D)
     (hSin : ∀ k ∈ S_guess c, ∃ j : Fin D, c.outputs k = .input (Fin.natAdd 64 j)) :
@@ -1768,7 +1479,6 @@ lemma S_guess_covers_guess_inputs_of_input {D : ℕ} (c : Gf2Circuit (64 + D) 64
   have hj : j ∈ Cov := by rw [huniv]; exact Finset.mem_univ j
   exact (Finset.mem_filter.mp hj).2
 
-/-- Specialization of `S_guess_covers_guess_inputs_of_input` when no gate is guess-only. -/
 lemma S_guess_covers_guess_inputs {D : ℕ} (c : Gf2Circuit (64 + D) 64)
     (hinj : Function.Injective c.outputs)
     (hG : (G_guess c).card = 0) (hcard : (S_guess c).card = D) :
@@ -1776,8 +1486,6 @@ lemma S_guess_covers_guess_inputs {D : ℕ} (c : Gf2Circuit (64 + D) 64)
   S_guess_covers_guess_inputs_of_input c hinj hcard
     (S_guess_is_guess_input c (Finset.card_eq_zero.mp hG))
 
-/-- When outputs are injective and no gate is guess-only, `S_guess c` and
-`guessInIndices c` are in bijection, so they have the same cardinality. -/
 lemma guessInIndices_card_eq {D : ℕ} (c : Gf2Circuit (64 + D) 64)
     (hinj : Function.Injective c.outputs) (hGguess : (G_guess c).card = 0) :
     (guessInIndices c).card = (S_guess c).card := by
@@ -1798,7 +1506,6 @@ lemma guessInIndices_card_eq {D : ℕ} (c : Gf2Circuit (64 + D) 64)
     simp only [Fin.val_natAdd] at hval
     exact Fin.ext (by omega)
 
-/-- If outputs are injective and every wire of `S` is a gate from `G`, then `|S| ≤ |G|`. -/
 lemma card_le_of_outputs_are_gates {D : ℕ} (c : Gf2Circuit (64 + D) 64)
     (hinj : Function.Injective c.outputs)
     (S : Finset (Fin 64)) (G : Finset (Fin c.size))
@@ -1812,7 +1519,6 @@ lemma card_le_of_outputs_are_gates {D : ℕ} (c : Gf2Circuit (64 + D) 64)
   rwa [Finset.card_image_of_injective _ hinj,
     Finset.card_image_of_injective _ (fun a b h => Wire.gate.inj h)] at hcard
 
-/-- If observation inputs only produce bits `< 4`, every high obs-only output is an obs-only gate. -/
 lemma high_obs_output_is_gate {D : ℕ} (c : Gf2Circuit (64 + D) 64)
     (hlow : ∀ (k : Fin 64) (i : Fin (64 + D)), c.outputs k = Wire.input i →
       i.val < 64 → k.val < 4) :
@@ -1824,7 +1530,6 @@ lemma high_obs_output_is_gate {D : ℕ} (c : Gf2Circuit (64 + D) 64)
   · have := hlow k (Fin.castAdd D i) hi (by simp); omega
   · exact hgate
 
-/-- At most four obs-only outputs can sit in bits `< 4`. -/
 lemma S_obs_card_le_four_add_high {D : ℕ} (c : Gf2Circuit (64 + D) 64) :
     (S_obs c).card ≤ 4 + ((S_obs c).filter (fun k => 4 ≤ k.val)).card := by
   have hsplit := Finset.card_filter_add_card_filter_not (s := S_obs c)
@@ -1838,7 +1543,6 @@ lemma S_obs_card_le_four_add_high {D : ℕ} (c : Gf2Circuit (64 + D) 64) :
   have := Finset.card_le_card hsub
   omega
 
-/-- If outputs are injective and `c.size ≤ |S_mix|`, every gate is a mixed output. -/
 lemma mix_outputs_onto_gates {D : ℕ} (c : Gf2Circuit (64 + D) 64)
     (hinj : Function.Injective c.outputs) (hcard : c.size ≤ (S_mix c).card) :
     ∀ r : Fin c.size, ∃ x ∈ S_mix c, c.outputs x = Wire.gate r := by
@@ -1859,11 +1563,6 @@ lemma mix_outputs_onto_gates {D : ℕ} (c : Gf2Circuit (64 + D) 64)
   have : Wire.gate r ∈ T := by rw [heq]; exact Finset.mem_image.mpr ⟨r, Finset.mem_univ r, rfl⟩
   exact Finset.mem_image.mp this
 
-/--
-The guess-only outputs, evaluated at a fixed observation word, are a surjective
-function of the guess: inversion realises every pattern of `S_guess` bits, and
-`trace_indep_obs` lets the observation word be frozen.
--/
 lemma S_guess_eval_surjective {obs : u64 → u64} {rs : List ℕ}
     {c : Gf2Circuit (64 + digitWidth rs) 64} (hinv : CircuitInverts obs rs c) :
     Function.Surjective fun (g : Fin rs.prod) (k : S_guess c) =>
@@ -1880,10 +1579,6 @@ lemma S_guess_eval_surjective {obs : u64 → u64} {rs : List ℕ}
   dsimp only [InvWitness.tr, InvWitness.env] at hout
   rw [hout, BitVec.getLsbD_ofFnLE, dite_eq_left k.isLt, dite_eq_left hk]
 
-/--
-An inverting circuit has injective, non-constant outputs, and the guess-only
-outputs are a surjective image of the guess space, so `2 ^ |S_guess| ≤ rs.prod`.
--/
 lemma circuitInverts_basic {obs : u64 → u64} {rs : List ℕ}
     {c : Gf2Circuit (64 + digitWidth rs) 64} (hinv : CircuitInverts obs rs c) :
     Function.Injective c.outputs ∧
@@ -1913,7 +1608,6 @@ lemma circuitInverts_basic {obs : u64 → u64} {rs : List ℕ}
     rw [Fintype.card_fun, Fintype.card_bool, Fintype.card_coe, Fintype.card_fin] at hcard
     exact hcard
 
-/-- A gate may only read earlier gates: line `r` only refers to `gate j` with `j < r`. -/
 lemma program_wire_gate_lt {n g : ℕ} (p : Program gf2Sig n g)
     (r : Fin g) a (j : Fin g) (h : (p.lines r).wires a = Wire.gate j) : j < r := by
   suffices ∀ {g : ℕ} (p : Program gf2Sig n g)
@@ -1950,19 +1644,16 @@ lemma program_wire_gate_lt {n g : ℕ} (p : Program gf2Sig n g)
           exact Fin.castSucc_lt_castSucc_iff.mpr (ih r' a j' hw)
       exact key _ (Program.lines_gate_castSucc q line r')
 
-/-- A gate evaluates as its line applied to the traces of its arguments. -/
 lemma program_trace_gate {n g : ℕ} (p : Program gf2Sig n g) (x : Fin n → Bool) (r : Fin g) :
     p.trace gf2Interp x (Wire.gate r) =
       gf2Interp (p.lines r).op (fun a => p.trace gf2Interp x ((p.lines r).wires a)) := by
   show p.eval gf2Interp x r = _; rw [← Program.lines_eval]; rfl
 
-/-- Support of a gate is the union of the supports of its arguments. -/
 lemma program_wireSupport_gate {n g : ℕ} (p : Program gf2Sig n g) (r : Fin g) :
     p.wireSupport (Wire.gate r) =
       Finset.univ.biUnion (fun a => p.wireSupport ((p.lines r).wires a)) := by
   show p.eval _ _ r = _; rw [← Program.lines_eval]; rfl
 
-/-- A GF(2) gate is either a constant with empty support, or an `xor`/`and` of two earlier wires. -/
 lemma gf2_gate_cases {n g : ℕ} (p : Program gf2Sig n g) (r : Fin g) :
     (p.wireSupport (Wire.gate r) = ∅ ∧
       ∃ b : Bool, ∀ x : Fin n → Bool, p.trace gf2Interp x (Wire.gate r) = b) ∨
@@ -1999,8 +1690,6 @@ lemma gf2_gate_cases {n g : ℕ} (p : Program gf2Sig n g) (r : Fin g) :
     exact Or.inr ⟨false, ws 0, ws 1, ho 0, ho 1, by rw [hs]; ext t; exact hbi2 ws t,
       fun x => (hv x).trans rfl⟩
 
-/-- Any gate with nonempty support (e.g., using an observation or guess input) is
-a binary `xor`/`and` gate of two earlier wires. -/
 lemma gf2_gate_nonempty_cases {D : ℕ} (c : Gf2Circuit (64 + D) 64) (r : Fin c.size)
     (hne : wireUsesObs c (.gate r) ∨ wireUsesGuess c (.gate r)) :
     ∃ (isXor : Bool) (v v' : Wire (64 + D) c.size),
@@ -2016,8 +1705,6 @@ lemma gf2_gate_nonempty_cases {D : ℕ} (c : Gf2Circuit (64 + D) 64) (r : Fin c.
     · exact (wireUsesGuess_empty_false hemp hG).elim
   · exact hbin
 
-/-- WLOG eliminator for a binary GF(2) gate: if either `(u, u')` or `(u', u)` satisfies `R`,
-we may assume `R u u'` while keeping the support-union and `boolBin` trace equations. -/
 lemma gf2_gate_bin_symm {n g : ℕ} {p : Program gf2Sig n g} {r : Fin g} {isXor : Bool}
     {u u' : Wire n g} {R : Wire n g → Wire n g → Prop} {motive : Prop}
     (hu : ∀ k : Fin g, u = .gate k → k.val < r.val)
@@ -2039,11 +1726,6 @@ lemma gf2_gate_bin_symm {n g : ℕ} {p : Program gf2Sig n g} {r : Fin g} {isXor 
   · exact h u' u h2 hu' hu (hsupp.trans (Finset.union_comm _ _))
       (fun x => (htr x).trans (boolBin_comm isXor _ _))
 
-/--
-At guess `0`, every obs-free guess-using wire evaluates to `false`, provided
-no guess-only gate can read a constant `true`. That holds when `G_const = ∅`
-or `G_guess = ∅`: XOR and AND of `false` with `false` stay `false`.
--/
 lemma obsFree_guessWire_false_of_guess_zero {rs : List ℕ}
     {c : Gf2Circuit (64 + digitWidth rs) 64}
     (hpos : 0 < rs.prod) (hdisj : G_const c = ∅ ∨ G_guess c = ∅)
@@ -2088,13 +1770,6 @@ lemma obsFree_guessWire_false_of_guess_zero {rs : List ℕ}
   · exact hguessIn j
   · exact hgate r.val r rfl hnO hG
 
-/--
-If the guess space has size `2 ^ |S_guess|` and no guess-only gate can read a
-constant `true`, the `S_guess` evaluation map is a bijection sending guess `0`
-to the all-false pattern. Clearing every `S_guess` bit therefore forces the
-inverting guess to `0`, and with it every guess digit and every obs-free
-guess-using wire.
--/
 lemma S_guess_clear_forces_guess_zero {obs : u64 → u64} {rs : List ℕ}
     {c : Gf2Circuit (64 + digitWidth rs) 64} (W : InvWitness obs rs c)
     (hinv : CircuitInverts obs rs c) (hprod : rs.prod = 2 ^ (S_guess c).card)
@@ -2133,8 +1808,6 @@ lemma S_guess_clear_forces_guess_zero {obs : u64 → u64} {rs : List ℕ}
     rw [htr, hg]
     exact obsFree_guessWire_false_of_guess_zero hpos hdisj 0#64 v hnO hG
 
-/-- A guess-free gate is either a constant with empty support, or `boolBin` of two
-earlier wires, each an observation input or an earlier constant/obs-only gate. -/
 lemma guessFree_gate_cases {D : ℕ} (c : Gf2Circuit (64 + D) 64) (r : Fin c.size)
     (hr : ¬ wireUsesGuess c (Wire.gate r)) :
     (c.program.wireSupport (Wire.gate r) = ∅ ∧
@@ -2168,9 +1841,6 @@ lemma guessFree_gate_cases {D : ℕ} (c : Gf2Circuit (64 + D) 64) (r : Fin c.siz
       harg v hvlt (by rw [hsupp]; exact Finset.subset_union_left),
       harg v' hv'lt (by rw [hsupp]; exact Finset.subset_union_right)⟩
 
-/-- An earlier constant/obs-only gate in a cone of size at most 1 is either an
-`ObsAffine` of mask weight ≤ 2 (`const b` or `o_i ⊕ o_j`, with `c1 = true`
-requiring `s ∈ G_const c`) or an AND of two observation bits. -/
 lemma guessFree_cone_atom {obs : u64 → u64} {rs : List ℕ}
     {c : Gf2Circuit (64 + digitWidth rs) 64} (W : InvWitness obs rs c) (r s : Fin c.size)
     (hs : s ∈ (G_const c ∪ G_obs c).filter (fun t => t < r))
@@ -2213,8 +1883,6 @@ lemma guessFree_cone_atom {obs : u64 → u64} {rs : List ℕ}
         rw [InvWitness.tr, htr, boolBin_true, ← InvWitness.tr, ← InvWitness.tr,
           W.tr_obs, W.tr_obs, ObsAffine.eval_xor, ObsAffine.eval_obsBit, ObsAffine.eval_obsBit]⟩
 
-/-- Along an inverting witness, an obs-only gate with at most one earlier
-constant/obs-only gate is `ObsSimple` with `hasConst := ∃ s ∈ G_const c, s < r`. -/
 lemma obsGate_obsSimple_of_le_one {obs : u64 → u64} {rs : List ℕ}
     {c : Gf2Circuit (64 + digitWidth rs) 64} (W : InvWitness obs rs c) (r : Fin c.size)
     (hr : r ∈ G_obs c)
@@ -2288,7 +1956,6 @@ lemma obsGate_obsSimple_of_le_one {obs : u64 → u64} {rs : List ℕ}
             rw [InvWitness.tr, htr, boolBin_true, ← InvWitness.tr, Bool.xor_self,
               ObsAffine.eval_const]⟩
 
-/-- If fewer than 3 gates are constant/obs-only, any obs-only gate has at most 1 earlier one. -/
 lemma obsCone_card_le_one_of_lt_three {D : ℕ} (c : Gf2Circuit (64 + D) 64) {r : Fin c.size}
     (hr : r ∈ G_obs c) (hlt : (G_const c).card + (G_obs c).card < 3) :
     ((G_const c ∪ G_obs c).filter (fun s => s < r)).card ≤ 1 := by
@@ -2304,8 +1971,6 @@ lemma obsCone_card_le_one_of_lt_three {D : ℕ} (c : Gf2Circuit (64 + D) 64) {r 
   have hpos := Finset.card_pos.mpr ⟨r, hrmem⟩
   omega
 
-/-- A mixed gate of index 0 can only read inputs, so it is `boolBin` of one
-observation bit and one guess bit. -/
 lemma gate0_mixed_shape {D : ℕ} (c : Gf2Circuit (64 + D) 64)
     {r : Fin c.size} (hr : r.val = 0) (hrMix : r ∈ G_mix c) :
     ∃ (isXor : Bool) (i : Fin 64) (j : Fin D),
@@ -2338,8 +2003,6 @@ lemma gate0_mixed_shape {D : ℕ} (c : Gf2Circuit (64 + D) 64)
     hvlt hv'lt hsupp htr hR fun u u' ⟨⟨i, hi⟩, ⟨j, hj⟩⟩ _ _ _ htr' =>
     ⟨isXor, i, j, fun x => by simpa [hi, hj, Program.trace_input] using htr' x⟩
 
-/-- The four oriented wire-pair shapes for a mixed gate 1 referencing gate 0 (`r₀`),
-observation inputs, or guess inputs. -/
 abbrev Gate1MixedShape {D s : ℕ} (r₀ : Fin s) (u u' : Wire (64 + D) s) : Prop :=
   (u = .gate r₀ ∧ u' = .gate r₀) ∨
   (∃ i : Fin 64, u = .gate r₀ ∧ u' = .input (Fin.castAdd D i)) ∨
@@ -2347,8 +2010,6 @@ abbrev Gate1MixedShape {D s : ℕ} (r₀ : Fin s) (u u' : Wire (64 + D) s) : Pro
   (∃ (i : Fin 64) (j : Fin D),
     u = .input (Fin.castAdd D i) ∧ u' = .input (Fin.natAdd 64 j))
 
-/-- A mixed gate 1 (`r₁.val = 1`, with `r₀.val = 0`) is, up to argument commutativity,
-`boolBin isXor` applied to one of the four `Gate1MixedShape r₀` wire pairs. -/
 lemma gate1_mixed_decomp {D : ℕ} (c : Gf2Circuit (64 + D) 64)
     {r₀ r₁ : Fin c.size} (hr₀ : r₀.val = 0) (hr₁ : r₁.val = 1) (hr₁Mix : r₁ ∈ G_mix c) :
     ∃ (isXor : Bool) (u u' : Wire (64 + D) c.size),
@@ -2381,10 +2042,6 @@ lemma gate1_mixed_decomp {D : ℕ} (c : Gf2Circuit (64 + D) 64)
   exact gf2_gate_bin_symm hvlt hv'lt hsupp htr hShape fun u u' hS _ _ _ htr' =>
     ⟨isXor, u, u', htr', hS⟩
 
-/--
-Gate 1 computing high bit `w_b` (`b ≠ a`) when gate 0 outputs `w_a` must use an
-extra guess wire `α₁ ∉ J` equal to `w_b ⊕ o_{i₁}` or `w_b ⊕ w_a`.
--/
 lemma gate1_extra_wire {obs : u64 → u64} {rs : List ℕ}
     {c : Gf2Circuit (64 + digitWidth rs) 64} (hobs : DecObsProps obs)
     (W : InvWitness obs rs c) {J : Finset (Fin (digitWidth rs))}
@@ -2427,10 +2084,6 @@ lemma gate1_extra_wire {obs : u64 → u64} {rs : List ℕ}
       (fun w => by simpa [W.tr_obs, W.tr_guess] using hval w)
     exact ⟨j, hj, Or.inl ⟨i, hU⟩⟩
 
-/--
-If every guess wire `W.digit · j` equals some high seed bit `w_m ≠ w_a`, and gate 0
-computes `boolBin isXor₀ o_{i₀} (W.digit · j₀)`, then gate 1 cannot compute `w_a`.
--/
 lemma gate1_covered_impossible {obs : u64 → u64} {rs : List ℕ}
     {c : Gf2Circuit (64 + digitWidth rs) 64} (hobs : DecObsProps obs)
     (W : InvWitness obs rs c) {r₀ r₁ : Fin c.size} {a : Fin 64} (ha : 4 ≤ a.val)
@@ -2503,12 +2156,6 @@ lemma gate1_covered_impossible {obs : u64 → u64} {rs : List ℕ}
         simp only [boolBin_true, W.tr_obs, W.tr_guess, hm'] at hw
         rw [hw, Bool.xor_assoc, Bool.xor_self, Bool.xor_false]
 
-/--
-The earliest mixed gate combines one obs-only wire with one guess-only wire.
-No earlier gate can use both observation and guess inputs, so the argument that
-uses an observation input cannot use a guess input, forcing the other argument
-to be guess-only.
--/
 lemma earliestMixGate_inputs {D : ℕ} (c : Gf2Circuit (64 + D) 64)
     {r₀ : Fin c.size} (hr₀ : r₀ ∈ G_mix c) (hmin : ∀ r ∈ G_mix c, r₀ ≤ r) :
     ∃ (isXor : Bool) (uObs uGuess : Wire (64 + D) c.size),
@@ -2538,8 +2185,6 @@ lemma earliestMixGate_inputs {D : ℕ} (c : Gf2Circuit (64 + D) 64)
     have hu'nO : ¬ wireUsesObs c u' := fun hO => hnotBoth u' hu' ⟨hO, hu'G⟩
     ⟨isXor, u, u', ⟨huO, hunG⟩, ⟨hu'nO, hu'G⟩, hu, hu', htr'⟩
 
-/-- If `G_const = G_guess = ∅`, `|G_obs| = 1`, and `r'` precedes the earliest
-mixed gate `r₀`, then no gate precedes `r'` (so `r'.val = 0`). -/
 lemma obsGate_before_earliestMix_val_zero {D : ℕ} (c : Gf2Circuit (64 + D) 64)
     {r' r₀ : Fin c.size} (hGc : G_const c = ∅) (hGg : G_guess c = ∅)
     (hGo : (G_obs c).card = 1) (hr'O : r' ∈ G_obs c) (hr'lt : r' < r₀)
@@ -2560,7 +2205,6 @@ lemma obsGate_before_earliestMix_val_zero {D : ℕ} (c : Gf2Circuit (64 + D) 64)
     · have hkC : k ∈ G_const c := mem_G_const.mpr ⟨hO, hG⟩
       rw [hGc] at hkC; exact Finset.notMem_empty k hkC
 
-/-- An obs-only gate at index `0` computes `boolBin` of two observation inputs. -/
 lemma obsGate_zero_shape {D : ℕ} (c : Gf2Circuit (64 + D) 64)
     {r' : Fin c.size} (hr'0 : r'.val = 0) (hr'O : r' ∈ G_obs c) :
     ∃ (isXor : Bool) (p q : Fin 64), ∀ x : Fin (64 + D) → Bool,
@@ -2580,9 +2224,6 @@ lemma obsGate_zero_shape {D : ℕ} (c : Gf2Circuit (64 + D) 64)
     obtain ⟨q, rfl⟩ := hIn hv'
     exact ⟨isXor, p, q, fun x => by simpa [Program.trace_input] using htr x⟩
 
-/-! ## Layer 4: Thin regime-impossibility orchestrators & `example_1_0` -/
-
-/-- Any output wired directly to an observation input must be one of the low 4 bits. -/
 lemma obsInput_output_lt_four {obs : u64 → u64} {rs : List ℕ}
     {c : Gf2Circuit (64 + digitWidth rs) 64} (hobs : DecObsProps obs)
     (hinv : CircuitInverts obs rs c) {k : Fin 64} {i : Fin (64 + digitWidth rs)}
@@ -2597,7 +2238,6 @@ lemma obsInput_output_lt_four {obs : u64 → u64} {rs : List ℕ}
     rw [hk, hi_eq, W.tr_obs] at hbit
     exact hbit
 
-/-- A size-≤3 inverting circuit has at most one obs-only output at bit `≥ 4`. -/
 lemma obsGates_three_high_card_le_one {obs : u64 → u64} {rs : List ℕ}
     {c : Gf2Circuit (64 + digitWidth rs) 64} (hobs : DecObsProps obs)
     (hsize : c.size ≤ 3) (hinv : CircuitInverts obs rs c)
@@ -2721,10 +2361,6 @@ lemma obsGates_three_high_card_le_one {obs : u64 → u64} {rs : List ℕ}
   · exact hne12 (hinj (ho₁.trans ho₂.symm))
   · exact key hk₂ hk₁ (Ne.symm hne12) ho₂ ho₁ hr₂ hr₁ h
 
-/--
-An inverting circuit of size at most 3 with `rs.prod ≤ 2 ^ 58` must fall into
-either the card-58 mixed regime (Subregime A or B) or the all-3-mixed-gates regime.
--/
 lemma obsOnly_gate_bounds {obs : u64 → u64} {rs : List ℕ}
     {c : Gf2Circuit (64 + digitWidth rs) 64} (hobs : DecObsProps obs)
     (hle : rs.prod ≤ 2 ^ 58) (hsize : c.size ≤ 3) (hinv : CircuitInverts obs rs c) :
@@ -2791,12 +2427,6 @@ lemma obsOnly_gate_bounds {obs : u64 → u64} {rs : List ℕ}
       · have hSobs4 : (S_obs c).card = 4 := by have := Finset.card_le_card hsub; omega
         exact Or.inr ⟨Finset.eq_of_subset_of_card_le hsub (by omega), by omega, by omega⟩
 
-/--
-Subregime A (`S_obs = {0..4}`, 1 obs-only gate, 1 mixed gate, 0 guess-only gates):
-the sole mixed gate is earliest in `G_mix`. A raw observation input dies by
-clearing `S_guess`; an obs-only gate is the bit-4 output, and evaluating at
-`2^a` forces both inputs of the mixed gate to `false`.
--/
 lemma card58_regimeA_impossible {obs : u64 → u64} {rs : List ℕ}
     {c : Gf2Circuit (64 + digitWidth rs) 64} (hobs : DecObsProps obs)
     (hinv : CircuitInverts obs rs c) (hprod : rs.prod = 2 ^ 58)
@@ -2856,12 +2486,6 @@ lemma card58_regimeA_impossible {obs : u64 → u64} {rs : List ℕ}
     rw [twoPow_getLsbD_self b, hObs0, hGuess0] at hmain
     cases isXor <;> simp [boolBin] at hmain
 
-/--
-If `|S_obs| < 4` in the card-58 mixed regime, then `|G_mix| = 3` and the earliest
-mixed gate is gate 0. That gate combines a covered guess bit with an observation
-input, which `highBit_ne_bit_and` and `ObsAffine` rule out. B0_16 is not
-available here, because a bit `m < 4` may sit in `S_guess`.
--/
 lemma card58_lowObs_impossible {obs : u64 → u64} {rs : List ℕ}
     {c : Gf2Circuit (64 + digitWidth rs) 64} (hobs : DecObsProps obs)
     (hinv : CircuitInverts obs rs c) (hinj : Function.Injective c.outputs)
@@ -2916,13 +2540,6 @@ lemma card58_lowObs_impossible {obs : u64 → u64} {rs : List ℕ}
     exact ObsAffine.eval_obsBit_ne_xor_seedBits hobs i a m hpos fun r => by
       rw [hmain (seed64 r), boolBin_true, Bool.xor_assoc, Bool.xor_self, Bool.xor_false]
 
-/--
-When `S_obs = {0,1,2,3}` and the earliest mixed gate `r₀` is output `a`, split
-on the obs-only input of `r₀`. A raw observation input dies by clearing
-`S_guess` and applying `obs_bin_zeroOnLow_ne_highBit`. An earlier obs-only gate
-forces `|G_obs| = 1` and `G_guess = ∅`, then reduces to the two-observation
-pair bounds.
--/
 lemma card58_earliestMixedOutput_impossible {obs : u64 → u64} {rs : List ℕ}
     {c : Gf2Circuit (64 + digitWidth rs) 64} (hobs : DecObsProps obs)
     (hinv : CircuitInverts obs rs c) (hinj : Function.Injective c.outputs)
@@ -3000,11 +2617,6 @@ lemma card58_earliestMixedOutput_impossible {obs : u64 → u64} {rs : List ℕ}
       · exact obs_and_ne_xor_highBits hobs p q a m ham ha4 hm4 hmain'
       · exact ObsAffine.eval_xor_obsBits_ne_xor_highSeedBits hobs p q a m ha4 hm4 ham hmain'
 
-/--
-Subregime B2 (`G_mix = univ`, `c.size > 1`, gate 1 is output `a`): every guess
-input is covered by `S_guess`, so gate 0 and gate 1 reduce directly to
-`gate1_covered_impossible`.
--/
 lemma card58_secondGateOutput_impossible {obs : u64 → u64} {rs : List ℕ}
     {c : Gf2Circuit (64 + digitWidth rs) 64} (hobs : DecObsProps obs)
     (hinv : CircuitInverts obs rs c) (hinj : Function.Injective c.outputs)
@@ -3037,12 +2649,6 @@ lemma card58_secondGateOutput_impossible {obs : u64 → u64} {rs : List ℕ}
   obtain ⟨isXor₁, u, u', htr₁, hshape⟩ := gate1_mixed_decomp c (r₀ := r₀) (r₁ := r₁) rfl rfl hr₁mix
   exact gate1_covered_impossible hobs W ha4 ha hU hg0 htr₁ hshape
 
-/--
-The card-58 mixed regime (`|S_guess| = 58`, `rs.prod = 2^58`) is impossible:
-Subregime A delegates to `card58_regimeA_impossible`. Subregime B first kills
-`|S_obs| < 4` at gate 0, then splits on whether the earliest mixed gate is an
-output.
--/
 lemma mixed_regime_card58_impossible {obs : u64 → u64} {rs : List ℕ}
     {c : Gf2Circuit (64 + digitWidth rs) 64} (hobs : DecObsProps obs)
     (hprod : rs.prod = 2 ^ 58) (hsize : c.size ≤ 3) (hinv : CircuitInverts obs rs c)
@@ -3109,13 +2715,6 @@ lemma mixed_regime_card58_impossible {obs : u64 → u64} {rs : List ℕ}
         exact card58_secondGateOutput_impossible hobs hinv hinj hguessD hobsEq
           huniv (by omega) ha
 
-/--
-All-three-mixed-gates regime (`|S_mix| = 3`, `c.size ≤ 3`, `S_obs = {0,1,2,3}`,
-`rs.prod ≤ 2 ^ (|S_guess| + 1)`): gates 0 and 1 each require an extra guess
-wire outside `J = guessInIndices c`. If `digitWidth rs ≤ |J| + 1` those two
-wires coincide and contradict `ObsAffine` linear independence; otherwise
-all-ones forcing clears the gate-0 extra wire on a high-ones witness.
--/
 lemma mixed_allThree_impossible {obs : u64 → u64} {rs : List ℕ}
     {c : Gf2Circuit (64 + digitWidth rs) 64} (hobs : DecObsProps obs)
     (hprod : rs.prod ≤ 2 ^ ((S_guess c).card + 1)) (hsize : c.size ≤ 3)
