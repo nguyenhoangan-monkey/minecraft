@@ -195,13 +195,13 @@ public theorem synth_and_mem {n : ℕ} {s : Set ((Fin n → Bool) → Bool)} {f 
     (hf : f ∈ s) (hg : g ∈ s) : Synthesis gf2Interp s {fun x => f x && g x} 1 :=
   synth_and (Synthesis.of_mem hf) (Synthesis.of_mem hg)
 
+public theorem synth_const {n : ℕ} {s : Set ((Fin n → Bool) → Bool)} (b : Bool) :
+    Synthesis gf2Interp s {fun _ => b} 1 := by
+  simpa [gf2Interp] using Synthesis.nullary (I := gf2Interp) (s := s) (.const b) rfl
+
 public theorem synth_constBits {n : ℕ} (s : Set ((Fin n → Bool) → Bool)) :
     Synthesis gf2Interp s (constBits n) 2 := by
-  have h0 := Synthesis.gate (I := gf2Interp) (s := s) (Gf2Op.const false)
-    (fun i => i.elim0) (fun i => i.elim0)
-  have h1 := Synthesis.gate (I := gf2Interp) (s := s) (Gf2Op.const true)
-    (fun i => i.elim0) (fun i => i.elim0)
-  refine (Synthesis.union h0 h1).mono subset_rfl ?_ le_rfl
+  refine ((synth_const false).union (synth_const true)).mono subset_rfl ?_ le_rfl
   rintro f (rfl | rfl)
   · exact Or.inl rfl
   · exact Or.inr rfl
@@ -214,9 +214,7 @@ public theorem synth_step {n : ℕ} {Src S' T T' : Set ((Fin n → Bool) → Boo
 public theorem wordBits_const_subset {n w : ℕ} {U : Set ((Fin n → Bool) → Bool)} (K : BitVec w)
     (hc : constBits n ⊆ U) : wordBits (fun _ : Fin n → Bool => K) ⊆ U := by
   rintro _ ⟨i, rfl⟩
-  cases h : K.getLsbD i
-  · exact hc (Or.inl (funext fun _ => h))
-  · exact hc (Or.inr (funext fun _ => h))
+  cases h : K.getLsbD i <;> exact hc (by simp [constBits, funext_iff, h])
 
 public theorem wordBits_extractLsb'_subset {n w : ℕ} {U : Set ((Fin n → Bool) → Bool)}
     {W : (Fin n → Bool) → BitVec w} (s m : ℕ) (hc : constBits n ⊆ U) (hW : wordBits W ⊆ U) :
@@ -240,25 +238,18 @@ public theorem wordBits_extractLsb'_subset {n w : ℕ} {U : Set ((Fin n → Bool
 public theorem wordBits_ushiftRight_subset {n w : ℕ} {U : Set ((Fin n → Bool) → Bool)}
     {W : (Fin n → Bool) → BitVec w} (k : ℕ) (hc : constBits n ⊆ U) (hW : wordBits W ⊆ U) :
     wordBits (fun x => W x >>> k) ⊆ U := by
-  rintro _ ⟨i, rfl⟩
-  have hf : (fun x => (W x >>> k).getLsbD i) = fun x => ((W x).extractLsb' k w).getLsbD i := by
-    funext x
-    simp [i.isLt]
-  beta_reduce
-  rw [hf]
-  exact wordBits_extractLsb'_subset k w hc hW ⟨i, rfl⟩
+  have heq : (fun x => W x >>> k) = fun x => (W x).extractLsb' k w :=
+    funext fun x => BitVec.eq_of_getLsbD_eq fun i hi => by simp [hi]
+  rw [heq]
+  exact wordBits_extractLsb'_subset k w hc hW
 
 public theorem wordBits_setWidth_subset {n w : ℕ} {U : Set ((Fin n → Bool) → Bool)}
     {W : (Fin n → Bool) → BitVec w} (m : ℕ) (hc : constBits n ⊆ U) (hW : wordBits W ⊆ U) :
     wordBits (fun x => (W x).setWidth m) ⊆ U := by
-  rintro _ ⟨i, rfl⟩
-  have hf : (fun x => ((W x).setWidth m).getLsbD i) =
-      fun x => ((W x).extractLsb' 0 m).getLsbD i := by
-    funext x
-    simp [i.isLt]
-  beta_reduce
-  rw [hf]
-  exact wordBits_extractLsb'_subset 0 m hc hW ⟨i, rfl⟩
+  have heq : (fun x => (W x).setWidth m) = fun x => (W x).extractLsb' 0 m :=
+    funext fun x => BitVec.eq_of_getLsbD_eq fun i hi => by simp [hi]
+  rw [heq]
+  exact wordBits_extractLsb'_subset 0 m hc hW
 
 public theorem wordBits_append_subset {n w₁ w₂ : ℕ} {U : Set ((Fin n → Bool) → Bool)}
     {A : (Fin n → Bool) → BitVec w₁} {B : (Fin n → Bool) → BitVec w₂}
@@ -321,23 +312,22 @@ public theorem synth_adc {n w : ℕ} (A B : (Fin n → Bool) → BitVec w) (cin 
   have hFA : ∀ a b c : (Fin n → Bool) → Bool, Synthesis gf2Interp {a, b, c}
       {fun x => a x ^^ (b x ^^ c x), fun x => Bool.atLeastTwo (a x) (b x) (c x)} 5 := by
     intro a b c
-    have h1 := synth_xor_mem (s := {a, b, c}) (f := b) (g := c) (by simp) (by simp)
-    have h2 := synth_xor_mem (s := {a, b, c} ∪ {fun x => b x ^^ c x})
-      (f := a) (g := fun x => b x ^^ c x) (by simp) (by simp)
-    have h3 := synth_and_mem (s := {a, b, c} ∪ {fun x => b x ^^ c x})
-      (f := b) (g := c) (by simp) (by simp)
-    have h4 := synth_and_mem (s := {a, b, c} ∪ {fun x => b x ^^ c x})
-      (f := a) (g := fun x => b x ^^ c x) (by simp) (by simp)
-    have h5 := synth_xor_mem
-      (s := ({a, b, c} ∪ {fun x => b x ^^ c x}) ∪
-        ({fun x => a x ^^ (b x ^^ c x)} ∪ {fun x => b x && c x} ∪
-          {fun x => a x && (b x ^^ c x)}))
-      (f := fun x => b x && c x) (g := fun x => a x && (b x ^^ c x)) (by simp) (by simp)
+    let d := fun x => b x ^^ c x
+    let s := fun x => a x ^^ d x
+    let p := fun x => b x && c x
+    let q := fun x => a x && d x
+    have h1 : Synthesis gf2Interp {a, b, c} {d} 1 := synth_xor_mem (by simp) (by simp)
+    have h2 : Synthesis gf2Interp ({a, b, c} ∪ {d}) {s} 1 := synth_xor_mem (by simp) (by simp)
+    have h3 : Synthesis gf2Interp ({a, b, c} ∪ {d}) {p} 1 := synth_and_mem (by simp) (by simp)
+    have h4 : Synthesis gf2Interp ({a, b, c} ∪ {d}) {q} 1 := synth_and_mem (by simp) (by simp)
+    have h5 : Synthesis gf2Interp (({a, b, c} ∪ {d}) ∪ ({s} ∪ {p} ∪ {q}))
+        {fun x => p x ^^ q x} 1 := synth_xor_mem (by simp) (by simp)
     refine (h1.comp (((h2.union h3).union h4).comp h5)).mono subset_rfl ?_ (by norm_num)
     rintro f (rfl | rfl)
-    · simp
+    · exact Or.inr (Or.inl (Or.inl (Or.inl rfl)))
     · refine Or.inr (Or.inr ?_)
       funext x
+      dsimp only [p, q, d]
       cases a x <;> cases b x <;> cases c x <;> rfl
 
   have hpre : ∀ k, k ≤ w → Synthesis gf2Interp (wordBits A ∪ wordBits B ∪ {cin})
@@ -384,23 +374,17 @@ public theorem synth_addWord {n w : ℕ} (A B : (Fin n → Bool) → BitVec w) :
   exact ⟨i, funext fun x => by simp⟩
 
 public theorem synth_xorConstWord {n w : ℕ} (A : (Fin n → Bool) → BitVec w) (K : BitVec w) :
-    Synthesis gf2Interp (wordBits A ∪ constBits n) (wordBits fun x => A x ^^^ K) w := by
-  have hk := wordBits_const_subset K (U := wordBits A ∪ constBits n) Set.subset_union_right
-  have hbit : ∀ i : Fin w, Synthesis gf2Interp (wordBits A ∪ constBits n)
-      {fun x => (A x ^^^ K).getLsbD i} 1 := by
-    intro i
-    simpa [BitVec.getLsbD_xor] using
-      synth_xor_mem (s := wordBits A ∪ constBits n) (Or.inl ⟨i, rfl⟩) (hk ⟨i, rfl⟩)
-  exact (Synthesis.family (fun (i : Fin w) x => (A x ^^^ K).getLsbD i)
-    (fun _ => 1) hbit).mono subset_rfl subset_rfl (by simp)
+    Synthesis gf2Interp (wordBits A ∪ constBits n) (wordBits fun x => A x ^^^ K) w :=
+  (synth_xorWord A (fun _ => K)).mono
+    (Set.union_subset Set.subset_union_left (wordBits_const_subset K Set.subset_union_right))
+    subset_rfl le_rfl
 
 public theorem synth_eqWord {n w : ℕ} (A B : (Fin n → Bool) → BitVec w) :
     Synthesis gf2Interp (wordBits A ∪ wordBits B ∪ constBits n) {fun x => A x == B x} (3 * w) := by
   have ht : (fun _ : Fin n → Bool => true) ∈ wordBits A ∪ wordBits B ∪ constBits n :=
     Or.inr (Or.inr rfl)
   have he : ∀ i : Fin w, Synthesis gf2Interp (wordBits A ∪ wordBits B ∪ constBits n)
-      {fun x => !((A x).getLsbD i ^^ (B x).getLsbD i)} 2 := by
-    intro i
+      {fun x => !((A x).getLsbD i ^^ (B x).getLsbD i)} 2 := fun i => by
     have hxor := synth_xor_mem (s := wordBits A ∪ wordBits B ∪ constBits n)
       (Or.inl (Or.inl ⟨i, rfl⟩)) (Or.inl (Or.inr ⟨i, rfl⟩))
     simpa [Bool.xor_true] using synth_xor hxor (Synthesis.of_mem ht)
@@ -411,29 +395,18 @@ public theorem synth_eqWord {n w : ℕ} (A B : (Fin n → Bool) → BitVec w) :
     (fun a b : Bool => a && b) 1 hand (List.finRange w)
     (f := fun i x => !((A x).getLsbD i ^^ (B x).getLsbD i)) (cost := fun _ => 2)
     (seed := fun _ => true) (Synthesis.of_mem ht) (fun i _ => he i)
-
   have hfold : ∀ (x : Fin n → Bool) (l : List (Fin w)),
       l.foldr (fun (i : Fin w) acc => (!((A x).getLsbD i ^^ (B x).getLsbD i)) && acc) true =
-        l.all (fun i => !((A x).getLsbD i ^^ (B x).getLsbD i)) := by
-    intro x l
+        l.all (fun i => !((A x).getLsbD i ^^ (B x).getLsbD i)) := fun x l => by
     induction l with
     | nil => rfl
-    | cons i l ih => simp only [List.foldr_cons, List.all_cons, ih]
-
+    | cons _ _ ih => simp only [List.foldr_cons, List.all_cons, ih]
   have hfun : (fun x => A x == B x) = fun x => (List.finRange w).foldr
       (fun (i : Fin w) acc => (!((A x).getLsbD i ^^ (B x).getLsbD i)) && acc) true := by
     funext x
     rw [hfold, Bool.eq_iff_iff, beq_iff_eq, List.all_eq_true]
-    constructor
-    · intro h i _
-      simp [h]
-    · intro h
-      apply BitVec.eq_of_getLsbD_eq
-      intro j hj
-      have hj' := h ⟨j, hj⟩ (List.mem_finRange _)
-      revert hj'
-      simp only
-      cases (A x).getLsbD j <;> cases (B x).getLsbD j <;> simp
+    refine ⟨fun h i _ => by simp [h], fun h => BitVec.eq_of_getLsbD_eq fun j hj => ?_⟩
+    simpa using h ⟨j, hj⟩ (List.mem_finRange _)
   refine hF.mono subset_rfl ?_ ?_
   · rw [Set.singleton_subset_iff, Set.mem_singleton_iff, hfun]
   · simp [List.map_const', List.sum_replicate]
@@ -673,11 +646,6 @@ section LUTSynthesisCombinators
 variable {n c c₀ c₁ : Nat} {s : Set ((Fin n → Bool) → Bool)}
 variable {f f₀ f₁ top : (Fin n → Bool) → Bool}
 
-theorem synthesis_const (b : Bool) :
-    Synthesis gf2Interp s {fun _ => b} 1 := by
-  have h := Synthesis.gate (I := gf2Interp) (s := s) (Gf2Op.const b) Fin.elim0 (fun i => i.elim0)
-  simpa [gf2Interp] using h
-
 theorem synthesis_mux_xor (htop : top ∈ s) (hf : Synthesis gf2Interp s {f} c) :
     Synthesis gf2Interp s {fun x => if top x then !f x else f x} (c + 1) := by
   have heq : (fun x => if top x then !f x else f x) = fun x => f x ^^ top x := by
@@ -694,23 +662,25 @@ theorem synthesis_mux_and (htop : top ∈ s) (hf : Synthesis gf2Interp s {f} c) 
 
 theorem synthesis_mux_andNot (htop : top ∈ s) (hf : Synthesis gf2Interp s {f} c) :
     Synthesis gf2Interp s {fun x => if top x then false else f x} (c + 2) := by
-  have heq : (fun x => if top x then false else f x) = fun x => f x ^^ (top x && f x) := by
-    funext x; cases top x <;> simp
+  let m := fun x => top x && f x
+  have heq : (fun x => if top x then false else f x) = fun x => f x ^^ m x := by
+    funext x; dsimp only [m]; cases top x <;> simp
   rw [heq]
   exact hf.trans ((synth_and_mem (f := top) (g := f) (by simp [htop]) (by simp)).trans
-    (synth_xor_mem (f := f) (g := fun x => top x && f x) (by simp) (by simp)))
+    (synth_xor_mem (f := f) (g := m) (by simp) (by simp [m])))
 
 theorem synthesis_mux (htop : top ∈ s)
     (h₀ : Synthesis gf2Interp s {f₀} c₀) (h₁ : Synthesis gf2Interp s {f₁} c₁) :
     Synthesis gf2Interp s {fun x => if top x then f₁ x else f₀ x} (c₀ + c₁ + 3) := by
-  have heq : (fun x => if top x then f₁ x else f₀ x) =
-      fun x => f₀ x ^^ (top x && (f₀ x ^^ f₁ x)) := by
-    funext x; cases top x <;> cases f₀ x <;> simp
+  let d := fun x => f₀ x ^^ f₁ x
+  let m := fun x => top x && d x
+  have heq : (fun x => if top x then f₁ x else f₀ x) = fun x => f₀ x ^^ m x := by
+    funext x; dsimp only [m, d]; cases top x <;> cases f₀ x <;> simp
   rw [heq]
   exact ((h₀.union h₁).trans
     ((synth_xor_mem (f := f₀) (g := f₁) (by simp) (by simp)).trans
-    ((synth_and_mem (f := top) (g := fun x => f₀ x ^^ f₁ x) (by simp [htop]) (by simp)).trans
-    (synth_xor_mem (f := f₀) (g := fun x => top x && (f₀ x ^^ f₁ x)) (by simp) (by simp))))).mono
+    ((synth_and_mem (f := top) (g := d) (by simp [htop]) (by simp [d])).trans
+    (synth_xor_mem (f := f₀) (g := m) (by simp) (by simp [m]))))).mono
     subset_rfl subset_rfl (by omega)
 
 end LUTSynthesisCombinators
@@ -721,45 +691,47 @@ theorem synthesis_lut : ∀ {w n : Nat} (t : BitVec (2 ^ w)) (select : Fin w →
   | 0, _, t, select => by
     have h0 : (fun x => t.getLsbD (Nat.ofBits (x ∘ select))) = fun _ => t.getLsbD 0 := rfl
     rw [h0, lutCost]
-    exact synthesis_const (t.getLsbD 0)
+    exact synth_const (t.getLsbD 0)
   | w + 1, n, t, select => by
     let rest := select ∘ Fin.castSucc
     let top : (Fin n → Bool) → Bool := fun x => x (select (Fin.last w))
     have htop : top ∈ Cslib.Circuits.inputs n := ⟨_, rfl⟩
-    have h₀ := synthesis_lut (t.extractLsb' 0 (2 ^ w)) rest
-    have h₁ := synthesis_lut (t.extractLsb' (2 ^ w) (2 ^ w)) rest
     have hsplit : (fun x => t.getLsbD (Nat.ofBits (x ∘ select))) =
         fun x => if top x then (t.extractLsb' (2 ^ w) (2 ^ w)).getLsbD (Nat.ofBits (x ∘ rest))
                  else (t.extractLsb' 0 (2 ^ w)).getLsbD (Nat.ofBits (x ∘ rest)) :=
       funext fun x => getLsbD_ofBits_succ t (x ∘ select)
     rw [hsplit, lutCost]
     dsimp only
+    set lo := t.extractLsb' 0 (2 ^ w)
+    set hi := t.extractLsb' (2 ^ w) (2 ^ w)
+    have h₀ := synthesis_lut lo rest
+    have h₁ := synthesis_lut hi rest
     split_ifs with hconst hproj hxor hand handNot
     · simp only [← hconst, ite_self]
       exact h₀
-    · have h0 : (fun x => if top x then (t.extractLsb' (2 ^ w) (2 ^ w)).getLsbD (Nat.ofBits (x ∘ rest))
-          else (t.extractLsb' 0 (2 ^ w)).getLsbD (Nat.ofBits (x ∘ rest))) = top := by
+    · have heq : (fun x => if top x then hi.getLsbD (Nat.ofBits (x ∘ rest))
+          else lo.getLsbD (Nat.ofBits (x ∘ rest))) = top := by
         funext x; simp [hproj.1, hproj.2, Nat.ofBits_lt_two_pow]
-      rw [h0]
+      rw [heq]
       exact Synthesis.of_mem htop
-    · have hnot : (fun x => if top x then (t.extractLsb' (2 ^ w) (2 ^ w)).getLsbD (Nat.ofBits (x ∘ rest))
-          else (t.extractLsb' 0 (2 ^ w)).getLsbD (Nat.ofBits (x ∘ rest))) =
-        fun x => if top x then !((t.extractLsb' 0 (2 ^ w)).getLsbD (Nat.ofBits (x ∘ rest)))
-                 else (t.extractLsb' 0 (2 ^ w)).getLsbD (Nat.ofBits (x ∘ rest)) := by
+    · have heq : (fun x => if top x then hi.getLsbD (Nat.ofBits (x ∘ rest))
+          else lo.getLsbD (Nat.ofBits (x ∘ rest))) =
+        fun x => if top x then !lo.getLsbD (Nat.ofBits (x ∘ rest))
+                 else lo.getLsbD (Nat.ofBits (x ∘ rest)) := by
         funext x; simp [hxor, Nat.ofBits_lt_two_pow]
-      rw [hnot]
+      rw [heq]
       exact synthesis_mux_xor htop h₀
-    · have hzero : (fun x => if top x then (t.extractLsb' (2 ^ w) (2 ^ w)).getLsbD (Nat.ofBits (x ∘ rest))
-          else (t.extractLsb' 0 (2 ^ w)).getLsbD (Nat.ofBits (x ∘ rest))) =
-        fun x => if top x then (t.extractLsb' (2 ^ w) (2 ^ w)).getLsbD (Nat.ofBits (x ∘ rest)) else false := by
+    · have heq : (fun x => if top x then hi.getLsbD (Nat.ofBits (x ∘ rest))
+          else lo.getLsbD (Nat.ofBits (x ∘ rest))) =
+        fun x => if top x then hi.getLsbD (Nat.ofBits (x ∘ rest)) else false := by
         funext x; simp [hand]
-      rw [hzero]
+      rw [heq]
       exact synthesis_mux_and htop h₁
-    · have hzero : (fun x => if top x then (t.extractLsb' (2 ^ w) (2 ^ w)).getLsbD (Nat.ofBits (x ∘ rest))
-          else (t.extractLsb' 0 (2 ^ w)).getLsbD (Nat.ofBits (x ∘ rest))) =
-        fun x => if top x then false else (t.extractLsb' 0 (2 ^ w)).getLsbD (Nat.ofBits (x ∘ rest)) := by
+    · have heq : (fun x => if top x then hi.getLsbD (Nat.ofBits (x ∘ rest))
+          else lo.getLsbD (Nat.ofBits (x ∘ rest))) =
+        fun x => if top x then false else lo.getLsbD (Nat.ofBits (x ∘ rest)) := by
         funext x; simp [handNot]
-      rw [hzero]
+      rw [heq]
       exact synthesis_mux_andNot htop h₀
     · exact synthesis_mux htop h₀ h₁
 
@@ -852,96 +824,53 @@ lemma getLsbD_lutHi_ofBits {w : Nat} (t : BitVec (2 ^ (w + 1))) (x : Fin w → B
   have h := getLsbD_ofBits_succ t (Fin.snoc (α := fun _ => Bool) x true)
   simpa [Fin.snoc_last, Fin.init_snoc, ofBits_snoc] using h.symm
 
+lemma extractLsb'_allOnes {n s m : Nat} (h : s + m ≤ n) :
+    (BitVec.allOnes n).extractLsb' s m = BitVec.allOnes m :=
+  BitVec.eq_of_getLsbD_eq fun i hi => by simp [hi, show s + i < n by omega]
+
 lemma lutCost_allOnes : ∀ w : Nat, lutCost (BitVec.allOnes (2 ^ w)) = 1
-  | 0 => by simp [lutCost.eq_1]
+  | 0 => rfl
   | w + 1 => by
-    have hlo : (BitVec.allOnes (2 ^ (w + 1))).extractLsb' 0 (2 ^ w) = BitVec.allOnes (2 ^ w) := by
-      apply BitVec.eq_of_getLsbD_eq
-      intro i hi
-      have hi' : i < 2 ^ (w + 1) :=
-        Nat.lt_trans hi (Nat.pow_lt_pow_right (by decide) (Nat.lt_succ_self w))
-      simp [hi, hi']
-    have hhi : (BitVec.allOnes (2 ^ (w + 1))).extractLsb' (2 ^ w) (2 ^ w) = BitVec.allOnes (2 ^ w) := by
-      apply BitVec.eq_of_getLsbD_eq
-      intro i hi
-      have hlt : 2 ^ w + i < 2 ^ (w + 1) := by
-        rw [Nat.pow_succ]
-        omega
-      simp [hi, hlt]
     rw [lutCost.eq_2]
     dsimp only
-    rw [hlo, hhi]
+    rw [extractLsb'_allOnes (by rw [Nat.pow_succ]; omega),
+      extractLsb'_allOnes (by rw [Nat.pow_succ]; omega)]
     simp [lutCost_allOnes w]
 
-public theorem lutCost_eq_zero_of_proj {w : Nat} (t : BitVec (2 ^ w)) (i : Fin w)
-    (ht : ∀ x : Fin w → Bool, t.getLsbD (Nat.ofBits x) = x i) : lutCost t = 0 := by
+lemma lutCost_of_proj_xor {w : Nat} (t : BitVec (2 ^ w)) (i : Fin w) (neg : Bool)
+    (ht : ∀ x : Fin w → Bool, t.getLsbD (Nat.ofBits x) = (x i ^^ neg)) :
+    lutCost t = if neg then 2 else 0 := by
   induction w with
   | zero => exact i.elim0
   | succ w ih =>
     rw [lutCost.eq_2]
     dsimp only
-    by_cases hi : i = Fin.last w
-    · subst hi
-      have hlo : t.extractLsb' 0 (2 ^ w) = 0 := by
-        apply eq_of_getLsbD_ofBits
-        intro x
-        rw [getLsbD_lutLo_ofBits, ht]
-        simp [Fin.snoc_last]
-      have hhi : t.extractLsb' (2 ^ w) (2 ^ w) = BitVec.allOnes _ := by
-        apply eq_of_getLsbD_ofBits
-        intro x
-        rw [getLsbD_lutHi_ofBits, ht]
-        simp [Fin.snoc_last, Nat.ofBits_lt_two_pow x]
-      simp [hlo, hhi]
-    · have hne : i.val ≠ w := fun h => hi (Fin.eq_of_val_eq h)
-      have hlt : i.val < w := Nat.lt_of_le_of_ne (Nat.le_of_lt_succ i.isLt) hne
-      let j : Fin w := ⟨i.val, hlt⟩
-      have ij : i = Fin.castSucc j := Fin.eq_of_val_eq rfl
-      have hlo : ∀ x, (t.extractLsb' 0 (2 ^ w)).getLsbD (Nat.ofBits x) = x j := by
-        intro x
-        rw [getLsbD_lutLo_ofBits, ht, ij, Fin.snoc_castSucc]
-      have hhi : ∀ x, (t.extractLsb' (2 ^ w) (2 ^ w)).getLsbD (Nat.ofBits x) = x j := by
-        intro x
-        rw [getLsbD_lutHi_ofBits, ht, ij, Fin.snoc_castSucc]
+    refine Fin.lastCases ?_ (fun j => ?_) i ht
+    · intro ht
+      have hlo : t.extractLsb' 0 (2 ^ w) = if neg then BitVec.allOnes _ else 0 :=
+        eq_of_getLsbD_ofBits fun x => by
+          rw [getLsbD_lutLo_ofBits, ht, Fin.snoc_last]
+          cases neg <;> simp [Nat.ofBits_lt_two_pow x]
+      have hhi : t.extractLsb' (2 ^ w) (2 ^ w) = if neg then 0 else BitVec.allOnes _ :=
+        eq_of_getLsbD_ofBits fun x => by
+          rw [getLsbD_lutHi_ofBits, ht, Fin.snoc_last]
+          cases neg <;> simp [Nat.ofBits_lt_two_pow x]
+      rw [hlo, hhi]
+      cases neg <;> simp [lutCost_allOnes]
+    · intro ht
+      have hlo : ∀ x, (t.extractLsb' 0 (2 ^ w)).getLsbD (Nat.ofBits x) = (x j ^^ neg) := fun x => by
+        rw [getLsbD_lutLo_ofBits, ht, Fin.snoc_castSucc]
+      have hhi : ∀ x, (t.extractLsb' (2 ^ w) (2 ^ w)).getLsbD (Nat.ofBits x) = (x j ^^ neg) := fun x => by
+        rw [getLsbD_lutHi_ofBits, ht, Fin.snoc_castSucc]
       have heq : t.extractLsb' 0 (2 ^ w) = t.extractLsb' (2 ^ w) (2 ^ w) :=
         eq_of_getLsbD_ofBits fun x => (hlo x).trans (hhi x).symm
       simp [← heq]
       exact ih (t.extractLsb' 0 (2 ^ w)) j hlo
 
+public theorem lutCost_eq_zero_of_proj {w : Nat} (t : BitVec (2 ^ w)) (i : Fin w)
+    (ht : ∀ x : Fin w → Bool, t.getLsbD (Nat.ofBits x) = x i) : lutCost t = 0 :=
+  lutCost_of_proj_xor t i false fun x => by simpa using ht x
+
 public theorem lutCost_eq_two_of_not_proj {w : Nat} (t : BitVec (2 ^ w)) (i : Fin w)
-    (ht : ∀ x : Fin w → Bool, t.getLsbD (Nat.ofBits x) = !x i) : lutCost t = 2 := by
-  induction w with
-  | zero => exact i.elim0
-  | succ w ih =>
-    rw [lutCost.eq_2]
-    dsimp only
-    by_cases hi : i = Fin.last w
-    · subst hi
-      have hlo : t.extractLsb' 0 (2 ^ w) = BitVec.allOnes _ := by
-        apply eq_of_getLsbD_ofBits
-        intro x
-        rw [getLsbD_lutLo_ofBits, ht]
-        simp [Fin.snoc_last, Nat.ofBits_lt_two_pow x]
-      have hhi : t.extractLsb' (2 ^ w) (2 ^ w) = 0 := by
-        apply eq_of_getLsbD_ofBits
-        intro x
-        rw [getLsbD_lutHi_ofBits, ht]
-        simp [Fin.snoc_last]
-      have hxor : t.extractLsb' (2 ^ w) (2 ^ w) = ~~~(t.extractLsb' 0 (2 ^ w)) := by
-        rw [hlo, hhi]
-        simp
-      simp [hxor, hlo, lutCost_allOnes]
-    · have hne : i.val ≠ w := fun h => hi (Fin.eq_of_val_eq h)
-      have hlt : i.val < w := Nat.lt_of_le_of_ne (Nat.le_of_lt_succ i.isLt) hne
-      let j : Fin w := ⟨i.val, hlt⟩
-      have ij : i = Fin.castSucc j := Fin.eq_of_val_eq rfl
-      have hlo : ∀ x, (t.extractLsb' 0 (2 ^ w)).getLsbD (Nat.ofBits x) = !x j := by
-        intro x
-        rw [getLsbD_lutLo_ofBits, ht, ij, Fin.snoc_castSucc]
-      have hhi : ∀ x, (t.extractLsb' (2 ^ w) (2 ^ w)).getLsbD (Nat.ofBits x) = !x j := by
-        intro x
-        rw [getLsbD_lutHi_ofBits, ht, ij, Fin.snoc_castSucc]
-      have heq : t.extractLsb' 0 (2 ^ w) = t.extractLsb' (2 ^ w) (2 ^ w) :=
-        eq_of_getLsbD_ofBits fun x => (hlo x).trans (hhi x).symm
-      simp [← heq]
-      exact ih (t.extractLsb' 0 (2 ^ w)) j hlo
+    (ht : ∀ x : Fin w → Bool, t.getLsbD (Nat.ofBits x) = !x i) : lutCost t = 2 :=
+  lutCost_of_proj_xor t i true fun x => by simpa using ht x
