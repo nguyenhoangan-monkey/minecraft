@@ -133,8 +133,8 @@ lemma obsVHi_getLsbD : ∀ k : Fin 64, obsVHi.getLsbD k.val = decide (32 ≤ k.v
 lemma obsLin_swap (tbl : Vector u64 64) (f : ObsAffine)
     (hrow : ∀ r : Fin 64, f.evalRow (fun r => tbl[r]) r = false) (d : u64) :
     (gf2InnerProduct f.mask (obsRowCombAux tbl d 64) ^^
-      (f.c1 && gf2DotAux 64 d (BitVec.allOnes 64)) ^^
-      (f.chi && gf2DotAux 64 d obsVHi)) = false := sorry
+      (f.c1 && gf2InnerProduct d (BitVec.allOnes 64)) ^^
+      (f.chi && gf2InnerProduct d obsVHi)) = false := sorry
 structure DualCert (tbl rows : Vector u64 64) (u62 u65 : u64) : Prop where
   rowComb : ∀ j : Fin 64, obsRowCombAux tbl rows[j] 64 =
     obsDualPiv j ^^^ (if u62.getLsbD j.val then BitVec.twoPow 64 62 else 0#64)
@@ -245,7 +245,6 @@ def hasGuess : WireClass → Bool
   := sorry
 lemma hasObs_join (a b : WireClass) : (a.join b).hasObs = (a.hasObs || b.hasObs) := sorry
 lemma hasGuess_join (a b : WireClass) : (a.join b).hasGuess = (a.hasGuess || b.hasGuess) := sorry
-lemma join_comm (a b : WireClass) : a.join b = b.join a := sorry
 lemma ext {a b : WireClass} (ho : a.hasObs = b.hasObs) (hg : a.hasGuess = b.hasGuess) :
     a = b := sorry
 def ofSupport {D : ℕ} (s : Finset (Fin (64 + D))) : WireClass := sorry
@@ -277,10 +276,10 @@ lemma wireClass_natAdd {D : ℕ} (c : Gf2Circuit (64 + D) 64) (j : Fin D) :
     wireClass c (.input (Fin.natAdd 64 j)) = .guess := sorry
 def gatesOf {D : ℕ} (c : Gf2Circuit (64 + D) 64) (k : WireClass) : Finset (Fin c.size) := sorry
 def outputsOf {D : ℕ} (c : Gf2Circuit (64 + D) 64) (k : WireClass) : Finset (Fin 64) := sorry
-@[simp] lemma mem_gatesOf {D : ℕ} {c : Gf2Circuit (64 + D) 64} {k : WireClass}
+lemma mem_gatesOf {D : ℕ} {c : Gf2Circuit (64 + D) 64} {k : WireClass}
     {r : Fin c.size} :
     r ∈ gatesOf c k ↔ wireClass c (.gate r) = k := sorry
-@[simp] lemma mem_outputsOf {D : ℕ} {c : Gf2Circuit (64 + D) 64} {k : WireClass}
+lemma mem_outputsOf {D : ℕ} {c : Gf2Circuit (64 + D) 64} {k : WireClass}
     {i : Fin 64} :
     i ∈ outputsOf c k ↔ wireClass c (c.outputs i) = k := sorry
 def guessInIndices {D : ℕ} (c : Gf2Circuit (64 + D) 64) : Finset (Fin D) := sorry
