@@ -193,22 +193,20 @@ lemma digitBits_allOnes_forcing (rs : List ℕ) (M : ℕ) (J : Finset (Fin (digi
     digitWidth rs ≤ M + 1 ∨
       ∀ g : Fin rs.prod, (∀ j ∈ J, digitBits rs g j = true) →
         ∀ e : Fin (digitWidth rs), e ∉ J → digitBits rs g e = false := sorry
-inductive WireClass where
-  | const | obs | guess | mix
+@[ext]
+structure WireClass where
+  hasObs : Bool
+  hasGuess : Bool
   deriving DecidableEq
 
 namespace WireClass
 
-def join : WireClass → WireClass → WireClass
-  := sorry
-def hasObs : WireClass → Bool
-  := sorry
-def hasGuess : WireClass → Bool
-  := sorry
-lemma hasObs_join (a b : WireClass) : (a.join b).hasObs = (a.hasObs || b.hasObs) := sorry
-lemma hasGuess_join (a b : WireClass) : (a.join b).hasGuess = (a.hasGuess || b.hasGuess) := sorry
-lemma ext {a b : WireClass} (ho : a.hasObs = b.hasObs) (hg : a.hasGuess = b.hasGuess) :
-    a = b := sorry
+abbrev const : WireClass := ⟨false, false⟩
+abbrev obs : WireClass := ⟨true, false⟩
+abbrev guess : WireClass := ⟨false, true⟩
+abbrev mix : WireClass := ⟨true, true⟩
+
+def join (a b : WireClass) : WireClass := sorry
 def ofSupport {D : ℕ} (s : Finset (Fin (64 + D))) : WireClass := sorry
 lemma hasObs_ofSupport {D : ℕ} (s : Finset (Fin (64 + D))) :
     (ofSupport s).hasObs = true ↔ ∃ i ∈ s, i.val < 64 := sorry
@@ -330,9 +328,6 @@ def BinGate.swap {n g : ℕ} {p : Program gf2Sig n g} {r : Fin g} (G : BinGate p
 lemma BinGate.wireClass_eq {D : ℕ} {c : Gf2Circuit (64 + D) 64} {r : Fin c.size}
     (G : BinGate c.program r) :
     wireClass c (.gate r) = (wireClass c G.lhs).join (wireClass c G.rhs) := sorry
-lemma BinGate.hasGuess_eq_false {D : ℕ} {c : Gf2Circuit (64 + D) 64} {r : Fin c.size}
-    (G : BinGate c.program r) (hr : (wireClass c (.gate r)).hasGuess = false) :
-    (wireClass c G.lhs).hasGuess = false ∧ (wireClass c G.rhs).hasGuess = false := sorry
 lemma wire_cases_guessFree {D : ℕ} {c : Gf2Circuit (64 + D) 64} {u : Wire (64 + D) c.size}
     (hu : (wireClass c u).hasGuess = false) :
     (∃ i : Fin 64, u = .input (Fin.castAdd D i)) ∨
