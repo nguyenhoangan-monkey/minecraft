@@ -1150,33 +1150,21 @@ lemma wireUsesGuess_iff {D : ℕ} (c : Gf2Circuit (64 + D) 64) (v : Wire (64 + D
     wireUsesGuess c v ↔ (wireClass c v).hasGuess = true := by
   rw [wireClass_eq_ofSupport, WireClass.hasGuess_ofSupport]
 
-def G_const {D : ℕ} (c : Gf2Circuit (64 + D) 64) : Finset (Fin c.size) :=
-  Finset.univ.filter (fun r =>
-    ¬wireUsesObs c (Wire.gate r) ∧ ¬wireUsesGuess c (Wire.gate r))
+def gatesOf {D : ℕ} (c : Gf2Circuit (64 + D) 64) (k : WireClass) : Finset (Fin c.size) :=
+  Finset.univ.filter (fun r => wireClass c (.gate r) = k)
 
-def G_obs {D : ℕ} (c : Gf2Circuit (64 + D) 64) : Finset (Fin c.size) :=
-  Finset.univ.filter (fun r =>
-    wireUsesObs c (Wire.gate r) ∧ ¬wireUsesGuess c (Wire.gate r))
+def outputsOf {D : ℕ} (c : Gf2Circuit (64 + D) 64) (k : WireClass) : Finset (Fin 64) :=
+  Finset.univ.filter (fun i => wireClass c (c.outputs i) = k)
 
-def G_guess {D : ℕ} (c : Gf2Circuit (64 + D) 64) : Finset (Fin c.size) :=
-  Finset.univ.filter (fun r =>
-    ¬wireUsesObs c (Wire.gate r) ∧ wireUsesGuess c (Wire.gate r))
+@[simp] lemma mem_gatesOf {D : ℕ} {c : Gf2Circuit (64 + D) 64} {k : WireClass}
+    {r : Fin c.size} :
+    r ∈ gatesOf c k ↔ wireClass c (.gate r) = k := by
+  simp [gatesOf]
 
-def G_mix {D : ℕ} (c : Gf2Circuit (64 + D) 64) : Finset (Fin c.size) :=
-  Finset.univ.filter (fun r =>
-    wireUsesObs c (Wire.gate r) ∧ wireUsesGuess c (Wire.gate r))
-
-def S_obs {D : ℕ} (c : Gf2Circuit (64 + D) 64) : Finset (Fin 64) :=
-  Finset.univ.filter (fun k =>
-    wireUsesObs c (c.outputs k) ∧ ¬wireUsesGuess c (c.outputs k))
-
-def S_guess {D : ℕ} (c : Gf2Circuit (64 + D) 64) : Finset (Fin 64) :=
-  Finset.univ.filter (fun k =>
-    ¬wireUsesObs c (c.outputs k) ∧ wireUsesGuess c (c.outputs k))
-
-def S_mix {D : ℕ} (c : Gf2Circuit (64 + D) 64) : Finset (Fin 64) :=
-  Finset.univ.filter (fun k =>
-    wireUsesObs c (c.outputs k) ∧ wireUsesGuess c (c.outputs k))
+@[simp] lemma mem_outputsOf {D : ℕ} {c : Gf2Circuit (64 + D) 64} {k : WireClass}
+    {i : Fin 64} :
+    i ∈ outputsOf c k ↔ wireClass c (c.outputs i) = k := by
+  simp [outputsOf]
 
 def guessInIndices {D : ℕ} (c : Gf2Circuit (64 + D) 64) : Finset (Fin D) :=
   Finset.univ.filter (fun j : Fin D =>
@@ -1348,119 +1336,75 @@ lemma wireUsesGuess_union_iff {D : ℕ} {c : Gf2Circuit (64 + D) 64}
     · exact ⟨t, Or.inl ht, hge⟩
     · exact ⟨t, Or.inr ht, hge⟩
 
-lemma mem_G_const {D : ℕ} {c : Gf2Circuit (64 + D) 64} {r : Fin c.size} :
-    r ∈ G_const c ↔ ¬ wireUsesObs c (.gate r) ∧ ¬ wireUsesGuess c (.gate r) := by
-  simp [G_const]
-
-lemma wireSupport_eq_empty_of_mem_G_const {D : ℕ} (c : Gf2Circuit (64 + D) 64)
-    {r : Fin c.size} (hr : r ∈ G_const c) :
-    c.program.wireSupport (.gate r) = ∅ := by
-  ext t
-  simp only [Finset.notMem_empty, iff_false]
-  intro ht
-  by_cases hlt64 : t.val < 64
-  · exact (mem_G_const.mp hr).1 ⟨t, ht, hlt64⟩
-  · exact (mem_G_const.mp hr).2 ⟨t, ht, by omega⟩
-
-lemma mem_G_obs {D : ℕ} {c : Gf2Circuit (64 + D) 64} {r : Fin c.size} :
-    r ∈ G_obs c ↔ wireUsesObs c (.gate r) ∧ ¬ wireUsesGuess c (.gate r) := by
-  simp [G_obs]
-
-lemma mem_G_guess {D : ℕ} {c : Gf2Circuit (64 + D) 64} {r : Fin c.size} :
-    r ∈ G_guess c ↔ ¬ wireUsesObs c (.gate r) ∧ wireUsesGuess c (.gate r) := by
-  simp [G_guess]
-
-lemma mem_G_mix {D : ℕ} {c : Gf2Circuit (64 + D) 64} {r : Fin c.size} :
-    r ∈ G_mix c ↔ wireUsesObs c (.gate r) ∧ wireUsesGuess c (.gate r) := by
-  simp [G_mix]
-
-lemma mem_S_obs {D : ℕ} {c : Gf2Circuit (64 + D) 64} {k : Fin 64} :
-    k ∈ S_obs c ↔ wireUsesObs c (c.outputs k) ∧ ¬ wireUsesGuess c (c.outputs k) := by
-  simp [S_obs]
-
-lemma mem_S_guess {D : ℕ} {c : Gf2Circuit (64 + D) 64} {k : Fin 64} :
-    k ∈ S_guess c ↔ ¬ wireUsesObs c (c.outputs k) ∧ wireUsesGuess c (c.outputs k) := by
-  simp [S_guess]
-
-lemma mem_S_mix {D : ℕ} {c : Gf2Circuit (64 + D) 64} {k : Fin 64} :
-    k ∈ S_mix c ↔ wireUsesObs c (c.outputs k) ∧ wireUsesGuess c (c.outputs k) := by
-  simp [S_mix]
-
 lemma S_mix_output_is_gate {D : ℕ} (c : Gf2Circuit (64 + D) 64) :
-    ∀ k ∈ S_mix c, ∃ r ∈ G_mix c, c.outputs k = .gate r := by
+    ∀ k ∈ outputsOf c .mix, ∃ r ∈ gatesOf c .mix, c.outputs k = .gate r := by
   intro k hk
-  have hmem := mem_S_mix.mp hk
+  have hmem := mem_outputsOf.mp hk
   rcases wire_cases (c.outputs k) with ⟨i, hi⟩ | ⟨j, hj⟩ | ⟨r, hr⟩
-  · exact absurd (hi ▸ hmem.2) (not_wireUsesGuess_castAdd c i)
-  · exact absurd (hj ▸ hmem.1) (not_wireUsesObs_natAdd c j)
-  · exact ⟨r, mem_G_mix.mpr (hr ▸ hmem), hr⟩
+  · rw [hi, wireClass_castAdd] at hmem; cases hmem
+  · rw [hj, wireClass_natAdd] at hmem; cases hmem
+  · exact ⟨r, mem_gatesOf.mpr (hr ▸ hmem), hr⟩
 
 lemma S_guess_output_shape {D : ℕ} (c : Gf2Circuit (64 + D) 64) :
-    ∀ k ∈ S_guess c, (∃ j : Fin D, c.outputs k = .input (Fin.natAdd 64 j)) ∨
-      ∃ r ∈ G_guess c, c.outputs k = .gate r := by
+    ∀ k ∈ outputsOf c .guess, (∃ j : Fin D, c.outputs k = .input (Fin.natAdd 64 j)) ∨
+      ∃ r ∈ gatesOf c .guess, c.outputs k = .gate r := by
   intro k hk
-  have hmem := mem_S_guess.mp hk
+  have hmem := mem_outputsOf.mp hk
   rcases wire_cases (c.outputs k) with ⟨i, hi⟩ | ⟨j, hj⟩ | ⟨r, hr⟩
-  · exact absurd (hi ▸ hmem.2) (not_wireUsesGuess_castAdd c i)
+  · rw [hi, wireClass_castAdd] at hmem; cases hmem
   · exact Or.inl ⟨j, hj⟩
-  · exact Or.inr ⟨r, mem_G_guess.mpr (hr ▸ hmem), hr⟩
+  · exact Or.inr ⟨r, mem_gatesOf.mpr (hr ▸ hmem), hr⟩
 
 lemma S_obs_output_shape {D : ℕ} (c : Gf2Circuit (64 + D) 64) :
-    ∀ k ∈ S_obs c, (∃ i : Fin 64, c.outputs k = .input (Fin.castAdd D i)) ∨
-      ∃ r ∈ G_obs c, c.outputs k = .gate r := by
+    ∀ k ∈ outputsOf c .obs, (∃ i : Fin 64, c.outputs k = .input (Fin.castAdd D i)) ∨
+      ∃ r ∈ gatesOf c .obs, c.outputs k = .gate r := by
   intro k hk
-  have hmem := mem_S_obs.mp hk
+  have hmem := mem_outputsOf.mp hk
   rcases wire_cases (c.outputs k) with ⟨i, hi⟩ | ⟨j, hj⟩ | ⟨r, hr⟩
   · exact Or.inl ⟨i, hi⟩
-  · exact absurd (hj ▸ hmem.1) (not_wireUsesObs_natAdd c j)
-  · exact Or.inr ⟨r, mem_G_obs.mpr (hr ▸ hmem), hr⟩
+  · rw [hj, wireClass_natAdd] at hmem; cases hmem
+  · exact Or.inr ⟨r, mem_gatesOf.mpr (hr ▸ hmem), hr⟩
 
 lemma gate_classes_card {D : ℕ} (c : Gf2Circuit (64 + D) 64) :
-    (G_const c).card + (G_obs c).card + (G_guess c).card + (G_mix c).card = c.size := by
-  have e1 := Finset.card_filter_add_card_filter_not (s := (Finset.univ : Finset (Fin c.size)))
-    (fun r => wireUsesObs c (Wire.gate r))
-  have e2 := Finset.card_filter_add_card_filter_not
-    (s := (Finset.univ : Finset (Fin c.size)).filter (fun r => wireUsesObs c (Wire.gate r)))
-    (fun r => wireUsesGuess c (Wire.gate r))
-  have e3 := Finset.card_filter_add_card_filter_not
-    (s := (Finset.univ : Finset (Fin c.size)).filter (fun r => ¬wireUsesObs c (Wire.gate r)))
-    (fun r => wireUsesGuess c (Wire.gate r))
-  simp only [Finset.filter_filter] at e2 e3
-  rw [Finset.card_univ, Fintype.card_fin] at e1
-  unfold G_const G_obs G_guess G_mix
+    (gatesOf c .const).card + (gatesOf c .obs).card +
+      (gatesOf c .guess).card + (gatesOf c .mix).card = c.size := by
+  have h := Finset.card_eq_sum_card_fiberwise
+    (s := (Finset.univ : Finset (Fin c.size)))
+    (t := ({.const, .obs, .guess, .mix} : Finset WireClass))
+    (f := fun r => wireClass c (.gate r))
+    (fun r _ => by cases hc : wireClass c (.gate r) <;> simp [hc])
+  simp only [Finset.card_univ, Fintype.card_fin, Finset.sum_insert, Finset.mem_insert,
+    Finset.mem_singleton, Finset.sum_singleton, reduceCtorEq, or_self,
+    not_false_eq_true] at h
+  unfold gatesOf
   omega
 
 lemma output_classes_card {D : ℕ} (c : Gf2Circuit (64 + D) 64)
     (hne : ∀ k : Fin 64, (c.program.wireSupport (c.outputs k)).Nonempty) :
-    (S_obs c).card + (S_guess c).card + (S_mix c).card = 64 := by
-  have e1 := Finset.card_filter_add_card_filter_not (s := (Finset.univ : Finset (Fin 64)))
-    (fun k => wireUsesObs c (c.outputs k))
-  have e2 := Finset.card_filter_add_card_filter_not
-    (s := (Finset.univ : Finset (Fin 64)).filter (fun k => wireUsesObs c (c.outputs k)))
-    (fun k => wireUsesGuess c (c.outputs k))
-  have e3 := Finset.card_filter_add_card_filter_not
-    (s := (Finset.univ : Finset (Fin 64)).filter (fun k => ¬wireUsesObs c (c.outputs k)))
-    (fun k => wireUsesGuess c (c.outputs k))
-  simp only [Finset.filter_filter] at e2 e3
-  have hempty : (Finset.univ : Finset (Fin 64)).filter
-      (fun k => ¬wireUsesObs c (c.outputs k) ∧ ¬wireUsesGuess c (c.outputs k)) = ∅ := by
-    rw [Finset.filter_eq_empty_iff]
-    intro k _ ⟨hno, hng⟩
-    obtain ⟨i, hi⟩ := hne k
-    by_cases hlt : i.val < 64
-    · exact hno ⟨i, hi, hlt⟩
-    · exact hng ⟨i, hi, by omega⟩
-  rw [hempty, Finset.card_empty] at e3
-  rw [Finset.card_univ, Fintype.card_fin] at e1
-  unfold S_obs S_guess S_mix
+    (outputsOf c .obs).card + (outputsOf c .guess).card + (outputsOf c .mix).card = 64 := by
+  have h := Finset.card_eq_sum_card_fiberwise
+    (s := (Finset.univ : Finset (Fin 64)))
+    (t := ({.obs, .guess, .mix} : Finset WireClass))
+    (f := fun k => wireClass c (c.outputs k))
+    (fun k _ => by
+      cases hc : wireClass c (c.outputs k)
+      · exact absurd ((wireClass_eq_const_iff c _).mp hc)
+          (Finset.ne_empty_iff_nonempty.mpr (hne k))
+      · simp [hc]
+      · simp [hc]
+      · simp [hc])
+  simp only [Finset.card_univ, Fintype.card_fin, Finset.sum_insert, Finset.mem_insert,
+    Finset.mem_singleton, Finset.sum_singleton, reduceCtorEq, or_self,
+    not_false_eq_true] at h
+  unfold outputsOf
   omega
 
 lemma S_mix_card_add_unused_le {D : ℕ} (c : Gf2Circuit (64 + D) 64)
     (hinj : Function.Injective c.outputs) (R : Finset (Fin c.size))
-    (hR : R ⊆ G_mix c) (hRout : ∀ r ∈ R, ∀ k, c.outputs k ≠ .gate r) :
-    (S_mix c).card + R.card ≤ (G_mix c).card := by
-  have hmaps : Set.MapsTo c.outputs (S_mix c : Set (Fin 64))
-      (↑(((G_mix c) \ R).image (Wire.gate (inputCount := 64 + D))) :
+    (hR : R ⊆ gatesOf c .mix) (hRout : ∀ r ∈ R, ∀ k, c.outputs k ≠ .gate r) :
+    (outputsOf c .mix).card + R.card ≤ (gatesOf c .mix).card := by
+  have hmaps : Set.MapsTo c.outputs (outputsOf c .mix : Set (Fin 64))
+      (↑(((gatesOf c .mix) \ R).image (Wire.gate (inputCount := 64 + D))) :
         Set (Wire (64 + D) c.size)) := by
     intro k hk
     obtain ⟨r, hr, hkr⟩ := S_mix_output_is_gate c k hk
@@ -1475,12 +1419,12 @@ lemma S_mix_card_add_unused_le {D : ℕ} (c : Gf2Circuit (64 + D) 64)
 
 lemma S_mix_card_le {D : ℕ} (c : Gf2Circuit (64 + D) 64)
     (hinj : Function.Injective c.outputs) :
-    (S_mix c).card ≤ (G_mix c).card := by
+    (outputsOf c .mix).card ≤ (gatesOf c .mix).card := by
   simpa using S_mix_card_add_unused_le c hinj ∅ (Finset.empty_subset _) (by simp)
 
 lemma S_guess_is_guess_input {D : ℕ} (c : Gf2Circuit (64 + D) 64)
-    (hG : G_guess c = ∅) :
-    ∀ k ∈ S_guess c, ∃ j : Fin D, c.outputs k = .input (Fin.natAdd 64 j) := by
+    (hG : gatesOf c .guess = ∅) :
+    ∀ k ∈ outputsOf c .guess, ∃ j : Fin D, c.outputs k = .input (Fin.natAdd 64 j) := by
   intro k hk
   rcases S_guess_output_shape c k hk with h | ⟨r, hr, _⟩
   · exact h
@@ -1508,13 +1452,13 @@ lemma guessInput_cover_card_le {D : ℕ} (c : Gf2Circuit (64 + D) 64)
     _ = _ := Finset.card_image_of_injective _ hφ
 
 lemma S_guess_covers_guess_inputs_of_input {D : ℕ} (c : Gf2Circuit (64 + D) 64)
-    (hinj : Function.Injective c.outputs) (hcard : (S_guess c).card = D)
-    (hSin : ∀ k ∈ S_guess c, ∃ j : Fin D, c.outputs k = .input (Fin.natAdd 64 j)) :
-    ∀ j : Fin D, ∃ m ∈ S_guess c, c.outputs m = .input (Fin.natAdd 64 j) := by
+    (hinj : Function.Injective c.outputs) (hcard : (outputsOf c .guess).card = D)
+    (hSin : ∀ k ∈ outputsOf c .guess, ∃ j : Fin D, c.outputs k = .input (Fin.natAdd 64 j)) :
+    ∀ j : Fin D, ∃ m ∈ outputsOf c .guess, c.outputs m = .input (Fin.natAdd 64 j) := by
   let Cov := Finset.univ.filter (fun j : Fin D =>
-    ∃ k ∈ S_guess c, c.outputs k = .input (Fin.natAdd 64 j))
-  have hle' : (S_guess c).card ≤ Cov.card :=
-    guessInput_cover_card_le c hinj (S_guess c) hSin
+    ∃ k ∈ outputsOf c .guess, c.outputs k = .input (Fin.natAdd 64 j))
+  have hle' : (outputsOf c .guess).card ≤ Cov.card :=
+    guessInput_cover_card_le c hinj (outputsOf c .guess) hSin
   have hle : D ≤ Cov.card := by omega
   have huniv : Cov = Finset.univ := Finset.eq_univ_of_card Cov (by
     have := Finset.card_le_univ Cov; rw [Fintype.card_fin] at this ⊢; omega)
@@ -1524,14 +1468,14 @@ lemma S_guess_covers_guess_inputs_of_input {D : ℕ} (c : Gf2Circuit (64 + D) 64
 
 lemma S_guess_covers_guess_inputs {D : ℕ} (c : Gf2Circuit (64 + D) 64)
     (hinj : Function.Injective c.outputs)
-    (hG : (G_guess c).card = 0) (hcard : (S_guess c).card = D) :
-    ∀ j : Fin D, ∃ m ∈ S_guess c, c.outputs m = .input (Fin.natAdd 64 j) :=
+    (hG : (gatesOf c .guess).card = 0) (hcard : (outputsOf c .guess).card = D) :
+    ∀ j : Fin D, ∃ m ∈ outputsOf c .guess, c.outputs m = .input (Fin.natAdd 64 j) :=
   S_guess_covers_guess_inputs_of_input c hinj hcard
     (S_guess_is_guess_input c (Finset.card_eq_zero.mp hG))
 
 lemma guessInIndices_card_eq {D : ℕ} (c : Gf2Circuit (64 + D) 64)
-    (hinj : Function.Injective c.outputs) (hGguess : (G_guess c).card = 0) :
-    (guessInIndices c).card = (S_guess c).card := by
+    (hinj : Function.Injective c.outputs) (hGguess : (gatesOf c .guess).card = 0) :
+    (guessInIndices c).card = (outputsOf c .guess).card := by
   have hSin := S_guess_is_guess_input c (Finset.card_eq_zero.mp hGguess)
   symm
   refine Finset.card_bij (fun k hk => (hSin k hk).choose) ?_ ?_ ?_
@@ -1541,9 +1485,7 @@ lemma guessInIndices_card_eq {D : ℕ} (c : Gf2Circuit (64 + D) 64)
     exact hinj (by rw [(hSin k₁ hk₁).choose_spec, (hSin k₂ hk₂).choose_spec, heq])
   · intro j hj
     obtain ⟨_, k, hk⟩ := Finset.mem_filter.mp hj
-    have hkS : k ∈ S_guess c := mem_S_guess.mpr
-      ⟨by rw [hk]; exact not_wireUsesObs_natAdd c j,
-       by rw [hk]; exact wireUsesGuess_natAdd c j⟩
+    have hkS : k ∈ outputsOf c .guess := mem_outputsOf.mpr (by rw [hk, wireClass_natAdd])
     refine ⟨k, hkS, ?_⟩
     have hval := congrArg Fin.val (Wire.input.inj (hk.symm.trans (hSin k hkS).choose_spec))
     simp only [Fin.val_natAdd] at hval
@@ -1565,8 +1507,8 @@ lemma card_le_of_outputs_are_gates {D : ℕ} (c : Gf2Circuit (64 + D) 64)
 lemma high_obs_output_is_gate {D : ℕ} (c : Gf2Circuit (64 + D) 64)
     (hlow : ∀ (k : Fin 64) (i : Fin (64 + D)), c.outputs k = Wire.input i →
       i.val < 64 → k.val < 4) :
-    ∀ k ∈ (S_obs c).filter (fun k => 4 ≤ k.val),
-      ∃ r ∈ G_obs c, c.outputs k = Wire.gate r := by
+    ∀ k ∈ (outputsOf c .obs).filter (fun k => 4 ≤ k.val),
+      ∃ r ∈ gatesOf c .obs, c.outputs k = Wire.gate r := by
   intro k hk
   obtain ⟨hkS, hk4⟩ := Finset.mem_filter.mp hk
   rcases S_obs_output_shape c k hkS with ⟨i, hi⟩ | hgate
@@ -1574,10 +1516,10 @@ lemma high_obs_output_is_gate {D : ℕ} (c : Gf2Circuit (64 + D) 64)
   · exact hgate
 
 lemma S_obs_card_le_four_add_high {D : ℕ} (c : Gf2Circuit (64 + D) 64) :
-    (S_obs c).card ≤ 4 + ((S_obs c).filter (fun k => 4 ≤ k.val)).card := by
-  have hsplit := Finset.card_filter_add_card_filter_not (s := S_obs c)
+    (outputsOf c .obs).card ≤ 4 + ((outputsOf c .obs).filter (fun k => 4 ≤ k.val)).card := by
+  have hsplit := Finset.card_filter_add_card_filter_not (s := outputsOf c .obs)
     (fun k : Fin 64 => 4 ≤ k.val)
-  have hsub : (S_obs c).filter (fun k : Fin 64 => ¬ 4 ≤ k.val) ⊆
+  have hsub : (outputsOf c .obs).filter (fun k : Fin 64 => ¬ 4 ≤ k.val) ⊆
       Finset.univ.filter (fun k : Fin 64 => k.val < 4) := by
     intro k hk
     exact Finset.mem_filter.mpr ⟨Finset.mem_univ k, by have := (Finset.mem_filter.mp hk).2; omega⟩
@@ -1587,9 +1529,9 @@ lemma S_obs_card_le_four_add_high {D : ℕ} (c : Gf2Circuit (64 + D) 64) :
   omega
 
 lemma mix_outputs_onto_gates {D : ℕ} (c : Gf2Circuit (64 + D) 64)
-    (hinj : Function.Injective c.outputs) (hcard : c.size ≤ (S_mix c).card) :
-    ∀ r : Fin c.size, ∃ x ∈ S_mix c, c.outputs x = Wire.gate r := by
-  let T := (S_mix c).image c.outputs
+    (hinj : Function.Injective c.outputs) (hcard : c.size ≤ (outputsOf c .mix).card) :
+    ∀ r : Fin c.size, ∃ x ∈ outputsOf c .mix, c.outputs x = Wire.gate r := by
+  let T := (outputsOf c .mix).image c.outputs
   let Gs : Finset (Wire (64 + D) c.size) :=
     (Finset.univ : Finset (Fin c.size)).image (Wire.gate (inputCount := 64 + D))
   have hsub : T ⊆ Gs := by
@@ -1597,7 +1539,7 @@ lemma mix_outputs_onto_gates {D : ℕ} (c : Gf2Circuit (64 + D) 64)
     obtain ⟨k, hk, rfl⟩ := Finset.mem_image.mp hw
     obtain ⟨r, _, hr⟩ := S_mix_output_is_gate c k hk
     exact Finset.mem_image.mpr ⟨r, Finset.mem_univ r, hr.symm⟩
-  have hT : T.card = (S_mix c).card := Finset.card_image_of_injective _ hinj
+  have hT : T.card = (outputsOf c .mix).card := Finset.card_image_of_injective _ hinj
   have hG : Gs.card = c.size := by
     rw [Finset.card_image_of_injective _ (fun _ _ h => Wire.gate.inj h),
       Finset.card_univ, Fintype.card_fin]
@@ -1608,13 +1550,14 @@ lemma mix_outputs_onto_gates {D : ℕ} (c : Gf2Circuit (64 + D) 64)
 
 lemma S_guess_eval_surjective {obs : u64 → u64} {rs : List ℕ}
     {c : Gf2Circuit (64 + digitWidth rs) 64} (hinv : CircuitInverts obs rs c) :
-    Function.Surjective fun (g : Fin rs.prod) (k : S_guess c) =>
+    Function.Surjective fun (g : Fin rs.prod) (k : outputsOf c .guess) =>
       c.program.trace gf2Interp (inputWires rs 0#64 g) (c.outputs k.val) := by
   let W := hinv.witness
   intro f
-  let w : u64 := BitVec.ofFnLE fun k : Fin 64 => if h : k ∈ S_guess c then f ⟨k, h⟩ else false
+  let w : u64 := BitVec.ofFnLE fun k : Fin 64 => if h : k ∈ outputsOf c .guess then f ⟨k, h⟩ else false
   refine ⟨W.guess w, funext fun ⟨k, hk⟩ => ?_⟩
-  have hnobs := (mem_S_guess.mp hk).1
+  have hnobs : ¬ wireUsesObs c (c.outputs k) := by
+    rw [wireUsesObs_iff, mem_outputsOf.mp hk]; decide
   have htr := trace_indep_obs rs c (c.outputs k) hnobs (obs w) 0#64 (W.guess w)
   show c.program.trace gf2Interp (inputWires rs 0#64 (W.guess w)) (c.outputs k) = f ⟨k, hk⟩
   rw [← htr]
@@ -1626,7 +1569,7 @@ lemma circuitInverts_basic {obs : u64 → u64} {rs : List ℕ}
     {c : Gf2Circuit (64 + digitWidth rs) 64} (hinv : CircuitInverts obs rs c) :
     Function.Injective c.outputs ∧
     (∀ k : Fin 64, (c.program.wireSupport (c.outputs k)).Nonempty) ∧
-    2 ^ (S_guess c).card ≤ rs.prod := by
+    2 ^ (outputsOf c .guess).card ≤ rs.prod := by
   let W := hinv.witness
   refine ⟨?_, ?_, ?_⟩
   · intro k₁ k₂ heq
@@ -1758,7 +1701,7 @@ lemma binGate_of_nonconst {D : ℕ} (c : Gf2Circuit (64 + D) 64) {r : Fin c.size
 
 lemma obsFree_guessWire_false_of_guess_zero {rs : List ℕ}
     {c : Gf2Circuit (64 + digitWidth rs) 64}
-    (hpos : 0 < rs.prod) (hdisj : G_const c = ∅ ∨ G_guess c = ∅)
+    (hpos : 0 < rs.prod) (hdisj : gatesOf c .const = ∅ ∨ gatesOf c .guess = ∅)
     (o : u64) (v : Wire (64 + digitWidth rs) c.size)
     (hnO : ¬ wireUsesObs c v) (hG : wireUsesGuess c v) :
     c.program.trace gf2Interp (inputWires rs o ⟨0, hpos⟩) v = false := by
@@ -1790,10 +1733,16 @@ lemma obsFree_guessWire_false_of_guess_zero {rs : List ℕ}
           · exact hguessIn j
           · by_cases hwG : wireUsesGuess c (.gate k)
             · exact ih k.val (hrn ▸ hwlt k rfl) k rfl hwO hwG
-            · exact absurd (hGc ▸ mem_G_const.mpr ⟨hwO, hwG⟩) (Finset.notMem_empty k)
+            · exact absurd (hGc ▸ mem_gatesOf.mpr (by
+                cases h : wireClass c (.gate k) <;>
+                  simp_all [wireUsesObs_iff, wireUsesGuess_iff, WireClass.hasObs,
+                    WireClass.hasGuess])) (Finset.notMem_empty k)
         rw [G.trace_eq, hwire _ G.lhs_lt hnOu, hwire _ G.rhs_lt hnOu']
         cases G.isXor <;> rfl
-      · exact absurd (hGg ▸ mem_G_guess.mpr ⟨hnO, hG⟩) (Finset.notMem_empty r)
+      · exact absurd (hGg ▸ mem_gatesOf.mpr (by
+          cases h : wireClass c (.gate r) <;>
+            simp_all [wireUsesObs_iff, wireUsesGuess_iff, WireClass.hasObs,
+              WireClass.hasGuess])) (Finset.notMem_empty r)
   rcases wire_cases v with ⟨i, rfl⟩ | ⟨j, rfl⟩ | ⟨r, rfl⟩
   · exact absurd (wireUsesObs_castAdd c i) hnO
   · exact hguessIn j
@@ -1801,30 +1750,32 @@ lemma obsFree_guessWire_false_of_guess_zero {rs : List ℕ}
 
 lemma S_guess_clear_forces_guess_zero {obs : u64 → u64} {rs : List ℕ}
     {c : Gf2Circuit (64 + digitWidth rs) 64} (W : InvWitness obs rs c)
-    (hinv : CircuitInverts obs rs c) (hprod : rs.prod = 2 ^ (S_guess c).card)
-    (hdisj : G_const c = ∅ ∨ G_guess c = ∅) :
-    ∀ w : u64, (∀ k ∈ S_guess c, w.getLsbD k.val = false) →
+    (hinv : CircuitInverts obs rs c) (hprod : rs.prod = 2 ^ (outputsOf c .guess).card)
+    (hdisj : gatesOf c .const = ∅ ∨ gatesOf c .guess = ∅) :
+    ∀ w : u64, (∀ k ∈ outputsOf c .guess, w.getLsbD k.val = false) →
       (W.guess w).val = 0 ∧
       (∀ j : Fin (digitWidth rs), W.digit w j = false) ∧
       (∀ v : Wire (64 + digitWidth rs) c.size,
         ¬ wireUsesObs c v → wireUsesGuess c v → W.tr w v = false) := by
   have hpos : 0 < rs.prod := by rw [hprod]; exact Nat.two_pow_pos _
   let g0 : Fin rs.prod := ⟨0, hpos⟩
-  let F : Fin rs.prod → (S_guess c → Bool) := fun g k =>
+  let F : Fin rs.prod → (outputsOf c .guess → Bool) := fun g k =>
     c.program.trace gf2Interp (inputWires rs 0#64 g) (c.outputs k.val)
   have hsurj : Function.Surjective F := S_guess_eval_surjective hinv
-  have hcard : Fintype.card (Fin rs.prod) = Fintype.card (S_guess c → Bool) := by
+  have hcard : Fintype.card (Fin rs.prod) = Fintype.card (outputsOf c .guess → Bool) := by
     rw [Fintype.card_fin, Fintype.card_fun, Fintype.card_bool, Fintype.card_coe, hprod]
   have hinjF : Function.Injective F :=
     ((Fintype.bijective_iff_surjective_and_card F).mpr ⟨hsurj, hcard⟩).1
   have hF0 : F g0 = fun _ => false := by
     funext k
     exact obsFree_guessWire_false_of_guess_zero hpos hdisj 0#64 (c.outputs k.val)
-      (mem_S_guess.mp k.property).1 (mem_S_guess.mp k.property).2
+      (by rw [wireUsesObs_iff, mem_outputsOf.mp k.property]; decide)
+      (by rw [wireUsesGuess_iff, mem_outputsOf.mp k.property]; rfl)
   intro w hw
   have hFw : F (W.guess w) = fun _ => false := by
     funext k
-    have hnobs := (mem_S_guess.mp k.property).1
+    have hnobs : ¬ wireUsesObs c (c.outputs k.val) := by
+      rw [wireUsesObs_iff, mem_outputsOf.mp k.property]; decide
     have htr := trace_indep_obs rs c (c.outputs k.val) hnobs (obs w) 0#64 (W.guess w)
     change c.program.trace gf2Interp (inputWires rs 0#64 (W.guess w)) (c.outputs k.val) = false
     rw [← htr]
@@ -1844,9 +1795,9 @@ lemma guessFree_gate_cases {D : ℕ} (c : Gf2Circuit (64 + D) 64) (r : Fin c.siz
         c.program.trace gf2Interp x (Wire.gate r) = b) ∨
     ∃ G : BinGate c.program r,
       ((∃ i : Fin 64, G.lhs = Wire.input (Fin.castAdd D i)) ∨
-        ∃ j : Fin c.size, G.lhs = Wire.gate j ∧ j < r ∧ j ∈ G_const c ∪ G_obs c) ∧
+        ∃ j : Fin c.size, G.lhs = Wire.gate j ∧ j < r ∧ j ∈ gatesOf c .const ∪ gatesOf c .obs) ∧
       ((∃ i : Fin 64, G.rhs = Wire.input (Fin.castAdd D i)) ∨
-        ∃ j : Fin c.size, G.rhs = Wire.gate j ∧ j < r ∧ j ∈ G_const c ∪ G_obs c) := by
+        ∃ j : Fin c.size, G.rhs = Wire.gate j ∧ j < r ∧ j ∈ gatesOf c .const ∪ gatesOf c .obs) := by
   rcases gf2_gate_cases c.program r with hconst | hG
   · exact Or.inl hconst
   · obtain ⟨G⟩ := hG
@@ -1854,7 +1805,7 @@ lemma guessFree_gate_cases {D : ℕ} (c : Gf2Circuit (64 + D) 64) (r : Fin c.siz
         (∀ k : Fin c.size, u = Wire.gate k → k < r) →
         c.program.wireSupport u ⊆ c.program.wireSupport (Wire.gate r) →
         (∃ i : Fin 64, u = Wire.input (Fin.castAdd D i)) ∨
-          ∃ j : Fin c.size, u = Wire.gate j ∧ j < r ∧ j ∈ G_const c ∪ G_obs c := by
+          ∃ j : Fin c.size, u = Wire.gate j ∧ j < r ∧ j ∈ gatesOf c .const ∪ gatesOf c .obs := by
       intro u hult hsub
       rcases wire_cases u with ⟨i, rfl⟩ | ⟨j, rfl⟩ | ⟨k, rfl⟩
       · exact Or.inl ⟨i, rfl⟩
@@ -1863,8 +1814,12 @@ lemma guessFree_gate_cases {D : ℕ} (c : Gf2Circuit (64 + D) 64) (r : Fin c.siz
         have hng : ¬ wireUsesGuess c (Wire.gate k) :=
           fun ⟨t, ht, hge⟩ => hr ⟨t, hsub ht, hge⟩
         by_cases ho : wireUsesObs c (Wire.gate k)
-        · exact Or.inr ⟨k, rfl, hklt, Finset.mem_union_right _ (mem_G_obs.mpr ⟨ho, hng⟩)⟩
-        · exact Or.inr ⟨k, rfl, hklt, Finset.mem_union_left _ (mem_G_const.mpr ⟨ho, hng⟩)⟩
+        · exact Or.inr ⟨k, rfl, hklt, Finset.mem_union_right _ (mem_gatesOf.mpr (by
+            cases h : wireClass c (.gate k) <;>
+              simp_all [wireUsesObs_iff, wireUsesGuess_iff, WireClass.hasObs, WireClass.hasGuess]))⟩
+        · exact Or.inr ⟨k, rfl, hklt, Finset.mem_union_left _ (mem_gatesOf.mpr (by
+            cases h : wireClass c (.gate k) <;>
+              simp_all [wireUsesObs_iff, wireUsesGuess_iff, WireClass.hasObs, WireClass.hasGuess]))⟩
     exact Or.inr ⟨G,
       harg G.lhs G.lhs_lt (by rw [G.supp_eq]; exact Finset.subset_union_left),
       harg G.rhs G.rhs_lt (by rw [G.supp_eq]; exact Finset.subset_union_right)⟩
@@ -1881,27 +1836,26 @@ def ObsAtom.MatchesOn {hasConst : Prop} (obs : u64 → u64) (F : u64 → Bool) :
 
 lemma guessFree_cone_atom {obs : u64 → u64} {rs : List ℕ}
     {c : Gf2Circuit (64 + digitWidth rs) 64} (W : InvWitness obs rs c) (r s : Fin c.size)
-    (hs : s ∈ (G_const c ∪ G_obs c).filter (fun t => t < r))
-    (hsmall : ((G_const c ∪ G_obs c).filter (fun t => t < r)).card ≤ 1) :
-    ∃ a : ObsAtom (s ∈ G_const c), a.MatchesOn obs (fun w => W.tr w (.gate s)) := by
+    (hs : s ∈ (gatesOf c .const ∪ gatesOf c .obs).filter (fun t => t < r))
+    (hsmall : ((gatesOf c .const ∪ gatesOf c .obs).filter (fun t => t < r)).card ≤ 1) :
+    ∃ a : ObsAtom (s ∈ gatesOf c .const), a.MatchesOn obs (fun w => W.tr w (.gate s)) := by
   have hsF : s < r := (Finset.mem_filter.mp hs).2
-  have hsG : s ∈ G_const c ∪ G_obs c := (Finset.mem_filter.mp hs).1
+  have hsG : s ∈ gatesOf c .const ∪ gatesOf c .obs := (Finset.mem_filter.mp hs).1
   have hng : ¬ wireUsesGuess c (.gate s) := by
-    rcases Finset.mem_union.mp hsG with h | h
-    · exact (mem_G_const.mp h).2
-    · exact (mem_G_obs.mp h).2
+    rcases Finset.mem_union.mp hsG with h | h <;>
+      simp [wireUsesGuess_iff, mem_gatesOf.mp h, WireClass.hasGuess]
   rcases guessFree_gate_cases c s hng with
       ⟨hemp, b, hb⟩ | ⟨⟨isXor, u, u', _, _, _, htr⟩, hu, hu'⟩
   · exact ⟨.affine (ObsAffine.const b) (by simp [ObsAffine.maskWeight_const]) rfl
-      (fun _ => mem_G_const.mpr ⟨fun ho => wireUsesObs_empty_false hemp ho, hng⟩),
+      (fun _ => mem_gatesOf.mpr ((wireClass_eq_const_iff c _).mpr hemp)),
       fun t => by dsimp only; rw [InvWitness.tr, hb, ObsAffine.eval_const]⟩
   · have hnotGate : ∀ w : Wire (64 + digitWidth rs) c.size,
         ((∃ i : Fin 64, w = .input (Fin.castAdd _ i)) ∨
-          ∃ j : Fin c.size, w = .gate j ∧ j < s ∧ j ∈ G_const c ∪ G_obs c) →
+          ∃ j : Fin c.size, w = .gate j ∧ j < s ∧ j ∈ gatesOf c .const ∪ gatesOf c .obs) →
         ∃ i : Fin 64, w = .input (Fin.castAdd _ i) := by
       rintro w (h | ⟨j, rfl, hjlt, hjG⟩)
       · exact h
-      · have hjF : j ∈ (G_const c ∪ G_obs c).filter (fun t => t < r) :=
+      · have hjF : j ∈ (gatesOf c .const ∪ gatesOf c .obs).filter (fun t => t < r) :=
           Finset.mem_filter.mpr ⟨hjG, lt_trans hjlt hsF⟩
         have := (Finset.card_le_one.mp hsmall) j hjF s hs
         exact absurd (this ▸ hjlt) (lt_irrefl _)
@@ -1922,18 +1876,20 @@ lemma guessFree_cone_atom {obs : u64 → u64} {rs : List ℕ}
 
 lemma obsGate_obsSimple_of_le_one {obs : u64 → u64} {rs : List ℕ}
     {c : Gf2Circuit (64 + digitWidth rs) 64} (W : InvWitness obs rs c) (r : Fin c.size)
-    (hr : r ∈ G_obs c)
-    (hsmall : ((G_const c ∪ G_obs c).filter (fun s => s < r)).card ≤ 1) :
-    ObsSimple obs (∃ s ∈ G_const c, s < r) (fun w => W.tr w (.gate r)) := by
-  obtain ⟨ho, hng⟩ := mem_G_obs.mp hr
+    (hr : r ∈ gatesOf c .obs)
+    (hsmall : ((gatesOf c .const ∪ gatesOf c .obs).filter (fun s => s < r)).card ≤ 1) :
+    ObsSimple obs (∃ s ∈ gatesOf c .const, s < r) (fun w => W.tr w (.gate r)) := by
+  have hrO := mem_gatesOf.mp hr
+  have ho : wireUsesObs c (.gate r) := (wireUsesObs_iff c _).mpr (by rw [hrO]; rfl)
+  have hng : ¬ wireUsesGuess c (.gate r) := by rw [wireUsesGuess_iff, hrO]; decide
   rcases guessFree_gate_cases c r hng with
       ⟨hemp, _⟩ | ⟨⟨isXor, v, v', _, _, _, htr⟩, hv, hv'⟩
   · exact (wireUsesObs_empty_false hemp ho).elim
   · have toCone : ∀ {w : Wire (64 + digitWidth rs) c.size},
         ((∃ i : Fin 64, w = .input (Fin.castAdd _ i)) ∨
-          ∃ j : Fin c.size, w = .gate j ∧ j < r ∧ j ∈ G_const c ∪ G_obs c) →
+          ∃ j : Fin c.size, w = .gate j ∧ j < r ∧ j ∈ gatesOf c .const ∪ gatesOf c .obs) →
         (∃ i : Fin 64, w = .input (Fin.castAdd _ i)) ∨
-          ∃ s : Fin c.size, w = .gate s ∧ s ∈ (G_const c ∪ G_obs c).filter (fun t => t < r) :=
+          ∃ s : Fin c.size, w = .gate s ∧ s ∈ (gatesOf c .const ∪ gatesOf c .obs).filter (fun t => t < r) :=
       fun h => h.imp id (fun ⟨j, hw, hlt, hjG⟩ => ⟨j, hw, Finset.mem_filter.mpr ⟨hjG, hlt⟩⟩)
     have hvC := toCone hv
     have hv'C := toCone hv'
@@ -1964,9 +1920,9 @@ lemma obsGate_obsSimple_of_le_one {obs : u64 → u64} {rs : List ℕ}
               rw [InvWitness.tr, htr, boolBin_false, ← InvWitness.tr, Bool.and_self, ha]⟩)
     | true =>
       have hXorIG : ∀ (l : Fin 64) {s : Fin c.size}
-          (hsF : s ∈ (G_const c ∪ G_obs c).filter (fun t => t < r)),
+          (hsF : s ∈ (gatesOf c .const ∪ gatesOf c .obs).filter (fun t => t < r)),
           (∀ w : u64, W.tr w (.gate r) = ((obs w).getLsbD l.val ^^ W.tr w (.gate s))) →
-          ObsSimple obs (∃ s ∈ G_const c, s < r) (fun w => W.tr w (.gate r)) := by
+          ObsSimple obs (∃ s ∈ gatesOf c .const, s < r) (fun w => W.tr w (.gate r)) := by
         intro l s hsF hlr
         obtain ⟨a, ha⟩ := guessFree_cone_atom W r s hsF hsmall
         cases a with
@@ -2005,27 +1961,29 @@ lemma obsGate_obsSimple_of_le_one {obs : u64 → u64} {rs : List ℕ}
               ObsAffine.eval_const]⟩
 
 lemma obsCone_card_le_one_of_lt_three {D : ℕ} (c : Gf2Circuit (64 + D) 64) {r : Fin c.size}
-    (hr : r ∈ G_obs c) (hlt : (G_const c).card + (G_obs c).card < 3) :
-    ((G_const c ∪ G_obs c).filter (fun s => s < r)).card ≤ 1 := by
-  have hsub : (G_const c ∪ G_obs c).filter (fun s => s < r) ⊆
-      (G_const c ∪ G_obs c).erase r := by
+    (hr : r ∈ gatesOf c .obs) (hlt : (gatesOf c .const).card + (gatesOf c .obs).card < 3) :
+    ((gatesOf c .const ∪ gatesOf c .obs).filter (fun s => s < r)).card ≤ 1 := by
+  have hsub : (gatesOf c .const ∪ gatesOf c .obs).filter (fun s => s < r) ⊆
+      (gatesOf c .const ∪ gatesOf c .obs).erase r := by
     intro s hs
     obtain ⟨hmem, hslt⟩ := Finset.mem_filter.mp hs
     exact Finset.mem_erase.mpr ⟨ne_of_lt hslt, hmem⟩
-  have hrmem : r ∈ G_const c ∪ G_obs c := Finset.mem_union_right _ hr
+  have hrmem : r ∈ gatesOf c .const ∪ gatesOf c .obs := Finset.mem_union_right _ hr
   have hcard1 := Finset.card_le_card hsub
   rw [Finset.card_erase_of_mem hrmem] at hcard1
-  have hunion := Finset.card_union_le (G_const c) (G_obs c)
+  have hunion := Finset.card_union_le (gatesOf c .const) (gatesOf c .obs)
   have hpos := Finset.card_pos.mpr ⟨r, hrmem⟩
   omega
 
 lemma gate0_mixed_shape {D : ℕ} (c : Gf2Circuit (64 + D) 64)
-    {r : Fin c.size} (hr : r.val = 0) (hrMix : r ∈ G_mix c) :
+    {r : Fin c.size} (hr : r.val = 0) (hrMix : r ∈ gatesOf c .mix) :
     ∃ (isXor : Bool) (i : Fin 64) (j : Fin D),
       ∀ x : Fin (64 + D) → Bool,
         c.program.trace gf2Interp x (Wire.gate r) =
           boolBin isXor (x (Fin.castAdd D i)) (x (Fin.natAdd 64 j)) := by
-  obtain ⟨hO, hG⟩ := mem_G_mix.mp hrMix
+  have hrM := mem_gatesOf.mp hrMix
+  have hO : wireUsesObs c (.gate r) := (wireUsesObs_iff c _).mpr (by rw [hrM]; rfl)
+  have hG : wireUsesGuess c (.gate r) := (wireUsesGuess_iff c _).mpr (by rw [hrM]; rfl)
   obtain ⟨G⟩ := binGate_of_nonconst c (Or.inl hO)
   have hinput : ∀ u : Wire (64 + D) c.size,
       (∀ k : Fin c.size, u = .gate k → k < r) →
@@ -2057,9 +2015,11 @@ abbrev Gate1MixedShape {D s : ℕ} (r₀ : Fin s) (u u' : Wire (64 + D) s) : Pro
     u = .input (Fin.castAdd D i) ∧ u' = .input (Fin.natAdd 64 j))
 
 lemma gate1_mixed_decomp {D : ℕ} (c : Gf2Circuit (64 + D) 64)
-    {r₀ r₁ : Fin c.size} (hr₀ : r₀.val = 0) (hr₁ : r₁.val = 1) (hr₁Mix : r₁ ∈ G_mix c) :
+    {r₀ r₁ : Fin c.size} (hr₀ : r₀.val = 0) (hr₁ : r₁.val = 1) (hr₁Mix : r₁ ∈ gatesOf c .mix) :
     ∃ G : BinGate c.program r₁, Gate1MixedShape r₀ G.lhs G.rhs := by
-  obtain ⟨hO, hG⟩ := mem_G_mix.mp hr₁Mix
+  have hrM := mem_gatesOf.mp hr₁Mix
+  have hO : wireUsesObs c (.gate r₁) := (wireUsesObs_iff c _).mpr (by rw [hrM]; rfl)
+  have hG : wireUsesGuess c (.gate r₁) := (wireUsesGuess_iff c _).mpr (by rw [hrM]; rfl)
   obtain ⟨G⟩ := binGate_of_nonconst c (Or.inl hO)
   have toR₀ : ∀ {u : Wire (64 + D) c.size} {k : Fin c.size},
       (∀ k, u = .gate k → k < r₁) → u = .gate k → u = .gate r₀ := fun {_ k} hlt hk =>
@@ -2194,11 +2154,13 @@ lemma gate1_covered_impossible {obs : u64 → u64} {rs : List ℕ}
         rw [hw, Bool.xor_assoc, Bool.xor_self, Bool.xor_false]
 
 lemma earliestMixGate_inputs {D : ℕ} (c : Gf2Circuit (64 + D) 64)
-    {r₀ : Fin c.size} (hr₀ : r₀ ∈ G_mix c) (hmin : ∀ r ∈ G_mix c, r₀ ≤ r) :
+    {r₀ : Fin c.size} (hr₀ : r₀ ∈ gatesOf c .mix) (hmin : ∀ r ∈ gatesOf c .mix, r₀ ≤ r) :
     ∃ G : BinGate c.program r₀,
       (wireUsesObs c G.lhs ∧ ¬ wireUsesGuess c G.lhs) ∧
       (¬ wireUsesObs c G.rhs ∧ wireUsesGuess c G.rhs) := by
-  obtain ⟨hr₀O, hr₀G⟩ := mem_G_mix.mp hr₀
+  have hrM := mem_gatesOf.mp hr₀
+  have hr₀O : wireUsesObs c (.gate r₀) := (wireUsesObs_iff c _).mpr (by rw [hrM]; rfl)
+  have hr₀G : wireUsesGuess c (.gate r₀) := (wireUsesGuess_iff c _).mpr (by rw [hrM]; rfl)
   obtain ⟨G⟩ := binGate_of_nonconst c (Or.inl hr₀O)
   have hnotBoth : ∀ u : Wire (64 + D) c.size,
       (∀ k : Fin c.size, u = .gate k → k < r₀) →
@@ -2207,7 +2169,10 @@ lemma earliestMixGate_inputs {D : ℕ} (c : Gf2Circuit (64 + D) 64)
     rcases wire_cases u with ⟨i, rfl⟩ | ⟨j, rfl⟩ | ⟨k, rfl⟩
     · exact not_wireUsesGuess_castAdd c i hG
     · exact not_wireUsesObs_natAdd c j hO
-    · exact absurd (hmin k (mem_G_mix.mpr ⟨hO, hG⟩)) (not_le.mpr (hu k rfl))
+    · exact absurd (hmin k (mem_gatesOf.mpr (by
+        cases h : wireClass c (.gate k) <;>
+          simp_all [wireUsesObs_iff, wireUsesGuess_iff, WireClass.hasObs,
+            WireClass.hasGuess]))) (not_le.mpr (hu k rfl))
   obtain ⟨G', hlO⟩ : ∃ G' : BinGate c.program r₀, wireUsesObs c G'.lhs :=
     ((wireUsesObs_union_iff G.supp_eq).mp hr₀O).elim (⟨G, ·⟩) (⟨G.swap, ·⟩)
   have hlnG : ¬ wireUsesGuess c G'.lhs := fun hG => hnotBoth _ G'.lhs_lt ⟨hlO, hG⟩
@@ -2217,8 +2182,8 @@ lemma earliestMixGate_inputs {D : ℕ} (c : Gf2Circuit (64 + D) 64)
 
 lemma obsGate_size1_ne_xor_highSeedBits {obs : u64 → u64} {rs : List ℕ}
     {c : Gf2Circuit (64 + digitWidth rs) 64} (hobs : DecObsProps obs)
-    (W : InvWitness obs rs c) {r' : Fin c.size} (hr'O : r' ∈ G_obs c)
-    (hGo : (G_obs c).card = 1) {a m : Fin 64} (ha : 4 ≤ a.val) (hm : 4 ≤ m.val) (ham : a ≠ m)
+    (W : InvWitness obs rs c) {r' : Fin c.size} (hr'O : r' ∈ gatesOf c .obs)
+    (hGo : (gatesOf c .obs).card = 1) {a m : Fin 64} (ha : 4 ≤ a.val) (hm : 4 ≤ m.val) (ham : a ≠ m)
     (hval : ∀ w : u64, W.tr w (.gate r') = (w.getLsbD a.val ^^ w.getLsbD m.val)) : False := by
   have hnotConst : ∀ b : Bool, ¬ ∀ w : u64, b = (w.getLsbD a.val ^^ w.getLsbD m.val) := by
     intro b hb
@@ -2249,20 +2214,22 @@ lemma obsGate_size1_ne_xor_highSeedBits {obs : u64 → u64} {rs : List ℕ}
       simp only [ObsAffine.xor_mask, ObsAffine.obsBit, ObsAffine.const, BitVec.xor_zero,
         twoPow_getLsbD_self p, BitVec.getLsbD_zero] at hb
       exact Bool.noConfusion hb
-  obtain ⟨ho, hng⟩ := mem_G_obs.mp hr'O
+  have hrO := mem_gatesOf.mp hr'O
+  have ho : wireUsesObs c (.gate r') := (wireUsesObs_iff c _).mpr (by rw [hrO]; rfl)
+  have hng : ¬ wireUsesGuess c (.gate r') := by rw [wireUsesGuess_iff, hrO]; decide
   rcases guessFree_gate_cases c r' hng with
       ⟨hemp, _⟩ | ⟨⟨isXor, v, v', _, _, _, htr⟩, hv, hv'⟩
   · exact wireUsesObs_empty_false hemp ho
   · have harg : ∀ u : Wire (64 + digitWidth rs) c.size,
         ((∃ i : Fin 64, u = .input (Fin.castAdd _ i)) ∨
-          ∃ j : Fin c.size, u = .gate j ∧ j < r' ∧ j ∈ G_const c ∪ G_obs c) →
+          ∃ j : Fin c.size, u = .gate j ∧ j < r' ∧ j ∈ gatesOf c .const ∪ gatesOf c .obs) →
         (∃ i : Fin 64, ∀ w : u64, W.tr w u = (obs w).getLsbD i.val) ∨
         (∃ b : Bool, ∀ w : u64, W.tr w u = b) := by
       rintro u (⟨i, rfl⟩ | ⟨j, rfl, hjlt, hjG⟩)
       · exact Or.inl ⟨i, fun w => W.tr_obs w i⟩
       · rcases Finset.mem_union.mp hjG with hjC | hjO
         · exact Or.inr ⟨W.tr 0#64 (.gate j), fun w =>
-            trace_const_of_empty_support c (.gate j) (wireSupport_eq_empty_of_mem_G_const c hjC)
+            trace_const_of_empty_support c (.gate j) ((wireClass_eq_const_iff c _).mp (mem_gatesOf.mp hjC))
               (W.env w) (W.env 0#64)⟩
         · have heq := Finset.card_le_one.mp (le_of_eq hGo) j hjO r' hr'O
           exact absurd (heq ▸ hjlt) (lt_irrefl _)
@@ -2298,23 +2265,23 @@ lemma obsGates_three_high_card_le_one {obs : u64 → u64} {rs : List ℕ}
     {c : Gf2Circuit (64 + digitWidth rs) 64} (hobs : DecObsProps obs)
     (hsize : c.size ≤ 3) (hinv : CircuitInverts obs rs c)
     (hinj : Function.Injective c.outputs) :
-    ((S_obs c).filter (fun k => 4 ≤ k.val)).card ≤ 1 := by
+    ((outputsOf c .obs).filter (fun k => 4 ≤ k.val)).card ≤ 1 := by
   let W := hinv.witness
-  set T := (S_obs c).filter (fun k => 4 ≤ k.val)
+  set T := (outputsOf c .obs).filter (fun k => 4 ≤ k.val)
   have hTgate := high_obs_output_is_gate c (fun _ _ hk hi => obsInput_output_lt_four hobs hinv hk hi)
   have key : ∀ {ka kb : Fin 64} {ra rb : Fin c.size}, ka ∈ T → kb ∈ T → ka ≠ kb →
       c.outputs ka = .gate ra → c.outputs kb = .gate rb →
-      ra ∈ G_obs c → rb ∈ G_obs c → ra < rb → False := by
+      ra ∈ gatesOf c .obs → rb ∈ gatesOf c .obs → ra < rb → False := by
     intro ka kb ra rb hka hkb hkab houta houtb hra hrb hlt
     have hlt' : ra.val < rb.val := hlt
     have hrb3 : rb.val < 3 := lt_of_lt_of_le rb.isLt hsize
-    have hsmall : ((G_const c ∪ G_obs c).filter (fun s => s < ra)).card ≤ 1 := by
+    have hsmall : ((gatesOf c .const ∪ gatesOf c .obs).filter (fun s => s < ra)).card ≤ 1 := by
       rw [Finset.card_le_one]
       intro s hs s' hs'
       have h1 : s.val < ra.val := (Finset.mem_filter.mp hs).2
       have h2 : s'.val < ra.val := (Finset.mem_filter.mp hs').2
       exact Fin.ext (by omega)
-    have hsimpA : ObsSimple obs (∃ s ∈ G_const c, s < ra) (fun w => w.getLsbD ka.val) := by
+    have hsimpA : ObsSimple obs (∃ s ∈ gatesOf c .const, s < ra) (fun w => w.getLsbD ka.val) := by
       simpa only [W.tr_gate_of_output houta] using obsGate_obsSimple_of_le_one W ra hra hsmall
     obtain ⟨hka4, κ, hκ, hκlt⟩ :=
       ObsSimple.output_eq_four hobs (Finset.mem_filter.mp hka).2 hsimpA
@@ -2322,7 +2289,7 @@ lemma obsGates_three_high_card_le_one {obs : u64 → u64} {rs : List ℕ}
     have hκ0 : κ.val = 0 := by omega
     have hra1 : ra.val = 1 := by omega
     have hrb2 : rb.val = 2 := by omega
-    have hκempty := wireSupport_eq_empty_of_mem_G_const c hκ
+    have hκempty := (wireClass_eq_const_iff c _).mp (mem_gatesOf.mp hκ)
     let b₀ : Bool := W.tr 0#64 (.gate κ)
     have hκval : ∀ w : u64, W.tr w (.gate κ) = b₀ := fun w =>
       trace_const_of_empty_support c (.gate κ) hκempty (W.env w) (W.env 0#64)
@@ -2331,12 +2298,13 @@ lemma obsGates_three_high_card_le_one {obs : u64 → u64} {rs : List ℕ}
       rw [W.tr_gate_of_output houta, hka4, ObsAffine.eval_seedBit hobs 4 t]
       rfl
     have hsimpB : ObsSimple obs True (fun w => w.getLsbD kb.val) := by
-      rcases guessFree_gate_cases c rb (mem_G_obs.mp hrb).2 with
+      rcases guessFree_gate_cases c rb
+          (by rw [wireUsesGuess_iff, mem_gatesOf.mp hrb]; decide) with
           ⟨hemp, _⟩ | ⟨⟨isXor, v, v', _, _, _, htr⟩, hv, hv'⟩
-      · exact (wireUsesObs_empty_false hemp (mem_G_obs.mp hrb).1).elim
+      · exact absurd ((wireClass_eq_const_iff c _).mpr hemp) (by simp [mem_gatesOf.mp hrb])
       · have hwire : ∀ u : Wire (64 + digitWidth rs) c.size,
             ((∃ i : Fin 64, u = .input (Fin.castAdd _ i)) ∨
-              ∃ j : Fin c.size, u = .gate j ∧ j < rb ∧ j ∈ G_const c ∪ G_obs c) →
+              ∃ j : Fin c.size, u = .gate j ∧ j < rb ∧ j ∈ gatesOf c .const ∪ gatesOf c .obs) →
             (∃ i : Fin 64, u = .input (Fin.castAdd _ i)) ∨ u = .gate κ ∨ u = .gate ra := by
           rintro u (h | ⟨j, rfl, hjlt, _⟩)
           · exact Or.inl h
@@ -2413,13 +2381,13 @@ lemma obsGates_three_high_card_le_one {obs : u64 → u64} {rs : List ℕ}
 
 inductive Regime (rs : List ℕ) (c : Gf2Circuit (64 + digitWidth rs) 64) : Prop where
   | covered
-      (hprod : rs.prod = 2 ^ (S_guess c).card)
-      (hcount : (S_obs c).card + (S_mix c).card = 6)
-      (hobsHigh : ∀ k ∈ S_obs c, 4 ≤ k.val → k.val = 4 ∧ 1 ≤ (G_const c).card)
+      (hprod : rs.prod = 2 ^ (outputsOf c .guess).card)
+      (hcount : (outputsOf c .obs).card + (outputsOf c .mix).card = 6)
+      (hobsHigh : ∀ k ∈ outputsOf c .obs, 4 ≤ k.val → k.val = 4 ∧ 1 ≤ (gatesOf c .const).card)
   | oneSlack
-      (hprod : rs.prod ≤ 2 ^ ((S_guess c).card + 1))
-      (hobsSet : S_obs c = lowBits 4)
-      (hmix : (S_mix c).card = 3)
+      (hprod : rs.prod ≤ 2 ^ ((outputsOf c .guess).card + 1))
+      (hobsSet : outputsOf c .obs = lowBits 4)
+      (hmix : (outputsOf c .mix).card = 3)
 
 lemma classify_circuit {obs : u64 → u64} {rs : List ℕ}
     {c : Gf2Circuit (64 + digitWidth rs) 64} (hobs : DecObsProps obs)
@@ -2432,100 +2400,107 @@ lemma classify_circuit {obs : u64 → u64} {rs : List ℕ}
   have hT := card_le_of_outputs_are_gates c hinj _ _ hTgate
   have hobsT := S_obs_card_le_four_add_high c
   have hG := gate_classes_card c
-  have hS58 : (S_guess c).card ≤ 58 :=
+  have hS58 : (outputsOf c .guess).card ≤ 58 :=
     (Nat.pow_le_pow_iff_right Nat.one_lt_two).mp (hcap.trans hle)
   refine ⟨hinj, ?_⟩
-  set T := (S_obs c).filter (fun k => 4 ≤ k.val)
-  by_cases hA : 3 ≤ (G_const c).card + (G_obs c).card
+  set T := (outputsOf c .obs).filter (fun k => 4 ≤ k.val)
+  by_cases hA : 3 ≤ (gatesOf c .const).card + (gatesOf c .obs).card
   · exfalso
     have hT1 : T.card ≤ 1 := obsGates_three_high_card_le_one hobs hsize hinv hinj
     omega
-  · have hC1 : ∀ k ∈ S_obs c, 4 ≤ k.val → k.val = 4 ∧ 1 ≤ (G_const c).card := by
+  · have hC1 : ∀ k ∈ outputsOf c .obs, 4 ≤ k.val → k.val = 4 ∧ 1 ≤ (gatesOf c .const).card := by
       intro k hk hk4
       obtain ⟨r, hr, hout⟩ := hTgate k (Finset.mem_filter.mpr ⟨hk, hk4⟩)
       have hsmall := obsCone_card_le_one_of_lt_three c hr (by omega)
-      have hsimp : ObsSimple obs (∃ s ∈ G_const c, s < r) (fun w => w.getLsbD k.val) := by
+      have hsimp : ObsSimple obs (∃ s ∈ gatesOf c .const, s < r) (fun w => w.getLsbD k.val) := by
         simpa only [hinv.witness.tr_gate_of_output hout] using
           obsGate_obsSimple_of_le_one hinv.witness r hr hsmall
       obtain ⟨hk4', s, hs, _⟩ := ObsSimple.output_eq_four hobs hk4 hsimp
       exact ⟨hk4', Finset.card_pos.mpr ⟨s, hs⟩⟩
-    by_cases h58 : (S_guess c).card = 58
+    by_cases h58 : (outputsOf c .guess).card = 58
     · exact .covered (by rw [h58] at hcap ⊢; omega) (by omega) hC1
     · have hT0 : T = ∅ := by
         by_contra hTne
         obtain ⟨k₀, hk₀⟩ := Finset.ne_empty_iff_nonempty.mp hTne
-        have hnc : 1 ≤ (G_const c).card :=
+        have hnc : 1 ≤ (gatesOf c .const).card :=
           (hC1 k₀ (Finset.mem_filter.mp hk₀).1 (Finset.mem_filter.mp hk₀).2).2
         have hT1 : T.card ≤ 1 := Finset.card_le_one.mpr fun a ha b hb =>
           Fin.ext (by rw [(hC1 a (Finset.mem_filter.mp ha).1 (Finset.mem_filter.mp ha).2).1,
                           (hC1 b (Finset.mem_filter.mp hb).1 (Finset.mem_filter.mp hb).2).1])
         have hTpos : 1 ≤ T.card := Finset.card_pos.mpr ⟨k₀, hk₀⟩
         omega
-      have hsub : S_obs c ⊆ lowBits 4 := fun k hk =>
+      have hsub : outputsOf c .obs ⊆ lowBits 4 := fun k hk =>
         mem_lowBits.mpr (by
           by_contra h
           exact Finset.notMem_empty k (hT0 ▸ Finset.mem_filter.mpr ⟨hk, by omega⟩))
       have hTcard : T.card = 0 := by rw [hT0]; rfl
       have hcard4 := card_lowBits (n := 4) (by decide)
-      have hSobs4 : (S_obs c).card = 4 := by have := Finset.card_le_card hsub; omega
-      have h57 : (S_guess c).card = 57 := by omega
+      have hSobs4 : (outputsOf c .obs).card = 4 := by have := Finset.card_le_card hsub; omega
+      have h57 : (outputsOf c .guess).card = 57 := by omega
       exact .oneSlack (by rw [h57]; exact hle) (Finset.eq_of_subset_of_card_le hsub (by omega))
         (by omega)
 
 lemma earliestMixedOutput_impossible {obs : u64 → u64} {rs : List ℕ}
     {c : Gf2Circuit (64 + digitWidth rs) 64} (hobs : DecObsProps obs)
     (hinv : CircuitInverts obs rs c) (hinj : Function.Injective c.outputs)
-    (hprod : rs.prod = 2 ^ (S_guess c).card)
-    (hGobs : (G_obs c).card ≤ 1)
-    (hGobsGg : (G_obs c).card = 1 → (G_guess c).card = 0)
-    (hdisj : G_const c = ∅ ∨ G_guess c = ∅)
-    (hlowPair : ∀ a m : Fin 64, a ∉ S_obs c → m ∉ S_obs c → a ≠ m → 4 ≤ a.val ∨ 4 ≤ m.val)
-    (hge4 : 1 ≤ (G_obs c).card + (G_guess c).card → ∀ k : Fin 64, k ∉ S_obs c → 4 ≤ k.val)
-    {r₀ : Fin c.size} (hleast : r₀ ∈ G_mix c ∧ ∀ r ∈ G_mix c, r₀ ≤ r)
+    (hprod : rs.prod = 2 ^ (outputsOf c .guess).card)
+    (hGobs : (gatesOf c .obs).card ≤ 1)
+    (hGobsGg : (gatesOf c .obs).card = 1 → (gatesOf c .guess).card = 0)
+    (hdisj : gatesOf c .const = ∅ ∨ gatesOf c .guess = ∅)
+    (hlowPair : ∀ a m : Fin 64, a ∉ outputsOf c .obs → m ∉ outputsOf c .obs → a ≠ m → 4 ≤ a.val ∨ 4 ≤ m.val)
+    (hge4 : 1 ≤ (gatesOf c .obs).card + (gatesOf c .guess).card → ∀ k : Fin 64, k ∉ outputsOf c .obs → 4 ≤ k.val)
+    {r₀ : Fin c.size} (hleast : r₀ ∈ gatesOf c .mix ∧ ∀ r ∈ gatesOf c .mix, r₀ ≤ r)
     {a : Fin 64} (ha : c.outputs a = .gate r₀) : False := by
   let W := hinv.witness
-  have hguessD : (S_guess c).card = digitWidth rs :=
-    (digitWidth_of_prod_eq_two_pow rs (S_guess c).card hprod).symm
+  have hguessD : (outputsOf c .guess).card = digitWidth rs :=
+    (digitWidth_of_prod_eq_two_pow rs (outputsOf c .guess).card hprod).symm
   obtain ⟨⟨isXor, uObs, uGuess, _, _, _, htr⟩, huObs, huGuess⟩ :=
     earliestMixGate_inputs c hleast.1 hleast.2
-  have haO : a ∉ S_obs c := fun h => (mem_S_obs.mp h).2 (by
-    rw [ha]; exact (mem_G_mix.mp hleast.1).2)
-  have hGuessSeed : (G_guess c).card = 0 →
-      ∃ m ∈ S_guess c, a ≠ m ∧ ∀ w : u64, W.tr w uGuess = w.getLsbD m.val := fun hGg => by
-    have hGg0 : G_guess c = ∅ := Finset.card_eq_zero.mp hGg
+  have haO : a ∉ outputsOf c .obs := fun h => by
+    have := mem_outputsOf.mp h; rw [ha, mem_gatesOf.mp hleast.1] at this; cases this
+  have hGuessSeed : (gatesOf c .guess).card = 0 →
+      ∃ m ∈ outputsOf c .guess, a ≠ m ∧ ∀ w : u64, W.tr w uGuess = w.getLsbD m.val := fun hGg => by
+    have hGg0 : gatesOf c .guess = ∅ := Finset.card_eq_zero.mp hGg
     obtain ⟨j, rfl⟩ : ∃ j : Fin (digitWidth rs), uGuess = .input (Fin.natAdd 64 j) := by
       rcases wire_cases uGuess with ⟨i, rfl⟩ | ⟨j, rfl⟩ | ⟨k, rfl⟩
       · exact absurd huGuess.2 (not_wireUsesGuess_castAdd c i)
       · exact ⟨j, rfl⟩
-      · exact absurd (hGg0 ▸ mem_G_guess.mpr huGuess) (Finset.notMem_empty k)
+      · exact absurd (hGg0 ▸ mem_gatesOf.mpr (by
+          cases h : wireClass c (.gate k) <;>
+            simp_all [wireUsesObs_iff, wireUsesGuess_iff, WireClass.hasObs,
+              WireClass.hasGuess])) (Finset.notMem_empty k)
     obtain ⟨m, hmS, hm⟩ := S_guess_covers_guess_inputs c hinj hGg hguessD j
     exact ⟨m, hmS, (fun h => by rw [h, hm] at ha; cases ha),
       fun w => by rw [W.tr_guess, W.digit_of_output hm w]⟩
   rcases wire_cases uObs with ⟨i, rfl⟩ | ⟨j, rfl⟩ | ⟨r', rfl⟩
-  · by_cases hGg : (G_guess c).card = 0
+  · by_cases hGg : (gatesOf c .guess).card = 0
     · obtain ⟨m, hmS, ham, hmw⟩ := hGuessSeed hGg
-      have hmO : m ∉ S_obs c := fun h => (mem_S_guess.mp hmS).1 (mem_S_obs.mp h).1
+      have hmO : m ∉ outputsOf c .obs := fun h => by
+        have := (mem_outputsOf.mp hmS).symm.trans (mem_outputsOf.mp h); cases this
       exact obs_bin_seedBit_impossible hobs ham (hlowPair a m haO hmO ham) isXor fun w => by
         rw [← W.tr_gate_of_output ha w, InvWitness.tr, htr, ← InvWitness.tr, ← InvWitness.tr,
           W.tr_obs, hmw w]
     · have h4 := hge4 (by omega)
       have hZ := S_guess_clear_forces_guess_zero W hinv hprod hdisj
-      have hS : ∀ k ∈ S_guess c, 4 ≤ k.val ∧ k ≠ a := fun k hk =>
-        ⟨h4 k (fun h => (mem_S_guess.mp hk).1 (mem_S_obs.mp h).1),
-         fun h => (mem_S_guess.mp hk).1 (by rw [h, ha]; exact (mem_G_mix.mp hleast.1).1)⟩
-      exact obs_bin_zeroOnLow_ne_highBit hobs (S_guess c) (h4 a haO) hS isXor
+      have hS : ∀ k ∈ outputsOf c .guess, 4 ≤ k.val ∧ k ≠ a := fun k hk =>
+        ⟨h4 k (fun h => by have := (mem_outputsOf.mp hk).symm.trans (mem_outputsOf.mp h); cases this),
+         fun h => by have := mem_outputsOf.mp hk; rw [h, ha, mem_gatesOf.mp hleast.1] at this; cases this⟩
+      exact obs_bin_zeroOnLow_ne_highBit hobs (outputsOf c .guess) (h4 a haO) hS isXor
         (fun w => W.tr w uGuess)
         (fun w hw => (hZ w hw).2.2 uGuess huGuess.1 huGuess.2)
         (fun w => by
           rw [← W.tr_gate_of_output ha w, InvWitness.tr, htr, ← InvWitness.tr, W.tr_obs])
   · exact absurd huObs.1 (not_wireUsesObs_natAdd c j)
-  · have hr'O : r' ∈ G_obs c := mem_G_obs.mpr huObs
-    have hGo1 : (G_obs c).card = 1 := by
+  · have hr'O : r' ∈ gatesOf c .obs := mem_gatesOf.mpr (by
+      cases h : wireClass c (.gate r') <;>
+        simp_all [wireUsesObs_iff, wireUsesGuess_iff, WireClass.hasObs, WireClass.hasGuess])
+    have hGo1 : (gatesOf c .obs).card = 1 := by
       have := Finset.card_pos.mpr ⟨r', hr'O⟩; omega
-    have hGg : (G_guess c).card = 0 := hGobsGg hGo1
+    have hGg : (gatesOf c .guess).card = 0 := hGobsGg hGo1
     have h4 := hge4 (by omega)
     obtain ⟨m, hmS, ham, hmw⟩ := hGuessSeed hGg
-    have hmO : m ∉ S_obs c := fun h => (mem_S_guess.mp hmS).1 (mem_S_obs.mp h).1
+    have hmO : m ∉ outputsOf c .obs := fun h => by
+      have := (mem_outputsOf.mp hmS).symm.trans (mem_outputsOf.mp h); cases this
     have hmain : ∀ w : u64,
         w.getLsbD a.val = boolBin isXor (W.tr w (.gate r')) (w.getLsbD m.val) := fun w => by
       rw [← W.tr_gate_of_output ha w, InvWitness.tr, htr, ← InvWitness.tr, ← InvWitness.tr, hmw w]
@@ -2540,67 +2515,67 @@ lemma earliestMixedOutput_impossible {obs : u64 → u64} {rs : List ℕ}
 lemma covered_impossible {obs : u64 → u64} {rs : List ℕ}
     {c : Gf2Circuit (64 + digitWidth rs) 64} (hobs : DecObsProps obs)
     (hsize : c.size ≤ 3) (hinv : CircuitInverts obs rs c) (hinj : Function.Injective c.outputs)
-    (hprod : rs.prod = 2 ^ (S_guess c).card)
-    (hcount : (S_obs c).card + (S_mix c).card = 6)
-    (hobsHigh : ∀ k ∈ S_obs c, 4 ≤ k.val → k.val = 4 ∧ 1 ≤ (G_const c).card) : False := by
+    (hprod : rs.prod = 2 ^ (outputsOf c .guess).card)
+    (hcount : (outputsOf c .obs).card + (outputsOf c .mix).card = 6)
+    (hobsHigh : ∀ k ∈ outputsOf c .obs, 4 ≤ k.val → k.val = 4 ∧ 1 ≤ (gatesOf c .const).card) : False := by
   have hsum := gate_classes_card c
   have hmixle := S_mix_card_le c hinj
-  have hguessD : (S_guess c).card = digitWidth rs :=
-    (digitWidth_of_prod_eq_two_pow rs (S_guess c).card hprod).symm
+  have hguessD : (outputsOf c .guess).card = digitWidth rs :=
+    (digitWidth_of_prod_eq_two_pow rs (outputsOf c .guess).card hprod).symm
   have h4card := card_lowBits (n := 4) (by decide)
   have h5card := card_lowBits (n := 5) (by decide)
-  have hobsSub5 : S_obs c ⊆ lowBits 5 := fun k hk => by
+  have hobsSub5 : outputsOf c .obs ⊆ lowBits 5 := fun k hk => by
     by_cases hk4 : 4 ≤ k.val
     · have := (hobsHigh k hk hk4).1
       exact mem_lowBits.mpr (by omega)
     · exact mem_lowBits.mpr (by omega)
-  have hobsLe5 : (S_obs c).card ≤ 5 := h5card ▸ Finset.card_le_card hobsSub5
-  have hGbounds : (G_mix c).Nonempty ∧ (G_obs c).card ≤ 1 ∧
-      ((G_obs c).card = 1 → (G_guess c).card = 0) ∧
-      (G_const c = ∅ ∨ G_guess c = ∅) ∧
-      (∀ a m : Fin 64, a ∉ S_obs c → m ∉ S_obs c → a ≠ m → 4 ≤ a.val ∨ 4 ≤ m.val) ∧
-      (1 ≤ (G_obs c).card + (G_guess c).card → ∀ k : Fin 64, k ∉ S_obs c → 4 ≤ k.val) ∧
-      ((S_mix c).card + 1 ≤ (G_mix c).card →
-        S_obs c = lowBits 4 ∧ (G_mix c).card = 3 ∧ c.size = 3) := by
-    by_cases h4 : (4 : Fin 64) ∈ S_obs c
-    · have hGc1 : 1 ≤ (G_const c).card := (hobsHigh 4 h4 (by decide)).2
-      have hGo1 : 1 ≤ (G_obs c).card := by
+  have hobsLe5 : (outputsOf c .obs).card ≤ 5 := h5card ▸ Finset.card_le_card hobsSub5
+  have hGbounds : (gatesOf c .mix).Nonempty ∧ (gatesOf c .obs).card ≤ 1 ∧
+      ((gatesOf c .obs).card = 1 → (gatesOf c .guess).card = 0) ∧
+      (gatesOf c .const = ∅ ∨ gatesOf c .guess = ∅) ∧
+      (∀ a m : Fin 64, a ∉ outputsOf c .obs → m ∉ outputsOf c .obs → a ≠ m → 4 ≤ a.val ∨ 4 ≤ m.val) ∧
+      (1 ≤ (gatesOf c .obs).card + (gatesOf c .guess).card → ∀ k : Fin 64, k ∉ outputsOf c .obs → 4 ≤ k.val) ∧
+      ((outputsOf c .mix).card + 1 ≤ (gatesOf c .mix).card →
+        outputsOf c .obs = lowBits 4 ∧ (gatesOf c .mix).card = 3 ∧ c.size = 3) := by
+    by_cases h4 : (4 : Fin 64) ∈ outputsOf c .obs
+    · have hGc1 : 1 ≤ (gatesOf c .const).card := (hobsHigh 4 h4 (by decide)).2
+      have hGo1 : 1 ≤ (gatesOf c .obs).card := by
         obtain ⟨r, hr, _⟩ := high_obs_output_is_gate c
           (fun _ _ hk hi => obsInput_output_lt_four hobs hinv hk hi) 4
           (Finset.mem_filter.mpr ⟨h4, by decide⟩)
         exact Finset.card_pos.mpr ⟨r, hr⟩
-      have hSobs5 : S_obs c = lowBits 5 :=
+      have hSobs5 : outputsOf c .obs = lowBits 5 :=
         Finset.eq_of_subset_of_card_le hobsSub5 (by omega)
-      have hge5 : ∀ k : Fin 64, k ∉ S_obs c → 4 ≤ k.val := fun k hk => by
+      have hge5 : ∀ k : Fin 64, k ∉ outputsOf c .obs → 4 ≤ k.val := fun k hk => by
         rw [hSobs5] at hk
         by_contra hlt
         exact hk (mem_lowBits.mpr (by omega))
       refine ⟨Finset.card_pos.mp (by omega), by omega, fun _ => by omega,
         Or.inr (Finset.card_eq_zero.mp (by omega)),
         fun a _ ha _ _ => Or.inl (hge5 a ha), fun _ => hge5, fun _ => by omega⟩
-    · have hobsSub4 : S_obs c ⊆ lowBits 4 := fun k hk =>
+    · have hobsSub4 : outputsOf c .obs ⊆ lowBits 4 := fun k hk =>
         mem_lowBits.mpr (by
           by_contra hlt
           have hk4 : k = 4 := Fin.ext (hobsHigh k hk (by omega)).1
           exact h4 (hk4 ▸ hk))
-      have hobsLe4 : (S_obs c).card ≤ 4 := h4card ▸ Finset.card_le_card hobsSub4
-      have hpair : ∀ a m : Fin 64, a ∉ S_obs c → m ∉ S_obs c → a ≠ m →
+      have hobsLe4 : (outputsOf c .obs).card ≤ 4 := h4card ▸ Finset.card_le_card hobsSub4
+      have hpair : ∀ a m : Fin 64, a ∉ outputsOf c .obs → m ∉ outputsOf c .obs → a ≠ m →
           4 ≤ a.val ∨ 4 ≤ m.val := fun a m ha hm ham => by
         by_contra hcon
         push Not at hcon
-        have hsub : insert a (insert m (S_obs c)) ⊆ lowBits 4 := by
+        have hsub : insert a (insert m (outputsOf c .obs)) ⊆ lowBits 4 := by
           intro k hk
           rcases Finset.mem_insert.mp hk with rfl | hk
           · exact mem_lowBits.mpr hcon.1
           rcases Finset.mem_insert.mp hk with rfl | hk
           · exact mem_lowBits.mpr hcon.2
           exact hobsSub4 hk
-        have haM : a ∉ insert m (S_obs c) := by rw [Finset.mem_insert, not_or]; exact ⟨ham, ha⟩
+        have haM : a ∉ insert m (outputsOf c .obs) := by rw [Finset.mem_insert, not_or]; exact ⟨ham, ha⟩
         have hcard := Finset.card_le_card hsub
         rw [Finset.card_insert_of_notMem haM, Finset.card_insert_of_notMem hm, h4card] at hcard
         omega
       refine ⟨Finset.card_pos.mp (by omega), by omega, fun _ => by omega,
-        by by_cases hGg : (G_guess c).card = 0
+        by by_cases hGg : (gatesOf c .guess).card = 0
            · exact Or.inr (Finset.card_eq_zero.mp hGg)
            · exact Or.inl (Finset.card_eq_zero.mp (by omega)),
         hpair,
@@ -2608,9 +2583,9 @@ lemma covered_impossible {obs : u64 → u64} {rs : List ℕ}
           rwa [← mem_lowBits, ← Finset.eq_of_subset_of_card_le hobsSub4 (by omega)]),
         fun h => ⟨Finset.eq_of_subset_of_card_le hobsSub4 (by omega), by omega, by omega⟩⟩
   obtain ⟨hGmix_ne, hGobs, hGobsGg, hdisj, hlowPair, hge4, hnotOut⟩ := hGbounds
-  let r₀ := (G_mix c).min' hGmix_ne
-  have hr₀ : r₀ ∈ G_mix c := Finset.min'_mem _ hGmix_ne
-  have hmin : ∀ r ∈ G_mix c, r₀ ≤ r := fun r hr => Finset.min'_le _ r hr
+  let r₀ := (gatesOf c .mix).min' hGmix_ne
+  have hr₀ : r₀ ∈ gatesOf c .mix := Finset.min'_mem _ hGmix_ne
+  have hmin : ∀ r ∈ gatesOf c .mix, r₀ ≤ r := fun r hr => Finset.min'_le _ r hr
   by_cases hout0 : ∃ a, c.outputs a = .gate r₀
   · obtain ⟨a, ha⟩ := hout0
     exact earliestMixedOutput_impossible hobs hinv hinj hprod hGobs hGobsGg hdisj
@@ -2621,10 +2596,10 @@ lemma covered_impossible {obs : u64 → u64} {rs : List ℕ}
       (fun r hr k => by rw [Finset.mem_singleton] at hr; subst hr; exact hout0 k)
     rw [Finset.card_singleton] at h1
     obtain ⟨hobsSet, hGmix3, hsize3⟩ := hnotOut h1
-    have hSobs4 : (S_obs c).card = 4 := by rw [hobsSet]; exact h4card
-    have huniv : G_mix c = Finset.univ :=
+    have hSobs4 : (outputsOf c .obs).card = 4 := by rw [hobsSet]; exact h4card
+    have huniv : gatesOf c .mix = Finset.univ :=
       Finset.eq_univ_of_card _ (by rw [hGmix3, Fintype.card_fin, hsize3])
-    have hGguess : (G_guess c).card = 0 := by omega
+    have hGguess : (gatesOf c .guess).card = 0 := by omega
     have hr₀0 : r₀.val = 0 := by
       have hle : r₀.val ≤ 0 := hmin ⟨0, by omega⟩ (by rw [huniv]; exact Finset.mem_univ _)
       omega
@@ -2644,14 +2619,17 @@ lemma covered_impossible {obs : u64 → u64} {rs : List ℕ}
     obtain ⟨a, ha⟩ := hr₁out
     let W := hinv.witness
     have hhigh : ∀ k : Fin 64, wireUsesGuess c (c.outputs k) → 4 ≤ k.val := fun k hk =>
-      not_lt.mp (by rw [← mem_lowBits, ← hobsSet]; exact fun h => (mem_S_obs.mp h).2 hk)
-    have hr₁mix : r₁ ∈ G_mix c := by rw [huniv]; exact Finset.mem_univ _
-    have ha4 : 4 ≤ a.val := hhigh a (by rw [ha]; exact (mem_G_mix.mp hr₁mix).2)
+      not_lt.mp (by
+        rw [← mem_lowBits, ← hobsSet]
+        intro h; rw [wireUsesGuess_iff, mem_outputsOf.mp h] at hk; cases hk)
+    have hr₁mix : r₁ ∈ gatesOf c .mix := by rw [huniv]; exact Finset.mem_univ _
+    have ha4 : 4 ≤ a.val := hhigh a (by rw [wireUsesGuess_iff, ha, mem_gatesOf.mp hr₁mix]; rfl)
     have hcov := S_guess_covers_guess_inputs c hinj hGguess hguessD
     have hU : ∀ j : Fin (digitWidth rs), ∃ m : Fin 64, 4 ≤ m.val ∧ m ≠ a ∧
         ∀ w : u64, W.digit w j = w.getLsbD m.val := fun j => by
       obtain ⟨m, hm, hmo⟩ := hcov j
-      exact ⟨m, hhigh m (mem_S_guess.mp hm).2, (fun h => by rw [h, ha] at hmo; cases hmo),
+      exact ⟨m, hhigh m (by rw [wireUsesGuess_iff, mem_outputsOf.mp hm]; rfl),
+        (fun h => by rw [h, ha] at hmo; cases hmo),
         W.digit_of_output hmo⟩
     obtain ⟨isXor₀, i₀, j₀, htr₀⟩ := gate0_mixed_shape c hr₀0 hr₀
     have hg0 : ∀ w : u64, W.tr w (.gate r₀) =
@@ -2663,24 +2641,26 @@ lemma covered_impossible {obs : u64 → u64} {rs : List ℕ}
 lemma oneSlack_impossible {obs : u64 → u64} {rs : List ℕ}
     {c : Gf2Circuit (64 + digitWidth rs) 64} (hobs : DecObsProps obs)
     (hsize : c.size ≤ 3) (hinv : CircuitInverts obs rs c) (hinj : Function.Injective c.outputs)
-    (hprod : rs.prod ≤ 2 ^ ((S_guess c).card + 1))
-    (hobsSet : S_obs c = lowBits 4)
-    (hmixCard : (S_mix c).card = 3) : False := by
+    (hprod : rs.prod ≤ 2 ^ ((outputsOf c .guess).card + 1))
+    (hobsSet : outputsOf c .obs = lowBits 4)
+    (hmixCard : (outputsOf c .mix).card = 3) : False := by
   let W := hinv.witness
   have hsum := gate_classes_card c
   have hmixle := S_mix_card_le c hinj
   have hsize3 : c.size = 3 := by omega
-  have hGguess : (G_guess c).card = 0 := by omega
-  have hGmix : G_mix c = Finset.univ :=
+  have hGguess : (gatesOf c .guess).card = 0 := by omega
+  have hGmix : gatesOf c .mix = Finset.univ :=
     Finset.eq_univ_of_card _ (by rw [Fintype.card_fin]; omega)
   have hge4 : ∀ k : Fin 64, wireUsesGuess c (c.outputs k) → 4 ≤ k.val := fun k hk =>
-    not_lt.mp (by rw [← mem_lowBits, ← hobsSet]; exact fun h => (mem_S_obs.mp h).2 hk)
+    not_lt.mp (by
+      rw [← mem_lowBits, ← hobsSet]
+      intro h; rw [wireUsesGuess_iff, mem_outputsOf.mp h] at hk; cases hk)
   let r₀ : Fin c.size := ⟨0, by omega⟩
   let r₁ : Fin c.size := ⟨1, by omega⟩
   obtain ⟨a, haS, hoa⟩ := mix_outputs_onto_gates c hinj (by omega) r₀
   obtain ⟨b, hbS, hob⟩ := mix_outputs_onto_gates c hinj (by omega) r₁
-  have ha : 4 ≤ a.val := hge4 a (mem_S_mix.mp haS).2
-  have hb : 4 ≤ b.val := hge4 b (mem_S_mix.mp hbS).2
+  have ha : 4 ≤ a.val := hge4 a (by rw [wireUsesGuess_iff, mem_outputsOf.mp haS]; rfl)
+  have hb : 4 ≤ b.val := hge4 b (by rw [wireUsesGuess_iff, mem_outputsOf.mp hbS]; rfl)
   have hab : a ≠ b := fun h => by
     subst h; rw [hoa] at hob; have := congrArg Fin.val (Wire.gate.inj hob); simp [r₀, r₁] at this
   have hJw : ∀ j ∈ guessInIndices c, ∃ m : Fin 64, 4 ≤ m.val ∧ m ≠ a ∧ m ≠ b ∧
@@ -2701,9 +2681,9 @@ lemma oneSlack_impossible {obs : u64 → u64} {rs : List ℕ}
     gate1_mixed_decomp c (r₀ := r₀) (r₁ := r₁) rfl rfl (by rw [hGmix]; exact Finset.mem_univ _)
   obtain ⟨α₁, hα₁, h1⟩ := gate1_extra_wire hobs W hb hab hoa hob
     (fun j hj => let ⟨m, _, _, hmb, hmw⟩ := hJw j hj; ⟨m, hmb, hmw⟩) G₁ hshape
-  have hJcard : (guessInIndices c).card = (S_guess c).card :=
+  have hJcard : (guessInIndices c).card = (outputsOf c .guess).card :=
     guessInIndices_card_eq c hinj hGguess
-  rcases digitBits_allOnes_forcing rs (S_guess c).card (guessInIndices c) hprod hJcard with
+  rcases digitBits_allOnes_forcing rs (outputsOf c .guess).card (guessInIndices c) hprod hJcard with
       hD | hF
   · have heq := eq_of_two_notMem_of_card_le hα₀ hα₁ (by omega)
     subst heq
