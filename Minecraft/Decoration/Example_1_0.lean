@@ -41,8 +41,6 @@ lemma card_lowBits {n : ℕ} (hn : n ≤ 64) : (lowBits n).card = n :=
 def weight {n : ℕ} (f : Fin n → Bool) : ℕ :=
   (Finset.univ.filter (fun i => f i = true)).card
 
-/-! ## 1. Empirical properties of `decorationObs 1 0` -/
-
 def seed64 (r : Fin 64) : u64 :=
   if r.val < 32 then BitVec.ofNat 64 r.val
   else BitVec.allOnes 64 ^^^ BitVec.ofNat 64 (r.val - 32)
@@ -368,11 +366,8 @@ lemma checkDualCert_sound {tbl rows : Vector u64 64} {u62 u65 : u64}
   obtain ⟨⟨⟨hj, h62⟩, h65⟩, hx⟩ := h
   exact ⟨fun j => (hj j).1.1, fun j => (hj j).1.2, fun j => (hj j).2, h62, h65, hx⟩
 
-namespace DualCert
-
-variable {tbl rows : Vector u64 64} {u62 u65 : u64}
-
-lemma lin_indep (hc : DualCert tbl rows u62 u65) (f : ObsAffine) (hcard : f.totalWeight ≤ 6)
+lemma DualCert.lin_indep {tbl rows : Vector u64 64} {u62 u65 : u64}
+    (hc : DualCert tbl rows u62 u65) (f : ObsAffine) (hcard : f.totalWeight ≤ 6)
     (h : ∀ r : Fin 64, f.evalRow (fun r => tbl[r]) r = false) : f = 0 := by
   have hkey : ∀ j : Fin 64,
       ((gf2InnerProduct f.mask (obsDualPiv j) ^^ (u62.getLsbD j.val && f.mask.getLsbD 62)) ^^
@@ -434,8 +429,6 @@ lemma lin_indep (hc : DualCert tbl rows u62 u65) (f : ObsAffine) (hcard : f.tota
   · exact (hweight (u62 ^^^ u65) hc.weight_xor fun t ht => by
       rw [hlow t ht, h62, hchi, BitVec.getLsbD_xor, Bool.and_true, Bool.true_and]).elim
 
-end DualCert
-
 lemma obsTableCheck_sound {tbl rows : Vector u64 64} {u62 u65 : u64}
     (hcov : obsTableCheck tbl = true) (hdual : DualCert tbl rows u62 u65) :
     ObsTableProps (fun r => tbl[r]) := by
@@ -474,8 +467,6 @@ lemma decorationSeed_empirical_props : DecObsProps (decorationObs 1 0) where
         decide +kernel))
   low_lt4 := fun w j hj => by simpa [hj.ne] using decorationObs_low5 w j (by omega)
   low_eq4 := fun w => by simpa using decorationObs_low5 w 4 (by decide)
-
-/-! ## 2. Non-representability of high seed bits -/
 
 namespace ObsAffine
 
@@ -744,8 +735,6 @@ lemma obs_extra_wire_pair_impossible {obs : u64 → u64} (hobs : DecObsProps obs
       cases (obs (seed64 r)).getLsbD i₀.val <;> cases (seed64 r).getLsbD a.val <;>
         cases (seed64 r).getLsbD b.val <;> decide
 
-/-! ## 3. Mixed-radix packing and forcing -/
-
 lemma digitWidth_of_prod_eq_two_pow (rs : List ℕ) (M : ℕ) (h : rs.prod = 2 ^ M) :
     digitWidth rs = M := by
   induction rs generalizing M with
@@ -863,8 +852,6 @@ lemma digitBits_allOnes_forcing (rs : List ℕ) (M : ℕ) (J : Finset (Fin (digi
       have := h2 (by omega)
       rw [heq] at this
       omega
-
-/-! ### Circuit core (`WireClass`, `InvCircuit`, `BinGate`) -/
 
 inductive WireClass where
   | const | obs | guess | mix
@@ -1326,8 +1313,6 @@ lemma binGate_of_nonconst {D : ℕ} (c : Gf2Circuit (64 + D) 64) (r : Fin c.size
     Nonempty (BinGate c.program r) :=
   (gf2_gate_cases c r).resolve_left fun h => hne h.1
 
-/-! ## 4. High obs-output bound -/
-
 lemma high_obs_output_is_gate (I : DecInv) :
     ∀ k ∈ (outputsOf I.c .obs).filter (fun k => 4 ≤ k.val),
       ∃ r ∈ gatesOf I.c .obs, I.c.outputs k = Wire.gate r := by
@@ -1604,8 +1589,6 @@ lemma obsGates_three_high_card_le_one (I : DecInv) :
   · exact hne12 (I.outputs_injective (ho₁.trans ho₂.symm))
   · exact key hk₂ hk₁ (Ne.symm hne12) ho₂ ho₁ hr₂ hr₁ h
 
-/-! ## 5. Circuit dichotomy (`Covered` vs. `OneSlack`) -/
-
 structure Covered (I : InvCircuit) : Prop where
   prod_eq : I.rs.prod = 2 ^ (outputsOf I.c .guess).card
   obs_add_mix : (outputsOf I.c .obs).card + (outputsOf I.c .mix).card = 6
@@ -1684,8 +1667,6 @@ lemma classify_circuit (I : DecInv) : Covered I ∨ OneSlack I := by
       have h57 : (outputsOf I.c .guess).card = 57 := by omega
       exact Or.inr ⟨by rw [h57]; exact hle,
         Finset.eq_of_subset_of_card_le hsub (by omega), by omega⟩
-
-/-! ## 6. Refutation of `Covered` -/
 
 lemma obsFree_guessWire_false_of_guess_zero {rs : List ℕ}
     {c : Gf2Circuit (64 + digitWidth rs) 64}
@@ -2099,8 +2080,7 @@ lemma covered_impossible (I : DecInv) (h : Covered I) : False := by
   let r₀ := (gatesOf I.c .mix).min' hne
   have hmin := (gatesOf I.c .mix).isLeast_min' hne
   by_cases hout0 : ∃ a, I.c.outputs a = .gate r₀
-  · -- Case 1: the earliest mixed gate `r₀` directly drives an output bit `a`.
-    obtain ⟨a, ha⟩ := hout0
+  · obtain ⟨a, ha⟩ := hout0
     obtain ⟨⟨isXor, uObs, uGuess, _, _, _, htr⟩, huObs, huGuess⟩ :=
       earliestMixGate_inputs I.c hmin
     have haO : a ∉ outputsOf I.c .obs := fun h => by
@@ -2155,8 +2135,7 @@ lemma covered_impossible (I : DecInv) (h : Covered I) : False := by
           have hw := hmain w
           rw [boolBin_true] at hw
           rw [hw, Bool.xor_assoc, Bool.xor_self, Bool.xor_false]
-  · -- Case 2: `r₀` drives no output; all 3 gates are mixed and gate 1 drives an output.
-    push Not at hout0
+  · push Not at hout0
     have hsum := gate_classes_card I.c
     have hcount := h.obs_add_mix
     have h4card := card_lowBits (n := 4) (by decide)
@@ -2205,8 +2184,6 @@ lemma covered_impossible (I : DecInv) (h : Covered I) : False := by
       rw [InvCircuit.tr, htr₀, InvCircuit.env, inputWires_obs_bit, inputWires_natAdd]
     obtain ⟨G₁, hshape⟩ := gate1_mixed_decomp I.c (r₀ := r₀) (r₁ := r₁) hr₀0 rfl hr₁mix
     exact gate1_covered_impossible I ha4 ha hU hg0 G₁ hshape
-
-/-! ## 7. Refutation of `OneSlack` -/
 
 lemma eq_of_two_notMem_of_card_le {D : ℕ} {J : Finset (Fin D)} {α₀ α₁ : Fin D}
     (hα₀ : α₀ ∉ J) (hα₁ : α₁ ∉ J) (hD : D ≤ J.card + 1) : α₀ = α₁ := by
