@@ -39,16 +39,6 @@ lemma digitWidth_of_prod_eq_two_pow (rs : List ℕ) (M : ℕ) (h : rs.prod = 2 ^
 lemma digitBits_zero (rs : List ℕ) (h : 0 < rs.prod) (j : Fin (digitWidth rs)) :
     digitBits rs ⟨0, h⟩ j = false := sorry
 def weight {n : ℕ} (f : Fin n → Bool) : ℕ := sorry
-lemma two_pow_card_testBit_le (c d : ℕ) :
-    2 ^ weight (fun i : Fin c => d.testBit i.val) ≤ d % 2 ^ c + 1 := sorry
-lemma digit_two_pow_card_testBit_bound (r d : ℕ) (hd : d < r) :
-    2 ^ weight (fun i : Fin (Nat.clog 2 r) => d.testBit i.val) ≤ r ∧
-      (weight (fun i : Fin (Nat.clog 2 r) => d.testBit i.val) < Nat.clog 2 r →
-        2 ^ weight (fun i : Fin (Nat.clog 2 r) => d.testBit i.val) < r) := sorry
-lemma digitBits_trueBits_card_cons (r : ℕ) (rs : List ℕ) (g : Fin (r :: rs).prod) :
-    weight (digitBits (r :: rs) g) =
-      weight (fun i : Fin (Nat.clog 2 r) => (g.val / rs.prod).testBit i.val) +
-        weight (digitBits rs (Fin.modNat (m := r) g)) := sorry
 lemma digitBits_support_bound (rs : List ℕ) (g : Fin rs.prod) :
     2 ^ weight (digitBits rs g) ≤ rs.prod ∧
       (weight (digitBits rs g) < digitWidth rs → 2 ^ weight (digitBits rs g) < rs.prod) := sorry
@@ -138,13 +128,8 @@ lemma obsTable_eq_48_64 :
     ∀ r : Fin 16, decorationObs 1 0 (seed64 (obsBatchIdx 48 (by decide) r)) =
       obsTable[obsBatchIdx 48 (by decide) r] := sorry
 lemma obsTable_eq : ∀ r : Fin 64, decorationObs 1 0 (seed64 r) = obsTable[r] := sorry
-lemma decorationObs_xor16_low5 (w : u64) (j : ℕ) (hj : j < 5) :
-    ((decorationObs 1 0 w).getLsbD j ^^ (16#64 : u64).getLsbD j) = w.getLsbD j := sorry
-lemma mask16_getLsbD : ∀ j : Fin 5, (16#64 : u64).getLsbD j.val = decide (j.val = 4) := sorry
-lemma decorationObs_low_lt4 (w : u64) (j : ℕ) (hj : j < 4) :
-    (decorationObs 1 0 w).getLsbD j = w.getLsbD j := sorry
-lemma decorationObs_low_eq4 (w : u64) :
-    (decorationObs 1 0 w).getLsbD 4 = !(w.getLsbD 4) := sorry
+lemma decorationObs_low5 (w : u64) (j : ℕ) (hj : j < 5) :
+    (decorationObs 1 0 w).getLsbD j = (w.getLsbD j ^^ decide (j = 4)) := sorry
 def orMaskAux (tbl : Vector u64 64) (p : Fin 64 → u64 → Bool) (f : u64 → u64) : ℕ → u64
   := sorry
 lemma exists_of_getLsbD_orMaskAux (tbl : Vector u64 64) (p : Fin 64 → u64 → Bool)
@@ -185,26 +170,10 @@ lemma obsLin_key (hc : DualCert tbl rows u62 u65) (f : ObsAffine)
     (hrow : ∀ r : Fin 64, f.evalRow (fun r => tbl[r]) r = false) (j : Fin 64) :
     ((gf2InnerProduct f.mask (obsDualPiv j) ^^ (u62.getLsbD j.val && f.mask.getLsbD 62)) ^^
       (f.c1 && decide (j.val = 63)) ^^ (f.chi && u65.getLsbD j.val)) = false := sorry
-lemma obsLin_mask_lo (hc : DualCert tbl rows u62 u65) (f : ObsAffine)
-    (hrow : ∀ r : Fin 64, f.evalRow (fun r => tbl[r]) r = false) (t : Fin 64) (ht : t.val < 62) :
-    f.mask.getLsbD t.val =
-      ((u62.getLsbD t.val && f.mask.getLsbD 62) ^^ (f.chi && u65.getLsbD t.val)) := sorry
-lemma obsLin_mask_63 (hc : DualCert tbl rows u62 u65) (f : ObsAffine)
-    (hrow : ∀ r : Fin 64, f.evalRow (fun r => tbl[r]) r = false) :
-    f.mask.getLsbD 63 =
-      ((u62.getLsbD 62 && f.mask.getLsbD 62) ^^ (f.chi && u65.getLsbD 62)) := sorry
-lemma obsLin_c1 (hc : DualCert tbl rows u62 u65) (f : ObsAffine)
-    (hrow : ∀ r : Fin 64, f.evalRow (fun r => tbl[r]) r = false) :
-    f.c1 = ((u62.getLsbD 63 && f.mask.getLsbD 62) ^^ (f.chi && u65.getLsbD 63)) := sorry
+lemma lin_indep (hc : DualCert tbl rows u62 u65) (f : ObsAffine) (hcard : f.totalWeight ≤ 6)
+    (h : ∀ r : Fin 64, f.evalRow (fun r => tbl[r]) r = false) : f = 0 := sorry
 end DualCert
 
-lemma obsLin_weight_of_lo62 (mask V : u64)
-    (hV : 7 ≤ weight (fun t : Fin 64 => t.val < 62 && V.getLsbD t.val))
-    (hm : ∀ t : Fin 64, t.val < 62 → mask.getLsbD t.val = V.getLsbD t.val) :
-    7 ≤ weight (fun i : Fin 64 => mask.getLsbD i.val) := sorry
-lemma DualCert.lin_indep {tbl rows : Vector u64 64} {u62 u65 : u64}
-    (hc : DualCert tbl rows u62 u65) (f : ObsAffine) (hcard : f.totalWeight ≤ 6)
-    (h : ∀ r : Fin 64, f.evalRow (fun r => tbl[r]) r = false) : f = 0 := sorry
 lemma obsTableCheck_sound {tbl rows : Vector u64 64} {u62 u65 : u64}
     (hcov : obsTableCheck tbl = true) (hdual : DualCert tbl rows u62 u65) :
     ObsTableProps (fun r => tbl[r]) := sorry
@@ -414,13 +383,14 @@ lemma gate_classes_card {D : ℕ} (c : Gf2Circuit (64 + D) 64) :
 lemma output_classes_card {D : ℕ} (c : Gf2Circuit (64 + D) 64)
     (hne : ∀ k : Fin 64, wireClass c (c.outputs k) ≠ .const) :
     (outputsOf c .obs).card + (outputsOf c .guess).card + (outputsOf c .mix).card = 64 := sorry
+lemma card_le_of_outputs_are_gates {D : ℕ} (c : Gf2Circuit (64 + D) 64)
+    (hinj : Function.Injective c.outputs)
+    (S : Finset (Fin 64)) (G : Finset (Fin c.size))
+    (hSG : ∀ k ∈ S, ∃ r ∈ G, c.outputs k = Wire.gate r) : S.card ≤ G.card := sorry
 lemma S_mix_card_add_unused_le {D : ℕ} (c : Gf2Circuit (64 + D) 64)
     (hinj : Function.Injective c.outputs) (R : Finset (Fin c.size))
     (hR : R ⊆ gatesOf c .mix) (hRout : ∀ r ∈ R, ∀ k, c.outputs k ≠ .gate r) :
     (outputsOf c .mix).card + R.card ≤ (gatesOf c .mix).card := sorry
-lemma S_mix_card_le {D : ℕ} (c : Gf2Circuit (64 + D) 64)
-    (hinj : Function.Injective c.outputs) :
-    (outputsOf c .mix).card ≤ (gatesOf c .mix).card := sorry
 lemma guessInput_cover_card_eq {D : ℕ} (c : Gf2Circuit (64 + D) 64)
     (hinj : Function.Injective c.outputs) (T : Finset (Fin 64))
     (hT : ∀ k ∈ T, ∃ j : Fin D, c.outputs k = .input (Fin.natAdd 64 j)) :
@@ -430,19 +400,12 @@ lemma S_guess_covers_guess_inputs {D : ℕ} (c : Gf2Circuit (64 + D) 64)
     (hinj : Function.Injective c.outputs)
     (hG : (gatesOf c .guess).card = 0) (hcard : (outputsOf c .guess).card = D) :
     ∀ j : Fin D, ∃ m ∈ outputsOf c .guess, c.outputs m = .input (Fin.natAdd 64 j) := sorry
-lemma card_le_of_outputs_are_gates {D : ℕ} (c : Gf2Circuit (64 + D) 64)
-    (hinj : Function.Injective c.outputs)
-    (S : Finset (Fin 64)) (G : Finset (Fin c.size))
-    (hSG : ∀ k ∈ S, ∃ r ∈ G, c.outputs k = Wire.gate r) : S.card ≤ G.card := sorry
 lemma high_obs_output_is_gate {D : ℕ} (c : Gf2Circuit (64 + D) 64)
     (hlow : ∀ (k i : Fin 64), c.outputs k = .input (Fin.castAdd D i) → k.val < 4) :
     ∀ k ∈ (outputsOf c .obs).filter (fun k => 4 ≤ k.val),
       ∃ r ∈ gatesOf c .obs, c.outputs k = Wire.gate r := sorry
 lemma S_obs_card_le_four_add_high {D : ℕ} (c : Gf2Circuit (64 + D) 64) :
     (outputsOf c .obs).card ≤ 4 + ((outputsOf c .obs).filter (fun k => 4 ≤ k.val)).card := sorry
-lemma mix_outputs_onto_gates {D : ℕ} (c : Gf2Circuit (64 + D) 64)
-    (hinj : Function.Injective c.outputs) (hcard : c.size ≤ (outputsOf c .mix).card) :
-    ∀ r : Fin c.size, ∃ x ∈ outputsOf c .mix, c.outputs x = Wire.gate r := sorry
 lemma InvCircuit.guess_eval_surjective (I : InvCircuit) :
     Function.Surjective fun (g : Fin I.rs.prod) (k : outputsOf I.c .guess) =>
       I.c.program.trace gf2Interp (inputWires I.rs 0#64 g) (I.c.outputs k.val) := sorry
