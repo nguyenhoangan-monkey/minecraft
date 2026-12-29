@@ -475,66 +475,46 @@ lemma decorationObs_low_eq4 (w : u64) :
   rw [hb, Bool.xor_true] at h
   rw [← h, Bool.not_not]
 
-def orMaskList (p : ℕ → u64 → Bool) (f : ℕ → u64 → u64) : ℕ → List u64 → u64
-  | _, [] => 0#64
-  | r, x :: xs =>
-    if p r x then f r x ||| orMaskList p f (r + 1) xs else orMaskList p f (r + 1) xs
+def orMaskAux (tbl : Vector u64 64) (p : Fin 64 → u64 → Bool) (f : u64 → u64) : ℕ → u64
+  | 0 => 0#64
+  | k + 1 => orMaskAux tbl p f k |||
+      if h : k < 64 then (if p ⟨k, h⟩ tbl[k] then f tbl[k] else 0#64) else 0#64
 
-lemma exists_of_getLsbD_orMaskList (p : ℕ → u64 → Bool) (f : ℕ → u64 → u64)
-    (i : ℕ) (r : ℕ) (xs : List u64)
-    (h : (orMaskList p f r xs).getLsbD i = true) :
-    ∃ (k : ℕ) (x : u64), xs[k]? = some x ∧ p (r + k) x = true ∧
-      (f (r + k) x).getLsbD i = true := by
-  induction xs generalizing r with
-  | nil => simp [orMaskList] at h
-  | cons x xs ih =>
-    cases hp : p r x
-    · simp only [orMaskList, hp, Bool.false_eq_true, ↓reduceIte] at h
-      obtain ⟨k, y, hget, hp', hf'⟩ := ih (r + 1) h
-      refine ⟨k + 1, y, by simpa using hget, ?_, ?_⟩
-      · rw [show r + (k + 1) = r + 1 + k by omega]
-        exact hp'
-      · rw [show r + (k + 1) = r + 1 + k by omega]
-        exact hf'
-    · simp only [orMaskList, hp, ↓reduceIte, BitVec.getLsbD_or, Bool.or_eq_true] at h
-      rcases h with hx | hrest
-      · exact ⟨0, x, by simp, by simpa using hp, by simpa using hx⟩
-      · obtain ⟨k, y, hget, hp', hf'⟩ := ih (r + 1) hrest
-        refine ⟨k + 1, y, by simpa using hget, ?_, ?_⟩
-        · rw [show r + (k + 1) = r + 1 + k by omega]
-          exact hp'
-        · rw [show r + (k + 1) = r + 1 + k by omega]
-          exact hf'
+lemma exists_of_getLsbD_orMaskAux (tbl : Vector u64 64) (p : Fin 64 → u64 → Bool)
+    (f : u64 → u64) (i k : ℕ) (h : (orMaskAux tbl p f k).getLsbD i = true) :
+    ∃ r : Fin 64, r.val < k ∧ p r tbl[r] = true ∧ (f tbl[r]).getLsbD i = true := by
+  induction k with
+  | zero => simp [orMaskAux] at h
+  | succ k ih =>
+    simp only [orMaskAux, BitVec.getLsbD_or, Bool.or_eq_true] at h
+    rcases h with hprev | hcur
+    · obtain ⟨r, hr, hp, hf⟩ := ih hprev
+      exact ⟨r, by omega, hp, hf⟩
+    · split_ifs at hcur with hk hp
+      · exact ⟨⟨k, hk⟩, Nat.lt_succ_self k, hp, hcur⟩
+      · simp at hcur
+      · simp at hcur
 
-lemma exists_of_orMask_eq_allOnes (tbl : Vector u64 64) (p : ℕ → u64 → Bool)
-    (f : ℕ → u64 → u64) (h : orMaskList p f 0 tbl.toList = BitVec.allOnes 64) (i : Fin 64) :
-    ∃ r : Fin 64, p r.val tbl[r] = true ∧ (f r.val tbl[r]).getLsbD i.val = true := by
-  have hi : (orMaskList p f 0 tbl.toList).getLsbD i.val = true := by
+lemma exists_of_orMask_eq_allOnes (tbl : Vector u64 64) (p : Fin 64 → u64 → Bool)
+    (f : u64 → u64) (h : orMaskAux tbl p f 64 = BitVec.allOnes 64) (i : Fin 64) :
+    ∃ r : Fin 64, p r tbl[r] = true ∧ (f tbl[r]).getLsbD i.val = true := by
+  have hi : (orMaskAux tbl p f 64).getLsbD i.val = true := by
     rw [h, BitVec.getLsbD_allOnes]
     simp [i.isLt]
-  obtain ⟨k, x, hget, hp, hf⟩ := exists_of_getLsbD_orMaskList p f i.val 0 tbl.toList hi
-  have hk64 : k < 64 := by
-    by_contra hge
-    rw [List.getElem?_eq_none (by rw [Vector.length_toList]; omega)] at hget
-    cases hget
-  have hx : x = tbl[(⟨k, hk64⟩ : Fin 64)] := by
-    rw [List.getElem?_eq_getElem (by rw [Vector.length_toList]; exact hk64),
-      Vector.getElem_toList] at hget
-    exact (Option.some.inj hget).symm
-  subst hx
-  exact ⟨⟨k, hk64⟩, by simpa using hp, by simpa using hf⟩
+  obtain ⟨r, -, hp, hf⟩ := exists_of_getLsbD_orMaskAux tbl p f i.val 64 hi
+  exact ⟨r, hp, hf⟩
 
-def obsCovers (tbl : Vector u64 64) (p : ℕ → u64 → Bool) (f : ℕ → u64 → u64) : Bool :=
-  orMaskList p f 0 tbl.toList == BitVec.allOnes 64
+def obsCovers (tbl : Vector u64 64) (p : Fin 64 → u64 → Bool) (f : u64 → u64) : Bool :=
+  orMaskAux tbl p f 64 == BitVec.allOnes 64
 
 def obsTableCheck (tbl : Vector u64 64) : Bool :=
-  obsCovers tbl (fun r _ => decide (r < 16)) (fun _ x => x) &&
-  obsCovers tbl (fun r _ => decide (32 ≤ r ∧ r < 48)) (fun _ x => ~~~x) &&
-  obsCovers tbl (fun r _ => decide (16 ≤ r ∧ r < 32)) (fun _ x => ~~~x) &&
+  obsCovers tbl (fun r _ => decide (r.val < 16)) (fun x => x) &&
+  obsCovers tbl (fun r _ => decide (32 ≤ r.val ∧ r.val < 48)) (fun x => ~~~x) &&
+  obsCovers tbl (fun r _ => decide (16 ≤ r.val ∧ r.val < 32)) (fun x => ~~~x) &&
   (List.finRange 64).all (fun l =>
-    obsCovers tbl (fun r x => x.getLsbD l.val ^^ decide (32 ≤ r)) (fun _ x => ~~~x) &&
-    obsCovers tbl (fun r x => x.getLsbD l.val ^^ decide (16 ≤ r ∧ r < 48)) (fun _ x => ~~~x) &&
-    obsCovers tbl (fun r x => decide (r < 32) && x.getLsbD l.val) (fun _ x => x))
+    obsCovers tbl (fun r x => x.getLsbD l.val ^^ decide (32 ≤ r.val)) (fun x => ~~~x) &&
+    obsCovers tbl (fun r x => x.getLsbD l.val ^^ decide (16 ≤ r.val ∧ r.val < 48)) (fun x => ~~~x) &&
+    obsCovers tbl (fun r x => decide (r.val < 32) && x.getLsbD l.val) (fun x => x))
 
 lemma obsVHi_getLsbD : ∀ k : Fin 64, obsVHi.getLsbD k.val = decide (32 ≤ k.val) := by
   decide +kernel
