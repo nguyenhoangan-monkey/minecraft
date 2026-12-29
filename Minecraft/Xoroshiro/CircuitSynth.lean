@@ -283,16 +283,10 @@ inductive CarryFate (nRows : Nat) where
   | ready (step : CircuitStep nRows) (dst : Nat)
   | blocked
 
-def carryFate (known : Array Bool) : CarryRel nRows → CarryFate nRows
-  | .carry2 d x y =>
-    if known.getD d.val false then .discard
-    else if known.getD x.val false && known.getD y.val false then .ready (.carry2 d x y) d.val
-    else .blocked
-  | .carry3 d x y cin =>
-    if known.getD d.val false then .discard
-    else if known.getD x.val false && known.getD y.val false && known.getD cin.val false then
-      .ready (.carry3 d x y cin) d.val
-    else .blocked
+def carryFate (known : Array Bool) (rel : CarryRel nRows) : CarryFate nRows :=
+  if known.getD rel.dst.val false then .discard
+  else if rel.inputs.all (fun r => known.getD r.val false) then .ready (.carry rel) rel.dst.val
+  else .blocked
 
 def fireFirstCarry (known : Array Bool) (carries : Array (CarryRel nRows)) :
     Option (CircuitStep nRows × Nat) × Array (CarryRel nRows) := Id.run do

@@ -100,10 +100,25 @@ public inductive CarryRel (nRows : Nat) where
   | carry3 (dst x y cin : Fin nRows)
 deriving Repr, DecidableEq
 
+@[expose] public def CarryRel.dst : CarryRel nRows → Fin nRows
+  | .carry2 dst _ _ | .carry3 dst _ _ _ => dst
+
+@[expose] public def CarryRel.inputs : CarryRel nRows → List (Fin nRows)
+  | .carry2 _ x y     => [x, y]
+  | .carry3 _ x y cin => [x, y, cin]
+
+def CarryRel.value (get : Fin nRows → Bool) : CarryRel nRows → Bool
+  | .carry2 _ x y     => get x && get y
+  | .carry3 _ x y cin => majCarry (get x) (get y) (get cin)
+
 @[expose] public def CarryRel.holds (trace : Fin nRows → Bool) :
     CarryRel nRows → Prop
   | .carry2 dst x y     => trace dst = (trace x && trace y)
   | .carry3 dst x y cin => trace dst = majCarry (trace x) (trace y) (trace cin)
+
+@[expose] public def CarryRel.gateCost : CarryRel nRows → Nat
+  | .carry2 .. => 1
+  | .carry3 .. => 4
 
 @[expose] public def hasCarry (cs : List (CarryRel nRows))
     (rel : CarryRel nRows) : Bool :=
@@ -130,9 +145,8 @@ deriving Repr
   gf2InnerProduct (sys.row r) basis
 
 public inductive CircuitStep (nRows : Nat) where
-  | xor    (dst : Fin nRows) (srcs : List (Fin nRows))
-  | carry2 (dst x y : Fin nRows)
-  | carry3 (dst x y cin : Fin nRows)
+  | xor   (dst : Fin nRows) (srcs : List (Fin nRows))
+  | carry (rel : CarryRel nRows)
 deriving Repr, DecidableEq
 
 public structure Circuit (nRows : Nat) where
@@ -146,24 +160,22 @@ def loadBitsGo {α : Type} (getBit : Nat → α) :
   | r :: rs, i, st => loadBitsGo getBit rs (i + 1) (st.set r.val (getBit i) r.isLt)
 
 @[expose] public def CircuitStep.dst : CircuitStep nRows → Fin nRows
-  | .xor dst _ | .carry2 dst _ _ | .carry3 dst _ _ _ => dst
+  | .xor dst _ => dst
+  | .carry rel => rel.dst
 
 @[expose] public def CircuitStep.inputs : CircuitStep nRows → List (Fin nRows)
   | .xor _ srcs => srcs
-  | .carry2 _ x y => [x, y]
-  | .carry3 _ x y cin => [x, y, cin]
+  | .carry rel  => rel.inputs
 
 def CircuitStep.value (get : Fin nRows → Bool) :
     CircuitStep nRows → Bool
   | .xor _ srcs => srcs.foldl (fun acc r => Bool.xor acc (get r)) false
-  | .carry2 _ x y => get x && get y
-  | .carry3 _ x y cin => majCarry (get x) (get y) (get cin)
+  | .carry rel  => rel.value get
 
 @[expose] public def CircuitStep.justified
     (sys : ArxGf2System nRows nCols) : CircuitStep nRows → Bool
-  | .xor dst srcs       => srcs.foldl (fun acc r => acc ^^^ sys.row r) (0#nCols) == sys.row dst
-  | .carry2 dst x y     => hasCarry sys.carries (.carry2 dst x y)
-  | .carry3 dst x y cin => hasCarry sys.carries (.carry3 dst x y cin)
+  | .xor dst srcs => srcs.foldl (fun acc r => acc ^^^ sys.row r) (0#nCols) == sys.row dst
+  | .carry rel    => hasCarry sys.carries rel
 
 def evalStep (st : Vector Bool nRows)
     (s : CircuitStep nRows) : Vector Bool nRows :=
@@ -286,7 +298,7 @@ theorem CircuitStep.value_congr (s : CircuitStep nRows)
     (h : ∀ r ∈ s.inputs, get₁ r = get₂ r) : s.value get₁ = s.value get₂ := by
   cases s with
   | xor _ srcs => exact List.foldl_rel (r := Eq) rfl fun r hr _ _ hacc => by rw [hacc, h r hr]
-  | carry2 _ _ _ | carry3 _ _ _ _ => simp_all [CircuitStep.inputs, CircuitStep.value]
+  | carry rel => cases rel <;> simp_all [CircuitStep.inputs, CarryRel.inputs, CircuitStep.value, CarryRel.value]
 
 theorem CircuitStep.value_trace
     (sys : ArxGf2System nRows nCols) (basis : BitVec nCols)
@@ -301,9 +313,10 @@ theorem CircuitStep.value_trace
           gf2InnerProduct (srcs.foldl (fun v r => v ^^^ sys.row r) (0#nCols)) basis :=
       List.foldl_hom (gf2InnerProduct · basis) fun v r => (gf2Dot_xor v (sys.row r) basis).symm
     simpa [CircuitStep.value, CircuitStep.dst, ArxGf2System.evalRow, gf2Dot_zero, hjust] using hfold
-  | carry2 dst x y | carry3 dst x y cin =>
-    simpa [CircuitStep.value, CircuitStep.dst, CarryRel.holds] using
-      (hcarries _ (hasCarry_eq_true.mp hjust)).symm
+  | carry rel =>
+    cases rel <;>
+      simpa [CircuitStep.value, CircuitStep.dst, CarryRel.dst, CarryRel.value, CarryRel.holds] using
+        (hcarries _ (hasCarry_eq_true.mp hjust)).symm
 
 public theorem checkStep_eq_some_iff
     {sys : ArxGf2System nRows nCols} {k k' : BitVec nRows}
@@ -378,8 +391,7 @@ theorem Circuit.check_sound
 @[expose] public def CircuitStep.gateCost : CircuitStep nRows → Nat
   | .xor _ [] => 1
   | .xor _ (_ :: srcs) => srcs.length
-  | .carry2 .. => 1
-  | .carry3 .. => 4
+  | .carry rel => rel.gateCost
 
 @[expose] public def Circuit.gateCost (c : Circuit nRows) : Nat :=
   (c.steps.map CircuitStep.gateCost).sum
@@ -414,18 +426,21 @@ theorem CircuitStep.synth_value {S : Set ((Fin n → Bool) → Bool)}
       simpa [CircuitStep.value, CircuitStep.gateCost] using
         synth_foldl_xor get srcs (hin a List.mem_cons_self)
           fun r hr => hin r (List.mem_cons_of_mem a hr)
-  | carry2 dst a b =>
-    have hin : ∀ r ∈ [a, b], get r ∈ S := h
-    simpa [CircuitStep.value, CircuitStep.gateCost] using
-      synth_and_mem (hin a (by simp)) (hin b (by simp))
-  | carry3 dst a b c =>
-    have hin : ∀ r ∈ [a, b, c], get r ∈ S := h
-    have ha := hin a (by simp)
-    have hb := hin b (by simp)
-    have hc := hin c (by simp)
-    have hmaj : ∀ u v w : Bool, majCarry u v w = ((u && v) ^^ (w && (u ^^ v))) := by decide
-    have h₄ := synth_xor (synth_and_mem ha hb) (synth_and (Synthesis.of_mem hc) (synth_xor_mem ha hb))
-    simpa [CircuitStep.value, CircuitStep.gateCost, hmaj] using h₄
+  | carry rel =>
+    cases rel with
+    | carry2 dst a b =>
+      have hin : ∀ r ∈ [a, b], get r ∈ S := h
+      simpa [CircuitStep.value, CarryRel.value, CircuitStep.gateCost, CarryRel.gateCost] using
+        synth_and_mem (hin a (by simp)) (hin b (by simp))
+    | carry3 dst a b c =>
+      have hin : ∀ r ∈ [a, b, c], get r ∈ S := h
+      have ha := hin a (by simp)
+      have hb := hin b (by simp)
+      have hc := hin c (by simp)
+      have hmaj : ∀ u v w : Bool, majCarry u v w = ((u && v) ^^ (w && (u ^^ v))) := by decide
+      have h₄ := synth_xor (synth_and_mem ha hb)
+        (synth_and (Synthesis.of_mem hc) (synth_xor_mem ha hb))
+      simpa [CircuitStep.value, CarryRel.value, CircuitStep.gateCost, CarryRel.gateCost, hmaj] using h₄
 
 abbrev RowsIn (S : Set ((Fin n → Bool) → Bool)) (st : (Fin n → Bool) → Vector Bool nRows)
     (k : BitVec nRows) : Prop :=

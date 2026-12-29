@@ -44,13 +44,9 @@ abbrev targetSpan (sys : ArxGf2System nRows nCols) :
     WireSubspace nCols :=
   determinedWireSpan sys sys.targets
 
-def carryOutputSpan (sys : ArxGf2System nRows nCols) : CarryRel nRows → WireSubspace nCols
-  | .carry2 dst _ _ | .carry3 dst _ _ _ =>
-    Submodule.span (ZMod 2) {seedCarryVector sys dst}
-
-def carryPreIndices : CarryRel nRows → List (Fin nRows)
-  | .carry2 _ x y     => [x, y]
-  | .carry3 _ x y cin => [x, y, cin]
+def carryOutputSpan (sys : ArxGf2System nRows nCols) (rel : CarryRel nRows) :
+    WireSubspace nCols :=
+  Submodule.span (ZMod 2) {seedCarryVector sys rel.dst}
 
 /--
 Explaining what a valid trace does is clearer than reading the definition:
@@ -67,7 +63,7 @@ def ValidCarryTrace (sys : ArxGf2System nRows nCols) :
   | W, [], W_end => W = W_end
   | W, rel :: rest, W_end =>
     rel ∈ sys.carries ∧
-    (∀ r ∈ carryPreIndices rel, seedCarryVector sys r ∈ W) ∧
+    (∀ r ∈ rel.inputs, seedCarryVector sys r ∈ W) ∧
     ValidCarryTrace sys (W ⊔ carryOutputSpan sys rel) rest W_end
 
 
@@ -177,9 +173,9 @@ lemma validCarryTrace_cons_append {sys : ArxGf2System nRows nCols} {rel : CarryR
     {rest : List (CarryRel nRows)} {U U_end : WireSubspace nCols}
     {add gs : List (Fin nRows)}
     (hmem : rel ∈ sys.carries)
-    (heq : U ⊔ determinedWireSpan sys add = U ⊔ determinedWireSpan sys (carryPreIndices rel))
+    (heq : U ⊔ determinedWireSpan sys add = U ⊔ determinedWireSpan sys rel.inputs)
     (htr : ValidCarryTrace sys
-      (U ⊔ determinedWireSpan sys (carryPreIndices rel) ⊔ carryOutputSpan sys rel ⊔
+      (U ⊔ determinedWireSpan sys rel.inputs ⊔ carryOutputSpan sys rel ⊔
         determinedWireSpan sys gs) rest U_end) :
     ValidCarryTrace sys (U ⊔ determinedWireSpan sys (add ++ gs)) (rel :: rest) U_end := by
   rw [rowSpan_append, ← sup_assoc, heq]
@@ -223,8 +219,8 @@ lemma greedyTrace_spec (sys : ArxGf2System nRows nCols)
     exact add_codimGap_eq (sup_le hUW htarg) hdim
   | cons rel rest ih =>
     obtain ⟨hmem, hpre, htail⟩ := htrace
-    obtain ⟨add, heq, hdim⟩ := greedyAdd_spec sys (carryPreIndices rel) U
-    let U' := U ⊔ determinedWireSpan sys (carryPreIndices rel)
+    obtain ⟨add, heq, hdim⟩ := greedyAdd_spec sys rel.inputs U
+    let U' := U ⊔ determinedWireSpan sys rel.inputs
     let D := carryOutputSpan sys rel
     have hU'W : U' ≤ W := sup_le hUW (rowSpan_le_iff.mpr hpre)
     obtain ⟨gs, sRest, U_end, htr, htg, hcons⟩ :=
@@ -343,10 +339,6 @@ lemma checkSteps_append (sys : ArxGf2System nRows nCols)
     simp only [List.cons_append, checkSteps] at h1 ⊢
     cases hstep : checkStep sys k s <;> simp_all
 
-def CarryRel.toStep : CarryRel nRows → CircuitStep nRows
-  | .carry2 dst x y     => .carry2 dst x y
-  | .carry3 dst x y cin => .carry3 dst x y cin
-
 lemma exists_xor_srcs_of_mem_known (sys : ArxGf2System nRows nCols)
     (k : BitVec nRows) {v : TraceVec nCols} (hv : v ∈ knownSubspace sys k) :
     ∃ srcs : List (Fin nRows),
@@ -397,19 +389,16 @@ lemma synth_trace_to_targets (sys : ArxGf2System nRows nCols)
   | cons rel rest ih =>
     obtain ⟨hmem, hpre, htail⟩ := htrace
     obtain ⟨stepsPre, kPre, hcheckPre, hsubPre, _, hbitsPre⟩ :=
-      synth_rows_steps sys (carryPreIndices rel) k hpre
-    have hstep : checkStep sys kPre rel.toStep =
-        some (kPre ||| BitVec.twoPow nRows rel.toStep.dst.val) :=
-      checkStep_eq_some_iff.mpr ⟨
-        by cases rel <;> simpa [CarryRel.toStep, CircuitStep.inputs, carryPreIndices] using hbitsPre,
-        by cases rel <;> simp [CarryRel.toStep, CircuitStep.justified, hmem], rfl⟩
-    have hkNext : knownSubspace sys (kPre ||| BitVec.twoPow nRows rel.toStep.dst.val) =
+      synth_rows_steps sys rel.inputs k hpre
+    have hstep : checkStep sys kPre (.carry rel) =
+        some (kPre ||| BitVec.twoPow nRows rel.dst.val) :=
+      checkStep_eq_some_iff.mpr ⟨hbitsPre, by simp [CircuitStep.justified, hmem], rfl⟩
+    have hkNext : knownSubspace sys (kPre ||| BitVec.twoPow nRows rel.dst.val) =
         knownSubspace sys k ⊔ carryOutputSpan sys rel := by
-      rw [knownSubspace_or_twoPow sys kPre rel.toStep.dst, hsubPre]
-      cases rel <;> rfl
+      rw [knownSubspace_or_twoPow sys kPre rel.dst, hsubPre]; rfl
     obtain ⟨stepsRest, kEnd, hcheckRest, hbits⟩ := ih (hkNext.symm ▸ htail)
-    exact ⟨stepsPre ++ rel.toStep :: stepsRest, kEnd,
-      checkSteps_append sys stepsPre (rel.toStep :: stepsRest) hcheckPre
+    exact ⟨stepsPre ++ .carry rel :: stepsRest, kEnd,
+      checkSteps_append sys stepsPre (.carry rel :: stepsRest) hcheckPre
         (by simpa [checkSteps, hstep] using hcheckRest), hbits⟩
 
 theorem checkedCircuit_of_linearCarry (sys : ArxGf2System nRows nCols) (gs : List (Fin nRows)) (hsol : SolvesNamedIndices sys gs) :
@@ -422,8 +411,7 @@ theorem checkedCircuit_of_linearCarry (sys : ArxGf2System nRows nCols) (gs : Lis
 def extractCarries : List (CircuitStep nRows) → List (CarryRel nRows)
   | [] => []
   | .xor _ _ :: ss => extractCarries ss
-  | .carry2 dst x y :: ss => .carry2 dst x y :: extractCarries ss
-  | .carry3 dst x y cin :: ss => .carry3 dst x y cin :: extractCarries ss
+  | .carry rel :: ss => rel :: extractCarries ss
 
 lemma checkSteps_toValidCarryTrace (sys : ArxGf2System nRows nCols)
     (steps : List (CircuitStep nRows)) {k k' : BitVec nRows}
@@ -448,9 +436,9 @@ lemma checkSteps_toValidCarryTrace (sys : ArxGf2System nRows nCols)
             obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hv
             exact known_mem_subspace sys (hinputs r hr)
         rwa [knownSubspace_or_of_mem sys hmem] at htail
-      | carry2 dst x y | carry3 dst x y cin =>
+      | carry rel =>
         simp only [CircuitStep.dst] at htail
-        rw [knownSubspace_or_twoPow sys k dst] at htail
+        rw [knownSubspace_or_twoPow sys k rel.dst] at htail
         exact ⟨by simpa [CircuitStep.justified] using hjust,
           fun r hr => known_mem_subspace sys (hinputs r hr), htail⟩
 
