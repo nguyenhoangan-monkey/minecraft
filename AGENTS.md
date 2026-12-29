@@ -12,15 +12,21 @@ For style reference on how human- and AI-authored proofs are written in this rep
   throughout. Split long proofs into named, documented lemmas and move explanatory comments with the steps they describe. Don't inline a lemma just because it has one caller, or fold named
   `have` steps into a longer proof.
 - **Simplify without losing results.** Remove unused declarations. Generalize a lemma when the
-  proof is about as easy; update the callers and remove the old lemma. Don't drop conclusions or cut an `iff` to one direction just because current callers don't need the rest.
+  proof is about as easy; update the callers and remove the old lemma. Before merging or inlining,
+  grep all callers: don't generalize two lemmas if it forces most call sites to pass dummy arguments
+  for a single outlier (keep the common lemma and inline the outlier), and don't inline multi-caller
+  helpers. Don't drop conclusions or cut an `iff` to one direction just because current callers don't need the rest.
 - **Merge redundant sequential inductions and wrappers.** When two lemmas induct over the same list or trace (such as `some`-vs-`inBounds` pairs or a step spec and its rank/codimension corollary), merge them into one induction. Avoid tuple-returning helper `def`s or `foldl`+accumulator lemmas when direct structural recursion produces a cleaner proof without `.1` projections or glue rewrites, and prefer explicit `List`-indexed trace predicates (`ValidCarryTrace`) over `Prop`-only reachability plus reification.
 - **Avoid fragile or verbose tactics.** End with `simp` or another flexible tactic when later
   steps would depend on its exact output, or use `simp only` to pin the rewrites. Don't expand
-  tactics into long rewrite lists or manual steps for a small speed or line-count gain. Add or
-  widen a `seal` only when timing shows it is needed.
+  tactics into long rewrite lists or manual steps for a small speed or line-count gain. Prefer
+  `simp only`/`rw` over bare `simp` when matching `BitVec.getLsbD` lemmas or hypotheses (since
+  `BitVec.getLsbD_eq_getElem` / `BitVec.getLsbD_twoPow` fire first). For Boolean tautologies over
+  open terms, bind a closed local `have h : ∀ ... : Bool, ... := by decide` instead of calling
+  `decide` directly. Add or widen a `seal` only when timing shows it is needed.
 - **Algebraic reduction before `bv_decide` on 64-bit arithmetic.** Never bit-blast raw 64-bit multiplications (e.g. `mix64`) directly into `bv_decide`; cancel constants and xorshift inverses algebraically first, then call `bv_decide` on the simplified bitvector goal.
 - **Keep `public` surfaces minimal and avoid unnecessary `Decidable`.** Only mark declarations `public` when required by external callers or `@[expose]` signatures, avoid blanket `@[expose] public section` over internal proof plumbing, and prefer `Bool` / `BEq` (or local `classical` in `noncomputable` / `Prop` contexts) over manual `Decidable` instances or `[DecidableEq]` parameters.
-- **Lean `v4.37.0-rc2` gotchas.** Mark any `Module.finrank` helper `noncomputable`; `dsimp only` dimension abbreviations before `Submodule.finrank_*` rewrites; bind `have hstep : f (x :: xs) = ...` before rewriting inside `Module.finrank ↥(...)`; use `simp [..., hx]` instead of deprecated `if_pos`/`if_neg`; and keep `private` definitions out of `public` signatures under `module`.
+- **Lean `v4.37.0-rc2` gotchas.** Mark any `Module.finrank` helper `noncomputable`; `dsimp only` dimension abbreviations before `Submodule.finrank_*` rewrites; bind `have hstep : f (x :: xs) = ...` before rewriting inside `Module.finrank ↥(...)`; bind `have hx : x ∈ S := h ▸ Finset.mem_univ x` before calling `Finset.mem_filter.mp hx`; use `simp [..., hx]` instead of deprecated `if_pos`/`if_neg`; and keep `private` definitions out of `public` signatures under `module`.
 
 ## Documentation
 
