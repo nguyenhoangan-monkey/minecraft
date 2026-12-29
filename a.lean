@@ -79,7 +79,7 @@ lemma xor_mask (a b : ObsAffine) : (a ^^^ b).mask = a.mask ^^^ b.mask := sorry
 lemma xor_c1 (a b : ObsAffine) : (a ^^^ b).c1 = (a.c1 ^^ b.c1) := sorry
 lemma xor_chi (a b : ObsAffine) : (a ^^^ b).chi = (a.chi ^^ b.chi) := sorry
 def eval (f : ObsAffine) (obs : u64 → u64) (r : Fin 64) : Bool := sorry
-def evalVec (f : ObsAffine) (tbl : Vector u64 64) (r : Fin 64) : Bool := sorry
+def evalRow (f : ObsAffine) (row : Fin 64 → u64) (r : Fin 64) : Bool := sorry
 def maskWeight (f : ObsAffine) : ℕ := sorry
 def totalWeight (f : ObsAffine) : ℕ := sorry
 instance : Zero ObsAffine := sorry
@@ -95,24 +95,26 @@ lemma maskWeight_xor_le (a b : ObsAffine) :
     (a ^^^ b).maskWeight ≤ a.maskWeight + b.maskWeight := sorry
 end ObsAffine
 
-structure DecObsProps (obs : u64 → u64) : Prop where
+structure ObsTableProps (row : Fin 64 → u64) : Prop where
+  lin_indep : ∀ f : ObsAffine, f.totalWeight ≤ 6 →
+    (∀ r : Fin 64, f.evalRow row r = false) → f = 0
+  not_zero_B0_16 : ∀ i : Fin 64, ∃ r : Fin 64, r.val < 16 ∧ (row r).getLsbD i.val = true
+  not_one_B1_16 : ∀ i : Fin 64, ∃ r : Fin 64,
+    (32 ≤ r.val ∧ r.val < 48) ∧ (row r).getLsbD i.val = false
+  not_one_B0_hi16 : ∀ i : Fin 64, ∃ r : Fin 64,
+    (16 ≤ r.val ∧ r.val < 32) ∧ (row r).getLsbD i.val = false
+  pair_not_imp_hi : ∀ l i : Fin 64, ∃ r : Fin 64,
+    ((row r).getLsbD l.val ^^ decide (32 ≤ r.val)) = true ∧ (row r).getLsbD i.val = false
+  pair_not_imp_w4 : ∀ l i : Fin 64, ∃ r : Fin 64,
+    ((row r).getLsbD l.val ^^ decide (16 ≤ r.val ∧ r.val < 48)) = true ∧
+      (row r).getLsbD i.val = false
+  pair_and_not_zero_B0 : ∀ i j : Fin 64, ∃ r : Fin 64,
+    r.val < 32 ∧ (row r).getLsbD i.val = true ∧ (row r).getLsbD j.val = true
+
+structure DecObsProps (obs : u64 → u64) : Prop
+    extends ObsTableProps (fun r => obs (seed64 r)) where
   low_lt4 : ∀ (w : u64) (j : ℕ), j < 4 → (obs w).getLsbD j = w.getLsbD j
   low_eq4 : ∀ (w : u64), (obs w).getLsbD 4 = !(w.getLsbD 4)
-  lin_indep : ∀ f : ObsAffine, f.totalWeight ≤ 6 → (∀ r : Fin 64, f.eval obs r = false) → f = 0
-  not_zero_B0_16 : ∀ i : Fin 64, ∃ r : Fin 64,
-    r.val < 16 ∧ (obs (seed64 r)).getLsbD i.val = true
-  not_one_B1_16 : ∀ i : Fin 64, ∃ r : Fin 64,
-    (32 ≤ r.val ∧ r.val < 48) ∧ (obs (seed64 r)).getLsbD i.val = false
-  not_one_B0_hi16 : ∀ i : Fin 64, ∃ r : Fin 64,
-    (16 ≤ r.val ∧ r.val < 32) ∧ (obs (seed64 r)).getLsbD i.val = false
-  pair_not_imp_hi : ∀ l i : Fin 64, ∃ r : Fin 64,
-    ((obs (seed64 r)).getLsbD l.val ^^ decide (32 ≤ r.val)) = true ∧
-    (obs (seed64 r)).getLsbD i.val = false
-  pair_not_imp_w4 : ∀ l i : Fin 64, ∃ r : Fin 64,
-    ((obs (seed64 r)).getLsbD l.val ^^ (seed64 r).getLsbD 4) = true ∧
-    (obs (seed64 r)).getLsbD i.val = false
-  pair_and_not_zero_B0 : ∀ i j : Fin 64, ∃ r : Fin 64,
-    r.val < 32 ∧ (obs (seed64 r)).getLsbD i.val = true ∧ (obs (seed64 r)).getLsbD j.val = true
 
 def obsTable : Vector u64 64 := sorry
 def dualRows : Vector u64 64 := sorry
@@ -143,17 +145,15 @@ lemma decorationObs_low_lt4 (w : u64) (j : ℕ) (hj : j < 4) :
     (decorationObs 1 0 w).getLsbD j = w.getLsbD j := sorry
 lemma decorationObs_low_eq4 (w : u64) :
     (decorationObs 1 0 w).getLsbD 4 = !(w.getLsbD 4) := sorry
-def orMaskList (p : ℕ → u64 → Bool) (f : ℕ → u64 → u64) : ℕ → List u64 → u64
+def orMaskAux (tbl : Vector u64 64) (p : Fin 64 → u64 → Bool) (f : u64 → u64) : ℕ → u64
   := sorry
-lemma exists_of_getLsbD_orMaskList (p : ℕ → u64 → Bool) (f : ℕ → u64 → u64)
-    (i : ℕ) (r : ℕ) (xs : List u64)
-    (h : (orMaskList p f r xs).getLsbD i = true) :
-    ∃ (k : ℕ) (x : u64), xs[k]? = some x ∧ p (r + k) x = true ∧
-      (f (r + k) x).getLsbD i = true := sorry
-lemma exists_of_orMask_eq_allOnes (tbl : Vector u64 64) (p : ℕ → u64 → Bool)
-    (f : ℕ → u64 → u64) (h : orMaskList p f 0 tbl.toList = BitVec.allOnes 64) (i : Fin 64) :
-    ∃ r : Fin 64, p r.val tbl[r] = true ∧ (f r.val tbl[r]).getLsbD i.val = true := sorry
-def obsCovers (tbl : Vector u64 64) (p : ℕ → u64 → Bool) (f : ℕ → u64 → u64) : Bool := sorry
+lemma exists_of_getLsbD_orMaskAux (tbl : Vector u64 64) (p : Fin 64 → u64 → Bool)
+    (f : u64 → u64) (i k : ℕ) (h : (orMaskAux tbl p f k).getLsbD i = true) :
+    ∃ r : Fin 64, r.val < k ∧ p r tbl[r] = true ∧ (f tbl[r]).getLsbD i = true := sorry
+lemma exists_of_orMask_eq_allOnes (tbl : Vector u64 64) (p : Fin 64 → u64 → Bool)
+    (f : u64 → u64) (h : orMaskAux tbl p f 64 = BitVec.allOnes 64) (i : Fin 64) :
+    ∃ r : Fin 64, p r tbl[r] = true ∧ (f tbl[r]).getLsbD i.val = true := sorry
+def obsCovers (tbl : Vector u64 64) (p : Fin 64 → u64 → Bool) (f : u64 → u64) : Bool := sorry
 def obsTableCheck (tbl : Vector u64 64) : Bool := sorry
 lemma obsVHi_getLsbD : ∀ k : Fin 64, obsVHi.getLsbD k.val = decide (32 ≤ k.val) := sorry
 lemma obs_gf2Dot_ite_right (m a : u64) (b : Bool) :
@@ -163,7 +163,7 @@ lemma obsLin_swap_step (A B C D E c1 chi h : Bool)
     (hrow : (E ^^ c1 ^^ (chi && h)) = false) :
     ((A ^^ (D && E)) ^^ (c1 && (B ^^ (D && true))) ^^ (chi && (C ^^ (D && h)))) = false := sorry
 lemma obsLin_swap (tbl : Vector u64 64) (f : ObsAffine)
-    (hrow : ∀ r : Fin 64, f.evalVec tbl r = false) (d : u64) :
+    (hrow : ∀ r : Fin 64, f.evalRow (fun r => tbl[r]) r = false) (d : u64) :
     (gf2InnerProduct f.mask (obsRowCombAux tbl d 64) ^^
       (f.c1 && gf2DotAux 64 d (BitVec.allOnes 64)) ^^
       (f.chi && gf2DotAux 64 d obsVHi)) = false := sorry
@@ -184,19 +184,19 @@ namespace DualCert
 variable {tbl rows : Vector u64 64} {u62 u65 : u64}
 
 lemma obsLin_key (hc : DualCert tbl rows u62 u65) (f : ObsAffine)
-    (hrow : ∀ r : Fin 64, f.evalVec tbl r = false) (j : Fin 64) :
+    (hrow : ∀ r : Fin 64, f.evalRow (fun r => tbl[r]) r = false) (j : Fin 64) :
     ((gf2InnerProduct f.mask (obsDualPiv j) ^^ (u62.getLsbD j.val && f.mask.getLsbD 62)) ^^
       (f.c1 && decide (j.val = 63)) ^^ (f.chi && u65.getLsbD j.val)) = false := sorry
 lemma obsLin_mask_lo (hc : DualCert tbl rows u62 u65) (f : ObsAffine)
-    (hrow : ∀ r : Fin 64, f.evalVec tbl r = false) (t : Fin 64) (ht : t.val < 62) :
+    (hrow : ∀ r : Fin 64, f.evalRow (fun r => tbl[r]) r = false) (t : Fin 64) (ht : t.val < 62) :
     f.mask.getLsbD t.val =
       ((u62.getLsbD t.val && f.mask.getLsbD 62) ^^ (f.chi && u65.getLsbD t.val)) := sorry
 lemma obsLin_mask_63 (hc : DualCert tbl rows u62 u65) (f : ObsAffine)
-    (hrow : ∀ r : Fin 64, f.evalVec tbl r = false) :
+    (hrow : ∀ r : Fin 64, f.evalRow (fun r => tbl[r]) r = false) :
     f.mask.getLsbD 63 =
       ((u62.getLsbD 62 && f.mask.getLsbD 62) ^^ (f.chi && u65.getLsbD 62)) := sorry
 lemma obsLin_c1 (hc : DualCert tbl rows u62 u65) (f : ObsAffine)
-    (hrow : ∀ r : Fin 64, f.evalVec tbl r = false) :
+    (hrow : ∀ r : Fin 64, f.evalRow (fun r => tbl[r]) r = false) :
     f.c1 = ((u62.getLsbD 63 && f.mask.getLsbD 62) ^^ (f.chi && u65.getLsbD 63)) := sorry
 end DualCert
 
@@ -206,28 +206,13 @@ lemma obsLin_weight_of_lo62 (mask V : u64)
     7 ≤ weight (fun i : Fin 64 => mask.getLsbD i.val) := sorry
 lemma DualCert.lin_indep {tbl rows : Vector u64 64} {u62 u65 : u64}
     (hc : DualCert tbl rows u62 u65) (f : ObsAffine) (hcard : f.totalWeight ≤ 6)
-    (h : ∀ r : Fin 64, f.evalVec tbl r = false) : f = 0 := sorry
-structure ObsTableProps (tbl : Vector u64 64) : Prop where
-  lin_indep : ∀ f : ObsAffine, f.totalWeight ≤ 6 →
-    (∀ r : Fin 64, f.evalVec tbl r = false) → f = 0
-  not_zero_B0_16 : ∀ i : Fin 64, ∃ r : Fin 64, r.val < 16 ∧ tbl[r].getLsbD i.val = true
-  not_one_B1_16 : ∀ i : Fin 64, ∃ r : Fin 64,
-    (32 ≤ r.val ∧ r.val < 48) ∧ tbl[r].getLsbD i.val = false
-  not_one_B0_hi16 : ∀ i : Fin 64, ∃ r : Fin 64,
-    (16 ≤ r.val ∧ r.val < 32) ∧ tbl[r].getLsbD i.val = false
-  pair_not_imp_hi : ∀ l i : Fin 64, ∃ r : Fin 64,
-    (tbl[r].getLsbD l.val ^^ decide (32 ≤ r.val)) = true ∧ tbl[r].getLsbD i.val = false
-  pair_not_imp_w4 : ∀ l i : Fin 64, ∃ r : Fin 64,
-    (tbl[r].getLsbD l.val ^^ decide (16 ≤ r.val ∧ r.val < 48)) = true ∧
-      tbl[r].getLsbD i.val = false
-  pair_and_not_zero_B0 : ∀ i j : Fin 64, ∃ r : Fin 64,
-    r.val < 32 ∧ tbl[r].getLsbD i.val = true ∧ tbl[r].getLsbD j.val = true
-
+    (h : ∀ r : Fin 64, f.evalRow (fun r => tbl[r]) r = false) : f = 0 := sorry
 lemma obsTableCheck_sound {tbl rows : Vector u64 64} {u62 u65 : u64}
     (hcov : obsTableCheck tbl = true) (hdual : DualCert tbl rows u62 u65) :
-    ObsTableProps tbl := sorry
-lemma obsTableCheck_valid : ObsTableProps obsTable := sorry
-lemma decorationSeed_empirical_props : DecObsProps (decorationObs 1 0) := sorry
+    ObsTableProps (fun r => tbl[r]) := sorry
+lemma obsTableCheck_valid : ObsTableProps (fun r => obsTable[r]) := sorry
+lemma decorationSeed_empirical_props : DecObsProps (decorationObs 1 0) where
+  toObsTableProps := sorry
 namespace ObsAffine
 
 lemma eval_seedBit {obs : u64 → u64} (hobs : DecObsProps obs) (k r : Fin 64) :
