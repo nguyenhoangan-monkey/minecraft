@@ -1146,7 +1146,7 @@ def outputsOf {D : ℕ} (c : Gf2Circuit (64 + D) 64) (k : WireClass) : Finset (F
 
 def guessInIndices {D : ℕ} (c : Gf2Circuit (64 + D) 64) : Finset (Fin D) :=
   Finset.univ.filter (fun j : Fin D =>
-    ∃ k : Fin 64, c.outputs k = Wire.input (Fin.natAdd 64 j))
+    ∃ k ∈ outputsOf c .guess, c.outputs k = .input (Fin.natAdd 64 j))
 
 structure InvCircuit where
   obs : u64 → u64
@@ -1334,74 +1334,40 @@ lemma S_mix_card_le {D : ℕ} (c : Gf2Circuit (64 + D) 64)
     (outputsOf c .mix).card ≤ (gatesOf c .mix).card := by
   simpa using S_mix_card_add_unused_le c hinj ∅ (Finset.empty_subset _) (by simp)
 
-lemma S_guess_is_guess_input {D : ℕ} (c : Gf2Circuit (64 + D) 64)
-    (hG : gatesOf c .guess = ∅) :
-    ∀ k ∈ outputsOf c .guess, ∃ j : Fin D, c.outputs k = .input (Fin.natAdd 64 j) := by
-  intro k hk
-  rcases S_guess_output_shape c k hk with h | ⟨r, hr, _⟩
-  · exact h
-  · rw [hG] at hr; exact (Finset.notMem_empty r hr).elim
-
-lemma guessInput_cover_card_le {D : ℕ} (c : Gf2Circuit (64 + D) 64)
+lemma guessInput_cover_card_eq {D : ℕ} (c : Gf2Circuit (64 + D) 64)
     (hinj : Function.Injective c.outputs) (T : Finset (Fin 64))
     (hT : ∀ k ∈ T, ∃ j : Fin D, c.outputs k = .input (Fin.natAdd 64 j)) :
-    T.card ≤ (Finset.univ.filter (fun j : Fin D =>
-      ∃ k ∈ T, c.outputs k = .input (Fin.natAdd 64 j))).card := by
+    (Finset.univ.filter (fun j : Fin D =>
+      ∃ k ∈ T, c.outputs k = .input (Fin.natAdd 64 j))).card = T.card := by
   let φ : Fin D → Wire (64 + D) c.size := fun j => .input (Fin.natAdd 64 j)
-  have hφ : Function.Injective φ := fun j j' h => by
-    have h' := congrArg Fin.val (Wire.input.inj h)
-    simp only [Fin.val_natAdd] at h'
-    exact Fin.ext (by omega)
-  calc T.card = (T.image c.outputs).card := (Finset.card_image_of_injective _ hinj).symm
-    _ ≤ ((Finset.univ.filter (fun j : Fin D =>
-          ∃ k ∈ T, c.outputs k = .input (Fin.natAdd 64 j))).image φ).card := by
-        apply Finset.card_le_card
-        intro x hx
-        obtain ⟨k, hk, rfl⟩ := Finset.mem_image.mp hx
-        obtain ⟨j, hj⟩ := hT k hk
-        exact Finset.mem_image.mpr
-          ⟨j, Finset.mem_filter.mpr ⟨Finset.mem_univ _, k, hk, hj⟩, hj.symm⟩
-    _ = _ := Finset.card_image_of_injective _ hφ
-
-lemma S_guess_covers_guess_inputs_of_input {D : ℕ} (c : Gf2Circuit (64 + D) 64)
-    (hinj : Function.Injective c.outputs) (hcard : (outputsOf c .guess).card = D)
-    (hSin : ∀ k ∈ outputsOf c .guess, ∃ j : Fin D, c.outputs k = .input (Fin.natAdd 64 j)) :
-    ∀ j : Fin D, ∃ m ∈ outputsOf c .guess, c.outputs m = .input (Fin.natAdd 64 j) := by
-  let Cov := Finset.univ.filter (fun j : Fin D =>
-    ∃ k ∈ outputsOf c .guess, c.outputs k = .input (Fin.natAdd 64 j))
-  have hle' : (outputsOf c .guess).card ≤ Cov.card :=
-    guessInput_cover_card_le c hinj (outputsOf c .guess) hSin
-  have hle : D ≤ Cov.card := by omega
-  have huniv : Cov = Finset.univ := Finset.eq_univ_of_card Cov (by
-    have := Finset.card_le_univ Cov; rw [Fintype.card_fin] at this ⊢; omega)
-  intro j
-  have hj : j ∈ Cov := by rw [huniv]; exact Finset.mem_univ j
-  exact (Finset.mem_filter.mp hj).2
+  have hφ : Function.Injective φ := fun _ _ h =>
+    Fin.ext (Nat.add_left_cancel (congrArg Fin.val (Wire.input.inj h)))
+  have himg : (Finset.univ.filter (fun j : Fin D => ∃ k ∈ T, c.outputs k = φ j)).image φ =
+      T.image c.outputs := by
+    ext x
+    simp only [Finset.mem_image, Finset.mem_filter, Finset.mem_univ, true_and]
+    constructor
+    · rintro ⟨j, ⟨k, hk, hkj⟩, rfl⟩
+      exact ⟨k, hk, hkj⟩
+    · rintro ⟨k, hk, rfl⟩
+      obtain ⟨j, hj⟩ := hT k hk
+      exact ⟨j, ⟨k, hk, hj⟩, hj.symm⟩
+  calc _ = ((Finset.univ.filter (fun j : Fin D => ∃ k ∈ T, c.outputs k = φ j)).image φ).card :=
+        (Finset.card_image_of_injective _ hφ).symm
+    _ = (T.image c.outputs).card := congrArg Finset.card himg
+    _ = T.card := Finset.card_image_of_injective _ hinj
 
 lemma S_guess_covers_guess_inputs {D : ℕ} (c : Gf2Circuit (64 + D) 64)
     (hinj : Function.Injective c.outputs)
     (hG : (gatesOf c .guess).card = 0) (hcard : (outputsOf c .guess).card = D) :
-    ∀ j : Fin D, ∃ m ∈ outputsOf c .guess, c.outputs m = .input (Fin.natAdd 64 j) :=
-  S_guess_covers_guess_inputs_of_input c hinj hcard
-    (S_guess_is_guess_input c (Finset.card_eq_zero.mp hG))
-
-lemma guessInIndices_card_eq {D : ℕ} (c : Gf2Circuit (64 + D) 64)
-    (hinj : Function.Injective c.outputs) (hGguess : (gatesOf c .guess).card = 0) :
-    (guessInIndices c).card = (outputsOf c .guess).card := by
-  have hSin := S_guess_is_guess_input c (Finset.card_eq_zero.mp hGguess)
-  symm
-  refine Finset.card_bij (fun k hk => (hSin k hk).choose) ?_ ?_ ?_
-  · intro k hk
-    exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, k, (hSin k hk).choose_spec⟩
-  · intro k₁ hk₁ k₂ hk₂ heq
-    exact hinj (by rw [(hSin k₁ hk₁).choose_spec, (hSin k₂ hk₂).choose_spec, heq])
-  · intro j hj
-    obtain ⟨_, k, hk⟩ := Finset.mem_filter.mp hj
-    have hkS : k ∈ outputsOf c .guess := mem_outputsOf.mpr (by rw [hk, wireClass_natAdd])
-    refine ⟨k, hkS, ?_⟩
-    have hval := congrArg Fin.val (Wire.input.inj (hk.symm.trans (hSin k hkS).choose_spec))
-    simp only [Fin.val_natAdd] at hval
-    exact Fin.ext (by omega)
+    ∀ j : Fin D, ∃ m ∈ outputsOf c .guess, c.outputs m = .input (Fin.natAdd 64 j) := by
+  have huniv : guessInIndices c = Finset.univ := Finset.eq_univ_of_card _ <| by
+    rw [guessInIndices, guessInput_cover_card_eq c hinj _ fun k hk =>
+      (S_guess_output_shape c k hk).resolve_right fun ⟨r, hr, _⟩ =>
+        Finset.notMem_empty r (Finset.card_eq_zero.mp hG ▸ hr), hcard, Fintype.card_fin]
+  intro j
+  have hj : j ∈ guessInIndices c := huniv ▸ Finset.mem_univ j
+  exact (Finset.mem_filter.mp hj).2
 
 lemma card_le_of_outputs_are_gates {D : ℕ} (c : Gf2Circuit (64 + D) 64)
     (hinj : Function.Injective c.outputs)
@@ -2557,8 +2523,8 @@ lemma oneSlack_impossible (I : DecInv) (h : OneSlack I) : False := by
   have hJw : ∀ j ∈ guessInIndices I.c, ∃ m : Fin 64, 4 ≤ m.val ∧ m ≠ a ∧ m ≠ b ∧
       ∀ w : u64, I.digit w j = w.getLsbD m.val := by
     intro j hj
-    obtain ⟨m, hmo⟩ := (Finset.mem_filter.mp hj).2
-    refine ⟨m, hge4 m (by rw [hmo, wireClass_natAdd]; rfl),
+    obtain ⟨m, hmS, hmo⟩ := (Finset.mem_filter.mp hj).2
+    refine ⟨m, hge4 m (by rw [mem_outputsOf.mp hmS]; rfl),
       (fun h => by rw [h, hoa] at hmo; cases hmo),
       (fun h => by rw [h, hob] at hmo; cases hmo), I.digit_of_output hmo⟩
   obtain ⟨isXor₀, i₀, α₀, htr₀⟩ :=
@@ -2573,7 +2539,9 @@ lemma oneSlack_impossible (I : DecInv) (h : OneSlack I) : False := by
   obtain ⟨α₁, hα₁, h1⟩ := gate1_extra_wire I hb hab hoa hob
     (fun j hj => let ⟨m, _, _, hmb, hmw⟩ := hJw j hj; ⟨m, hmb, hmw⟩) G₁ hshape
   have hJcard : (guessInIndices I.c).card = (outputsOf I.c .guess).card :=
-    guessInIndices_card_eq I.c hinj hGguess
+    guessInput_cover_card_eq I.c hinj _ fun k hk =>
+      (S_guess_output_shape I.c k hk).resolve_right fun ⟨r, hr, _⟩ =>
+        Finset.notMem_empty r (Finset.card_eq_zero.mp hGguess ▸ hr)
   rcases digitBits_allOnes_forcing I.rs (outputsOf I.c .guess).card (guessInIndices I.c)
       hprod hJcard with hD | hF
   · have heq := eq_of_two_notMem_of_card_le hα₀ hα₁ (by omega)

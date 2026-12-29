@@ -156,8 +156,6 @@ lemma exists_of_orMask_eq_allOnes (tbl : Vector u64 64) (p : Fin 64 → u64 → 
 def obsCovers (tbl : Vector u64 64) (p : Fin 64 → u64 → Bool) (f : u64 → u64) : Bool := sorry
 def obsTableCheck (tbl : Vector u64 64) : Bool := sorry
 lemma obsVHi_getLsbD : ∀ k : Fin 64, obsVHi.getLsbD k.val = decide (32 ≤ k.val) := sorry
-lemma obs_gf2Dot_ite_right (m a : u64) (b : Bool) :
-    gf2InnerProduct m (if b then a else 0#64) = (b && gf2InnerProduct m a) := sorry
 lemma obsLin_swap_step (A B C D E c1 chi h : Bool)
     (ih : (A ^^ (c1 && B) ^^ (chi && C)) = false)
     (hrow : (E ^^ c1 ^^ (chi && h)) = false) :
@@ -423,25 +421,15 @@ lemma S_mix_card_add_unused_le {D : ℕ} (c : Gf2Circuit (64 + D) 64)
 lemma S_mix_card_le {D : ℕ} (c : Gf2Circuit (64 + D) 64)
     (hinj : Function.Injective c.outputs) :
     (outputsOf c .mix).card ≤ (gatesOf c .mix).card := sorry
-lemma S_guess_is_guess_input {D : ℕ} (c : Gf2Circuit (64 + D) 64)
-    (hG : gatesOf c .guess = ∅) :
-    ∀ k ∈ outputsOf c .guess, ∃ j : Fin D, c.outputs k = .input (Fin.natAdd 64 j) := sorry
-lemma guessInput_cover_card_le {D : ℕ} (c : Gf2Circuit (64 + D) 64)
+lemma guessInput_cover_card_eq {D : ℕ} (c : Gf2Circuit (64 + D) 64)
     (hinj : Function.Injective c.outputs) (T : Finset (Fin 64))
     (hT : ∀ k ∈ T, ∃ j : Fin D, c.outputs k = .input (Fin.natAdd 64 j)) :
-    T.card ≤ (Finset.univ.filter (fun j : Fin D =>
-      ∃ k ∈ T, c.outputs k = .input (Fin.natAdd 64 j))).card := sorry
-lemma S_guess_covers_guess_inputs_of_input {D : ℕ} (c : Gf2Circuit (64 + D) 64)
-    (hinj : Function.Injective c.outputs) (hcard : (outputsOf c .guess).card = D)
-    (hSin : ∀ k ∈ outputsOf c .guess, ∃ j : Fin D, c.outputs k = .input (Fin.natAdd 64 j)) :
-    ∀ j : Fin D, ∃ m ∈ outputsOf c .guess, c.outputs m = .input (Fin.natAdd 64 j) := sorry
+    (Finset.univ.filter (fun j : Fin D =>
+      ∃ k ∈ T, c.outputs k = .input (Fin.natAdd 64 j))).card = T.card := sorry
 lemma S_guess_covers_guess_inputs {D : ℕ} (c : Gf2Circuit (64 + D) 64)
     (hinj : Function.Injective c.outputs)
     (hG : (gatesOf c .guess).card = 0) (hcard : (outputsOf c .guess).card = D) :
     ∀ j : Fin D, ∃ m ∈ outputsOf c .guess, c.outputs m = .input (Fin.natAdd 64 j) := sorry
-lemma guessInIndices_card_eq {D : ℕ} (c : Gf2Circuit (64 + D) 64)
-    (hinj : Function.Injective c.outputs) (hGguess : (gatesOf c .guess).card = 0) :
-    (guessInIndices c).card = (outputsOf c .guess).card := sorry
 lemma card_le_of_outputs_are_gates {D : ℕ} (c : Gf2Circuit (64 + D) 64)
     (hinj : Function.Injective c.outputs)
     (S : Finset (Fin 64)) (G : Finset (Fin c.size))
