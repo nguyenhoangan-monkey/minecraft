@@ -983,6 +983,157 @@ lemma obs_extra_wire_pair_impossible {obs : u64 → u64} (hobs : DecObsProps obs
       cases (obs (seed64 r)).getLsbD i₀.val <;> cases (seed64 r).getLsbD a.val <;>
         cases (seed64 r).getLsbD b.val <;> decide
 
+inductive WireClass where
+  | const | obs | guess | mix
+  deriving DecidableEq
+
+namespace WireClass
+
+def join : WireClass → WireClass → WireClass
+  | .const, y | y, .const => y
+  | .obs, .obs => .obs
+  | .guess, .guess => .guess
+  | _, _ => .mix
+
+def hasObs : WireClass → Bool
+  | .obs | .mix => true
+  | _ => false
+
+def hasGuess : WireClass → Bool
+  | .guess | .mix => true
+  | _ => false
+
+lemma hasObs_join (a b : WireClass) : (a.join b).hasObs = (a.hasObs || b.hasObs) := by
+  cases a <;> cases b <;> rfl
+
+lemma hasGuess_join (a b : WireClass) : (a.join b).hasGuess = (a.hasGuess || b.hasGuess) := by
+  cases a <;> cases b <;> rfl
+
+lemma join_comm (a b : WireClass) : a.join b = b.join a := by
+  cases a <;> cases b <;> rfl
+
+lemma ext {a b : WireClass} (ho : a.hasObs = b.hasObs) (hg : a.hasGuess = b.hasGuess) :
+    a = b := by
+  cases a <;> cases b <;> simp_all [hasObs, hasGuess]
+
+def ofSupport {D : ℕ} (s : Finset (Fin (64 + D))) : WireClass :=
+  match decide (∃ i ∈ s, i.val < 64), decide (∃ i ∈ s, 64 ≤ i.val) with
+  | false, false => .const
+  | true, false => .obs
+  | false, true => .guess
+  | true, true => .mix
+
+lemma hasObs_ofSupport_eq {D : ℕ} (s : Finset (Fin (64 + D))) :
+    (ofSupport s).hasObs = decide (∃ i ∈ s, i.val < 64) := by
+  unfold ofSupport
+  cases decide (∃ i ∈ s, i.val < 64) <;> cases decide (∃ i ∈ s, 64 ≤ i.val) <;> rfl
+
+lemma hasGuess_ofSupport_eq {D : ℕ} (s : Finset (Fin (64 + D))) :
+    (ofSupport s).hasGuess = decide (∃ i ∈ s, 64 ≤ i.val) := by
+  unfold ofSupport
+  cases decide (∃ i ∈ s, i.val < 64) <;> cases decide (∃ i ∈ s, 64 ≤ i.val) <;> rfl
+
+lemma hasObs_ofSupport {D : ℕ} (s : Finset (Fin (64 + D))) :
+    (ofSupport s).hasObs = true ↔ ∃ i ∈ s, i.val < 64 := by
+  rw [hasObs_ofSupport_eq, decide_eq_true_eq]
+
+lemma hasGuess_ofSupport {D : ℕ} (s : Finset (Fin (64 + D))) :
+    (ofSupport s).hasGuess = true ↔ ∃ i ∈ s, 64 ≤ i.val := by
+  rw [hasGuess_ofSupport_eq, decide_eq_true_eq]
+
+lemma ofSupport_empty {D : ℕ} : ofSupport (∅ : Finset (Fin (64 + D))) = .const := by
+  simp [ofSupport]
+
+lemma ofSupport_union {D : ℕ} (s t : Finset (Fin (64 + D))) :
+    ofSupport (s ∪ t) = (ofSupport s).join (ofSupport t) := by
+  apply ext
+  · rw [hasObs_join, hasObs_ofSupport_eq, hasObs_ofSupport_eq, hasObs_ofSupport_eq]
+    by_cases hs : ∃ i ∈ s, i.val < 64 <;> by_cases ht : ∃ i ∈ t, i.val < 64 <;>
+      simp [hs, ht, Finset.mem_union, or_and_right, exists_or]
+  · rw [hasGuess_join, hasGuess_ofSupport_eq, hasGuess_ofSupport_eq, hasGuess_ofSupport_eq]
+    by_cases hs : ∃ i ∈ s, 64 ≤ i.val <;> by_cases ht : ∃ i ∈ t, 64 ≤ i.val <;>
+      simp [hs, ht, Finset.mem_union, or_and_right, exists_or]
+
+lemma ofSupport_eq_const_iff {D : ℕ} (s : Finset (Fin (64 + D))) :
+    ofSupport s = .const ↔ s = ∅ := by
+  constructor
+  · intro h
+    ext i
+    simp only [Finset.notMem_empty, iff_false]
+    intro hi
+    by_cases hlt : i.val < 64
+    · have ho := (hasObs_ofSupport s).mpr ⟨i, hi, hlt⟩
+      rw [h] at ho; exact Bool.noConfusion ho
+    · have hg := (hasGuess_ofSupport s).mpr ⟨i, hi, by omega⟩
+      rw [h] at hg; exact Bool.noConfusion hg
+  · rintro rfl
+    exact ofSupport_empty
+
+end WireClass
+
+lemma finset_biUnion_fin2 {α : Type*} [DecidableEq α] (f : Fin 2 → Finset α) :
+    Finset.univ.biUnion f = f 0 ∪ f 1 := by
+  rw [Finset.univ_fin2]
+  simp
+
+def classInterp : Interpretation gf2Sig WireClass
+  | .const _, _ => .const
+  | .xor, x => (x 0).join (x 1)
+  | .and, x => (x 0).join (x 1)
+
+def inputClass {D : ℕ} (i : Fin (64 + D)) : WireClass :=
+  if i.val < 64 then .obs else .guess
+
+lemma WireClass.ofSupport_singleton {D : ℕ} (i : Fin (64 + D)) :
+    WireClass.ofSupport ({i} : Finset (Fin (64 + D))) = inputClass i := by
+  unfold inputClass
+  split_ifs with h
+  · apply WireClass.ext
+    · rw [WireClass.hasObs_ofSupport_eq]; simp [WireClass.hasObs, h]
+    · rw [WireClass.hasGuess_ofSupport_eq]; simp [WireClass.hasGuess, show ¬ 64 ≤ i.val by omega]
+  · apply WireClass.ext
+    · rw [WireClass.hasObs_ofSupport_eq]; simp [WireClass.hasObs, h]
+    · rw [WireClass.hasGuess_ofSupport_eq]; simp [WireClass.hasGuess, show 64 ≤ i.val by omega]
+
+def wireClass {D : ℕ} (c : Gf2Circuit (64 + D) 64) (v : Wire (64 + D) c.size) : WireClass :=
+  c.program.trace classInterp inputClass v
+
+def ofSupportHom (D : ℕ) : Homomorphism (supportInterpretation gf2Sig (64 + D)) classInterp where
+  map := WireClass.ofSupport
+  homomorphic op input := by
+    cases op with
+    | const _ =>
+      have hemp : Finset.univ.biUnion input = ∅ := by
+        ext i
+        simp only [Finset.mem_biUnion, Finset.mem_univ, true_and, Finset.notMem_empty, iff_false]
+        rintro ⟨a, _⟩; exact Fin.elim0 a
+      exact (congrArg WireClass.ofSupport hemp).trans WireClass.ofSupport_empty
+    | xor | and =>
+      change WireClass.ofSupport (Finset.univ.biUnion input) =
+        (WireClass.ofSupport (input 0)).join (WireClass.ofSupport (input 1))
+      rw [finset_biUnion_fin2, WireClass.ofSupport_union]
+
+lemma wireClass_eq_ofSupport {D : ℕ} (c : Gf2Circuit (64 + D) 64) (v : Wire (64 + D) c.size) :
+    wireClass c v = WireClass.ofSupport (c.program.wireSupport v) := by
+  have hmap := congrFun (c.program.map_trace (ofSupportHom D) (fun i => {i})) v
+  have hcomp : (ofSupportHom D).map ∘ (fun i : Fin (64 + D) => ({i} : Finset (Fin (64 + D)))) =
+      inputClass :=
+    funext WireClass.ofSupport_singleton
+  rw [hcomp] at hmap
+  exact hmap.symm
+
+lemma wireClass_eq_const_iff {D : ℕ} (c : Gf2Circuit (64 + D) 64) (v : Wire (64 + D) c.size) :
+    wireClass c v = .const ↔ c.program.wireSupport v = ∅ := by
+  rw [wireClass_eq_ofSupport, WireClass.ofSupport_eq_const_iff]
+
+lemma wireClass_castAdd {D : ℕ} (c : Gf2Circuit (64 + D) 64) (i : Fin 64) :
+    wireClass c (.input (Fin.castAdd D i)) = .obs := by
+  simp [wireClass, inputClass, i.isLt]
+
+lemma wireClass_natAdd {D : ℕ} (c : Gf2Circuit (64 + D) 64) (j : Fin D) :
+    wireClass c (.input (Fin.natAdd 64 j)) = .guess := by
+  simp [wireClass, inputClass]
+
 abbrev wireUsesObs {D : ℕ} (c : Gf2Circuit (64 + D) 64)
     (v : Wire (64 + D) c.size) : Prop :=
   ∃ i ∈ c.program.wireSupport v, i.val < 64
@@ -990,6 +1141,14 @@ abbrev wireUsesObs {D : ℕ} (c : Gf2Circuit (64 + D) 64)
 abbrev wireUsesGuess {D : ℕ} (c : Gf2Circuit (64 + D) 64)
     (v : Wire (64 + D) c.size) : Prop :=
   ∃ i ∈ c.program.wireSupport v, 64 ≤ i.val
+
+lemma wireUsesObs_iff {D : ℕ} (c : Gf2Circuit (64 + D) 64) (v : Wire (64 + D) c.size) :
+    wireUsesObs c v ↔ (wireClass c v).hasObs = true := by
+  rw [wireClass_eq_ofSupport, WireClass.hasObs_ofSupport]
+
+lemma wireUsesGuess_iff {D : ℕ} (c : Gf2Circuit (64 + D) 64) (v : Wire (64 + D) c.size) :
+    wireUsesGuess c v ↔ (wireClass c v).hasGuess = true := by
+  rw [wireClass_eq_ofSupport, WireClass.hasGuess_ofSupport]
 
 def G_const {D : ℕ} (c : Gf2Circuit (64 + D) 64) : Finset (Fin c.size) :=
   Finset.univ.filter (fun r =>
@@ -1528,15 +1687,11 @@ lemma program_wire_gate_lt {n g : ℕ} (p : Program gf2Sig n g)
           exact Fin.castSucc_lt_castSucc_iff.mpr (ih r' a j' hw)
       exact key _ (Program.lines_gate_castSucc q line r')
 
-lemma program_trace_gate {n g : ℕ} (p : Program gf2Sig n g) (x : Fin n → Bool) (r : Fin g) :
-    p.trace gf2Interp x (Wire.gate r) =
-      gf2Interp (p.lines r).op (fun a => p.trace gf2Interp x ((p.lines r).wires a)) := by
-  show p.eval gf2Interp x r = _; rw [← Program.lines_eval]; rfl
-
-lemma program_wireSupport_gate {n g : ℕ} (p : Program gf2Sig n g) (r : Fin g) :
-    p.wireSupport (Wire.gate r) =
-      Finset.univ.biUnion (fun a => p.wireSupport ((p.lines r).wires a)) := by
-  show p.eval _ _ r = _; rw [← Program.lines_eval]; rfl
+lemma program_trace_gate {σ : Signature} {U : Type*} {n g : ℕ} (p : Program σ n g)
+    (I : Interpretation σ U) (x : Fin n → U) (r : Fin g) :
+    p.trace I x (Wire.gate r) =
+      I (p.lines r).op (fun a => p.trace I x ((p.lines r).wires a)) := by
+  show p.eval I x r = _; rw [← Program.lines_eval]; rfl
 
 structure BinGate {n g : ℕ} (p : Program gf2Sig n g) (r : Fin g) where
   isXor : Bool
@@ -1558,21 +1713,22 @@ def BinGate.swap {n g : ℕ} {p : Program gf2Sig n g} {r : Fin g} (G : BinGate p
   supp_eq := by rw [G.supp_eq, Finset.union_comm]
   trace_eq x := by rw [G.trace_eq, boolBin_comm]
 
+lemma BinGate.wireClass_eq {D : ℕ} {c : Gf2Circuit (64 + D) 64} {r : Fin c.size}
+    (G : BinGate c.program r) :
+    wireClass c (.gate r) = (wireClass c G.lhs).join (wireClass c G.rhs) := by
+  rw [wireClass_eq_ofSupport, wireClass_eq_ofSupport, wireClass_eq_ofSupport,
+    G.supp_eq, WireClass.ofSupport_union]
+
 lemma gf2_gate_cases {n g : ℕ} (p : Program gf2Sig n g) (r : Fin g) :
     (p.wireSupport (Wire.gate r) = ∅ ∧
       ∃ b : Bool, ∀ x : Fin n → Bool, p.trace gf2Interp x (Wire.gate r) = b) ∨
     Nonempty (BinGate p r) := by
-  have hs := program_wireSupport_gate p r
-  have hv := fun x => program_trace_gate p x r
+  have hs : p.wireSupport (Wire.gate r) =
+      Finset.univ.biUnion (fun a => p.wireSupport ((p.lines r).wires a)) :=
+    program_trace_gate p (supportInterpretation gf2Sig n) (fun i => {i}) r
+  have hv := fun x => program_trace_gate p gf2Interp x r
   have ho : ∀ a (k : Fin g), (p.lines r).wires a = Wire.gate k → k.val < r.val :=
     fun a k h => program_wire_gate_lt p r a k h
-  have hbi2 : ∀ (ws : Fin 2 → Wire n g) (t : Fin n),
-      t ∈ Finset.univ.biUnion (fun a : Fin 2 => p.wireSupport (ws a)) ↔
-        t ∈ p.wireSupport (ws 0) ∪ p.wireSupport (ws 1) := by
-    intro ws t
-    simp only [Finset.mem_biUnion, Finset.mem_univ, true_and, Finset.mem_union]
-    exact ⟨fun ⟨a, ha⟩ => match a, ha with | ⟨0, _⟩, ha => Or.inl ha | ⟨1, _⟩, ha => Or.inr ha,
-      fun h => h.elim (fun h => ⟨0, h⟩) (fun h => ⟨1, h⟩)⟩
   generalize p.lines r = L at hs hv ho
   obtain ⟨op, ws⟩ := L
   cases op with
@@ -1583,10 +1739,12 @@ lemma gf2_gate_cases {n g : ℕ} (p : Program gf2Sig n g) (r : Fin g) :
     simp only [Finset.mem_biUnion, Finset.mem_univ, true_and, Finset.notMem_empty, iff_false]
     rintro ⟨a, _⟩; exact Fin.elim0 a
   | xor =>
-    exact Or.inr ⟨⟨true, ws 0, ws 1, ho 0, ho 1, by rw [hs]; ext t; exact hbi2 ws t,
+    exact Or.inr ⟨⟨true, ws 0, ws 1, ho 0, ho 1,
+      by rw [hs]; exact finset_biUnion_fin2 (fun a => p.wireSupport (ws a)),
       fun x => (hv x).trans rfl⟩⟩
   | and =>
-    exact Or.inr ⟨⟨false, ws 0, ws 1, ho 0, ho 1, by rw [hs]; ext t; exact hbi2 ws t,
+    exact Or.inr ⟨⟨false, ws 0, ws 1, ho 0, ho 1,
+      by rw [hs]; exact finset_biUnion_fin2 (fun a => p.wireSupport (ws a)),
       fun x => (hv x).trans rfl⟩⟩
 
 lemma binGate_of_nonconst {D : ℕ} (c : Gf2Circuit (64 + D) 64) {r : Fin c.size}
