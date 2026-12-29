@@ -14,8 +14,6 @@ lemma boolBin_false (x y : Bool) : boolBin false x y = (x && y) := sorry
 lemma boolBin_comm (isXor x y : Bool) : boolBin isXor x y = boolBin isXor y x := sorry
 lemma ofNat_getLsbD_false_of_lt_two_pow {w n k e : ℕ} (hn : n < 2 ^ e) (hk : e ≤ k) :
     (BitVec.ofNat w n).getLsbD k = false := sorry
-lemma ofNat_two_pow_add_getLsbD_true {w n e : ℕ} (he : e < w) (hn : n < 2 ^ e) :
-    (BitVec.ofNat w (2 ^ e + n)).getLsbD e = true := sorry
 lemma allOnes_xor_ofNat_getLsbD_true {w n k e : ℕ} (hk : k < w) (hn : n < 2 ^ e) (he : e ≤ k) :
     (BitVec.allOnes w ^^^ BitVec.ofNat w n).getLsbD k = true := sorry
 lemma getLsbD_eq_false_of_not {w : ℕ} {v : BitVec w} {i : Fin w}
@@ -62,6 +60,8 @@ lemma digitBits_allOnes_forcing (rs : List ℕ) (M : ℕ) (J : Finset (Fin (digi
 def seed64 (r : Fin 64) : u64 := sorry
 lemma seed64_getLsbD_hi (r : Fin 64) (k : ℕ) (hk5 : 5 ≤ k) (hk : k < 64) :
     (seed64 r).getLsbD k = decide (32 ≤ r.val) := sorry
+lemma seed64_getLsbD_four :
+    ∀ r : Fin 64, (seed64 r).getLsbD 4 = decide (16 ≤ r.val ∧ r.val < 48) := sorry
 @[ext]
 structure ObsAffine where
   mask : u64
@@ -99,21 +99,20 @@ structure DecObsProps (obs : u64 → u64) : Prop where
   low_lt4 : ∀ (w : u64) (j : ℕ), j < 4 → (obs w).getLsbD j = w.getLsbD j
   low_eq4 : ∀ (w : u64), (obs w).getLsbD 4 = !(w.getLsbD 4)
   lin_indep : ∀ f : ObsAffine, f.totalWeight ≤ 6 → (∀ r : Fin 64, f.eval obs r = false) → f = 0
-  not_zero_B0_16 : ∀ i : Fin 64, ∃ r : Fin 16,
-    (obs (BitVec.ofNat 64 r.val)).getLsbD i.val = true
-  not_one_B1_16 : ∀ i : Fin 64, ∃ r : Fin 16,
-    (obs (BitVec.allOnes 64 ^^^ BitVec.ofNat 64 r.val)).getLsbD i.val = false
-  not_one_B0_hi16 : ∀ i : Fin 64, ∃ r : Fin 16,
-    (obs (BitVec.ofNat 64 (16 + r.val))).getLsbD i.val = false
+  not_zero_B0_16 : ∀ i : Fin 64, ∃ r : Fin 64,
+    r.val < 16 ∧ (obs (seed64 r)).getLsbD i.val = true
+  not_one_B1_16 : ∀ i : Fin 64, ∃ r : Fin 64,
+    (32 ≤ r.val ∧ r.val < 48) ∧ (obs (seed64 r)).getLsbD i.val = false
+  not_one_B0_hi16 : ∀ i : Fin 64, ∃ r : Fin 64,
+    (16 ≤ r.val ∧ r.val < 32) ∧ (obs (seed64 r)).getLsbD i.val = false
   pair_not_imp_hi : ∀ l i : Fin 64, ∃ r : Fin 64,
     ((obs (seed64 r)).getLsbD l.val ^^ decide (32 ≤ r.val)) = true ∧
     (obs (seed64 r)).getLsbD i.val = false
   pair_not_imp_w4 : ∀ l i : Fin 64, ∃ r : Fin 64,
     ((obs (seed64 r)).getLsbD l.val ^^ (seed64 r).getLsbD 4) = true ∧
     (obs (seed64 r)).getLsbD i.val = false
-  pair_and_not_zero_B0 : ∀ i j : Fin 64, ∃ r : Fin 32,
-    (obs (BitVec.ofNat 64 r.val)).getLsbD i.val = true ∧
-    (obs (BitVec.ofNat 64 r.val)).getLsbD j.val = true
+  pair_and_not_zero_B0 : ∀ i j : Fin 64, ∃ r : Fin 64,
+    r.val < 32 ∧ (obs (seed64 r)).getLsbD i.val = true ∧ (obs (seed64 r)).getLsbD j.val = true
 
 def obsTable : Vector u64 64 := sorry
 def dualRows : Vector u64 64 := sorry
@@ -121,7 +120,7 @@ def u62Cert : u64 := sorry
 def u65Cert : u64 := sorry
 def obsVHi : u64 := sorry
 def obsDualPiv (j : Fin 64) : u64 := sorry
-def obsRowCombAux (d : u64) : ℕ → List u64 → u64 → u64
+def obsRowCombAux (tbl : Vector u64 64) (d : u64) : ℕ → u64
   := sorry
 def obsBatchIdx (base : ℕ) (hbase : base + 16 ≤ 64) (r : Fin 16) : Fin 64 := sorry
 lemma obsTable_eq_00_16 :
@@ -137,10 +136,6 @@ lemma obsTable_eq_48_64 :
     ∀ r : Fin 16, decorationObs 1 0 (seed64 (obsBatchIdx 48 (by decide) r)) =
       obsTable[obsBatchIdx 48 (by decide) r] := sorry
 lemma obsTable_eq : ∀ r : Fin 64, decorationObs 1 0 (seed64 r) = obsTable[r] := sorry
-lemma seed64_of_lt32 (r : Fin 64) (hr : r.val < 32) :
-    BitVec.ofNat 64 r.val = seed64 r := sorry
-lemma seed64_of_ge32 (r : Fin 64) (hr : 32 ≤ r.val) :
-    BitVec.allOnes 64 ^^^ BitVec.ofNat 64 (r.val - 32) = seed64 r := sorry
 lemma decorationObs_xor16_low5 (w : u64) (j : ℕ) (hj : j < 5) :
     ((decorationObs 1 0 w).getLsbD j ^^ (16#64 : u64).getLsbD j) = w.getLsbD j := sorry
 lemma mask16_getLsbD : ∀ j : Fin 5, (16#64 : u64).getLsbD j.val = decide (j.val = 4) := sorry
@@ -155,90 +150,83 @@ lemma exists_of_getLsbD_orMaskList (p : ℕ → u64 → Bool) (f : ℕ → u64 �
     (h : (orMaskList p f r xs).getLsbD i = true) :
     ∃ (k : ℕ) (x : u64), xs[k]? = some x ∧ p (r + k) x = true ∧
       (f (r + k) x).getLsbD i = true := sorry
-lemma obsTable_toList_length : obsTable.toList.length = 64 := sorry
-lemma obsTable_toList_getElem? (k : Fin 64) :
-    obsTable.toList[k.val]? = some obsTable[k] := sorry
-lemma exists_of_orMask_eq_allOnes (p : ℕ → u64 → Bool) (f : ℕ → u64 → u64)
-    (h : orMaskList p f 0 obsTable.toList = BitVec.allOnes 64) (i : Fin 64) :
-    ∃ r : Fin 64, p r.val obsTable[r] = true ∧
-      (f r.val obsTable[r]).getLsbD i.val = true := sorry
-def obsCovers (p : ℕ → u64 → Bool) (f : ℕ → u64 → u64) : Bool := sorry
-def obsTableCheck : Bool := sorry
-lemma obsTableCheck_eq_true : obsTableCheck = true := sorry
-lemma obsTableCheck_valid (h : obsTableCheck = true) :
-    orMaskList (fun r _ => decide (r < 16)) (fun _ x => x)
-        0 obsTable.toList = BitVec.allOnes 64 ∧
-      orMaskList (fun r _ => decide (32 ≤ r ∧ r < 48)) (fun _ x => ~~~x)
-        0 obsTable.toList = BitVec.allOnes 64 ∧
-      orMaskList (fun r _ => decide (16 ≤ r ∧ r < 32)) (fun _ x => ~~~x)
-        0 obsTable.toList = BitVec.allOnes 64 ∧
-      (∀ l : Fin 64,
-        orMaskList (fun r x => x.getLsbD l.val ^^ decide (32 ≤ r)) (fun _ x => ~~~x)
-            0 obsTable.toList = BitVec.allOnes 64 ∧
-          orMaskList (fun r x => x.getLsbD l.val ^^ decide (16 ≤ r ∧ r < 48)) (fun _ x => ~~~x)
-            0 obsTable.toList = BitVec.allOnes 64 ∧
-          orMaskList (fun r x => decide (r < 32) && x.getLsbD l.val) (fun _ x => x)
-            0 obsTable.toList = BitVec.allOnes 64) ∧
-      (∀ r : Fin 64, (seed64 r).getLsbD 4 = decide (16 ≤ r.val ∧ r.val < 48)) := sorry
+lemma exists_of_orMask_eq_allOnes (tbl : Vector u64 64) (p : ℕ → u64 → Bool)
+    (f : ℕ → u64 → u64) (h : orMaskList p f 0 tbl.toList = BitVec.allOnes 64) (i : Fin 64) :
+    ∃ r : Fin 64, p r.val tbl[r] = true ∧ (f r.val tbl[r]).getLsbD i.val = true := sorry
+def obsCovers (tbl : Vector u64 64) (p : ℕ → u64 → Bool) (f : ℕ → u64 → u64) : Bool := sorry
+def obsTableCheck (tbl : Vector u64 64) : Bool := sorry
 lemma obsVHi_getLsbD : ∀ k : Fin 64, obsVHi.getLsbD k.val = decide (32 ≤ k.val) := sorry
 lemma obs_gf2Dot_ite_right (m a : u64) (b : Bool) :
     gf2InnerProduct m (if b then a else 0#64) = (b && gf2InnerProduct m a) := sorry
-lemma obsDual_rowComb :
-    ∀ j : Fin 64, obsRowCombAux dualRows[j] 0 obsTable.toList 0#64 =
-      obsDualPiv j ^^^ (if u62Cert.getLsbD j.val then BitVec.twoPow 64 62 else 0#64) := sorry
-lemma obsDual_allOnes :
-    ∀ j : Fin 64, gf2InnerProduct dualRows[j] (BitVec.allOnes 64) = decide (j.val = 63) := sorry
-lemma obsDual_vHi :
-    ∀ j : Fin 64, gf2InnerProduct dualRows[j] obsVHi = u65Cert.getLsbD j.val := sorry
-lemma obsDualPiv_62 : obsDualPiv 62 = BitVec.twoPow 64 63 := sorry
-lemma obsDualPiv_63 : obsDualPiv 63 = 0#64 := sorry
-lemma weight_lo62_of_witness (v : u64) (t : Finset (Fin 64)) (hcard : t.card = 7)
-    (h : ∀ x ∈ t, (x.val < 62 && v.getLsbD x.val) = true) :
-    7 ≤ weight (fun x : Fin 64 => x.val < 62 && v.getLsbD x.val) := sorry
-lemma u65Cert_weight_lo62 :
-    7 ≤ weight (fun t : Fin 64 => t.val < 62 && u65Cert.getLsbD t.val) := sorry
-lemma u62Cert_weight_lo62 :
-    7 ≤ weight (fun t : Fin 64 => t.val < 62 && u62Cert.getLsbD t.val) := sorry
-lemma u62_xor_u65_weight_lo62 :
-    7 ≤ weight (fun t : Fin 64 => t.val < 62 && (u62Cert ^^^ u65Cert).getLsbD t.val) := sorry
 lemma obsLin_swap_step (A B C D E c1 chi h : Bool)
     (ih : (A ^^ (c1 && B) ^^ (chi && C)) = false)
     (hrow : (E ^^ c1 ^^ (chi && h)) = false) :
     ((A ^^ (D && E)) ^^ (c1 && (B ^^ (D && true))) ^^ (chi && (C ^^ (D && h)))) = false := sorry
-lemma obsLin_swap_list (f : ObsAffine) (hrow : ∀ r : Fin 64, f.evalVec obsTable r = false)
-    (d : u64) :
-    ∀ (r : ℕ) (xs : List u64) (acc : u64),
-      r + xs.length = 64 →
-      xs = obsTable.toList.drop r →
-      (gf2InnerProduct f.mask acc ^^ (f.c1 && gf2DotAux r d (BitVec.allOnes 64)) ^^
-        (f.chi && gf2DotAux r d obsVHi)) = false →
-      (gf2InnerProduct f.mask (obsRowCombAux d r xs acc) ^^
-        (f.c1 && gf2DotAux 64 d (BitVec.allOnes 64)) ^^
-        (f.chi && gf2DotAux 64 d obsVHi)) = false := sorry
-lemma obsLin_swap (f : ObsAffine) (hrow : ∀ r : Fin 64, f.evalVec obsTable r = false)
-    (d : u64) :
-    (gf2InnerProduct f.mask (obsRowCombAux d 0 obsTable.toList 0#64) ^^
+lemma obsLin_swap (tbl : Vector u64 64) (f : ObsAffine)
+    (hrow : ∀ r : Fin 64, f.evalVec tbl r = false) (d : u64) :
+    (gf2InnerProduct f.mask (obsRowCombAux tbl d 64) ^^
       (f.c1 && gf2DotAux 64 d (BitVec.allOnes 64)) ^^
       (f.chi && gf2DotAux 64 d obsVHi)) = false := sorry
-lemma obsLin_key (f : ObsAffine) (hrow : ∀ r : Fin 64, f.evalVec obsTable r = false)
-    (j : Fin 64) :
-    ((gf2InnerProduct f.mask (obsDualPiv j) ^^ (u62Cert.getLsbD j.val && f.mask.getLsbD 62)) ^^
-      (f.c1 && decide (j.val = 63)) ^^ (f.chi && u65Cert.getLsbD j.val)) = false := sorry
-lemma obsLin_mask_lo (f : ObsAffine) (hrow : ∀ r : Fin 64, f.evalVec obsTable r = false)
-    (t : Fin 64) (ht : t.val < 62) :
+structure DualCert (tbl rows : Vector u64 64) (u62 u65 : u64) : Prop where
+  rowComb : ∀ j : Fin 64, obsRowCombAux tbl rows[j] 64 =
+    obsDualPiv j ^^^ (if u62.getLsbD j.val then BitVec.twoPow 64 62 else 0#64)
+  dot_allOnes : ∀ j : Fin 64, gf2InnerProduct rows[j] (BitVec.allOnes 64) = decide (j.val = 63)
+  dot_vHi : ∀ j : Fin 64, gf2InnerProduct rows[j] obsVHi = u65.getLsbD j.val
+  weight_u62 : 7 ≤ weight (fun t : Fin 64 => t.val < 62 && u62.getLsbD t.val)
+  weight_u65 : 7 ≤ weight (fun t : Fin 64 => t.val < 62 && u65.getLsbD t.val)
+  weight_xor : 7 ≤ weight (fun t : Fin 64 => t.val < 62 && (u62 ^^^ u65).getLsbD t.val)
+
+def checkDualCert (tbl rows : Vector u64 64) (u62 u65 : u64) : Bool := sorry
+lemma checkDualCert_sound {tbl rows : Vector u64 64} {u62 u65 : u64}
+    (h : checkDualCert tbl rows u62 u65 = true) : DualCert tbl rows u62 u65 := sorry
+namespace DualCert
+
+variable {tbl rows : Vector u64 64} {u62 u65 : u64}
+
+lemma obsLin_key (hc : DualCert tbl rows u62 u65) (f : ObsAffine)
+    (hrow : ∀ r : Fin 64, f.evalVec tbl r = false) (j : Fin 64) :
+    ((gf2InnerProduct f.mask (obsDualPiv j) ^^ (u62.getLsbD j.val && f.mask.getLsbD 62)) ^^
+      (f.c1 && decide (j.val = 63)) ^^ (f.chi && u65.getLsbD j.val)) = false := sorry
+lemma obsLin_mask_lo (hc : DualCert tbl rows u62 u65) (f : ObsAffine)
+    (hrow : ∀ r : Fin 64, f.evalVec tbl r = false) (t : Fin 64) (ht : t.val < 62) :
     f.mask.getLsbD t.val =
-      ((u62Cert.getLsbD t.val && f.mask.getLsbD 62) ^^ (f.chi && u65Cert.getLsbD t.val)) := sorry
-lemma obsLin_mask_63 (f : ObsAffine) (hrow : ∀ r : Fin 64, f.evalVec obsTable r = false) :
+      ((u62.getLsbD t.val && f.mask.getLsbD 62) ^^ (f.chi && u65.getLsbD t.val)) := sorry
+lemma obsLin_mask_63 (hc : DualCert tbl rows u62 u65) (f : ObsAffine)
+    (hrow : ∀ r : Fin 64, f.evalVec tbl r = false) :
     f.mask.getLsbD 63 =
-      ((u62Cert.getLsbD 62 && f.mask.getLsbD 62) ^^ (f.chi && u65Cert.getLsbD 62)) := sorry
-lemma obsLin_c1 (f : ObsAffine) (hrow : ∀ r : Fin 64, f.evalVec obsTable r = false) :
-    f.c1 = ((u62Cert.getLsbD 63 && f.mask.getLsbD 62) ^^ (f.chi && u65Cert.getLsbD 63)) := sorry
+      ((u62.getLsbD 62 && f.mask.getLsbD 62) ^^ (f.chi && u65.getLsbD 62)) := sorry
+lemma obsLin_c1 (hc : DualCert tbl rows u62 u65) (f : ObsAffine)
+    (hrow : ∀ r : Fin 64, f.evalVec tbl r = false) :
+    f.c1 = ((u62.getLsbD 63 && f.mask.getLsbD 62) ^^ (f.chi && u65.getLsbD 63)) := sorry
+end DualCert
+
 lemma obsLin_weight_of_lo62 (mask V : u64)
     (hV : 7 ≤ weight (fun t : Fin 64 => t.val < 62 && V.getLsbD t.val))
     (hm : ∀ t : Fin 64, t.val < 62 → mask.getLsbD t.val = V.getLsbD t.val) :
     7 ≤ weight (fun i : Fin 64 => mask.getLsbD i.val) := sorry
-lemma obsTable_lin_indep (f : ObsAffine) (hcard : f.totalWeight ≤ 6)
-    (h : ∀ r : Fin 64, f.evalVec obsTable r = false) : f = 0 := sorry
+lemma DualCert.lin_indep {tbl rows : Vector u64 64} {u62 u65 : u64}
+    (hc : DualCert tbl rows u62 u65) (f : ObsAffine) (hcard : f.totalWeight ≤ 6)
+    (h : ∀ r : Fin 64, f.evalVec tbl r = false) : f = 0 := sorry
+structure ObsTableProps (tbl : Vector u64 64) : Prop where
+  lin_indep : ∀ f : ObsAffine, f.totalWeight ≤ 6 →
+    (∀ r : Fin 64, f.evalVec tbl r = false) → f = 0
+  not_zero_B0_16 : ∀ i : Fin 64, ∃ r : Fin 64, r.val < 16 ∧ tbl[r].getLsbD i.val = true
+  not_one_B1_16 : ∀ i : Fin 64, ∃ r : Fin 64,
+    (32 ≤ r.val ∧ r.val < 48) ∧ tbl[r].getLsbD i.val = false
+  not_one_B0_hi16 : ∀ i : Fin 64, ∃ r : Fin 64,
+    (16 ≤ r.val ∧ r.val < 32) ∧ tbl[r].getLsbD i.val = false
+  pair_not_imp_hi : ∀ l i : Fin 64, ∃ r : Fin 64,
+    (tbl[r].getLsbD l.val ^^ decide (32 ≤ r.val)) = true ∧ tbl[r].getLsbD i.val = false
+  pair_not_imp_w4 : ∀ l i : Fin 64, ∃ r : Fin 64,
+    (tbl[r].getLsbD l.val ^^ decide (16 ≤ r.val ∧ r.val < 48)) = true ∧
+      tbl[r].getLsbD i.val = false
+  pair_and_not_zero_B0 : ∀ i j : Fin 64, ∃ r : Fin 64,
+    r.val < 32 ∧ tbl[r].getLsbD i.val = true ∧ tbl[r].getLsbD j.val = true
+
+lemma obsTableCheck_sound {tbl rows : Vector u64 64} {u62 u65 : u64}
+    (hcov : obsTableCheck tbl = true) (hdual : DualCert tbl rows u62 u65) :
+    ObsTableProps tbl := sorry
+lemma obsTableCheck_valid : ObsTableProps obsTable := sorry
 lemma decorationSeed_empirical_props : DecObsProps (decorationObs 1 0) := sorry
 namespace ObsAffine
 
@@ -505,40 +493,26 @@ lemma program_trace_gate {n g : ℕ} (p : Program gf2Sig n g) (x : Fin n → Boo
 lemma program_wireSupport_gate {n g : ℕ} (p : Program gf2Sig n g) (r : Fin g) :
     p.wireSupport (Wire.gate r) =
       Finset.univ.biUnion (fun a => p.wireSupport ((p.lines r).wires a)) := sorry
+structure BinGate {n g : ℕ} (p : Program gf2Sig n g) (r : Fin g) where
+  isXor : Bool
+  lhs : Wire n g
+  rhs : Wire n g
+  lhs_lt : ∀ k : Fin g, lhs = .gate k → k < r
+  rhs_lt : ∀ k : Fin g, rhs = .gate k → k < r
+  supp_eq : p.wireSupport (.gate r) = p.wireSupport lhs ∪ p.wireSupport rhs
+  trace_eq : ∀ x, p.trace gf2Interp x (.gate r) =
+    boolBin isXor (p.trace gf2Interp x lhs) (p.trace gf2Interp x rhs)
+
+def BinGate.swap {n g : ℕ} {p : Program gf2Sig n g} {r : Fin g} (G : BinGate p r) :
+    BinGate p r where
+  isXor := sorry
 lemma gf2_gate_cases {n g : ℕ} (p : Program gf2Sig n g) (r : Fin g) :
     (p.wireSupport (Wire.gate r) = ∅ ∧
       ∃ b : Bool, ∀ x : Fin n → Bool, p.trace gf2Interp x (Wire.gate r) = b) ∨
-    ∃ (isXor : Bool) (v v' : Wire n g),
-      (∀ k : Fin g, v = Wire.gate k → k.val < r.val) ∧
-      (∀ k : Fin g, v' = Wire.gate k → k.val < r.val) ∧
-      p.wireSupport (Wire.gate r) = p.wireSupport v ∪ p.wireSupport v' ∧
-      ∀ x : Fin n → Bool, p.trace gf2Interp x (Wire.gate r) =
-        boolBin isXor (p.trace gf2Interp x v) (p.trace gf2Interp x v') := sorry
-lemma gf2_gate_nonempty_cases {D : ℕ} (c : Gf2Circuit (64 + D) 64) (r : Fin c.size)
+    Nonempty (BinGate p r) := sorry
+lemma binGate_of_nonconst {D : ℕ} (c : Gf2Circuit (64 + D) 64) {r : Fin c.size}
     (hne : wireUsesObs c (.gate r) ∨ wireUsesGuess c (.gate r)) :
-    ∃ (isXor : Bool) (v v' : Wire (64 + D) c.size),
-      (∀ k : Fin c.size, v = Wire.gate k → k.val < r.val) ∧
-      (∀ k : Fin c.size, v' = Wire.gate k → k.val < r.val) ∧
-      c.program.wireSupport (Wire.gate r) =
-        c.program.wireSupport v ∪ c.program.wireSupport v' ∧
-      ∀ x : Fin (64 + D) → Bool, c.program.trace gf2Interp x (Wire.gate r) =
-        boolBin isXor (c.program.trace gf2Interp x v) (c.program.trace gf2Interp x v') := sorry
-lemma gf2_gate_bin_symm {n g : ℕ} {p : Program gf2Sig n g} {r : Fin g} {isXor : Bool}
-    {u u' : Wire n g} {R : Wire n g → Wire n g → Prop} {motive : Prop}
-    (hu : ∀ k : Fin g, u = .gate k → k.val < r.val)
-    (hu' : ∀ k : Fin g, u' = .gate k → k.val < r.val)
-    (hsupp : p.wireSupport (.gate r) = p.wireSupport u ∪ p.wireSupport u')
-    (htr : ∀ x, p.trace gf2Interp x (.gate r) =
-      boolBin isXor (p.trace gf2Interp x u) (p.trace gf2Interp x u'))
-    (hR : R u u' ∨ R u' u)
-    (h : ∀ v v' : Wire n g,
-      R v v' →
-      (∀ k : Fin g, v = .gate k → k.val < r.val) →
-      (∀ k : Fin g, v' = .gate k → k.val < r.val) →
-      p.wireSupport (.gate r) = p.wireSupport v ∪ p.wireSupport v' →
-      (∀ x, p.trace gf2Interp x (.gate r) =
-        boolBin isXor (p.trace gf2Interp x v) (p.trace gf2Interp x v')) →
-      motive) : motive := sorry
+    Nonempty (BinGate c.program r) := sorry
 lemma obsFree_guessWire_false_of_guess_zero {rs : List ℕ}
     {c : Gf2Circuit (64 + digitWidth rs) 64}
     (hpos : 0 < rs.prod) (hdisj : G_const c = ∅ ∨ G_guess c = ∅)
@@ -559,13 +533,11 @@ lemma guessFree_gate_cases {D : ℕ} (c : Gf2Circuit (64 + D) 64) (r : Fin c.siz
     (c.program.wireSupport (Wire.gate r) = ∅ ∧
       ∃ b : Bool, ∀ x : Fin (64 + D) → Bool,
         c.program.trace gf2Interp x (Wire.gate r) = b) ∨
-    ∃ (isXor : Bool) (v v' : Wire (64 + D) c.size),
-      (∀ x : Fin (64 + D) → Bool, c.program.trace gf2Interp x (Wire.gate r) =
-        boolBin isXor (c.program.trace gf2Interp x v) (c.program.trace gf2Interp x v')) ∧
-      ((∃ i : Fin 64, v = Wire.input (Fin.castAdd D i)) ∨
-        ∃ j : Fin c.size, v = Wire.gate j ∧ j < r ∧ j ∈ G_const c ∪ G_obs c) ∧
-      ((∃ i : Fin 64, v' = Wire.input (Fin.castAdd D i)) ∨
-        ∃ j : Fin c.size, v' = Wire.gate j ∧ j < r ∧ j ∈ G_const c ∪ G_obs c) := sorry
+    ∃ G : BinGate c.program r,
+      ((∃ i : Fin 64, G.lhs = Wire.input (Fin.castAdd D i)) ∨
+        ∃ j : Fin c.size, G.lhs = Wire.gate j ∧ j < r ∧ j ∈ G_const c ∪ G_obs c) ∧
+      ((∃ i : Fin 64, G.rhs = Wire.input (Fin.castAdd D i)) ∨
+        ∃ j : Fin c.size, G.rhs = Wire.gate j ∧ j < r ∧ j ∈ G_const c ∪ G_obs c) := sorry
 inductive ObsAtom (hasConst : Prop) where
   | affine (f : ObsAffine) (hw : f.maskWeight ≤ 2) (hchi : f.chi = false)
       (hc : f.c1 = true → hasConst)
@@ -602,20 +574,14 @@ abbrev Gate1MixedShape {D s : ℕ} (r₀ : Fin s) (u u' : Wire (64 + D) s) : Pro
 
 lemma gate1_mixed_decomp {D : ℕ} (c : Gf2Circuit (64 + D) 64)
     {r₀ r₁ : Fin c.size} (hr₀ : r₀.val = 0) (hr₁ : r₁.val = 1) (hr₁Mix : r₁ ∈ G_mix c) :
-    ∃ (isXor : Bool) (u u' : Wire (64 + D) c.size),
-      (∀ x : Fin (64 + D) → Bool, c.program.trace gf2Interp x (.gate r₁) =
-        boolBin isXor (c.program.trace gf2Interp x u) (c.program.trace gf2Interp x u')) ∧
-      Gate1MixedShape r₀ u u' := sorry
+    ∃ G : BinGate c.program r₁, Gate1MixedShape r₀ G.lhs G.rhs := sorry
 lemma gate1_extra_wire {obs : u64 → u64} {rs : List ℕ}
     {c : Gf2Circuit (64 + digitWidth rs) 64} (hobs : DecObsProps obs)
     (W : InvWitness obs rs c) {J : Finset (Fin (digitWidth rs))}
     {r₀ r₁ : Fin c.size} {a b : Fin 64} (hb : 4 ≤ b.val) (hab : a ≠ b)
     (hoa : c.outputs a = .gate r₀) (hob : c.outputs b = .gate r₁)
     (hJ : ∀ j ∈ J, ∃ m : Fin 64, m ≠ b ∧ ∀ w : u64, W.digit w j = w.getLsbD m.val)
-    {isXor : Bool} {u u' : Wire (64 + digitWidth rs) c.size}
-    (htr : ∀ x, c.program.trace gf2Interp x (.gate r₁) =
-      boolBin isXor (c.program.trace gf2Interp x u) (c.program.trace gf2Interp x u'))
-    (hshape : Gate1MixedShape r₀ u u') :
+    (G : BinGate c.program r₁) (hshape : Gate1MixedShape r₀ G.lhs G.rhs) :
     ∃ α₁ : Fin (digitWidth rs), α₁ ∉ J ∧
       ((∃ i₁ : Fin 64, ∀ w : u64, W.digit w α₁ = (w.getLsbD b.val ^^ (obs w).getLsbD i₁.val)) ∨
        (∀ w : u64, W.digit w α₁ = (w.getLsbD b.val ^^ w.getLsbD a.val))) := sorry
@@ -627,22 +593,13 @@ lemma gate1_covered_impossible {obs : u64 → u64} {rs : List ℕ}
       ∀ w : u64, W.digit w j = w.getLsbD m.val)
     {isXor₀ : Bool} {i₀ : Fin 64} {j₀ : Fin (digitWidth rs)}
     (hg0 : ∀ w : u64, W.tr w (.gate r₀) = boolBin isXor₀ ((obs w).getLsbD i₀.val) (W.digit w j₀))
-    {isXor : Bool} {u u' : Wire (64 + digitWidth rs) c.size}
-    (htr : ∀ x, c.program.trace gf2Interp x (.gate r₁) =
-      boolBin isXor (c.program.trace gf2Interp x u) (c.program.trace gf2Interp x u'))
-    (hshape : Gate1MixedShape r₀ u u') :
+    (G : BinGate c.program r₁) (hshape : Gate1MixedShape r₀ G.lhs G.rhs) :
     False := sorry
 lemma earliestMixGate_inputs {D : ℕ} (c : Gf2Circuit (64 + D) 64)
     {r₀ : Fin c.size} (hr₀ : r₀ ∈ G_mix c) (hmin : ∀ r ∈ G_mix c, r₀ ≤ r) :
-    ∃ (isXor : Bool) (uObs uGuess : Wire (64 + D) c.size),
-      (wireUsesObs c uObs ∧ ¬ wireUsesGuess c uObs) ∧
-      (¬ wireUsesObs c uGuess ∧ wireUsesGuess c uGuess) ∧
-      (∀ k : Fin c.size, uObs = .gate k → k.val < r₀.val) ∧
-      (∀ k : Fin c.size, uGuess = .gate k → k.val < r₀.val) ∧
-      ∀ x : Fin (64 + D) → Bool,
-        c.program.trace gf2Interp x (.gate r₀) =
-          boolBin isXor (c.program.trace gf2Interp x uObs)
-            (c.program.trace gf2Interp x uGuess) := sorry
+    ∃ G : BinGate c.program r₀,
+      (wireUsesObs c G.lhs ∧ ¬ wireUsesGuess c G.lhs) ∧
+      (¬ wireUsesObs c G.rhs ∧ wireUsesGuess c G.rhs) := sorry
 lemma obsGate_size1_ne_xor_highSeedBits {obs : u64 → u64} {rs : List ℕ}
     {c : Gf2Circuit (64 + digitWidth rs) 64} (hobs : DecObsProps obs)
     (W : InvWitness obs rs c) {r' : Fin c.size} (hr'O : r' ∈ G_obs c)
@@ -696,3 +653,4 @@ lemma oneSlack_impossible {obs : u64 → u64} {rs : List ℕ}
     (hmixCard : (S_mix c).card = 3) : False := sorry
 public theorem example_1_0 :
   ¬ DecorationSeedTheorem 1 0 3 (2 ^ 58) := sorry
+
