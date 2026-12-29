@@ -130,14 +130,9 @@ structure DualCert (tbl rows : Vector u64 64) (u62 u65 : u64) : Prop where
 def checkDualCert (tbl rows : Vector u64 64) (u62 u65 : u64) : Bool := sorry
 lemma checkDualCert_sound {tbl rows : Vector u64 64} {u62 u65 : u64}
     (h : checkDualCert tbl rows u62 u65 = true) : DualCert tbl rows u62 u65 := sorry
-namespace DualCert
-
-variable {tbl rows : Vector u64 64} {u62 u65 : u64}
-
-lemma lin_indep (hc : DualCert tbl rows u62 u65) (f : ObsAffine) (hcard : f.totalWeight ≤ 6)
+lemma DualCert.lin_indep {tbl rows : Vector u64 64} {u62 u65 : u64}
+    (hc : DualCert tbl rows u62 u65) (f : ObsAffine) (hcard : f.totalWeight ≤ 6)
     (h : ∀ r : Fin 64, f.evalRow (fun r => tbl[r]) r = false) : f = 0 := sorry
-end DualCert
-
 lemma obsTableCheck_sound {tbl rows : Vector u64 64} {u62 u65 : u64}
     (hcov : obsTableCheck tbl = true) (hdual : DualCert tbl rows u62 u65) :
     ObsTableProps (fun r => tbl[r]) := sorry
@@ -178,11 +173,6 @@ lemma obs_and_ne_xor_highBits {obs : u64 → u64} (hobs : DecObsProps obs)
     (i j a m : Fin 64) (ham : a ≠ m) (ha : 4 ≤ a.val) (hm : 4 ≤ m.val) :
     ¬ ∀ w : u64, ((obs w).getLsbD i.val && (obs w).getLsbD j.val) =
       (w.getLsbD a.val ^^ w.getLsbD m.val) := sorry
-def ObsSimple (obs : u64 → u64) (hasConst : Prop) (F : u64 → Bool) : Prop := sorry
-lemma ObsSimple.output_eq_four {obs : u64 → u64} {hasConst : Prop} (hobs : DecObsProps obs)
-    {k : Fin 64} (hk : 4 ≤ k.val)
-    (h : ObsSimple obs hasConst (fun w => w.getLsbD k.val)) :
-    k.val = 4 ∧ hasConst := sorry
 lemma obs_bin_zeroOnLow_ne_highBit {obs : u64 → u64} (hobs : DecObsProps obs)
     (S : Finset (Fin 64)) {a i : Fin 64} (ha : 4 ≤ a.val)
     (hS : ∀ k ∈ S, 4 ≤ k.val ∧ k ≠ a) (isXor : Bool) (Y : u64 → Bool)
@@ -193,18 +183,6 @@ lemma obs_bin_seedBit_impossible {obs : u64 → u64} (hobs : DecObsProps obs)
     {a m i : Fin 64} (ham : a ≠ m) (hpos : 4 ≤ a.val ∨ 4 ≤ m.val) (isXor : Bool)
     (hval : ∀ w : u64, w.getLsbD a.val = boolBin isXor ((obs w).getLsbD i.val) (w.getLsbD m.val)) :
     False := sorry
-lemma gate0_extra_wire {obs : u64 → u64} {D : ℕ} (hobs : DecObsProps obs)
-    {J : Finset (Fin D)} {U : u64 → Fin D → Bool} {a : Fin 64} (ha : 4 ≤ a.val)
-    (hJ : ∀ j ∈ J, ∃ m : Fin 64, m ≠ a ∧ ∀ w : u64, U w j = w.getLsbD m.val)
-    (isXor : Bool) (i : Fin 64) (j : Fin D)
-    (hval : ∀ w : u64, w.getLsbD a.val = boolBin isXor ((obs w).getLsbD i.val) (U w j)) :
-    j ∉ J ∧ ∀ w : u64, U w j = (w.getLsbD a.val ^^ (obs w).getLsbD i.val) := sorry
-lemma obs_extra_wire_pair_impossible {obs : u64 → u64} (hobs : DecObsProps obs)
-    {i₀ a b : Fin 64} (ha : 4 ≤ a.val) (hb : 4 ≤ b.val) (hab : a ≠ b)
-    {U : u64 → Bool}
-    (h0 : ∀ w : u64, U w = (w.getLsbD a.val ^^ (obs w).getLsbD i₀.val))
-    (h1 : (∃ i₁ : Fin 64, ∀ w : u64, U w = (w.getLsbD b.val ^^ (obs w).getLsbD i₁.val)) ∨
-          (∀ w : u64, U w = (w.getLsbD b.val ^^ w.getLsbD a.val))) : False := sorry
 lemma digitWidth_of_prod_eq_two_pow (rs : List ℕ) (M : ℕ) (h : rs.prod = 2 ^ M) :
     digitWidth rs = M := sorry
 lemma digitBits_zero (rs : List ℕ) (h : 0 < rs.prod) (j : Fin (digitWidth rs)) :
@@ -380,23 +358,14 @@ lemma high_obs_output_is_gate (I : DecInv) :
       ∃ r ∈ gatesOf I.c .obs, I.c.outputs k = Wire.gate r := sorry
 lemma S_obs_card_le_four_add_high {D : ℕ} (c : Gf2Circuit (64 + D) 64) :
     (outputsOf c .obs).card ≤ 4 + ((outputsOf c .obs).filter (fun k => 4 ≤ k.val)).card := sorry
-lemma guessFree_cone_atom (I : InvCircuit) (r s : Fin I.c.size)
-    (hs : s ∈ (gatesOf I.c .const ∪ gatesOf I.c .obs).filter (fun t => t < r))
-    (hsmall : ((gatesOf I.c .const ∪ gatesOf I.c .obs).filter (fun t => t < r)).card ≤ 1) :
-    (∃ f : ObsAffine, f.maskWeight ≤ 2 ∧ f.chi = false ∧
-        (f.c1 = true → s ∈ gatesOf I.c .const) ∧
-        ∀ t : Fin 64, I.tr (seed64 t) (.gate s) = f.eval I.obs t) ∨
-    (∃ i j : Fin 64, ∀ w : u64,
-        I.tr w (.gate s) = ((I.obs w).getLsbD i.val && (I.obs w).getLsbD j.val)) := sorry
-lemma obsGate_obsSimple_of_le_one (I : InvCircuit) (r : Fin I.c.size)
-    (hr : r ∈ gatesOf I.c .obs)
+private lemma obsGate_high_output_eq_four (I : DecInv) {k : Fin 64} {r : Fin I.c.size}
+    (hk : 4 ≤ k.val) (hout : I.c.outputs k = .gate r) (hr : r ∈ gatesOf I.c .obs)
     (hsmall : ((gatesOf I.c .const ∪ gatesOf I.c .obs).filter (fun s => s < r)).card ≤ 1) :
-    ObsSimple I.obs (∃ s ∈ gatesOf I.c .const, s < r) (fun w => I.tr w (.gate r)) := sorry
-lemma obsCone_card_le_one_of_lt_three {D : ℕ} (c : Gf2Circuit (64 + D) 64) {r : Fin c.size}
-    (hr : r ∈ gatesOf c .obs) (hlt : (gatesOf c .const).card + (gatesOf c .obs).card < 3) :
-    ((gatesOf c .const ∪ gatesOf c .obs).filter (fun s => s < r)).card ≤ 1 := sorry
-lemma obsGates_three_high_card_le_one (I : DecInv) :
-    ((outputsOf I.c .obs).filter (fun k => 4 ≤ k.val)).card ≤ 1 := sorry
+    k.val = 4 ∧ ∃ s ∈ gatesOf I.c .const, s < r := sorry
+lemma obs_high_outputs_bound (I : DecInv) :
+    ((outputsOf I.c .obs).filter (fun k => 4 ≤ k.val)).card ≤ 1 ∧
+    ((gatesOf I.c .const).card + (gatesOf I.c .obs).card < 3 →
+      ∀ k ∈ outputsOf I.c .obs, 4 ≤ k.val → k.val = 4 ∧ 1 ≤ (gatesOf I.c .const).card) := sorry
 structure Covered (I : InvCircuit) : Prop where
   prod_eq : I.rs.prod = 2 ^ (outputsOf I.c .guess).card
   obs_add_mix : (outputsOf I.c .obs).card + (outputsOf I.c .mix).card = 6
@@ -439,15 +408,6 @@ abbrev Gate1MixedShape {D s : ℕ} (r₀ : Fin s) (u u' : Wire (64 + D) s) : Pro
 lemma gate1_mixed_decomp {D : ℕ} (c : Gf2Circuit (64 + D) 64)
     {r₀ r₁ : Fin c.size} (hr₀ : r₀.val = 0) (hr₁ : r₁.val = 1) (hr₁Mix : r₁ ∈ gatesOf c .mix) :
     ∃ G : BinGate c.program r₁, Gate1MixedShape r₀ G.lhs G.rhs := sorry
-lemma gate1_covered_impossible (I : DecInv)
-    {r₀ r₁ : Fin I.c.size} {a : Fin 64} (ha : 4 ≤ a.val)
-    (hoa : I.c.outputs a = .gate r₁)
-    (hU : ∀ j : Fin (digitWidth I.rs), ∃ m : Fin 64, 4 ≤ m.val ∧ m ≠ a ∧
-      ∀ w : u64, I.digit w j = w.getLsbD m.val)
-    {isXor₀ : Bool} {i₀ : Fin 64} {j₀ : Fin (digitWidth I.rs)}
-    (hg0 : ∀ w : u64, I.tr w (.gate r₀) = boolBin isXor₀ ((I.obs w).getLsbD i₀.val) (I.digit w j₀))
-    (G : BinGate I.c.program r₁) (hshape : Gate1MixedShape r₀ G.lhs G.rhs) :
-    False := sorry
 lemma earliestMixGate_inputs {D : ℕ} (c : Gf2Circuit (64 + D) 64)
     {r₀ : Fin c.size} (hmin : IsLeast ↑(gatesOf c .mix) r₀) :
     ∃ G : BinGate c.program r₀,
@@ -456,32 +416,7 @@ lemma obsGate_size1_ne_xor_highSeedBits (I : DecInv)
     {r' : Fin I.c.size} (hr'O : r' ∈ gatesOf I.c .obs)
     (hGo : (gatesOf I.c .obs).card = 1) {a m : Fin 64} (ha : 4 ≤ a.val) (hm : 4 ≤ m.val) (ham : a ≠ m)
     (hval : ∀ w : u64, I.tr w (.gate r') = (w.getLsbD a.val ^^ w.getLsbD m.val)) : False := sorry
-structure CoveredBounds (I : InvCircuit) : Prop where
-  mix_nonempty : (gatesOf I.c .mix).Nonempty
-  obs_card_le : (gatesOf I.c .obs).card ≤ 1
-  guess_card_zero_of_obs_card_one :
-    (gatesOf I.c .obs).card = 1 → (gatesOf I.c .guess).card = 0
-  const_or_guess_empty : gatesOf I.c .const = ∅ ∨ gatesOf I.c .guess = ∅
-  high_of_pair_not_obs : ∀ a m : Fin 64,
-    a ∉ outputsOf I.c .obs → m ∉ outputsOf I.c .obs → a ≠ m → 4 ≤ a.val ∨ 4 ≤ m.val
-  high_of_not_obs : 1 ≤ (gatesOf I.c .obs).card + (gatesOf I.c .guess).card →
-    ∀ k : Fin 64, k ∉ outputsOf I.c .obs → 4 ≤ k.val
-  all_mix_of_unused : (outputsOf I.c .mix).card + 1 ≤ (gatesOf I.c .mix).card →
-    outputsOf I.c .obs = lowBits 4 ∧ (gatesOf I.c .mix).card = 3 ∧ I.c.size = 3
-
-lemma Covered.gateBounds {I : DecInv} (h : Covered I) : CoveredBounds I := sorry
 lemma covered_impossible (I : DecInv) (h : Covered I) : False := sorry
-lemma eq_of_two_notMem_of_card_le {D : ℕ} {J : Finset (Fin D)} {α₀ α₁ : Fin D}
-    (hα₀ : α₀ ∉ J) (hα₁ : α₁ ∉ J) (hD : D ≤ J.card + 1) : α₀ = α₁ := sorry
-lemma gate1_extra_wire (I : DecInv)
-    {J : Finset (Fin (digitWidth I.rs))} {r₀ r₁ : Fin I.c.size} {a b : Fin 64}
-    (hb : 4 ≤ b.val) (hab : a ≠ b)
-    (hoa : I.c.outputs a = .gate r₀) (hob : I.c.outputs b = .gate r₁)
-    (hJ : ∀ j ∈ J, ∃ m : Fin 64, m ≠ b ∧ ∀ w : u64, I.digit w j = w.getLsbD m.val)
-    (G : BinGate I.c.program r₁) (hshape : Gate1MixedShape r₀ G.lhs G.rhs) :
-    ∃ α₁ : Fin (digitWidth I.rs), α₁ ∉ J ∧
-      ((∃ i₁ : Fin 64, ∀ w : u64, I.digit w α₁ = (w.getLsbD b.val ^^ (I.obs w).getLsbD i₁.val)) ∨
-       (∀ w : u64, I.digit w α₁ = (w.getLsbD b.val ^^ w.getLsbD a.val))) := sorry
 lemma oneSlack_impossible (I : DecInv) (h : OneSlack I) : False := sorry
 public theorem example_1_0 :
   ¬ DecorationSeedTheorem 1 0 3 (2 ^ 58) := sorry
