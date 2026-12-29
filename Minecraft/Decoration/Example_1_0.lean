@@ -438,10 +438,7 @@ lemma obsTableCheck_sound {tbl rows : Vector u64 64} {u62 u65 : u64}
     ObsTableProps (fun r => tbl[r]) := by
   have hnot : ∀ {v : u64} {i : Fin 64}, (~~~v).getLsbD i.val = true → v.getLsbD i.val = false := by
     intro v i hf
-    rw [BitVec.getLsbD_not, decide_eq_true i.isLt, Bool.true_and] at hf
-    cases hv : v.getLsbD i.val
-    · rfl
-    · rw [hv] at hf; exact Bool.noConfusion hf
+    rwa [BitVec.getLsbD_not, decide_eq_true i.isLt, Bool.true_and, Bool.not_eq_true'] at hf
   simp only [obsTableCheck, obsCovers, Bool.and_eq_true, beq_iff_eq, List.all_eq_true,
     List.mem_finRange, forall_const] at hcov
   obtain ⟨⟨⟨hB0, hB1⟩, hB0hi⟩, hpair⟩ := hcov
@@ -759,7 +756,7 @@ lemma digitBits_allOnes_forcing (rs : List ℕ) (M : ℕ) (J : Finset (Fin (digi
   cases hbit' : digitBits rs g e
   · rfl
   · exfalso
-    obtain ⟨_, h2⟩ := digitBits_support_bound rs g
+    obtain ⟨h1, h2⟩ := digitBits_support_bound rs g
     have hsub : insert e J ⊆ Finset.univ.filter (fun x => digitBits rs g x = true) := by
       rw [Finset.insert_subset_iff]
       refine ⟨Finset.mem_filter.mpr ⟨Finset.mem_univ _, hbit'⟩, fun j hj =>
@@ -772,7 +769,7 @@ lemma digitBits_allOnes_forcing (rs : List ℕ) (M : ℕ) (J : Finset (Fin (digi
     rcases Nat.lt_or_ge (M + 1) S with h | h
     · have hp : 2 ^ (M + 2) ≤ 2 ^ S := Nat.pow_le_pow_right Nat.zero_lt_two h
       have hp2 : 2 ^ (M + 1) < 2 ^ (M + 2) := Nat.pow_lt_pow_right Nat.one_lt_two (by omega)
-      omega
+      exact absurd (hp2.trans_le (hp.trans h1)) (not_lt.mpr hle)
     · have heq : S = M + 1 := by omega
       have := h2 (by omega)
       rw [heq] at this
@@ -1716,9 +1713,9 @@ lemma covered_impossible (I : DecInv) (h : Covered I) : False := by
       · have := (hobsHigh k hk hk4).1
         exact mem_lowBits.mpr (by omega)
       · exact mem_lowBits.mpr (by omega)
-    have hobsLe5 : (outputsOf I.c .obs).card ≤ 5 := h5card ▸ Finset.card_le_card hobsSub5
     by_cases h4 : (4 : Fin 64) ∈ outputsOf I.c .obs
-    · have hGc1 : 1 ≤ (gatesOf I.c .const).card := (hobsHigh 4 h4 (by decide)).2
+    · have hobsLe5 : (outputsOf I.c .obs).card ≤ 5 := h5card ▸ Finset.card_le_card hobsSub5
+      have hGc1 : 1 ≤ (gatesOf I.c .const).card := (hobsHigh 4 h4 (by decide)).2
       have hGo1 : 1 ≤ (gatesOf I.c .obs).card := by
         obtain ⟨r, hr, _⟩ := high_obs_output_is_gate I 4 (Finset.mem_filter.mpr ⟨h4, by decide⟩)
         exact Finset.card_pos.mpr ⟨r, hr⟩
@@ -1881,16 +1878,8 @@ lemma covered_impossible (I : DecInv) (h : Covered I) : False := by
     cases isXor with
     | false =>
       rcases hshape with ⟨rfl, rfl⟩ | ⟨i, rfl, rfl⟩ | ⟨j, rfl, rfl⟩ | ⟨i, j, rfl, rfl⟩
-      · cases isXor₀
-        · have h := hval (BitVec.twoPow 64 a.val)
-          simp only [hg0, boolBin_false, hm₀, twoPow_getLsbD, decide_true, decide_eq_false hm₀a,
-            Bool.and_false, Bool.and_self] at h
-          exact Bool.noConfusion h
-        · obtain ⟨w, hlow, hi₀⟩ := obs_exists_highConst_ne I.hobs false i₀
-          have h := hval w
-          simp only [hg0, boolBin_false, boolBin_true, hm₀, hlow a ha4, hlow m₀ hm₀4, hi₀,
-            Bool.not_false, Bool.xor_false, Bool.and_self] at h
-          exact Bool.noConfusion h
+      · exact obs_bin_seedBit_impossible I.hobs hm₀a.symm (Or.inl ha4) isXor₀ fun w => by
+          rw [hval w, boolBin_false, Bool.and_self, hg0, hm₀]
       · exact obs_and_ne_highBit I.hobs i a ha4 (fun w => I.tr w (.gate r₀)) (fun w => by
           simpa [boolBin_false, I.tr_obs, Bool.and_comm] using (hval w).symm)
       · obtain ⟨m, _, hma, hmw⟩ := hU j
