@@ -36,7 +36,6 @@ namespace ObsAffine
 def const (b : Bool) : ObsAffine := sorry
 def obsBit (i : Fin 64) : ObsAffine := sorry
 def seedBit (k : Fin 64) : ObsAffine := sorry
-def xor (a b : ObsAffine) : ObsAffine := sorry
 instance : XorOp ObsAffine := sorry
 lemma xor_mask (a b : ObsAffine) : (a ^^^ b).mask = a.mask ^^^ b.mask := sorry
 lemma xor_c1 (a b : ObsAffine) : (a ^^^ b).c1 = (a.c1 ^^ b.c1) := sorry
@@ -174,9 +173,8 @@ lemma obs_and_ne_xor_highBits {obs : u64 → u64} (hobs : DecObsProps obs)
     ¬ ∀ w : u64, ((obs w).getLsbD i.val && (obs w).getLsbD j.val) =
       (w.getLsbD a.val ^^ w.getLsbD m.val) := sorry
 lemma obs_bin_zeroOnLow_ne_highBit {obs : u64 → u64} (hobs : DecObsProps obs)
-    (S : Finset (Fin 64)) {a i : Fin 64} (ha : 4 ≤ a.val)
-    (hS : ∀ k ∈ S, 4 ≤ k.val ∧ k ≠ a) (isXor : Bool) (Y : u64 → Bool)
-    (hY : ∀ w : u64, (∀ k ∈ S, w.getLsbD k.val = false) → Y w = false)
+    {a i : Fin 64} (ha : 4 ≤ a.val) (isXor : Bool) (Y : u64 → Bool)
+    (hY : ∀ w : u64, (∀ p : Fin 64, 4 ≤ p.val → w.getLsbD p.val = false) → Y w = false)
     (hval : ∀ w : u64, w.getLsbD a.val = boolBin isXor ((obs w).getLsbD i.val) (Y w)) :
     False := sorry
 lemma obs_bin_seedBit_impossible {obs : u64 → u64} (hobs : DecObsProps obs)
@@ -222,14 +220,7 @@ lemma ofSupport_eq_const_iff {D : ℕ} (s : Finset (Fin (64 + D))) :
     ofSupport s = .const ↔ s = ∅ := sorry
 end WireClass
 
-lemma finset_biUnion_fin2 {α : Type*} [DecidableEq α] (f : Fin 2 → Finset α) :
-    Finset.univ.biUnion f = f 0 ∪ f 1 := sorry
-def classInterp : Interpretation gf2Sig WireClass
-  := sorry
-def inputClass {D : ℕ} (i : Fin (64 + D)) : WireClass := sorry
 def wireClass {D : ℕ} (c : Gf2Circuit (64 + D) 64) (v : Wire (64 + D) c.size) : WireClass := sorry
-lemma wireClass_eq_ofSupport {D : ℕ} (c : Gf2Circuit (64 + D) 64) (v : Wire (64 + D) c.size) :
-    wireClass c v = WireClass.ofSupport (c.program.wireSupport v) := sorry
 lemma wireClass_castAdd {D : ℕ} (c : Gf2Circuit (64 + D) 64) (i : Fin 64) :
     wireClass c (.input (Fin.castAdd D i)) = .obs := sorry
 lemma wireClass_natAdd {D : ℕ} (c : Gf2Circuit (64 + D) 64) (j : Fin D) :
@@ -346,10 +337,6 @@ lemma wire_cases_guessFree {D : ℕ} {c : Gf2Circuit (64 + D) 64} {u : Wire (64 
     (hu : (wireClass c u).hasGuess = false) :
     (∃ i : Fin 64, u = .input (Fin.castAdd D i)) ∨
     ∃ j : Fin c.size, u = .gate j ∧ j ∈ gatesOf c .const ∪ gatesOf c .obs := sorry
-lemma gf2_gate_cases {D : ℕ} (c : Gf2Circuit (64 + D) 64) (r : Fin c.size) :
-    (wireClass c (.gate r) = .const ∧
-      ∃ b : Bool, ∀ x : Fin (64 + D) → Bool, c.program.trace gf2Interp x (.gate r) = b) ∨
-    Nonempty (BinGate c.program r) := sorry
 lemma binGate_of_nonconst {D : ℕ} (c : Gf2Circuit (64 + D) 64) (r : Fin c.size)
     (hne : wireClass c (.gate r) ≠ .const) :
     Nonempty (BinGate c.program r) := sorry
@@ -392,6 +379,10 @@ lemma S_guess_clear_forces_guess_zero (I : InvCircuit)
       (∀ j : Fin (digitWidth I.rs), I.digit w j = false) ∧
       (∀ v : Wire (64 + digitWidth I.rs) I.c.size,
         wireClass I.c v = .guess → I.tr w v = false) := sorry
+lemma earliestMixGate_inputs {D : ℕ} (c : Gf2Circuit (64 + D) 64)
+    {r₀ : Fin c.size} (hmin : IsLeast ↑(gatesOf c .mix) r₀) :
+    ∃ G : BinGate c.program r₀,
+      wireClass c G.lhs = .obs ∧ wireClass c G.rhs = .guess := sorry
 lemma gate0_mixed_shape {D : ℕ} (c : Gf2Circuit (64 + D) 64)
     {r : Fin c.size} (hr : r.val = 0) (hrMix : r ∈ gatesOf c .mix) :
     ∃ (isXor : Bool) (i : Fin 64) (j : Fin D),
@@ -408,10 +399,6 @@ abbrev Gate1MixedShape {D s : ℕ} (r₀ : Fin s) (u u' : Wire (64 + D) s) : Pro
 lemma gate1_mixed_decomp {D : ℕ} (c : Gf2Circuit (64 + D) 64)
     {r₀ r₁ : Fin c.size} (hr₀ : r₀.val = 0) (hr₁ : r₁.val = 1) (hr₁Mix : r₁ ∈ gatesOf c .mix) :
     ∃ G : BinGate c.program r₁, Gate1MixedShape r₀ G.lhs G.rhs := sorry
-lemma earliestMixGate_inputs {D : ℕ} (c : Gf2Circuit (64 + D) 64)
-    {r₀ : Fin c.size} (hmin : IsLeast ↑(gatesOf c .mix) r₀) :
-    ∃ G : BinGate c.program r₀,
-      wireClass c G.lhs = .obs ∧ wireClass c G.rhs = .guess := sorry
 lemma obsGate_size1_ne_xor_highSeedBits (I : DecInv)
     {r' : Fin I.c.size} (hr'O : r' ∈ gatesOf I.c .obs)
     (hGo : (gatesOf I.c .obs).card = 1) {a m : Fin 64} (ha : 4 ≤ a.val) (hm : 4 ≤ m.val) (ham : a ≠ m)
