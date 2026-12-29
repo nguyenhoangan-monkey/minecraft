@@ -64,7 +64,7 @@ public theorem gf2Dot_unit {n : Nat} (v : BitVec n) (idx : Fin n) :
     · rw [h']; simp
     · simp [h', show idx.val < k + 1 ↔ idx.val < k by omega]
 
-theorem gf2Dot_comm {n : Nat} (a b : BitVec n) :
+public theorem gf2Dot_comm {n : Nat} (a b : BitVec n) :
     gf2InnerProduct a b = gf2InnerProduct b a := by
   suffices h : ∀ k, gf2DotAux k a b = gf2DotAux k b a from h n
   intro k
@@ -83,6 +83,14 @@ public theorem gf2Dot_unit_right {n : Nat} (m : BitVec n) (i : Fin n) :
 @[simp] public theorem gf2Dot_zero_right {n : Nat} (m : BitVec n) :
     gf2InnerProduct m 0#n = false := by
   rw [gf2Dot_comm, gf2Dot_zero]
+
+public theorem gf2Dot_ite_zero {n : Nat} (b : Bool) (r x : BitVec n) :
+    gf2InnerProduct (if b then r else 0) x = (b && gf2InnerProduct r x) := by
+  cases b <;> simp
+
+public theorem gf2Dot_ite_zero_right {n : Nat} (m a : BitVec n) (b : Bool) :
+    gf2InnerProduct m (if b then a else 0#n) = (b && gf2InnerProduct m a) := by
+  cases b <;> simp
 
 @[expose] public def majCarry (x y cin : Bool) : Bool :=
   (x && y) || (cin && Bool.xor x y)
@@ -219,36 +227,59 @@ public theorem getLsbD_packTrace (trace : Fin nRows → Bool)
   | none    => false
   | some k3 => sys.targets.all (fun r => k3.getLsbD r.val)
 
-def traceAgreesOnKnown {n : Nat} (trace : Fin n → Bool) (st : Vector Bool n)
-    (k : BitVec n) : Prop :=
-  ∀ r : Fin n, k.getLsbD r.val = true → st[r] = trace r
+def KnownRows {ι : Type} {n : Nat} (P : Fin n → (ι → Bool) → Prop)
+    (st : ι → Vector Bool n) (k : BitVec n) : Prop :=
+  ∀ r : Fin n, k.getLsbD r.val = true → P r (fun x => (st x)[r])
 
-theorem agrees_setAt {n : Nat} {trace : Fin n → Bool} {st : Vector Bool n}
-    {k : BitVec n} {r : Fin n} {v : Bool}
-    (hagree : traceAgreesOnKnown trace st k) (hval : v = trace r) :
-    traceAgreesOnKnown trace (st.set r.val v r.isLt) (k ||| BitVec.twoPow n r.val) := by
+theorem KnownRows.mono {ι : Type} {n : Nat} {P Q : Fin n → (ι → Bool) → Prop}
+    {st : ι → Vector Bool n} {k : BitVec n}
+    (h : KnownRows P st k) (hPQ : ∀ r f, P r f → Q r f) : KnownRows Q st k :=
+  fun r hr => hPQ r _ (h r hr)
+
+theorem KnownRows.set {ι : Type} {n : Nat} {P : Fin n → (ι → Bool) → Prop}
+    {st : ι → Vector Bool n} {k : BitVec n}
+    (h : KnownRows P st k) (r : Fin n) {v : ι → Bool} (hv : P r v) :
+    KnownRows P (fun x => (st x).set r.val (v x) r.isLt) (k ||| BitVec.twoPow n r.val) := by
   intro j hj
   rw [getLsbD_or_twoPow k r j.val] at hj
-  by_cases h : r = j
-  · subst h; simp [hval]
-  · have hne : r.val ≠ j.val := fun heq => h (Fin.ext heq)
+  by_cases hrj : r = j
+  · subst hrj
+    simpa using hv
+  · have hne : r.val ≠ j.val := fun e => hrj (Fin.ext e)
     simp only [hne, decide_false, Bool.or_false] at hj
-    simpa [hne, Ne.symm hne] using hagree j hj
+    simpa [Vector.getElem_set_ne _ _ hne] using h j hj
 
-theorem loadBitsGo_agrees {n : Nat} (trace : Fin n → Bool) (getBit : Nat → Bool)
-    (rs : List (Fin n)) (i : Nat) (st : Vector Bool n) (k : BitVec n)
-    (hagree : traceAgreesOnKnown trace st k)
-    (hsrc : ∀ j (hj : j < rs.length), getBit (i + j) = trace rs[j]) :
-    traceAgreesOnKnown trace (loadBitsGo getBit rs i st) (k ||| maskOfList n rs) := by
+theorem KnownRows.loadBits {ι : Type} {n : Nat} {P : Fin n → (ι → Bool) → Prop}
+    (getBit : ι → Nat → Bool) (rs : List (Fin n)) (i : Nat)
+    {st : ι → Vector Bool n} {k : BitVec n}
+    (h : KnownRows P st k)
+    (hbits : ∀ j (hj : j < rs.length), P rs[j] (fun x => getBit x (i + j))) :
+    KnownRows P (fun x => loadBitsGo (getBit x) rs i (st x)) (k ||| maskOfList n rs) := by
   induction rs generalizing i st k with
-  | nil => simpa [loadBitsGo, maskOfList] using hagree
+  | nil => simpa [loadBitsGo, maskOfList] using h
   | cons r rs ih =>
-    have hhead : getBit i = trace r := by
-      simpa using hsrc 0 (Nat.zero_lt_succ _)
-    have htail : ∀ j (hj : j < rs.length), getBit (i + 1 + j) = trace rs[j] := fun j hj => by
-      simpa [Nat.add_assoc, Nat.add_comm 1 j] using hsrc (j + 1) (Nat.succ_lt_succ hj)
-    rw [loadBitsGo, maskOfList, ← BitVec.or_assoc]
-    exact ih (i + 1) _ _ (agrees_setAt hagree hhead) htail
+    have hhead : P r (fun x => getBit x i) := by simpa using hbits 0 (Nat.zero_lt_succ _)
+    have htail : ∀ j (hj : j < rs.length), P rs[j] (fun x => getBit x (i + 1 + j)) := fun j hj => by
+      simpa [Nat.add_assoc, Nat.add_comm 1 j] using hbits (j + 1) (Nat.succ_lt_succ hj)
+    rw [maskOfList, ← BitVec.or_assoc]
+    exact ih (i + 1) (h.set r hhead) htail
+
+theorem KnownRows.loadInit {ι : Type} {sys : ArxGf2System nRows nCols} {c : Circuit nRows}
+    {P : Fin nRows → (ι → Bool) → Prop} (obsBit guessBit : ι → Nat → Bool)
+    (hobs : ∀ j (hj : j < sys.obs.length), P sys.obs[j] (fun x => obsBit x j))
+    (hguess : ∀ j (hj : j < c.guesses.length), P c.guesses[j] (fun x => guessBit x j)) :
+    KnownRows P (fun x => loadBitsGo (guessBit x) c.guesses 0
+        (loadBitsGo (obsBit x) sys.obs 0 (Vector.replicate nRows false)))
+      (maskOfList nRows sys.obs ||| maskOfList nRows c.guesses) := by
+  have h₀ : KnownRows P (fun _ => Vector.replicate nRows false) (0#nRows) :=
+    fun _ hr => by simp at hr
+  have h₁ := h₀.loadBits obsBit sys.obs 0 fun j hj => by simpa using hobs j hj
+  rw [BitVec.zero_or] at h₁
+  exact h₁.loadBits guessBit c.guesses 0 fun j hj => by simpa using hguess j hj
+
+abbrev traceAgreesOnKnown {n : Nat} (trace : Fin n → Bool) (st : Vector Bool n)
+    (k : BitVec n) : Prop :=
+  KnownRows (ι := Unit) (fun r f => f () = trace r) (fun _ => st) k
 
 theorem CircuitStep.value_congr (s : CircuitStep nRows)
     {get₁ get₂ : Fin nRows → Bool}
@@ -291,7 +322,7 @@ theorem evalStep_agrees
     (hcheck : checkStep sys k s = some k') :
     traceAgreesOnKnown (sys.evalRow basis) (evalStep st s) k' := by
   obtain ⟨hinputs, hjust, rfl⟩ := checkStep_eq_some_iff.mp hcheck
-  exact agrees_setAt hagree
+  exact hagree.set s.dst
     ((s.value_congr fun r hr => hagree r (hinputs r hr)).trans
       (s.value_trace sys basis hcarries hjust))
 
@@ -332,13 +363,14 @@ theorem Circuit.check_sound
       packTrace trace sys.targets := by
   intro trace
   obtain ⟨k3, h3, htargets⟩ := Circuit.check_eq_true_iff.mp hcheck
-  have ha0 : traceAgreesOnKnown trace (Vector.replicate nRows false) (0#nRows) :=
-    fun _ hr => by simp at hr
-  have ha1 := loadBitsGo_agrees trace (packTrace trace sys.obs).getLsbD
-    sys.obs 0 _ (0#nRows) ha0 fun j hj => by simpa using getLsbD_packTrace trace sys.obs j hj
-  rw [BitVec.zero_or] at ha1
-  have ha2 := loadBitsGo_agrees trace (packTrace trace c.guesses).getLsbD
-    c.guesses 0 _ _ ha1 fun j hj => by simpa using getLsbD_packTrace trace c.guesses j hj
+  have ha2 : traceAgreesOnKnown trace
+      (loadBitsGo (packTrace trace c.guesses).getLsbD c.guesses 0
+        (loadBitsGo (packTrace trace sys.obs).getLsbD sys.obs 0 (Vector.replicate nRows false)))
+      (maskOfList nRows sys.obs ||| maskOfList nRows c.guesses) :=
+    KnownRows.loadInit (fun _ => (packTrace trace sys.obs).getLsbD)
+      (fun _ => (packTrace trace c.guesses).getLsbD)
+      (fun j hj => getLsbD_packTrace trace sys.obs j hj)
+      (fun j hj => getLsbD_packTrace trace c.guesses j hj)
   have ha3 := checkSteps_agrees sys basis hcarries c.steps _ _ k3 ha2 h3
   rw [Circuit.evalBool]
   exact packTrace_agree _ trace sys.targets fun r hr => ha3 r (htargets r hr)
@@ -376,9 +408,7 @@ theorem CircuitStep.synth_value {S : Set ((Fin n → Bool) → Bool)}
   | xor dst srcs =>
     cases srcs with
     | nil =>
-      simpa [CircuitStep.value, CircuitStep.gateCost, gf2Interp] using
-        Synthesis.gate (I := gf2Interp) (s := S) (Gf2Op.const false) (fun i => i.elim0)
-          (fun i => i.elim0)
+      simpa [CircuitStep.value, CircuitStep.gateCost] using synth_const (s := S) false
     | cons a srcs =>
       have hin : ∀ r ∈ a :: srcs, get r ∈ S := h
       simpa [CircuitStep.value, CircuitStep.gateCost] using
@@ -397,39 +427,9 @@ theorem CircuitStep.synth_value {S : Set ((Fin n → Bool) → Bool)}
     have h₄ := synth_xor (synth_and_mem ha hb) (synth_and (Synthesis.of_mem hc) (synth_xor_mem ha hb))
     simpa [CircuitStep.value, CircuitStep.gateCost, hmaj] using h₄
 
-def RowsIn (S : Set ((Fin n → Bool) → Bool)) (st : (Fin n → Bool) → Vector Bool nRows)
+abbrev RowsIn (S : Set ((Fin n → Bool) → Bool)) (st : (Fin n → Bool) → Vector Bool nRows)
     (k : BitVec nRows) : Prop :=
-  ∀ r : Fin nRows, k.getLsbD r.val = true → (fun x => (st x)[r]) ∈ S
-
-theorem RowsIn.mono {S S' : Set ((Fin n → Bool) → Bool)} {st : (Fin n → Bool) → Vector Bool nRows}
-    {k : BitVec nRows} (h : RowsIn S st k) (hS : S ⊆ S') : RowsIn S' st k :=
-  fun r hr => hS (h r hr)
-
-theorem RowsIn.set {S : Set ((Fin n → Bool) → Bool)} {st : (Fin n → Bool) → Vector Bool nRows}
-    {k : BitVec nRows} (h : RowsIn S st k) (r : Fin nRows) {v : (Fin n → Bool) → Bool}
-    (hv : v ∈ S) :
-    RowsIn S (fun x => (st x).set r.val (v x) r.isLt) (k ||| BitVec.twoPow nRows r.val) := by
-  intro j hj
-  rw [getLsbD_or_twoPow k r j.val] at hj
-  by_cases hrj : r = j
-  · subst hrj
-    simpa using hv
-  · have hne : r.val ≠ j.val := fun e => hrj (Fin.ext e)
-    simp only [hne, decide_false, Bool.or_false] at hj
-    simpa [Vector.getElem_set_ne _ _ hne] using h j hj
-
-theorem RowsIn.loadBits {S : Set ((Fin n → Bool) → Bool)} (getBit : (Fin n → Bool) → Nat → Bool)
-    (rs : List (Fin nRows)) (i : Nat) {st : (Fin n → Bool) → Vector Bool nRows} {k : BitVec nRows}
-    (h : RowsIn S st k) (hbits : ∀ j < rs.length, (fun x => getBit x (i + j)) ∈ S) :
-    RowsIn S (fun x => loadBitsGo (getBit x) rs i (st x)) (k ||| maskOfList nRows rs) := by
-  induction rs generalizing i st k with
-  | nil => simpa [loadBitsGo, maskOfList] using h
-  | cons r rs ih =>
-    have hhead : (fun x => getBit x i) ∈ S := by simpa using hbits 0 (Nat.zero_lt_succ _)
-    have htail : ∀ j < rs.length, (fun x => getBit x (i + 1 + j)) ∈ S := fun j hj => by
-      simpa [Nat.add_assoc, Nat.add_comm 1 j] using hbits (j + 1) (Nat.succ_lt_succ hj)
-    rw [maskOfList, ← BitVec.or_assoc]
-    exact ih (i + 1) (h.set r hhead) htail
+  KnownRows (fun _ f => f ∈ S) st k
 
 theorem synth_checkSteps (sys : ArxGf2System nRows nCols) :
     ∀ (steps : List (CircuitStep nRows)) {S : Set ((Fin n → Bool) → Bool)}
@@ -439,7 +439,7 @@ theorem synth_checkSteps (sys : ArxGf2System nRows nCols) :
         RowsIn (S ∪ T) (fun x => steps.foldl evalStep (st x)) k'
   | [], S, st, k, k', h, hcheck => by
     cases hcheck
-    exact ⟨∅, Synthesis.of_subset (Set.empty_subset _), h.mono Set.subset_union_left⟩
+    exact ⟨∅, Synthesis.of_subset (Set.empty_subset _), h.mono fun _ _ => Set.mem_union_left _⟩
   | s :: ss, S, st, k, k', h, hcheck => by
     simp only [checkSteps] at hcheck
     cases hstep : checkStep sys k s with
@@ -451,7 +451,8 @@ theorem synth_checkSteps (sys : ArxGf2System nRows nCols) :
       have hv : Synthesis gf2Interp S {v} s.gateCost :=
         s.synth_value (fun r x => (st x)[r]) fun r hr => h r (hinputs r hr)
       have h₁ : RowsIn (S ∪ {v}) (fun x => evalStep (st x) s) (k ||| BitVec.twoPow nRows s.dst.val) :=
-        (h.mono Set.subset_union_left).set s.dst (Set.mem_union_right _ (Set.mem_singleton _))
+        (h.mono fun _ _ => Set.mem_union_left _).set s.dst
+          (Set.mem_union_right _ (Set.mem_singleton _))
       obtain ⟨T, hT, hfin⟩ := synth_checkSteps sys ss h₁ hcheck
       refine ⟨{v} ∪ T, (hv.comp hT).mono subset_rfl subset_rfl (by simp), ?_⟩
       rw [← Set.union_assoc]
@@ -465,11 +466,11 @@ theorem Circuit.synth_targets (sys : ArxGf2System nRows nCols) (c : Circuit nRow
       (Set.range fun j : Fin sys.targets.length =>
         fun x => (c.evalState sys (obsBit x) (guessBit x))[sys.targets[j]]) c.gateCost := by
   obtain ⟨k₃, h₃, htargets⟩ := Circuit.check_eq_true_iff.mp hcheck
-  have h₀ : RowsIn (inputs n) (fun _ => Vector.replicate nRows false) (0#nRows) :=
-    fun _ hr => by simp at hr
-  have h₁ := h₀.loadBits obsBit sys.obs 0 fun j hj => by simpa using hobs j hj
-  rw [BitVec.zero_or] at h₁
-  have h₂ := h₁.loadBits guessBit c.guesses 0 fun j hj => by simpa using hguess j hj
+  have h₂ : RowsIn (inputs n)
+      (fun x => loadBitsGo (guessBit x) c.guesses 0
+        (loadBitsGo (obsBit x) sys.obs 0 (Vector.replicate nRows false)))
+      (maskOfList nRows sys.obs ||| maskOfList nRows c.guesses) :=
+    KnownRows.loadInit obsBit guessBit hobs hguess
   obtain ⟨T, hT, hfin⟩ := synth_checkSteps sys c.steps h₂ h₃
   refine ((Synthesis.of_subset subset_rfl).union hT).mono subset_rfl ?_
     (by simp [Circuit.gateCost])

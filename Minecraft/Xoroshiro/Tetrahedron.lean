@@ -606,10 +606,6 @@ def tetPairDot (m : BitVec 6) (u v : TetPoint) : Bool :=
   (m.getLsbD 0 && u.u0) ^^ (m.getLsbD 1 && u.u1) ^^ (m.getLsbD 2 && u.u2) ^^
   (m.getLsbD 3 && v.u0) ^^ (m.getLsbD 4 && v.u1) ^^ (m.getLsbD 5 && v.u2)
 
-lemma gf2Dot_ite_zero (b : Bool) (r x : BitVec 384) :
-    gf2InnerProduct (if b then r else 0) x = (b && gf2InnerProduct r x) := by
-  cases b <;> simp
-
 def tetPairCombine (m : BitVec 6) (rel1 rel2 : CarryRel 768) : BitVec 384 :=
   let (r0, r1, r2) := carryShiftedRows rel1
   let (s0, s1, s2) := carryShiftedRows rel2

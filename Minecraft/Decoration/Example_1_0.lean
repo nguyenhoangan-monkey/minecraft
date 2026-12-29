@@ -519,12 +519,6 @@ def obsTableCheck (tbl : Vector u64 64) : Bool :=
 lemma obsVHi_getLsbD : ∀ k : Fin 64, obsVHi.getLsbD k.val = decide (32 ≤ k.val) := by
   decide +kernel
 
-lemma obs_gf2Dot_ite_right (m a : u64) (b : Bool) :
-    gf2InnerProduct m (if b then a else 0#64) = (b && gf2InnerProduct m a) := by
-  cases b
-  · simp [gf2Dot_zero_right]
-  · simp
-
 lemma obsLin_swap_step (A B C D E c1 chi h : Bool)
     (ih : (A ^^ (c1 && B) ^^ (chi && C)) = false)
     (hrow : (E ^^ c1 ^^ (chi && h)) = false) :
@@ -547,7 +541,7 @@ lemma obsLin_swap (tbl : Vector u64 64) (f : ObsAffine)
     have hk' : k < 64 := by omega
     simp only [obsRowCombAux, hk', ↓reduceDIte]
     rw [gf2DotAux, gf2DotAux, BitVec.getLsbD_allOnes,
-      decide_eq_true hk', obsVHi_getLsbD ⟨k, hk'⟩, gf2Dot_xor_right, obs_gf2Dot_ite_right]
+      decide_eq_true hk', obsVHi_getLsbD ⟨k, hk'⟩, gf2Dot_xor_right, gf2Dot_ite_zero_right]
     exact obsLin_swap_step _ _ _ _ _ _ _ _ (ih (by omega)) (hrow ⟨k, hk'⟩)
 
 structure DualCert (tbl rows : Vector u64 64) (u62 u65 : u64) : Prop where
@@ -588,7 +582,7 @@ lemma obsLin_key (hc : DualCert tbl rows u62 u65) (f : ObsAffine)
   have hC2 : gf2DotAux 64 rows[j] (BitVec.allOnes 64) = decide (j.val = 63) :=
     hc.dot_allOnes j
   have hC3 : gf2DotAux 64 rows[j] obsVHi = u65.getLsbD j.val := hc.dot_vHi j
-  rw [hc.rowComb j, hC2, hC3, gf2Dot_xor_right, obs_gf2Dot_ite_right,
+  rw [hc.rowComb j, hC2, hC3, gf2Dot_xor_right, gf2Dot_ite_zero_right,
     gf2Dot_unit_right f.mask ⟨62, by omega⟩] at hs
   simpa using hs
 
