@@ -1,6 +1,7 @@
 module
 
 public import Minecraft.Reference
+public import Mathlib.Algebra.Ring.Parity
 import Mathlib.Algebra.GroupWithZero.Divisibility
 import Mathlib.Tactic.Lemma
 import Mathlib.Tactic.Ring.RingNF
@@ -68,7 +69,7 @@ theorem u64_divisible_by_pow2_of_ctz {x : u64} {k : Nat}
 Multiplying by an odd number a does not change the bottom n + 1 bits of x,
 provided x is divisible by 2 ^ n (has at least n trailing zeros).
 -/
-lemma strip_odd {w : Nat} (x a : BitVec w) {n : Nat}
+public lemma strip_odd {w : Nat} (x a : BitVec w) {n : Nat}
     (hn : n + 1 ≤ w) (hx : 2 ^ n ∣ x.toNat) (ha : Odd a.toNat) :
     (x * a).setWidth (n + 1) = x.setWidth (n + 1) := by
   rcases hx with ⟨q, hq⟩
@@ -95,7 +96,7 @@ identity: if n ≥ w, the only w-bit number divisible by 2^n must be 0.
 
 a helper for `two_adic_low_bits` really
 -/
-lemma eq_zero_of_pow_dvd {w n : Nat} {x : BitVec w}
+public lemma eq_zero_of_pow_dvd {w n : Nat} {x : BitVec w}
     (hx : 2 ^ n ∣ x.toNat) (hwn : w ≤ n := by omega) : x = 0 := by
   have hlt : x.toNat < 2 ^ n := calc
     x.toNat < 2 ^ w := x.isLt
@@ -104,7 +105,7 @@ lemma eq_zero_of_pow_dvd {w n : Nat} {x : BitVec w}
   exact Nat.eq_zero_of_dvd_of_lt hx hlt
 
 /-- a modular identity that mathlib should have -/
-lemma pow_dvd_mod_pow {p a m n : ℕ} (h : p ^ m ∣ a) :
+public lemma pow_dvd_mod_pow {p a m n : ℕ} (h : p ^ m ∣ a) :
     p ^ m ∣ a % p ^ n := by
   rcases le_total m n with hle | hge
   · rwa [Nat.dvd_mod_iff (Nat.pow_dvd_pow p hle)]
