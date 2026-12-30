@@ -4,9 +4,6 @@ public import Minecraft.Computability.CircuitIR
 public import Minecraft.Computability.Reconstructor
 public import Minecraft.Computability.Statements
 public import Minecraft.Computability.Unranker
-public import Minecraft.Decoration.Choose1of2
-public import Minecraft.Decoration.Choose2of4
-public import Minecraft.Decoration.Choose3of8
 public import Minecraft.Decoration.Definition
 public import Minecraft.Decoration.Example_1_0
 public import Minecraft.Decoration.Naive
