@@ -55,7 +55,7 @@ public theorem Reg.idx_lt (r : Reg) : r.idx < 12 := by cases r <;> decide
 @[expose] public def Reg.wire (r : Reg) (i : Fin 64) : Fin 768 :=
   ⟨r.idx * 64 + i.val, by have := r.idx_lt; have := i.isLt; omega⟩
 
-def carry (x y : BitVec 64) : BitVec 64 := (x &&& y) ||| ((x ^^^ y) &&& ~~~(x + y))
+public def carry (x y : BitVec 64) : BitVec 64 := (x &&& y) ||| ((x ^^^ y) &&& ~~~(x + y))
 
 public def reg (lo hi : BitVec 64) (r : Reg) : BitVec 64 :=
   let t := lo ^^^ hi
@@ -75,12 +75,13 @@ public def packBasis (lo hi : BitVec 64) : BitVec 384 :=
   reg lo hi .c3 ++ (reg lo hi .c2 ++ (reg lo hi .c1 ++ (reg lo hi .c0 ++
     (reg lo hi .hi ++ reg lo hi .lo))))
 
-def basisRow (b i : Nat) : BitVec 384 := 1#384 <<< (b * 64 + i)
-def xorRow (f g : Nat → BitVec 384) (i : Nat) : BitVec 384 := f i ^^^ g i
-def rotlRow (f : Nat → BitVec 384) (k i : Nat) : BitVec 384 := f ((i + (64 - k)) % 64)
-def shlRow (f : Nat → BitVec 384) (k i : Nat) : BitVec 384 := if k ≤ i then f (i - k) else 0#384
-def addRow (fx fy fc : Nat → BitVec 384) (i : Nat) : BitVec 384 :=
-  fx i ^^^ fy i ^^^ (if i == 0 then 0#384 else fc (i - 1))
+public def basisRow {n : Nat} (b i : Nat) : BitVec n := 1#n <<< (b * 64 + i)
+public def xorRow {n : Nat} (f g : Nat → BitVec n) (i : Nat) : BitVec n := f i ^^^ g i
+public def rotlRow {n : Nat} (f : Nat → BitVec n) (k i : Nat) : BitVec n := f ((i + (64 - k)) % 64)
+public def shlRow {n : Nat} (f : Nat → BitVec n) (k i : Nat) : BitVec n :=
+  if k ≤ i then f (i - k) else 0#n
+public def addRow {n : Nat} (fx fy fc : Nat → BitVec n) (i : Nat) : BitVec n :=
+  fx i ^^^ fy i ^^^ (if i == 0 then 0#n else fc (i - 1))
 
 public def xoroshiroWordRows (r : Reg) : Nat → BitVec 384 :=
   let lo := basisRow 0
