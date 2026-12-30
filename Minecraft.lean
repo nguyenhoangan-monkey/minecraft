@@ -4,6 +4,7 @@ public import Minecraft.Computability.CircuitIR
 public import Minecraft.Computability.Reconstructor
 public import Minecraft.Computability.Statements
 public import Minecraft.Computability.Unranker
+public import Minecraft.Decoration.CircuitSynth
 public import Minecraft.Decoration.Definition
 public import Minecraft.Decoration.Example_1_0
 public import Minecraft.Decoration.Naive
