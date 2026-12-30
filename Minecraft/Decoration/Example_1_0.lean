@@ -756,7 +756,7 @@ structure XorXorAny (I : InvCircuit) : Prop where
     ∀ w : u64, w.getLsbD k.val =
       ((I.obs w).getLsbD l.val ^^ ((I.obs w).getLsbD i.val ^^ (I.obs w).getLsbD j.val))
 
-structure Tier1LowBitsProps (obs : u64 → u64) : Prop where
+public structure Tier1LowBitsProps (obs : u64 → u64) : Prop where
   low_lt4 : ∀ (w : u64) (j : ℕ), j < 4 → (obs w).getLsbD j = w.getLsbD j
   low_eq4 : ∀ (w : u64), (obs w).getLsbD 4 = !(w.getLsbD 4)
 
@@ -778,7 +778,7 @@ lemma decorationObs_tier1 : Tier1LowBitsProps (decorationObs 1 0) where
   low_lt4 := fun w j hj => by simpa [hj.ne] using decorationObs_low5 w j (by omega)
   low_eq4 := fun w => by simpa using decorationObs_low5 w 4 (by decide)
 
-structure Tier2WitnessProps (obs : u64 → u64) : Prop extends Tier1LowBitsProps obs where
+public structure Tier2WitnessProps (obs : u64 → u64) : Prop extends Tier1LowBitsProps obs where
   highConst_flip : ∀ (b : Bool) (i : Fin 64), ∃ w : u64,
     (∀ p : Fin 64, 4 ≤ p.val → w.getLsbD p.val = b) ∧ (obs w).getLsbD i.val = !b
   bit4Only_zero : ∀ i : Fin 64, ∃ w : u64,
