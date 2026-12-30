@@ -146,9 +146,6 @@ lemma eval_seedBit {obs : u64 → u64} (hobs : DecObsProps obs) (k r : Fin 64) :
 lemma eq_of_eval_eq {obs : u64 → u64} (hobs : DecObsProps obs)
     {f g : ObsAffine} (hw : f.maskWeight + g.maskWeight ≤ 4)
     (h : ∀ r : Fin 64, f.eval obs r = g.eval obs r) : f = g := sorry
-lemma eval_obsBit_ne_seedBit {obs : u64 → u64} (hobs : DecObsProps obs)
-    (i k : Fin 64) (hk : 4 ≤ k.val)
-    (h : ∀ r : Fin 64, (obs (seed64 r)).getLsbD i.val = (seed64 r).getLsbD k.val) : False := sorry
 lemma eval_obsBit_ne_xor_seedBits {obs : u64 → u64} (hobs : DecObsProps obs)
     (i a m : Fin 64) (hpos : 4 ≤ a.val ∨ 4 ≤ m.val)
     (h : ∀ r : Fin 64, (obs (seed64 r)).getLsbD i.val =
@@ -180,7 +177,7 @@ lemma obs_bin_zeroOnLow_ne_highBit {obs : u64 → u64} (hobs : DecObsProps obs)
     (hval : ∀ w : u64, w.getLsbD a.val = boolBin isXor ((obs w).getLsbD i.val) (Y w)) :
     False := sorry
 lemma obs_bin_seedBit_impossible {obs : u64 → u64} (hobs : DecObsProps obs)
-    {a m i : Fin 64} (ham : a ≠ m) (hpos : 4 ≤ a.val ∨ 4 ≤ m.val) (isXor : Bool)
+    {a m i : Fin 64} (ha : 4 ≤ a.val) (hm : 4 ≤ m.val) (isXor : Bool)
     (hval : ∀ w : u64, w.getLsbD a.val = boolBin isXor ((obs w).getLsbD i.val) (w.getLsbD m.val)) :
     False := sorry
 lemma digitWidth_of_prod_eq_two_pow (rs : List ℕ) (M : ℕ) (h : rs.prod = 2 ^ M) :
@@ -365,11 +362,13 @@ structure Covered (I : InvCircuit) : Prop where
   obs_add_mix : (outputsOf I.c .obs).card + (outputsOf I.c .mix).card = 6
   obs_high : ∀ k ∈ outputsOf I.c .obs, 4 ≤ k.val →
     k.val = 4 ∧ 1 ≤ (gatesOf I.c .const).card
+  const_le_one : (gatesOf I.c .const).card ≤ 1
 
 structure OneSlack (I : InvCircuit) : Prop where
   prod_le : I.rs.prod ≤ 2 ^ ((outputsOf I.c .guess).card + 1)
   obs_eq : outputsOf I.c .obs = lowBits 4
   mix_card : (outputsOf I.c .mix).card = 3
+  const_empty : gatesOf I.c .const = ∅
 
 lemma classify_circuit (I : DecInv) : Covered I ∨ OneSlack I := sorry
 lemma trace_guess_eq_false_at_zero (I : InvCircuit) (hpos : 0 < I.rs.prod)
@@ -392,12 +391,12 @@ lemma gate0_mixed_shape {D : ℕ} (c : Gf2Circuit (64 + D) 64)
       ∀ x : Fin (64 + D) → Bool,
         c.program.trace gf2Interp x (Wire.gate r) =
           boolBin isXor (x (Fin.castAdd D i)) (x (Fin.natAdd 64 j)) := sorry
-abbrev Gate1MixedShape {D s : ℕ} (r₀ : Fin s) (u u' : Wire (64 + D) s) : Prop :=
-  (u = .gate r₀ ∧ u' = .gate r₀) ∨
-  (∃ i : Fin 64, u = .gate r₀ ∧ u' = .input (Fin.castAdd D i)) ∨
-  (∃ j : Fin D, u = .gate r₀ ∧ u' = .input (Fin.natAdd 64 j)) ∨
-  (∃ (i : Fin 64) (j : Fin D),
-    u = .input (Fin.castAdd D i) ∧ u' = .input (Fin.natAdd 64 j))
+inductive Gate1MixedShape {D s : ℕ} (r₀ : Fin s) : Wire (64 + D) s → Wire (64 + D) s → Prop
+  | gateGate : Gate1MixedShape r₀ (.gate r₀) (.gate r₀)
+  | gateObs (i : Fin 64) : Gate1MixedShape r₀ (.gate r₀) (.input (Fin.castAdd D i))
+  | gateGuess (j : Fin D) : Gate1MixedShape r₀ (.gate r₀) (.input (Fin.natAdd 64 j))
+  | obsGuess (i : Fin 64) (j : Fin D) :
+      Gate1MixedShape r₀ (.input (Fin.castAdd D i)) (.input (Fin.natAdd 64 j))
 
 lemma gate1_mixed_decomp {D : ℕ} (c : Gf2Circuit (64 + D) 64)
     {r₀ r₁ : Fin c.size} (hr₀ : r₀.val = 0) (hr₁ : r₁.val = 1) (hr₁Mix : r₁ ∈ gatesOf c .mix) :
