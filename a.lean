@@ -27,159 +27,9 @@ lemma seed64_getLsbD_hi (r : Fin 64) (k : ℕ) (hk5 : 5 ≤ k) (hk : k < 64) :
     (seed64 r).getLsbD k = decide (32 ≤ r.val) := sorry
 lemma seed64_getLsbD_four :
     ∀ r : Fin 64, (seed64 r).getLsbD 4 = decide (16 ≤ r.val ∧ r.val < 48) := sorry
-@[ext]
-structure ObsAffine where
-  mask : u64
-  c1 : Bool
-  chi : Bool
-
-namespace ObsAffine
-
-def const (b : Bool) : ObsAffine := sorry
-def obsBit (i : Fin 64) : ObsAffine := sorry
-def seedBit (k : Fin 64) : ObsAffine := sorry
-instance : XorOp ObsAffine := sorry
-lemma xor_mask (a b : ObsAffine) : (a ^^^ b).mask = a.mask ^^^ b.mask := sorry
-lemma xor_c1 (a b : ObsAffine) : (a ^^^ b).c1 = (a.c1 ^^ b.c1) := sorry
-lemma xor_chi (a b : ObsAffine) : (a ^^^ b).chi = (a.chi ^^ b.chi) := sorry
-def evalRow (f : ObsAffine) (row : Fin 64 → u64) (r : Fin 64) : Bool := sorry
-abbrev eval (f : ObsAffine) (obs : u64 → u64) (r : Fin 64) : Bool :=
-  f.evalRow (fun t => obs (seed64 t)) r
-
-def maskWeight (f : ObsAffine) : ℕ := sorry
-def totalWeight (f : ObsAffine) : ℕ := sorry
-instance : Zero ObsAffine := sorry
-lemma eval_const (b : Bool) (obs : u64 → u64) (r : Fin 64) : (const b).eval obs r = b := sorry
-lemma eval_obsBit (i : Fin 64) (obs : u64 → u64) (r : Fin 64) :
-    (obsBit i).eval obs r = (obs (seed64 r)).getLsbD i.val := sorry
-lemma eval_xor (a b : ObsAffine) (obs : u64 → u64) (r : Fin 64) :
-    (a ^^^ b).eval obs r = (a.eval obs r ^^ b.eval obs r) := sorry
-lemma maskWeight_const (b : Bool) : (const b).maskWeight = 0 := sorry
-lemma maskWeight_obsBit (i : Fin 64) : (obsBit i).maskWeight ≤ 1 := sorry
-lemma maskWeight_seedBit (k : Fin 64) : (seedBit k).maskWeight ≤ 1 := sorry
-lemma maskWeight_xor_le (a b : ObsAffine) :
-    (a ^^^ b).maskWeight ≤ a.maskWeight + b.maskWeight := sorry
-end ObsAffine
-
-structure ObsTableProps (row : Fin 64 → u64) : Prop where
-  lin_indep : ∀ f : ObsAffine, f.totalWeight ≤ 6 →
-    (∀ r : Fin 64, f.evalRow row r = false) → f = 0
-  not_zero_B0_16 : ∀ i : Fin 64, ∃ r : Fin 64, r.val < 16 ∧ (row r).getLsbD i.val = true
-  not_one_B1_16 : ∀ i : Fin 64, ∃ r : Fin 64,
-    (32 ≤ r.val ∧ r.val < 48) ∧ (row r).getLsbD i.val = false
-  not_one_B0_hi16 : ∀ i : Fin 64, ∃ r : Fin 64,
-    (16 ≤ r.val ∧ r.val < 32) ∧ (row r).getLsbD i.val = false
-  pair_not_imp_hi : ∀ l i : Fin 64, ∃ r : Fin 64,
-    ((row r).getLsbD l.val ^^ decide (32 ≤ r.val)) = true ∧ (row r).getLsbD i.val = false
-  pair_not_imp_w4 : ∀ l i : Fin 64, ∃ r : Fin 64,
-    ((row r).getLsbD l.val ^^ decide (16 ≤ r.val ∧ r.val < 48)) = true ∧
-      (row r).getLsbD i.val = false
-  pair_and_not_zero_B0 : ∀ i j : Fin 64, ∃ r : Fin 64,
-    r.val < 32 ∧ (row r).getLsbD i.val = true ∧ (row r).getLsbD j.val = true
-
-structure DecObsProps (obs : u64 → u64) : Prop
-    extends ObsTableProps (fun r => obs (seed64 r)) where
-  low_lt4 : ∀ (w : u64) (j : ℕ), j < 4 → (obs w).getLsbD j = w.getLsbD j
-  low_eq4 : ∀ (w : u64), (obs w).getLsbD 4 = !(w.getLsbD 4)
-
-def obsTable : Vector u64 64 := sorry
-def dualRows : Vector u64 64 := sorry
-def u62Cert : u64 := sorry
-def u65Cert : u64 := sorry
-def obsVHi : u64 := sorry
-def obsDualPiv (j : Fin 64) : u64 := sorry
-def obsRowCombAux (tbl : Vector u64 64) (d : u64) : ℕ → u64
-  := sorry
-def obsBatchIdx (base : ℕ) (hbase : base + 16 ≤ 64) (r : Fin 16) : Fin 64 := sorry
-lemma obsTable_eq_00_16 :
-    ∀ r : Fin 16, decorationObs 1 0 (seed64 (obsBatchIdx 0 (by decide) r)) =
-      obsTable[obsBatchIdx 0 (by decide) r] := sorry
-lemma obsTable_eq_16_32 :
-    ∀ r : Fin 16, decorationObs 1 0 (seed64 (obsBatchIdx 16 (by decide) r)) =
-      obsTable[obsBatchIdx 16 (by decide) r] := sorry
-lemma obsTable_eq_32_48 :
-    ∀ r : Fin 16, decorationObs 1 0 (seed64 (obsBatchIdx 32 (by decide) r)) =
-      obsTable[obsBatchIdx 32 (by decide) r] := sorry
-lemma obsTable_eq_48_64 :
-    ∀ r : Fin 16, decorationObs 1 0 (seed64 (obsBatchIdx 48 (by decide) r)) =
-      obsTable[obsBatchIdx 48 (by decide) r] := sorry
-lemma obsTable_eq : ∀ r : Fin 64, decorationObs 1 0 (seed64 r) = obsTable[r] := sorry
-lemma decorationObs_low5 (w : u64) (j : ℕ) (hj : j < 5) :
-    (decorationObs 1 0 w).getLsbD j = (w.getLsbD j ^^ decide (j = 4)) := sorry
-def orMaskAux (tbl : Vector u64 64) (p : Fin 64 → u64 → Bool) (f : u64 → u64) : ℕ → u64
-  := sorry
-lemma exists_of_orMask_eq_allOnes (tbl : Vector u64 64) (p : Fin 64 → u64 → Bool)
-    (f : u64 → u64) (h : orMaskAux tbl p f 64 = BitVec.allOnes 64) (i : Fin 64) :
-    ∃ r : Fin 64, p r tbl[r] = true ∧ (f tbl[r]).getLsbD i.val = true := sorry
-def obsCovers (tbl : Vector u64 64) (p : Fin 64 → u64 → Bool) (f : u64 → u64) : Bool := sorry
-def obsTableCheck (tbl : Vector u64 64) : Bool := sorry
-lemma obsVHi_getLsbD : ∀ k : Fin 64, obsVHi.getLsbD k.val = decide (32 ≤ k.val) := sorry
-lemma obsLin_swap (tbl : Vector u64 64) (f : ObsAffine)
-    (hrow : ∀ r : Fin 64, f.evalRow (fun r => tbl[r]) r = false) (d : u64) :
-    (gf2InnerProduct f.mask (obsRowCombAux tbl d 64) ^^
-      (f.c1 && gf2InnerProduct d (BitVec.allOnes 64)) ^^
-      (f.chi && gf2InnerProduct d obsVHi)) = false := sorry
-structure DualCert (tbl rows : Vector u64 64) (u62 u65 : u64) : Prop where
-  rowComb : ∀ j : Fin 64, obsRowCombAux tbl rows[j] 64 =
-    obsDualPiv j ^^^ (if u62.getLsbD j.val then BitVec.twoPow 64 62 else 0#64)
-  dot_allOnes : ∀ j : Fin 64, gf2InnerProduct rows[j] (BitVec.allOnes 64) = decide (j.val = 63)
-  dot_vHi : ∀ j : Fin 64, gf2InnerProduct rows[j] obsVHi = u65.getLsbD j.val
-  weight_u62 : 7 ≤ weight (fun t : Fin 64 => t.val < 62 && u62.getLsbD t.val)
-  weight_u65 : 7 ≤ weight (fun t : Fin 64 => t.val < 62 && u65.getLsbD t.val)
-  weight_xor : 7 ≤ weight (fun t : Fin 64 => t.val < 62 && (u62 ^^^ u65).getLsbD t.val)
-
-def checkDualCert (tbl rows : Vector u64 64) (u62 u65 : u64) : Bool := sorry
-lemma checkDualCert_sound {tbl rows : Vector u64 64} {u62 u65 : u64}
-    (h : checkDualCert tbl rows u62 u65 = true) : DualCert tbl rows u62 u65 := sorry
-lemma DualCert.lin_indep {tbl rows : Vector u64 64} {u62 u65 : u64}
-    (hc : DualCert tbl rows u62 u65) (f : ObsAffine) (hcard : f.totalWeight ≤ 6)
-    (h : ∀ r : Fin 64, f.evalRow (fun r => tbl[r]) r = false) : f = 0 := sorry
-lemma obsTableCheck_sound {tbl rows : Vector u64 64} {u62 u65 : u64}
-    (hcov : obsTableCheck tbl = true) (hdual : DualCert tbl rows u62 u65) :
-    ObsTableProps (fun r => tbl[r]) := sorry
-lemma decorationSeed_empirical_props : DecObsProps (decorationObs 1 0) where
-  toObsTableProps := sorry
-namespace ObsAffine
-
-lemma eval_seedBit {obs : u64 → u64} (hobs : DecObsProps obs) (k r : Fin 64) :
-    (seedBit k).eval obs r = (seed64 r).getLsbD k.val := sorry
-lemma eq_of_eval_eq {obs : u64 → u64} (hobs : DecObsProps obs)
-    {f g : ObsAffine} (hw : f.maskWeight + g.maskWeight ≤ 4)
-    (h : ∀ r : Fin 64, f.eval obs r = g.eval obs r) : f = g := sorry
-lemma eval_obsBit_ne_xor_seedBits {obs : u64 → u64} (hobs : DecObsProps obs)
-    (i a m : Fin 64) (hpos : 4 ≤ a.val ∨ 4 ≤ m.val)
-    (h : ∀ r : Fin 64, (obs (seed64 r)).getLsbD i.val =
-      ((seed64 r).getLsbD a.val ^^ (seed64 r).getLsbD m.val)) : False := sorry
-lemma eval_ne_xor_highSeedBits {obs : u64 → u64} (hobs : DecObsProps obs)
-    {f : ObsAffine} (hw : f.maskWeight ≤ 2) (hchi : f.chi = false) (hmask : f.mask ≠ 0#64)
-    {a b : Fin 64} (ha : 4 ≤ a.val) (hb : 4 ≤ b.val) (hab : a ≠ b)
-    (h : ∀ r : Fin 64, f.eval obs r = ((seed64 r).getLsbD a.val ^^ (seed64 r).getLsbD b.val)) :
-    False := sorry
-lemma eval_xor_obsBits_ne_xor_highSeedBits {obs : u64 → u64} (hobs : DecObsProps obs)
-    (i₀ i₁ a b : Fin 64) (ha : 4 ≤ a.val) (hb : 4 ≤ b.val) (hab : a ≠ b)
-    (h : ∀ w : u64, ((obs w).getLsbD i₀.val ^^ (obs w).getLsbD i₁.val) =
-      (w.getLsbD a.val ^^ w.getLsbD b.val)) : False := sorry
-end ObsAffine
-
-lemma obs_exists_highConst_ne {obs : u64 → u64} (hobs : DecObsProps obs) (b : Bool) (i : Fin 64) :
-    ∃ w : u64, (∀ p : Fin 64, 4 ≤ p.val → w.getLsbD p.val = b) ∧
-      (obs w).getLsbD i.val = !b := sorry
-lemma obs_and_ne_highBit {obs : u64 → u64} (hobs : DecObsProps obs)
-    (i x : Fin 64) (hx : 4 ≤ x.val) (Y : u64 → Bool) :
-    ¬ ∀ w : u64, ((obs w).getLsbD i.val && Y w) = w.getLsbD x.val := sorry
-lemma obs_and_ne_xor_highBits {obs : u64 → u64} (hobs : DecObsProps obs)
-    (i j a m : Fin 64) (ham : a ≠ m) (ha : 4 ≤ a.val) (hm : 4 ≤ m.val) :
-    ¬ ∀ w : u64, ((obs w).getLsbD i.val && (obs w).getLsbD j.val) =
-      (w.getLsbD a.val ^^ w.getLsbD m.val) := sorry
-lemma obs_bin_zeroOnLow_ne_highBit {obs : u64 → u64} (hobs : DecObsProps obs)
-    {a i : Fin 64} (ha : 4 ≤ a.val) (isXor : Bool) (Y : u64 → Bool)
-    (hY : ∀ w : u64, (∀ p : Fin 64, 4 ≤ p.val → w.getLsbD p.val = false) → Y w = false)
-    (hval : ∀ w : u64, w.getLsbD a.val = boolBin isXor ((obs w).getLsbD i.val) (Y w)) :
-    False := sorry
-lemma obs_bin_seedBit_impossible {obs : u64 → u64} (hobs : DecObsProps obs)
-    {a m i : Fin 64} (ha : 4 ≤ a.val) (hm : 4 ≤ m.val) (isXor : Bool)
-    (hval : ∀ w : u64, w.getLsbD a.val = boolBin isXor ((obs w).getLsbD i.val) (w.getLsbD m.val)) :
-    False := sorry
+lemma seed64_getLsbD_highConst {r p : Fin 64} {b : Bool} (hp : 4 ≤ p.val)
+    (h4 : decide (16 ≤ r.val ∧ r.val < 48) = b) (hhi : decide (32 ≤ r.val) = b) :
+    (seed64 r).getLsbD p.val = b := sorry
 lemma digitWidth_of_prod_eq_two_pow (rs : List ℕ) (M : ℕ) (h : rs.prod = 2 ^ M) :
     digitWidth rs = M := sorry
 lemma digitBits_zero (rs : List ℕ) (h : 0 < rs.prod) (j : Fin (digitWidth rs)) :
@@ -266,12 +116,6 @@ lemma digit_of_output (I : InvCircuit) {k : Fin 64} {j : Fin (digitWidth I.rs)}
     I.digit w j = w.getLsbD k.val := sorry
 end InvCircuit
 
-structure DecInv extends InvCircuit where
-  hobs : DecObsProps obs
-  hsize : c.size ≤ 3
-  hle : rs.prod ≤ 2 ^ 58
-
-instance : Coe DecInv InvCircuit := sorry
 lemma wire_cases {D s : ℕ} (v : Wire (64 + D) s) :
     (∃ i : Fin 64, v = .input (Fin.castAdd D i)) ∨
     (∃ j : Fin D, v = .input (Fin.natAdd 64 j)) ∨
@@ -309,6 +153,11 @@ lemma InvCircuit.guess_eval_surjective (I : InvCircuit) :
     Function.Surjective fun (g : Fin I.rs.prod) (k : outputsOf I.c .guess) =>
       I.c.program.trace gf2Interp (inputWires I.rs 0#64 g) (I.c.outputs k.val) := sorry
 lemma InvCircuit.outputs_injective (I : InvCircuit) : Function.Injective I.c.outputs := sorry
+lemma InvCircuit.outputsOf_const_empty (I : InvCircuit) : outputsOf I.c .const = ∅ := sorry
+lemma InvCircuit.two_pow_outputsOf_guess_le (I : InvCircuit) :
+    2 ^ (outputsOf I.c .guess).card ≤ I.rs.prod := sorry
+lemma InvCircuit.outputsOf_guess_card_le (I : InvCircuit) (hle : I.rs.prod ≤ 2 ^ 58) :
+    (outputsOf I.c .guess).card ≤ 58 := sorry
 lemma program_wire_gate_lt {n g : ℕ} (p : Program gf2Sig n g)
     (r : Fin g) a (j : Fin g) (h : (p.lines r).wires a = Wire.gate j) : j < r := sorry
 structure BinGate {n g : ℕ} (p : Program gf2Sig n g) (r : Fin g) where
@@ -334,43 +183,8 @@ lemma wire_cases_guessFree {D : ℕ} {c : Gf2Circuit (64 + D) 64} {u : Wire (64 
 lemma binGate_of_nonconst {D : ℕ} (c : Gf2Circuit (64 + D) 64) (r : Fin c.size)
     (hne : wireClass c (.gate r) ≠ .const) :
     Nonempty (BinGate c.program r) := sorry
-lemma high_obs_output_is_gate (I : DecInv) :
-    ∀ k ∈ (outputsOf I.c .obs).filter (fun k => 4 ≤ k.val),
-      ∃ r ∈ gatesOf I.c .obs, I.c.outputs k = Wire.gate r := sorry
 lemma S_obs_card_le_four_add_high {D : ℕ} (c : Gf2Circuit (64 + D) 64) :
     (outputsOf c .obs).card ≤ 4 + ((outputsOf c .obs).filter (fun k => 4 ≤ k.val)).card := sorry
-lemma ObsAffine.highSeedBit_eq_four {obs : u64 → u64} (hobs : DecObsProps obs)
-    {f : ObsAffine} {k : Fin 64} (hk : 4 ≤ k.val) (hw : f.maskWeight ≤ 3) (hchi : f.chi = false)
-    (h : ∀ t : Fin 64, (seed64 t).getLsbD k.val = f.eval obs t) : k.val = 4 ∧ f.c1 = true := sorry
-lemma obs_xor_and_ne_highBit {obs : u64 → u64} (hobs : DecObsProps obs)
-    (l i x : Fin 64) (hx : 4 ≤ x.val) (Y : u64 → Bool) :
-    ¬ ∀ w : u64, ((obs w).getLsbD l.val ^^ ((obs w).getLsbD i.val && Y w)) = w.getLsbD x.val := sorry
-lemma obsGate_high_output_eq_four (I : DecInv) {k : Fin 64} {r : Fin I.c.size}
-    (hk : 4 ≤ k.val) (hout : I.c.outputs k = .gate r) (hr : r ∈ gatesOf I.c .obs)
-    (hsmall : ((gatesOf I.c .const ∪ gatesOf I.c .obs).filter (fun s => s < r)).card ≤ 1) :
-    k.val = 4 ∧ ∃ s ∈ gatesOf I.c .const, s < r := sorry
-lemma obs_high_output_pair_impossible (I : DecInv) {ka kb : Fin 64} {ra rb : Fin I.c.size}
-    (hka : 4 ≤ ka.val) (hkb : 4 ≤ kb.val) (hkab : ka ≠ kb)
-    (houta : I.c.outputs ka = .gate ra) (houtb : I.c.outputs kb = .gate rb)
-    (hra : ra ∈ gatesOf I.c .obs) (hrb : rb ∈ gatesOf I.c .obs) (hlt : ra < rb) : False := sorry
-lemma obs_high_outputs_bound (I : DecInv) :
-    ((outputsOf I.c .obs).filter (fun k => 4 ≤ k.val)).card ≤ 1 ∧
-    ((gatesOf I.c .const).card + (gatesOf I.c .obs).card < 3 →
-      ∀ k ∈ outputsOf I.c .obs, 4 ≤ k.val → k.val = 4 ∧ 1 ≤ (gatesOf I.c .const).card) := sorry
-structure Covered (I : InvCircuit) : Prop where
-  prod_eq : I.rs.prod = 2 ^ (outputsOf I.c .guess).card
-  obs_add_mix : (outputsOf I.c .obs).card + (outputsOf I.c .mix).card = 6
-  obs_high : ∀ k ∈ outputsOf I.c .obs, 4 ≤ k.val →
-    k.val = 4 ∧ 1 ≤ (gatesOf I.c .const).card
-  const_le_one : (gatesOf I.c .const).card ≤ 1
-
-structure OneSlack (I : InvCircuit) : Prop where
-  prod_le : I.rs.prod ≤ 2 ^ ((outputsOf I.c .guess).card + 1)
-  obs_eq : outputsOf I.c .obs = lowBits 4
-  mix_card : (outputsOf I.c .mix).card = 3
-  const_empty : gatesOf I.c .const = ∅
-
-lemma classify_circuit (I : DecInv) : Covered I ∨ OneSlack I := sorry
 lemma trace_guess_eq_false_at_zero (I : InvCircuit) (hpos : 0 < I.rs.prod)
     (hdisj : gatesOf I.c .const = ∅ ∨ gatesOf I.c .guess = ∅) (o : u64)
     (v : Wire (64 + digitWidth I.rs) I.c.size) (hv : wireClass I.c v = .guess) :
@@ -401,12 +215,218 @@ inductive Gate1MixedShape {D s : ℕ} (r₀ : Fin s) : Wire (64 + D) s → Wire 
 lemma gate1_mixed_decomp {D : ℕ} (c : Gf2Circuit (64 + D) 64)
     {r₀ r₁ : Fin c.size} (hr₀ : r₀.val = 0) (hr₁ : r₁.val = 1) (hr₁Mix : r₁ ∈ gatesOf c .mix) :
     ∃ G : BinGate c.program r₁, Gate1MixedShape r₀ G.lhs G.rhs := sorry
-lemma obsGate_size1_ne_xor_highSeedBits (I : DecInv)
+structure Covered (I : InvCircuit) : Prop where
+  prod_eq : I.rs.prod = 2 ^ (outputsOf I.c .guess).card
+  obs_add_mix : (outputsOf I.c .obs).card + (outputsOf I.c .mix).card = 6
+  obs_high : ∀ k ∈ outputsOf I.c .obs, 4 ≤ k.val →
+    k.val = 4 ∧ 1 ≤ (gatesOf I.c .const).card
+  const_le_one : (gatesOf I.c .const).card ≤ 1
+
+structure OneSlack (I : InvCircuit) : Prop where
+  prod_le : I.rs.prod ≤ 2 ^ ((outputsOf I.c .guess).card + 1)
+  obs_eq : outputsOf I.c .obs = lowBits 4
+  mix_card : (outputsOf I.c .mix).card = 3
+  const_empty : gatesOf I.c .const = ∅
+
+structure ObsTripleXorPair (I : InvCircuit) : Prop where
+  obs_triple_xor : ∃ (k l i j : Fin 64), 4 ≤ k.val ∧
+    ∀ w : u64, w.getLsbD k.val =
+      ((I.obs w).getLsbD l.val ^^ ((I.obs w).getLsbD i.val ^^ (I.obs w).getLsbD j.val))
+
+structure Tier1LowBitsProps (obs : u64 → u64) : Prop where
+  low_lt4 : ∀ (w : u64) (j : ℕ), j < 4 → (obs w).getLsbD j = w.getLsbD j
+  low_eq4 : ∀ (w : u64), (obs w).getLsbD 4 = !(w.getLsbD 4)
+
+lemma decorationObs_low5 (w : u64) (j : ℕ) (hj : j < 5) :
+    (decorationObs 1 0 w).getLsbD j = (w.getLsbD j ^^ decide (j = 4)) := sorry
+lemma decorationObs_tier1 : Tier1LowBitsProps (decorationObs 1 0) where
+  low_lt4 := sorry
+structure Tier2WitnessProps (obs : u64 → u64) : Prop extends Tier1LowBitsProps obs where
+  highConst_flip : ∀ (b : Bool) (i : Fin 64), ∃ w : u64,
+    (∀ p : Fin 64, 4 ≤ p.val → w.getLsbD p.val = b) ∧ (obs w).getLsbD i.val = !b
+  bit4Only_zero : ∀ i : Fin 64, ∃ w : u64,
+    (∀ p : Fin 64, 4 ≤ p.val → w.getLsbD p.val = decide (p.val = 4)) ∧ (obs w).getLsbD i.val = false
+  hiZero_and : ∀ i j : Fin 64, ∃ w : u64,
+    (∀ p : Fin 64, 5 ≤ p.val → w.getLsbD p.val = false) ∧
+      (obs w).getLsbD i.val = true ∧ (obs w).getLsbD j.val = true
+  highZero_xor : ∀ i j : Fin 64, i ≠ j → ∃ w : u64,
+    (∀ p : Fin 64, 4 ≤ p.val → w.getLsbD p.val = false) ∧
+      (obs w).getLsbD i.val ≠ (obs w).getLsbD j.val
+  highBit_ne_and_zero : ∀ l i x : Fin 64, 4 ≤ x.val → ∃ w : u64,
+    (obs w).getLsbD l.val ≠ w.getLsbD x.val ∧ (obs w).getLsbD i.val = false
+
+structure Tier2Inv extends InvCircuit where
+  hobs : Tier2WitnessProps obs
+  hsize : c.size ≤ 3
+  hle : rs.prod ≤ 2 ^ 58
+
+instance : Coe Tier2Inv InvCircuit := sorry
+def obsTable : Vector u64 64 := sorry
+def obsBatchIdx (base : ℕ) (hbase : base + 16 ≤ 64) (r : Fin 16) : Fin 64 := sorry
+lemma obsTable_eq_00_16 :
+    ∀ r : Fin 16, decorationObs 1 0 (seed64 (obsBatchIdx 0 (by decide) r)) =
+      obsTable[obsBatchIdx 0 (by decide) r] := sorry
+lemma obsTable_eq_16_32 :
+    ∀ r : Fin 16, decorationObs 1 0 (seed64 (obsBatchIdx 16 (by decide) r)) =
+      obsTable[obsBatchIdx 16 (by decide) r] := sorry
+lemma obsTable_eq_32_48 :
+    ∀ r : Fin 16, decorationObs 1 0 (seed64 (obsBatchIdx 32 (by decide) r)) =
+      obsTable[obsBatchIdx 32 (by decide) r] := sorry
+lemma obsTable_eq_48_64 :
+    ∀ r : Fin 16, decorationObs 1 0 (seed64 (obsBatchIdx 48 (by decide) r)) =
+      obsTable[obsBatchIdx 48 (by decide) r] := sorry
+lemma obsTable_eq : ∀ r : Fin 64, decorationObs 1 0 (seed64 r) = obsTable[r] := sorry
+def orMaskAux (tbl : Vector u64 64) (p : Fin 64 → u64 → Bool) (f : u64 → u64) : ℕ → u64
+  := sorry
+lemma exists_of_orMask_getLsbD (tbl : Vector u64 64) (p : Fin 64 → u64 → Bool)
+    (f : u64 → u64) (i : Fin 64) {k : ℕ} (hk : (orMaskAux tbl p f k).getLsbD i.val = true) :
+    ∃ r : Fin 64, p r tbl[r] = true ∧ (f tbl[r]).getLsbD i.val = true := sorry
+lemma exists_of_orMask_eq_allOnes (tbl : Vector u64 64) (p : Fin 64 → u64 → Bool)
+    (f : u64 → u64) (h : orMaskAux tbl p f 64 = BitVec.allOnes 64) (i : Fin 64) :
+    ∃ r : Fin 64, p r tbl[r] = true ∧ (f tbl[r]).getLsbD i.val = true := sorry
+def obsCovers (tbl : Vector u64 64) (p : Fin 64 → u64 → Bool) (f : u64 → u64) : Bool := sorry
+def obsTableCheck (tbl : Vector u64 64) : Bool := sorry
+lemma obsTableCheck_sound {obs : u64 → u64} {tbl : Vector u64 64}
+    (h1 : Tier1LowBitsProps obs) (heq : ∀ r : Fin 64, obs (seed64 r) = tbl[r])
+    (hcov : obsTableCheck tbl = true) : Tier2WitnessProps obs := sorry
+lemma decorationSeed_tier2 : Tier2WitnessProps (decorationObs 1 0) := sorry
+lemma obs_and_ne_highBit {obs : u64 → u64} (hobs : Tier2WitnessProps obs)
+    (i x : Fin 64) (hx : 4 ≤ x.val) (Y : u64 → Bool) :
+    ¬ ∀ w : u64, ((obs w).getLsbD i.val && Y w) = w.getLsbD x.val := sorry
+lemma obs_not_ne_hiBit {obs : u64 → u64} (hobs : Tier2WitnessProps obs)
+    (i k : Fin 64) (hk5 : 5 ≤ k.val) :
+    ¬ ∀ w : u64, (!(obs w).getLsbD i.val) = w.getLsbD k.val := sorry
+lemma obs_and_ne_xor_highBits {obs : u64 → u64} (hobs : Tier2WitnessProps obs)
+    (i j a m : Fin 64) (ham : a ≠ m) (ha : 4 ≤ a.val) (hm : 4 ≤ m.val) :
+    ¬ ∀ w : u64, ((obs w).getLsbD i.val && (obs w).getLsbD j.val) =
+      (w.getLsbD a.val ^^ w.getLsbD m.val) := sorry
+lemma obs_bin_zeroOnLow_ne_highBit {obs : u64 → u64} (hobs : Tier2WitnessProps obs)
+    {a i : Fin 64} (ha : 4 ≤ a.val) (isXor : Bool) (Y : u64 → Bool)
+    (hY : ∀ w : u64, (∀ p : Fin 64, 4 ≤ p.val → w.getLsbD p.val = false) → Y w = false)
+    (hval : ∀ w : u64, w.getLsbD a.val = boolBin isXor ((obs w).getLsbD i.val) (Y w)) :
+    False := sorry
+lemma obs_bin_seedBit_impossible {obs : u64 → u64} (hobs : Tier2WitnessProps obs)
+    {a m i : Fin 64} (ha : 4 ≤ a.val) (hm : 4 ≤ m.val) (isXor : Bool)
+    (hval : ∀ w : u64, w.getLsbD a.val = boolBin isXor ((obs w).getLsbD i.val) (w.getLsbD m.val)) :
+    False := sorry
+lemma obs_ne_xor_seedBits {obs : u64 → u64} (hobs : Tier2WitnessProps obs)
+    (i a m : Fin 64) (hpos : 4 ≤ a.val ∨ 4 ≤ m.val)
+    (h : ∀ w : u64, (obs w).getLsbD i.val = (w.getLsbD a.val ^^ w.getLsbD m.val)) : False := sorry
+lemma obs_xor_obs_ne_highBit {obs : u64 → u64} (hobs : Tier2WitnessProps obs)
+    (i j k : Fin 64) (hk : 4 ≤ k.val) :
+    ¬ ∀ w : u64, ((obs w).getLsbD i.val ^^ (obs w).getLsbD j.val) = w.getLsbD k.val := sorry
+lemma obs_xor_obs_ne_xor_highSeedBits {obs : u64 → u64} (hobs : Tier2WitnessProps obs)
+    (i₀ i₁ a b : Fin 64) (ha : 4 ≤ a.val) (hb : 4 ≤ b.val) (hab : a ≠ b) :
+    ¬ ∀ w : u64, ((obs w).getLsbD i₀.val ^^ (obs w).getLsbD i₁.val) =
+      (w.getLsbD a.val ^^ w.getLsbD b.val) := sorry
+lemma obs_xor_and_ne_highBit {obs : u64 → u64} (hobs : Tier2WitnessProps obs)
+    (l i x : Fin 64) (hx : 4 ≤ x.val) (Y : u64 → Bool) :
+    ¬ ∀ w : u64, ((obs w).getLsbD l.val ^^ ((obs w).getLsbD i.val && Y w)) = w.getLsbD x.val := sorry
+lemma high_obs_output_is_gate (I : Tier2Inv) :
+    ∀ k ∈ (outputsOf I.c .obs).filter (fun k => 4 ≤ k.val),
+      ∃ r ∈ gatesOf I.c .obs, I.c.outputs k = Wire.gate r := sorry
+lemma obsGate_high_output_eq_four_or_tripleXor (I : Tier2Inv) {k : Fin 64} {r : Fin I.c.size}
+    (hk : 4 ≤ k.val) (hout : I.c.outputs k = .gate r) (hr : r ∈ gatesOf I.c .obs)
+    (hsmall : ((gatesOf I.c .const ∪ gatesOf I.c .obs).filter (fun s => s < r)).card ≤ 1) :
+    (k.val = 4 ∧ ∃ s ∈ gatesOf I.c .const, s < r) ∨
+    (∃ s ∈ gatesOf I.c .obs, s < r ∧
+      ∃ l i j : Fin 64,
+        (∀ w : u64, I.tr w (.gate s) = ((I.obs w).getLsbD i.val ^^ (I.obs w).getLsbD j.val)) ∧
+        (∀ w : u64, w.getLsbD k.val =
+          ((I.obs w).getLsbD l.val ^^ ((I.obs w).getLsbD i.val ^^ (I.obs w).getLsbD j.val)))) := sorry
+lemma obs_high_output_pair_implies_tripleXor (I : Tier2Inv) {ka kb : Fin 64} {ra rb : Fin I.c.size}
+    (hka : 4 ≤ ka.val) (hkb : 4 ≤ kb.val) (hkab : ka ≠ kb)
+    (houta : I.c.outputs ka = .gate ra) (houtb : I.c.outputs kb = .gate rb)
+    (hra : ra ∈ gatesOf I.c .obs) (hrb : rb ∈ gatesOf I.c .obs) (hlt : ra < rb) :
+    ObsTripleXorPair I := sorry
+lemma obsGate_size1_ne_xor_highSeedBits (I : Tier2Inv)
     {r' : Fin I.c.size} (hr'O : r' ∈ gatesOf I.c .obs)
     (hGo : (gatesOf I.c .obs).card = 1) {a m : Fin 64} (ha : 4 ≤ a.val) (hm : 4 ≤ m.val) (ham : a ≠ m)
     (hval : ∀ w : u64, I.tr w (.gate r') = (w.getLsbD a.val ^^ w.getLsbD m.val)) : False := sorry
-lemma covered_impossible (I : DecInv) (h : Covered I) : False := sorry
-lemma oneSlack_impossible (I : DecInv) (h : OneSlack I) : False := sorry
+lemma classify_circuit (I : Tier2Inv) : Covered I ∨ OneSlack I ∨ ObsTripleXorPair I := sorry
+lemma covered_impossible (I : Tier2Inv) (h : Covered I) : False := sorry
+lemma oneSlack_impossible (I : Tier2Inv) (h : OneSlack I) : False := sorry
+@[ext]
+structure ObsAffine where
+  mask : u64
+  c1 : Bool
+  chi : Bool
+
+namespace ObsAffine
+
+def obsBit (i : Fin 64) : ObsAffine := sorry
+def seedBit (k : Fin 64) : ObsAffine := sorry
+instance : XorOp ObsAffine := sorry
+lemma xor_mask (a b : ObsAffine) : (a ^^^ b).mask = a.mask ^^^ b.mask := sorry
+lemma xor_c1 (a b : ObsAffine) : (a ^^^ b).c1 = (a.c1 ^^ b.c1) := sorry
+lemma xor_chi (a b : ObsAffine) : (a ^^^ b).chi = (a.chi ^^ b.chi) := sorry
+def evalRow (f : ObsAffine) (row : Fin 64 → u64) (r : Fin 64) : Bool := sorry
+abbrev eval (f : ObsAffine) (obs : u64 → u64) (r : Fin 64) : Bool :=
+  f.evalRow (fun t => obs (seed64 t)) r
+
+def maskWeight (f : ObsAffine) : ℕ := sorry
+def totalWeight (f : ObsAffine) : ℕ := sorry
+instance : Zero ObsAffine := sorry
+lemma eval_obsBit (i : Fin 64) (obs : u64 → u64) (r : Fin 64) :
+    (obsBit i).eval obs r = (obs (seed64 r)).getLsbD i.val := sorry
+lemma eval_xor (a b : ObsAffine) (obs : u64 → u64) (r : Fin 64) :
+    (a ^^^ b).eval obs r = (a.eval obs r ^^ b.eval obs r) := sorry
+lemma eval_seedBit {obs : u64 → u64} (hobs : Tier1LowBitsProps obs) (k r : Fin 64) :
+    (seedBit k).eval obs r = (seed64 r).getLsbD k.val := sorry
+lemma maskWeight_obsBit (i : Fin 64) : (obsBit i).maskWeight ≤ 1 := sorry
+lemma maskWeight_seedBit (k : Fin 64) : (seedBit k).maskWeight ≤ 1 := sorry
+lemma maskWeight_xor_le (a b : ObsAffine) :
+    (a ^^^ b).maskWeight ≤ a.maskWeight + b.maskWeight := sorry
+end ObsAffine
+
+structure DecObsProps (obs : u64 → u64) : Prop extends Tier2WitnessProps obs where
+  lin_indep : ∀ f : ObsAffine, f.totalWeight ≤ 6 →
+    (∀ r : Fin 64, f.eval obs r = false) → f = 0
+
+structure DecInv extends InvCircuit where
+  hobs : DecObsProps obs
+  hsize : c.size ≤ 3
+  hle : rs.prod ≤ 2 ^ 58
+
+def DecInv.toTier2 (I : DecInv) : Tier2Inv := sorry
+def dualRows : Vector u64 64 := sorry
+def u62Cert : u64 := sorry
+def u65Cert : u64 := sorry
+def obsVHi : u64 := sorry
+def obsDualPiv (j : Fin 64) : u64 := sorry
+def obsRowCombAux (tbl : Vector u64 64) (d : u64) : ℕ → u64
+  := sorry
+lemma obsVHi_getLsbD : ∀ k : Fin 64, obsVHi.getLsbD k.val = decide (32 ≤ k.val) := sorry
+lemma obsLin_swap (tbl : Vector u64 64) (f : ObsAffine)
+    (hrow : ∀ r : Fin 64, f.evalRow (fun r => tbl[r]) r = false) (d : u64) :
+    (gf2InnerProduct f.mask (obsRowCombAux tbl d 64) ^^
+      (f.c1 && gf2InnerProduct d (BitVec.allOnes 64)) ^^
+      (f.chi && gf2InnerProduct d obsVHi)) = false := sorry
+structure DualCert (tbl rows : Vector u64 64) (u62 u65 : u64) : Prop where
+  rowComb : ∀ j : Fin 64, obsRowCombAux tbl rows[j] 64 =
+    obsDualPiv j ^^^ (if u62.getLsbD j.val then BitVec.twoPow 64 62 else 0#64)
+  dot_allOnes : ∀ j : Fin 64, gf2InnerProduct rows[j] (BitVec.allOnes 64) = decide (j.val = 63)
+  dot_vHi : ∀ j : Fin 64, gf2InnerProduct rows[j] obsVHi = u65.getLsbD j.val
+  weight_u62 : 7 ≤ weight (fun t : Fin 64 => t.val < 62 && u62.getLsbD t.val)
+  weight_u65 : 7 ≤ weight (fun t : Fin 64 => t.val < 62 && u65.getLsbD t.val)
+  weight_xor : 7 ≤ weight (fun t : Fin 64 => t.val < 62 && (u62 ^^^ u65).getLsbD t.val)
+
+def checkDualCert (tbl rows : Vector u64 64) (u62 u65 : u64) : Bool := sorry
+lemma checkDualCert_sound {tbl rows : Vector u64 64} {u62 u65 : u64}
+    (h : checkDualCert tbl rows u62 u65 = true) : DualCert tbl rows u62 u65 := sorry
+lemma DualCert.lin_indep {tbl rows : Vector u64 64} {u62 u65 : u64}
+    (hc : DualCert tbl rows u62 u65) (f : ObsAffine) (hcard : f.totalWeight ≤ 6)
+    (h : ∀ r : Fin 64, f.evalRow (fun r => tbl[r]) r = false) : f = 0 := sorry
+lemma decorationSeed_empirical_props : DecObsProps (decorationObs 1 0) where
+  toTier2WitnessProps := sorry
+lemma ObsAffine.eq_of_eval_eq {obs : u64 → u64} (hobs : DecObsProps obs)
+    {f g : ObsAffine} (hw : f.maskWeight + g.maskWeight ≤ 4)
+    (h : ∀ r : Fin 64, f.eval obs r = g.eval obs r) : f = g := sorry
+lemma ObsAffine.eval_tripleXor_obsBits_ne_highSeedBit {obs : u64 → u64} (hobs : DecObsProps obs)
+    {k l i j : Fin 64} (hk : 4 ≤ k.val)
+    (h : ∀ w : u64, w.getLsbD k.val =
+      ((obs w).getLsbD l.val ^^ ((obs w).getLsbD i.val ^^ (obs w).getLsbD j.val))) : False := sorry
+lemma obsTripleXorPair_impossible (I : DecInv) (h : ObsTripleXorPair I.toTier2) : False := sorry
 public theorem example_1_0 :
   ¬ DecorationSeedTheorem 1 0 3 (2 ^ 58) := sorry
 

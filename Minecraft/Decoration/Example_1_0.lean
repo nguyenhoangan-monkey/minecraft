@@ -68,579 +68,12 @@ lemma seed64_getLsbD_four :
     ∀ r : Fin 64, (seed64 r).getLsbD 4 = decide (16 ≤ r.val ∧ r.val < 48) := by
   decide
 
-@[ext]
-structure ObsAffine where
-  mask : u64
-  c1 : Bool
-  chi : Bool
-
-namespace ObsAffine
-
-def const (b : Bool) : ObsAffine := ⟨0#64, b, false⟩
-def obsBit (i : Fin 64) : ObsAffine := ⟨BitVec.twoPow 64 i.val, false, false⟩
-
-def seedBit (k : Fin 64) : ObsAffine :=
-  if k.val < 4 then ⟨BitVec.twoPow 64 k.val, false, false⟩
-  else if k.val = 4 then ⟨BitVec.twoPow 64 4, true, false⟩
-  else ⟨0#64, false, true⟩
-
-instance : XorOp ObsAffine := ⟨fun a b => ⟨a.mask ^^^ b.mask, a.c1 ^^ b.c1, a.chi ^^ b.chi⟩⟩
-
-lemma xor_mask (a b : ObsAffine) : (a ^^^ b).mask = a.mask ^^^ b.mask := rfl
-lemma xor_c1 (a b : ObsAffine) : (a ^^^ b).c1 = (a.c1 ^^ b.c1) := rfl
-lemma xor_chi (a b : ObsAffine) : (a ^^^ b).chi = (a.chi ^^ b.chi) := rfl
-
-def evalRow (f : ObsAffine) (row : Fin 64 → u64) (r : Fin 64) : Bool :=
-  gf2InnerProduct f.mask (row r) ^^ f.c1 ^^ (f.chi && decide (32 ≤ r.val))
-
-abbrev eval (f : ObsAffine) (obs : u64 → u64) (r : Fin 64) : Bool :=
-  f.evalRow (fun t => obs (seed64 t)) r
-
-def maskWeight (f : ObsAffine) : ℕ :=
-  weight fun i : Fin 64 => f.mask.getLsbD i.val
-
-def totalWeight (f : ObsAffine) : ℕ := f.maskWeight + f.c1.toNat + f.chi.toNat
-
-instance : Zero ObsAffine := ⟨⟨0#64, false, false⟩⟩
-
-lemma eval_const (b : Bool) (obs : u64 → u64) (r : Fin 64) : (const b).eval obs r = b := by
-  simp [evalRow, const]
-
-lemma eval_obsBit (i : Fin 64) (obs : u64 → u64) (r : Fin 64) :
-    (obsBit i).eval obs r = (obs (seed64 r)).getLsbD i.val := by
-  rw [eval, evalRow, obsBit, gf2Dot_unit]
-  simp
-
-lemma eval_xor (a b : ObsAffine) (obs : u64 → u64) (r : Fin 64) :
-    (a ^^^ b).eval obs r = (a.eval obs r ^^ b.eval obs r) := by
-  rw [eval, eval, eval, evalRow, evalRow, evalRow, xor_mask, xor_c1, xor_chi, gf2Dot_xor]
-  exact (by decide : ∀ x y ca cb xa xb h : Bool,
-    (((x ^^ y) ^^ (ca ^^ cb)) ^^ ((xa ^^ xb) && h)) =
-      (((x ^^ ca) ^^ (xa && h)) ^^ ((y ^^ cb) ^^ (xb && h)))) _ _ _ _ _ _ _
-
-lemma maskWeight_const (b : Bool) : (const b).maskWeight = 0 := by
-  simp [maskWeight, weight, const]
-
-lemma maskWeight_obsBit (i : Fin 64) : (obsBit i).maskWeight ≤ 1 := by
-  have hsub : Finset.univ.filter (fun t : Fin 64 =>
-      (BitVec.twoPow 64 i.val).getLsbD t.val = true) ⊆ {i} := by
-    intro t ht
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_singleton,
-      twoPow_getLsbD, decide_eq_true_eq] at ht ⊢
-    exact ht
-  exact (Finset.card_le_card hsub).trans (by simp)
-
-lemma maskWeight_seedBit (k : Fin 64) : (seedBit k).maskWeight ≤ 1 := by
-  unfold seedBit
-  split_ifs
-  · exact maskWeight_obsBit k
-  · exact maskWeight_obsBit ⟨4, by decide⟩
-  · simp [maskWeight, weight]
-
-lemma maskWeight_xor_le (a b : ObsAffine) :
-    (a ^^^ b).maskWeight ≤ a.maskWeight + b.maskWeight := by
-  have hsub : Finset.univ.filter (fun t : Fin 64 => (a.mask ^^^ b.mask).getLsbD t.val = true) ⊆
-      Finset.univ.filter (fun t : Fin 64 => a.mask.getLsbD t.val = true) ∪
-      Finset.univ.filter (fun t : Fin 64 => b.mask.getLsbD t.val = true) := by
-    intro t ht
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_union,
-      BitVec.getLsbD_xor] at ht ⊢
-    have hxor_true : ∀ x y : Bool, (x ^^ y) = true → x = true ∨ y = true := by decide
-    exact hxor_true _ _ ht
-  exact (Finset.card_le_card hsub).trans (Finset.card_union_le _ _)
-
-end ObsAffine
-
-structure ObsTableProps (row : Fin 64 → u64) : Prop where
-  lin_indep : ∀ f : ObsAffine, f.totalWeight ≤ 6 →
-    (∀ r : Fin 64, f.evalRow row r = false) → f = 0
-  not_zero_B0_16 : ∀ i : Fin 64, ∃ r : Fin 64, r.val < 16 ∧ (row r).getLsbD i.val = true
-  not_one_B1_16 : ∀ i : Fin 64, ∃ r : Fin 64,
-    (32 ≤ r.val ∧ r.val < 48) ∧ (row r).getLsbD i.val = false
-  not_one_B0_hi16 : ∀ i : Fin 64, ∃ r : Fin 64,
-    (16 ≤ r.val ∧ r.val < 32) ∧ (row r).getLsbD i.val = false
-  pair_not_imp_hi : ∀ l i : Fin 64, ∃ r : Fin 64,
-    ((row r).getLsbD l.val ^^ decide (32 ≤ r.val)) = true ∧ (row r).getLsbD i.val = false
-  pair_not_imp_w4 : ∀ l i : Fin 64, ∃ r : Fin 64,
-    ((row r).getLsbD l.val ^^ decide (16 ≤ r.val ∧ r.val < 48)) = true ∧
-      (row r).getLsbD i.val = false
-  pair_and_not_zero_B0 : ∀ i j : Fin 64, ∃ r : Fin 64,
-    r.val < 32 ∧ (row r).getLsbD i.val = true ∧ (row r).getLsbD j.val = true
-
-structure DecObsProps (obs : u64 → u64) : Prop
-    extends ObsTableProps (fun r => obs (seed64 r)) where
-  low_lt4 : ∀ (w : u64) (j : ℕ), j < 4 → (obs w).getLsbD j = w.getLsbD j
-  low_eq4 : ∀ (w : u64), (obs w).getLsbD 4 = !(w.getLsbD 4)
-
-def obsTable : Vector u64 64 := #v[
-  0xa2ca487ccbc22d70#64, 0x1a7acb25988f2031#64, 0xb9029ab86e03caf2#64, 0x3244ef938e0877d3#64,
-  0xc5cab0f7b09e01d4#64, 0x052afa155a9af4f5#64, 0x79d66ac581442e36#64, 0xa110cf8a48606d57#64,
-  0xbf748c1d9d462418#64, 0xca0a42aec704fc59#64, 0x8994ffb9af7b0eba#64, 0x00bcd488fa6b57fb#64,
-  0x25fc2626027a909c#64, 0xa36390267e3beb9d#64, 0x975a92b0e69352de#64, 0x0bea66823d9c3b3f#64,
-  0x96e84b78196c64c0#64, 0xb5bec11394ff9481#64, 0x289ceb2a341c32e2#64, 0xd076f252aa2f85c3#64,
-  0xae2311d03951de44#64, 0x3b49a917c14c5ba5#64, 0xe90c493ea4a9fd66#64, 0x70878e87e04318e7#64,
-  0x4d3fd27ec46dce28#64, 0x74b024dabf7eabc9#64, 0xb73500673334a50a#64, 0xb95b8146f0cc65ab#64,
-  0x00eab765dd80382c#64, 0x301cebeedf8227ed#64, 0xf508a539c55f294e#64, 0x6ea258fc642f320f#64,
-  0x86924210c0dd642f#64, 0x8c9284be7f0acd2e#64, 0x49a55a7fb6eba0cd#64, 0x2ba9aa3029145aac#64,
-  0xe323dfc57a9ea0ab#64, 0x5f818c9dee3751aa#64, 0x3f713cb54cdcf6e9#64, 0xa010fd05b1a56d68#64,
-  0xf38cd2dff28514a7#64, 0x6ed932c772c2fb06#64, 0xfcadfce9182ca485#64, 0xba0e2323dcc303c4#64,
-  0xd72eb50f1fa38863#64, 0xff6086f6d2e905a2#64, 0x898bdf8de690c421#64, 0x305835ca6d2c28e0#64,
-  0x01dbff45dcd1f9bf#64, 0x5b44a05d31e2b7de#64, 0xf5123e072805fc9d#64, 0x2c655e2e3c28349c#64,
-  0xa6e1461095b0d45b#64, 0xbe4484f5c0fc6e1a#64, 0xf6b6dd4c13fd1a39#64, 0xcde1cefdae4a8578#64,
-  0x1e1a8dafb8977ef7#64, 0x2eb000002d374416#64, 0x35e9d0ad6b5bdab5#64, 0x23103565f5a92714#64,
-  0x42446519561e32b3#64, 0x6ca8df1657505cd2#64, 0xd13e3270def7b5f1#64, 0xff8ff0aedf20a330#64
-]
-
-def dualRows : Vector u64 64 := #v[
-  0x1e660dc4a1f290b2#64, 0x8618758e9640ee6b#64, 0x0623d29f715ca1ed#64, 0x535bbfd09ca675cf#64,
-  0x5a73723c9f2adf40#64, 0xad394cda9b6d6c19#64, 0xa0e0b9b700b38a22#64, 0xbeef185191f6f12b#64,
-  0x3699f989d1107385#64, 0xa9b0ec107e8daf5e#64, 0xa0e9b72ddd7140d7#64, 0xd7f602356ebb641a#64,
-  0x8b2432d61f80f57b#64, 0x1e42fa632118a969#64, 0xd636d872ae2fd065#64, 0x4af34d917cb77480#64,
-  0x3aea72306906cb21#64, 0xa109a9e0d72007dd#64, 0x6ecdcddc8172226c#64, 0x30a6d363fafba6f0#64,
-  0xbbc2aa9f2d5c8536#64, 0x678714c2d317fc5b#64, 0x30143b1b2c6fa2a7#64, 0x8e9a4f4dbd86ff53#64,
-  0xdfda231b5ff440fd#64, 0x0ed99105b36ac987#64, 0xaa2b9ebec029c565#64, 0x57574b4df13dacc3#64,
-  0x33d2f21fe74d2f4a#64, 0x972e8b94293648c2#64, 0xf1226f67530d49a5#64, 0x307dd03b9d20f984#64,
-  0xc3730ae2176325b4#64, 0x61069052d6148d83#64, 0x90c92ae3cce72f0d#64, 0x220c7706c57df018#64,
-  0x45336233846e30a8#64, 0xb232519ad1d08f06#64, 0x0bcea1b0104952d0#64, 0x3d08c1191a1c6e75#64,
-  0xd783f70324c77000#64, 0x545785f93f9ef1c7#64, 0x6723834faffc93b7#64, 0x484eba83d4c557d3#64,
-  0x19d9f2a0ad3c0974#64, 0x47ba381a7a9dfddd#64, 0x994810d3d274d9a1#64, 0x2c431ad10cabfb1f#64,
-  0x38b51a449c94a26e#64, 0x7cd56e9fa2c560de#64, 0x37e577031a5dc9eb#64, 0xffaa163a3f262299#64,
-  0x6a84cd95646f6458#64, 0x931b95ae017e66e8#64, 0xedf9dc8262781ccd#64, 0x436bc455b6fa65e1#64,
-  0x1a47075733c38a35#64, 0xe9aa065258780a0e#64, 0xaa1f3e37dc45231e#64, 0xd00810c34c41eb63#64,
-  0xff2168bd136fd586#64, 0x3d3ac04d67290d48#64, 0x109472011f82d6a4#64, 0x26071bdaf11f5e7a#64
-]
-
-def u62Cert : u64 := 0x213b40f2cde1868a#64
-
-def u65Cert : u64 := 0xfdfbb20107d94f3c#64
-
-def obsVHi : u64 := 0xffffffff00000000#64
-
-def obsDualPiv (j : Fin 64) : u64 :=
-  if j.val < 62 then BitVec.twoPow 64 j.val
-  else if j.val = 62 then BitVec.twoPow 64 63 else 0#64
-
-def obsRowCombAux (tbl : Vector u64 64) (d : u64) : ℕ → u64
-  | 0 => 0#64
-  | k + 1 => obsRowCombAux tbl d k ^^^
-      if h : k < 64 then (if d.getLsbD k then tbl[k] else 0#64) else 0#64
-
-def obsBatchIdx (base : ℕ) (hbase : base + 16 ≤ 64) (r : Fin 16) : Fin 64 :=
-  ⟨base + r.val, by have := r.isLt; omega⟩
-
-lemma obsTable_eq_00_16 :
-    ∀ r : Fin 16, decorationObs 1 0 (seed64 (obsBatchIdx 0 (by decide) r)) =
-      obsTable[obsBatchIdx 0 (by decide) r] := by
-  decide +kernel
-
-lemma obsTable_eq_16_32 :
-    ∀ r : Fin 16, decorationObs 1 0 (seed64 (obsBatchIdx 16 (by decide) r)) =
-      obsTable[obsBatchIdx 16 (by decide) r] := by
-  decide +kernel
-
-lemma obsTable_eq_32_48 :
-    ∀ r : Fin 16, decorationObs 1 0 (seed64 (obsBatchIdx 32 (by decide) r)) =
-      obsTable[obsBatchIdx 32 (by decide) r] := by
-  decide +kernel
-
-lemma obsTable_eq_48_64 :
-    ∀ r : Fin 16, decorationObs 1 0 (seed64 (obsBatchIdx 48 (by decide) r)) =
-      obsTable[obsBatchIdx 48 (by decide) r] := by
-  decide +kernel
-
-lemma obsTable_eq : ∀ r : Fin 64, decorationObs 1 0 (seed64 r) = obsTable[r] := by
-  intro r
-  by_cases h16 : r.val < 16
-  · have hr : r = obsBatchIdx 0 (by decide) ⟨r.val, h16⟩ := Fin.ext (by simp [obsBatchIdx])
-    rw [hr]
-    exact obsTable_eq_00_16 ⟨r.val, h16⟩
-  · by_cases h32 : r.val < 32
-    · have hr : r = obsBatchIdx 16 (by decide) ⟨r.val - 16, by omega⟩ :=
-        Fin.ext (by simp [obsBatchIdx]; omega)
-      rw [hr]
-      exact obsTable_eq_16_32 ⟨r.val - 16, by omega⟩
-    · by_cases h48 : r.val < 48
-      · have hr : r = obsBatchIdx 32 (by decide) ⟨r.val - 32, by omega⟩ :=
-          Fin.ext (by simp [obsBatchIdx]; omega)
-        rw [hr]
-        exact obsTable_eq_32_48 ⟨r.val - 32, by omega⟩
-      · have hr : r = obsBatchIdx 48 (by decide) ⟨r.val - 48, by omega⟩ :=
-          Fin.ext (by simp [obsBatchIdx]; omega)
-        rw [hr]
-        exact obsTable_eq_48_64 ⟨r.val - 48, by omega⟩
-
-lemma decorationObs_low5 (w : u64) (j : ℕ) (hj : j < 5) :
-    (decorationObs 1 0 w).getLsbD j = (w.getLsbD j ^^ decide (j = 4)) := by
-  have h := decorationSeed_xor_mask_setWidth w 1 0 (k := 0) (Nat.one_dvd _) (Nat.one_dvd _)
-  have hm : (16 * 1 + 16 * 0 : u64) = 16#64 := by decide
-  rw [hm] at h
-  have hb := congrArg (fun v => v.getLsbD j) h
-  have hj5 : j < 0 + 5 := by omega
-  have h16 : (16#64 : u64).getLsbD j = decide (j = 4) :=
-    (by decide : ∀ k : Fin 5, (16#64 : u64).getLsbD k.val = decide (k.val = 4)) ⟨j, hj⟩
-  simp only [BitVec.getLsbD_setWidth, BitVec.getLsbD_xor, hj5, decide_true,
-    Bool.true_and, h16] at hb
-  rw [← hb, Bool.xor_assoc, Bool.xor_self, Bool.xor_false]
-  rfl
-
-def orMaskAux (tbl : Vector u64 64) (p : Fin 64 → u64 → Bool) (f : u64 → u64) : ℕ → u64
-  | 0 => 0#64
-  | k + 1 => orMaskAux tbl p f k |||
-      if h : k < 64 then (if p ⟨k, h⟩ tbl[k] then f tbl[k] else 0#64) else 0#64
-
-lemma exists_of_orMask_eq_allOnes (tbl : Vector u64 64) (p : Fin 64 → u64 → Bool)
-    (f : u64 → u64) (h : orMaskAux tbl p f 64 = BitVec.allOnes 64) (i : Fin 64) :
-    ∃ r : Fin 64, p r tbl[r] = true ∧ (f tbl[r]).getLsbD i.val = true := by
-  suffices ∀ k, (orMaskAux tbl p f k).getLsbD i.val = true →
-      ∃ r : Fin 64, p r tbl[r] = true ∧ (f tbl[r]).getLsbD i.val = true from
-    this 64 (by rw [h, BitVec.getLsbD_allOnes]; simp [i.isLt])
-  intro k hk
-  induction k with
-  | zero => simp [orMaskAux] at hk
-  | succ k ih =>
-    simp only [orMaskAux, BitVec.getLsbD_or, Bool.or_eq_true] at hk
-    rcases hk with hprev | hcur
-    · exact ih hprev
-    · split_ifs at hcur with hlt hp
-      · exact ⟨⟨k, hlt⟩, hp, hcur⟩
-      · simp at hcur
-      · simp at hcur
-
-def obsCovers (tbl : Vector u64 64) (p : Fin 64 → u64 → Bool) (f : u64 → u64) : Bool :=
-  orMaskAux tbl p f 64 == BitVec.allOnes 64
-
-def obsTableCheck (tbl : Vector u64 64) : Bool :=
-  obsCovers tbl (fun r _ => decide (r.val < 16)) (fun x => x) &&
-  obsCovers tbl (fun r _ => decide (32 ≤ r.val ∧ r.val < 48)) (fun x => ~~~x) &&
-  obsCovers tbl (fun r _ => decide (16 ≤ r.val ∧ r.val < 32)) (fun x => ~~~x) &&
-  (List.finRange 64).all (fun l =>
-    obsCovers tbl (fun r x => x.getLsbD l.val ^^ decide (32 ≤ r.val)) (fun x => ~~~x) &&
-    obsCovers tbl (fun r x => x.getLsbD l.val ^^ decide (16 ≤ r.val ∧ r.val < 48)) (fun x => ~~~x) &&
-    obsCovers tbl (fun r x => decide (r.val < 32) && x.getLsbD l.val) (fun x => x))
-
-lemma obsVHi_getLsbD : ∀ k : Fin 64, obsVHi.getLsbD k.val = decide (32 ≤ k.val) := by
-  decide +kernel
-
-lemma obsLin_swap (tbl : Vector u64 64) (f : ObsAffine)
-    (hrow : ∀ r : Fin 64, f.evalRow (fun r => tbl[r]) r = false) (d : u64) :
-    (gf2InnerProduct f.mask (obsRowCombAux tbl d 64) ^^
-      (f.c1 && gf2InnerProduct d (BitVec.allOnes 64)) ^^
-      (f.chi && gf2InnerProduct d obsVHi)) = false := by
-  suffices h : ∀ k ≤ 64, (gf2InnerProduct f.mask (obsRowCombAux tbl d k) ^^
-      (f.c1 && gf2DotAux k d (BitVec.allOnes 64)) ^^
-      (f.chi && gf2DotAux k d obsVHi)) = false by
-    simpa only [gf2InnerProduct] using h 64 le_rfl
-  intro k hk
-  induction k with
-  | zero => simp only [obsRowCombAux, gf2DotAux, gf2Dot_zero_right, Bool.and_false, Bool.xor_false]
-  | succ k ih =>
-    have hk' : k < 64 := by omega
-    simp only [obsRowCombAux, hk', ↓reduceDIte]
-    rw [gf2DotAux, gf2DotAux, BitVec.getLsbD_allOnes,
-      decide_eq_true hk', obsVHi_getLsbD ⟨k, hk'⟩, gf2Dot_xor_right, gf2Dot_ite_zero_right]
-    have hstep : ∀ A B C D E c1 chi h : Bool,
-        (A ^^ (c1 && B) ^^ (chi && C)) = false →
-        (E ^^ c1 ^^ (chi && h)) = false →
-        ((A ^^ (D && E)) ^^ (c1 && (B ^^ (D && true))) ^^ (chi && (C ^^ (D && h)))) = false := by
-      decide
-    exact hstep _ _ _ _ _ _ _ _ (ih (by omega)) (hrow ⟨k, hk'⟩)
-
-structure DualCert (tbl rows : Vector u64 64) (u62 u65 : u64) : Prop where
-  rowComb : ∀ j : Fin 64, obsRowCombAux tbl rows[j] 64 =
-    obsDualPiv j ^^^ (if u62.getLsbD j.val then BitVec.twoPow 64 62 else 0#64)
-  dot_allOnes : ∀ j : Fin 64, gf2InnerProduct rows[j] (BitVec.allOnes 64) = decide (j.val = 63)
-  dot_vHi : ∀ j : Fin 64, gf2InnerProduct rows[j] obsVHi = u65.getLsbD j.val
-  weight_u62 : 7 ≤ weight (fun t : Fin 64 => t.val < 62 && u62.getLsbD t.val)
-  weight_u65 : 7 ≤ weight (fun t : Fin 64 => t.val < 62 && u65.getLsbD t.val)
-  weight_xor : 7 ≤ weight (fun t : Fin 64 => t.val < 62 && (u62 ^^^ u65).getLsbD t.val)
-
-def checkDualCert (tbl rows : Vector u64 64) (u62 u65 : u64) : Bool :=
-  (List.finRange 64).all (fun j =>
-    obsRowCombAux tbl rows[j] 64 ==
-        obsDualPiv j ^^^ (if u62.getLsbD j.val then BitVec.twoPow 64 62 else 0#64) &&
-      gf2InnerProduct rows[j] (BitVec.allOnes 64) == decide (j.val = 63) &&
-      gf2InnerProduct rows[j] obsVHi == u65.getLsbD j.val) &&
-  decide (7 ≤ weight (fun t : Fin 64 => t.val < 62 && u62.getLsbD t.val)) &&
-  decide (7 ≤ weight (fun t : Fin 64 => t.val < 62 && u65.getLsbD t.val)) &&
-  decide (7 ≤ weight (fun t : Fin 64 => t.val < 62 && (u62 ^^^ u65).getLsbD t.val))
-
-lemma checkDualCert_sound {tbl rows : Vector u64 64} {u62 u65 : u64}
-    (h : checkDualCert tbl rows u62 u65 = true) : DualCert tbl rows u62 u65 := by
-  simp only [checkDualCert, Bool.and_eq_true, List.all_eq_true, List.mem_finRange,
-    forall_const, beq_iff_eq, decide_eq_true_eq] at h
-  obtain ⟨⟨⟨hj, h62⟩, h65⟩, hx⟩ := h
-  exact ⟨fun j => (hj j).1.1, fun j => (hj j).1.2, fun j => (hj j).2, h62, h65, hx⟩
-
-lemma DualCert.lin_indep {tbl rows : Vector u64 64} {u62 u65 : u64}
-    (hc : DualCert tbl rows u62 u65) (f : ObsAffine) (hcard : f.totalWeight ≤ 6)
-    (h : ∀ r : Fin 64, f.evalRow (fun r => tbl[r]) r = false) : f = 0 := by
-  have hkey : ∀ j : Fin 64,
-      ((gf2InnerProduct f.mask (obsDualPiv j) ^^ (u62.getLsbD j.val && f.mask.getLsbD 62)) ^^
-        (f.c1 && decide (j.val = 63)) ^^ (f.chi && u65.getLsbD j.val)) = false := by
-    intro j
-    have hs := obsLin_swap tbl f h rows[j]
-    rw [hc.rowComb j, hc.dot_allOnes j, hc.dot_vHi j, gf2Dot_xor_right, gf2Dot_ite_zero_right,
-      gf2Dot_unit_right f.mask ⟨62, by omega⟩] at hs
-    simpa using hs
-  have hlow : ∀ t : Fin 64, t.val < 62 →
-      f.mask.getLsbD t.val =
-        ((u62.getLsbD t.val && f.mask.getLsbD 62) ^^ (f.chi && u65.getLsbD t.val)) := by
-    intro t ht
-    have hk := hkey t
-    simp only [obsDualPiv, ht, ↓reduceIte, gf2Dot_unit_right f.mask t,
-      decide_eq_false (by omega : t.val ≠ 63), Bool.and_false, Bool.xor_false] at hk
-    simpa [Bool.xor_assoc] using hk
-  have hweight : ∀ V : u64,
-      7 ≤ weight (fun t : Fin 64 => t.val < 62 && V.getLsbD t.val) →
-      (∀ t : Fin 64, t.val < 62 → f.mask.getLsbD t.val = V.getLsbD t.val) → False := by
-    intro V hV hm
-    have h7 : 7 ≤ f.maskWeight := by
-      unfold ObsAffine.maskWeight weight
-      refine le_trans hV (Finset.card_le_card fun t ht => ?_)
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Bool.and_eq_true,
-        decide_eq_true_eq] at ht ⊢
-      rw [hm t ht.1]
-      exact ht.2
-    simp only [ObsAffine.totalWeight] at hcard
-    omega
-  cases h62 : f.mask.getLsbD 62 <;> cases hchi : f.chi
-  · have h63 : f.mask.getLsbD 63 = false := by
-      have hk := hkey 62
-      rw [show obsDualPiv 62 = BitVec.twoPow 64 63 from rfl,
-        gf2Dot_unit_right f.mask ⟨63, by decide⟩, h62, hchi,
-        (by decide : decide ((62 : Fin 64).val = 63) = false)] at hk
-      simpa using hk
-    have hc1 : f.c1 = false := by
-      have hk := hkey 63
-      rw [show obsDualPiv 63 = 0#64 from rfl, gf2Dot_zero_right, h62, hchi,
-        (by decide : decide ((63 : Fin 64).val = 63) = true)] at hk
-      simpa using hk
-    apply ObsAffine.ext
-    · change f.mask = 0#64
-      apply BitVec.eq_of_getLsbD_eq
-      intro i hi
-      rw [BitVec.getLsbD_zero]
-      by_cases hi62 : i < 62
-      · rw [hlow ⟨i, hi⟩ hi62, h62, hchi, Bool.and_false, Bool.false_and, Bool.xor_false]
-      · rcases (show i = 62 ∨ i = 63 by omega) with rfl | rfl
-        · exact h62
-        · exact h63
-    · exact hc1
-    · exact hchi
-  · exact (hweight u65 hc.weight_u65 fun t ht => by
-      rw [hlow t ht, h62, hchi, Bool.and_false, Bool.true_and, Bool.false_xor]).elim
-  · exact (hweight u62 hc.weight_u62 fun t ht => by
-      rw [hlow t ht, h62, hchi, Bool.and_true, Bool.false_and, Bool.xor_false]).elim
-  · exact (hweight (u62 ^^^ u65) hc.weight_xor fun t ht => by
-      rw [hlow t ht, h62, hchi, BitVec.getLsbD_xor, Bool.and_true, Bool.true_and]).elim
-
-lemma obsTableCheck_sound {tbl rows : Vector u64 64} {u62 u65 : u64}
-    (hcov : obsTableCheck tbl = true) (hdual : DualCert tbl rows u62 u65) :
-    ObsTableProps (fun r => tbl[r]) := by
-  have hnot : ∀ {v : u64} {i : Fin 64}, (~~~v).getLsbD i.val = true → v.getLsbD i.val = false := by
-    intro v i hf
-    simpa [BitVec.getLsbD_not, i.isLt] using hf
-  simp only [obsTableCheck, obsCovers, Bool.and_eq_true, beq_iff_eq, List.all_eq_true,
-    List.mem_finRange, forall_const] at hcov
-  obtain ⟨⟨⟨hB0, hB1⟩, hB0hi⟩, hpair⟩ := hcov
-  refine ⟨hdual.lin_indep, fun i => ?_, fun i => ?_, fun i => ?_, fun l i => ?_,
-    fun l i => ?_, fun i j => ?_⟩
-  · obtain ⟨r, hp, hb⟩ := exists_of_orMask_eq_allOnes tbl _ _ hB0 i
-    exact ⟨r, of_decide_eq_true hp, hb⟩
-  · obtain ⟨r, hp, hb⟩ := exists_of_orMask_eq_allOnes tbl _ _ hB1 i
-    exact ⟨r, of_decide_eq_true hp, hnot hb⟩
-  · obtain ⟨r, hp, hb⟩ := exists_of_orMask_eq_allOnes tbl _ _ hB0hi i
-    exact ⟨r, of_decide_eq_true hp, hnot hb⟩
-  · obtain ⟨r, hp, hb⟩ := exists_of_orMask_eq_allOnes tbl _ _ (hpair l).1.1 i
-    exact ⟨r, hp, hnot hb⟩
-  · obtain ⟨r, hp, hb⟩ := exists_of_orMask_eq_allOnes tbl _ _ (hpair l).1.2 i
-    exact ⟨r, hp, hnot hb⟩
-  · obtain ⟨r, hp, hb⟩ := exists_of_orMask_eq_allOnes tbl _ _ (hpair i).2 j
-    simp only [Bool.and_eq_true, decide_eq_true_eq] at hp
-    exact ⟨r, hp.1, hp.2, hb⟩
-
-lemma decorationSeed_empirical_props : DecObsProps (decorationObs 1 0) where
-  toObsTableProps := by
-    have h : (fun r => decorationObs 1 0 (seed64 r)) = (fun r => obsTable[r]) :=
-      funext obsTable_eq
-    rw [h]
-    exact obsTableCheck_sound (show obsTableCheck obsTable = true by decide +kernel)
-      (checkDualCert_sound (show checkDualCert obsTable dualRows u62Cert u65Cert = true by
-        decide +kernel))
-  low_lt4 := fun w j hj => by simpa [hj.ne] using decorationObs_low5 w j (by omega)
-  low_eq4 := fun w => by simpa using decorationObs_low5 w 4 (by decide)
-
-namespace ObsAffine
-
-lemma eval_seedBit {obs : u64 → u64} (hobs : DecObsProps obs) (k r : Fin 64) :
-    (seedBit k).eval obs r = (seed64 r).getLsbD k.val := by
-  unfold seedBit eval evalRow
-  split_ifs with h4 heq
-  · rw [gf2Dot_unit, hobs.low_lt4 _ _ h4]; simp
-  · rw [gf2Dot_unit _ ⟨4, by decide⟩, hobs.low_eq4, heq]; simp
-  · rw [gf2Dot_zero, seed64_getLsbD_hi r k.val (by omega) k.isLt]; simp
-
-lemma eq_of_eval_eq {obs : u64 → u64} (hobs : DecObsProps obs)
-    {f g : ObsAffine} (hw : f.maskWeight + g.maskWeight ≤ 4)
-    (h : ∀ r : Fin 64, f.eval obs r = g.eval obs r) : f = g := by
-  have hfg := maskWeight_xor_le f g
-  have hc1 : (f.c1 ^^ g.c1).toNat ≤ 1 := by cases f.c1 <;> cases g.c1 <;> decide
-  have hchi : (f.chi ^^ g.chi).toNat ≤ 1 := by cases f.chi <;> cases g.chi <;> decide
-  have h0 := hobs.lin_indep (f ^^^ g)
-    (by rw [totalWeight, xor_c1, xor_chi]; omega)
-    (fun r => by
-      have hr := congrArg (· ^^ g.eval obs r) (h r)
-      rw [Bool.xor_self, ← eval_xor] at hr
-      exact hr)
-  have hmask : f.mask ^^^ g.mask = 0#64 := congrArg ObsAffine.mask h0
-  have hc : (f.c1 ^^ g.c1) = false := congrArg ObsAffine.c1 h0
-  have hx : (f.chi ^^ g.chi) = false := congrArg ObsAffine.chi h0
-  have hxor_cancel : ∀ x y : Bool, (x ^^ y) = false → x = y := by decide
-  apply ObsAffine.ext
-  · have := congrArg (· ^^^ g.mask) hmask
-    rw [BitVec.xor_assoc, BitVec.xor_self, BitVec.xor_zero, BitVec.zero_xor] at this
-    exact this
-  · exact hxor_cancel _ _ hc
-  · exact hxor_cancel _ _ hx
-
-lemma eval_obsBit_ne_xor_seedBits {obs : u64 → u64} (hobs : DecObsProps obs)
-    (i a m : Fin 64) (hpos : 4 ≤ a.val ∨ 4 ≤ m.val)
-    (h : ∀ r : Fin 64, (obs (seed64 r)).getLsbD i.val =
-      ((seed64 r).getLsbD a.val ^^ (seed64 r).getLsbD m.val)) : False := by
-  have heq : obsBit i = seedBit a ^^^ seedBit m :=
-    eq_of_eval_eq hobs
-      (by have := maskWeight_obsBit i
-          have := maskWeight_xor_le (seedBit a) (seedBit m)
-          have := maskWeight_seedBit a; have := maskWeight_seedBit m; omega)
-      (fun r => by rw [eval_obsBit, eval_xor, eval_seedBit hobs, eval_seedBit hobs]; exact h r)
-  have hm := congrArg ObsAffine.mask heq
-  have hc := congrArg ObsAffine.c1 heq
-  have hχ := congrArg ObsAffine.chi heq
-  simp only [obsBit, seedBit, xor_mask, xor_c1, xor_chi] at hm hc hχ
-  split_ifs at hm hc hχ
-  all_goals
-    dsimp only at hm hc hχ
-    first
-    | omega
-    | (simp at hc; done)
-    | (simp at hχ; done)
-    | (rw [BitVec.xor_self] at hm
-       have hb := congrArg (fun v : u64 => v.getLsbD i.val) hm
-       simp only [twoPow_getLsbD, decide_true, BitVec.getLsbD_zero] at hb
-       exact Bool.noConfusion hb)
-
-lemma eval_ne_xor_highSeedBits {obs : u64 → u64} (hobs : DecObsProps obs)
-    {f : ObsAffine} (hw : f.maskWeight ≤ 2) (hchi : f.chi = false) (hmask : f.mask ≠ 0#64)
-    {a b : Fin 64} (ha : 4 ≤ a.val) (hb : 4 ≤ b.val) (hab : a ≠ b)
-    (h : ∀ r : Fin 64, f.eval obs r = ((seed64 r).getLsbD a.val ^^ (seed64 r).getLsbD b.val)) :
-    False := by
-  have heq : f = seedBit a ^^^ seedBit b :=
-    eq_of_eval_eq hobs
-      (by have := maskWeight_xor_le (seedBit a) (seedBit b)
-          have := maskWeight_seedBit a; have := maskWeight_seedBit b; omega)
-      (fun r => by rw [eval_xor, eval_seedBit hobs, eval_seedBit hobs]; exact h r)
-  have hm := congrArg ObsAffine.mask heq
-  have hχ := congrArg ObsAffine.chi heq
-  simp only [seedBit, xor_mask, xor_chi, hchi, show ¬ a.val < 4 by omega,
-    show ¬ b.val < 4 by omega, ↓reduceIte] at hm hχ
-  split_ifs at hm hχ with hae hbe hbe
-  · exact hab (Fin.ext (by omega))
-  · simp at hχ
-  · simp at hχ
-  · rw [BitVec.xor_self] at hm
-    exact hmask hm
-
-lemma eval_xor_obsBits_ne_xor_highSeedBits {obs : u64 → u64} (hobs : DecObsProps obs)
-    (i₀ i₁ a b : Fin 64) (ha : 4 ≤ a.val) (hb : 4 ≤ b.val) (hab : a ≠ b)
-    (h : ∀ w : u64, ((obs w).getLsbD i₀.val ^^ (obs w).getLsbD i₁.val) =
-      (w.getLsbD a.val ^^ w.getLsbD b.val)) : False := by
-  by_cases hi : i₀ = i₁
-  · subst hi
-    have htp := h (BitVec.twoPow 64 a.val)
-    simp only [Bool.xor_self, twoPow_getLsbD, decide_true, decide_eq_false hab.symm,
-      Bool.xor_false] at htp
-    exact Bool.noConfusion htp
-  · refine eval_ne_xor_highSeedBits hobs (f := obsBit i₀ ^^^ obsBit i₁)
-      (by have := maskWeight_xor_le (obsBit i₀) (obsBit i₁)
-          have := maskWeight_obsBit i₀; have := maskWeight_obsBit i₁; omega)
-      rfl ?_ ha hb hab (fun r => by rw [eval_xor, eval_obsBit, eval_obsBit]; exact h (seed64 r))
-    intro hm
-    have hb' := congrArg (fun v : u64 => v.getLsbD i₀.val) hm
-    simp only [xor_mask, obsBit, BitVec.getLsbD_xor, twoPow_getLsbD, decide_true,
-      decide_eq_false hi, BitVec.getLsbD_zero, Bool.xor_false] at hb'
-    exact Bool.noConfusion hb'
-
-end ObsAffine
-
-lemma obs_exists_highConst_ne {obs : u64 → u64} (hobs : DecObsProps obs) (b : Bool) (i : Fin 64) :
-    ∃ w : u64, (∀ p : Fin 64, 4 ≤ p.val → w.getLsbD p.val = b) ∧
-      (obs w).getLsbD i.val = !b := by
-  obtain ⟨r, h4, hhi, hb⟩ : ∃ r : Fin 64,
-      decide (16 ≤ r.val ∧ r.val < 48) = b ∧ decide (32 ≤ r.val) = b ∧
-        (obs (seed64 r)).getLsbD i.val = !b := by
-    cases b
-    · obtain ⟨r, hr, hb⟩ := hobs.not_zero_B0_16 i
-      exact ⟨r, decide_eq_false (by omega), decide_eq_false (by omega), hb⟩
-    · obtain ⟨r, hr, hb⟩ := hobs.not_one_B1_16 i
-      exact ⟨r, decide_eq_true (by omega), decide_eq_true (by omega), hb⟩
-  refine ⟨seed64 r, fun p hp => ?_, hb⟩
+lemma seed64_getLsbD_highConst {r p : Fin 64} {b : Bool} (hp : 4 ≤ p.val)
+    (h4 : decide (16 ≤ r.val ∧ r.val < 48) = b) (hhi : decide (32 ≤ r.val) = b) :
+    (seed64 r).getLsbD p.val = b := by
   rcases (show p.val = 4 ∨ 5 ≤ p.val by omega) with hp4 | hp5
   · rw [hp4, seed64_getLsbD_four, h4]
   · rw [seed64_getLsbD_hi r p.val hp5 p.isLt, hhi]
-
-lemma obs_and_ne_highBit {obs : u64 → u64} (hobs : DecObsProps obs)
-    (i x : Fin 64) (hx : 4 ≤ x.val) (Y : u64 → Bool) :
-    ¬ ∀ w : u64, ((obs w).getLsbD i.val && Y w) = w.getLsbD x.val := by
-  intro h
-  obtain ⟨w, hhigh, hi⟩ := obs_exists_highConst_ne hobs true i
-  have hspec := h w
-  rw [hi, hhigh x hx, Bool.not_true, Bool.false_and] at hspec
-  exact Bool.false_ne_true hspec
-
-lemma obs_and_ne_xor_highBits {obs : u64 → u64} (hobs : DecObsProps obs)
-    (i j a m : Fin 64) (ham : a ≠ m) (ha : 4 ≤ a.val) (hm : 4 ≤ m.val) :
-    ¬ ∀ w : u64, ((obs w).getLsbD i.val && (obs w).getLsbD j.val) =
-      (w.getLsbD a.val ^^ w.getLsbD m.val) := by
-  have h4hi : ∀ (h : Fin 64), 5 ≤ h.val →
-      ¬ ∀ w : u64, ((obs w).getLsbD i.val && (obs w).getLsbD j.val) =
-        (w.getLsbD 4 ^^ w.getLsbD h.val) := by
-    intro h hh H
-    obtain ⟨r, hr, hb⟩ := hobs.not_one_B0_hi16 i
-    have hbit := H (seed64 r)
-    rw [hb, seed64_getLsbD_four, decide_eq_true (show 16 ≤ r.val ∧ r.val < 48 by omega),
-      seed64_getLsbD_hi r h.val hh h.isLt, decide_eq_false (show ¬ 32 ≤ r.val by omega)] at hbit
-    exact Bool.noConfusion hbit
-  intro H
-  by_cases ha5 : 5 ≤ a.val
-  · by_cases hm5 : 5 ≤ m.val
-    · obtain ⟨r, hr, hr1, hr2⟩ := hobs.pair_and_not_zero_B0 i j
-      have hbit := H (seed64 r)
-      rw [hr1, hr2, seed64_getLsbD_hi r a.val ha5 a.isLt, seed64_getLsbD_hi r m.val hm5 m.isLt,
-        decide_eq_false (show ¬ 32 ≤ r.val by omega)] at hbit
-      exact Bool.noConfusion hbit
-    · exact h4hi a ha5 (fun w => by rw [H w, Bool.xor_comm, show m.val = 4 by omega])
-  · have hm5 : 5 ≤ m.val := by
-      have : a.val ≠ m.val := fun h => ham (Fin.ext h)
-      omega
-    exact h4hi m hm5 (fun w => by rw [H w, show a.val = 4 by omega])
-
-lemma obs_bin_zeroOnLow_ne_highBit {obs : u64 → u64} (hobs : DecObsProps obs)
-    {a i : Fin 64} (ha : 4 ≤ a.val) (isXor : Bool) (Y : u64 → Bool)
-    (hY : ∀ w : u64, (∀ p : Fin 64, 4 ≤ p.val → w.getLsbD p.val = false) → Y w = false)
-    (hval : ∀ w : u64, w.getLsbD a.val = boolBin isXor ((obs w).getLsbD i.val) (Y w)) :
-    False := by
-  cases isXor
-  · exact obs_and_ne_highBit hobs i a ha Y fun w => by rw [hval w, boolBin_false]
-  · obtain ⟨w, hlow, hi⟩ := obs_exists_highConst_ne hobs false i
-    have h := hval w
-    rw [hY w hlow, hlow a ha, hi, boolBin_true] at h
-    simp at h
-
-lemma obs_bin_seedBit_impossible {obs : u64 → u64} (hobs : DecObsProps obs)
-    {a m i : Fin 64} (ha : 4 ≤ a.val) (hm : 4 ≤ m.val) (isXor : Bool)
-    (hval : ∀ w : u64, w.getLsbD a.val = boolBin isXor ((obs w).getLsbD i.val) (w.getLsbD m.val)) :
-    False :=
-  obs_bin_zeroOnLow_ne_highBit hobs ha isXor (fun w => w.getLsbD m.val) (fun _ hw => hw m hm) hval
 
 lemma digitWidth_of_prod_eq_two_pow (rs : List ℕ) (M : ℕ) (h : rs.prod = 2 ^ M) :
     digitWidth rs = M := by
@@ -888,13 +321,6 @@ lemma digit_of_output (I : InvCircuit) {k : Fin 64} {j : Fin (digitWidth I.rs)}
 
 end InvCircuit
 
-structure DecInv extends InvCircuit where
-  hobs : DecObsProps obs
-  hsize : c.size ≤ 3
-  hle : rs.prod ≤ 2 ^ 58
-
-instance : Coe DecInv InvCircuit := ⟨DecInv.toInvCircuit⟩
-
 lemma wire_cases {D s : ℕ} (v : Wire (64 + D) s) :
     (∃ i : Fin 64, v = .input (Fin.castAdd D i)) ∨
     (∃ j : Fin D, v = .input (Fin.natAdd 64 j)) ∨
@@ -1039,6 +465,26 @@ lemma InvCircuit.outputs_injective (I : InvCircuit) : Function.Injective I.c.out
   · rw [twoPow_getLsbD k₁ k₂, twoPow_getLsbD k₁ k₁] at h1
     simp [hk] at h1
 
+lemma InvCircuit.outputsOf_const_empty (I : InvCircuit) : outputsOf I.c .const = ∅ :=
+  Finset.filter_eq_empty_iff.mpr fun k _ hconst => by
+    have htr := trace_const_of_empty_support I.c (I.c.outputs k) hconst
+      (I.env 0#64) (I.env (BitVec.allOnes 64))
+    have e0 := I.tr_output 0#64 k
+    have e1 := I.tr_output (BitVec.allOnes 64) k
+    dsimp only [InvCircuit.tr] at e0 e1
+    rw [htr, e1, BitVec.getLsbD_allOnes, decide_eq_true k.isLt, BitVec.getLsbD_zero] at e0
+    exact Bool.noConfusion e0
+
+lemma InvCircuit.two_pow_outputsOf_guess_le (I : InvCircuit) :
+    2 ^ (outputsOf I.c .guess).card ≤ I.rs.prod := by
+  have hcard := Fintype.card_le_of_surjective _ I.guess_eval_surjective
+  rw [Fintype.card_fun, Fintype.card_bool, Fintype.card_coe, Fintype.card_fin] at hcard
+  exact hcard
+
+lemma InvCircuit.outputsOf_guess_card_le (I : InvCircuit) (hle : I.rs.prod ≤ 2 ^ 58) :
+    (outputsOf I.c .guess).card ≤ 58 :=
+  (Nat.pow_le_pow_iff_right Nat.one_lt_two).mp (I.two_pow_outputsOf_guess_le.trans hle)
+
 lemma program_wire_gate_lt {n g : ℕ} (p : Program gf2Sig n g)
     (r : Fin g) a (j : Fin g) (h : (p.lines r).wires a = Wire.gate j) : j < r := by
   suffices ∀ {g : ℕ} (p : Program gf2Sig n g)
@@ -1141,20 +587,6 @@ lemma binGate_of_nonconst {D : ℕ} (c : Gf2Circuit (64 + D) 64) (r : Fin c.size
       by rw [hs, Finset.univ_fin2]; simp,
       fun x => (hv x).trans rfl⟩⟩
 
-lemma high_obs_output_is_gate (I : DecInv) :
-    ∀ k ∈ (outputsOf I.c .obs).filter (fun k => 4 ≤ k.val),
-      ∃ r ∈ gatesOf I.c .obs, I.c.outputs k = Wire.gate r := by
-  intro k hk
-  obtain ⟨hkS, hk4⟩ := Finset.mem_filter.mp hk
-  have hmem := mem_outputsOf.mp hkS
-  rcases wire_cases (I.c.outputs k) with ⟨i, hi⟩ | ⟨j, hj⟩ | ⟨r, hr⟩
-  · obtain ⟨w, hlow, hi'⟩ := obs_exists_highConst_ne I.hobs false i
-    have hbit := I.tr_output w k
-    rw [hi, I.tr_obs, hi', hlow k hk4] at hbit
-    simp at hbit
-  · rw [hj, wireClass_natAdd] at hmem; simp at hmem
-  · exact ⟨r, mem_gatesOf.mpr (hr ▸ hmem), hr⟩
-
 lemma S_obs_card_le_four_add_high {D : ℕ} (c : Gf2Circuit (64 + D) 64) :
     (outputsOf c .obs).card ≤ 4 + ((outputsOf c .obs).filter (fun k => 4 ≤ k.val)).card := by
   have hsplit := Finset.card_filter_add_card_filter_not (s := outputsOf c .obs)
@@ -1163,321 +595,6 @@ lemma S_obs_card_le_four_add_high {D : ℕ} (c : Gf2Circuit (64 + D) 64) :
     mem_lowBits.mpr (by have := (Finset.mem_filter.mp hk).2; omega)
   have hle := (Finset.card_le_card hsub).trans_eq (card_lowBits (n := 4) (by decide))
   omega
-
-lemma ObsAffine.highSeedBit_eq_four {obs : u64 → u64} (hobs : DecObsProps obs)
-    {f : ObsAffine} {k : Fin 64} (hk : 4 ≤ k.val) (hw : f.maskWeight ≤ 3) (hchi : f.chi = false)
-    (h : ∀ t : Fin 64, (seed64 t).getLsbD k.val = f.eval obs t) : k.val = 4 ∧ f.c1 = true := by
-  have hfeq : f = seedBit k :=
-    eq_of_eval_eq hobs (by have := maskWeight_seedBit k; omega)
-      (fun t => (h t).symm.trans (eval_seedBit hobs k t).symm)
-  subst hfeq
-  rcases (show k.val = 4 ∨ 5 ≤ k.val by omega) with hk4 | hk5
-  · exact ⟨hk4, by simp [seedBit, hk4]⟩
-  · have hchi_true : (seedBit k).chi = true := by
-      simp [seedBit, show ¬ k.val < 4 by omega, show k.val ≠ 4 by omega]
-    exact Bool.noConfusion (hchi_true.symm.trans hchi)
-
-lemma obs_xor_and_ne_highBit {obs : u64 → u64} (hobs : DecObsProps obs)
-    (l i x : Fin 64) (hx : 4 ≤ x.val) (Y : u64 → Bool) :
-    ¬ ∀ w : u64, ((obs w).getLsbD l.val ^^ ((obs w).getLsbD i.val && Y w)) = w.getLsbD x.val := by
-  intro h
-  obtain ⟨r, hne, hi⟩ : ∃ r : Fin 64,
-      ((obs (seed64 r)).getLsbD l.val ^^ (seed64 r).getLsbD x.val) = true ∧
-        (obs (seed64 r)).getLsbD i.val = false := by
-    rcases (show x.val = 4 ∨ 5 ≤ x.val by omega) with hx4 | hx5
-    · obtain ⟨r, hne, hi⟩ := hobs.pair_not_imp_w4 l i
-      exact ⟨r, by rwa [hx4, seed64_getLsbD_four], hi⟩
-    · obtain ⟨r, hne, hi⟩ := hobs.pair_not_imp_hi l i
-      exact ⟨r, by rwa [seed64_getLsbD_hi r x.val hx5 x.isLt], hi⟩
-  have hw := h (seed64 r)
-  rw [hi, Bool.false_and, Bool.xor_false] at hw
-  rw [hw, Bool.xor_self] at hne
-  exact Bool.false_ne_true hne
-
-lemma obsGate_high_output_eq_four (I : DecInv) {k : Fin 64} {r : Fin I.c.size}
-    (hk : 4 ≤ k.val) (hout : I.c.outputs k = .gate r) (hr : r ∈ gatesOf I.c .obs)
-    (hsmall : ((gatesOf I.c .const ∪ gatesOf I.c .obs).filter (fun s => s < r)).card ≤ 1) :
-    k.val = 4 ∧ ∃ s ∈ gatesOf I.c .const, s < r := by
-  have hAff : ∀ f : ObsAffine, f.maskWeight ≤ 3 → f.chi = false →
-      (f.c1 = true → ∃ s ∈ gatesOf I.c .const, s < r) →
-      (∀ t : Fin 64, (seed64 t).getLsbD k.val = f.eval I.obs t) →
-      k.val = 4 ∧ ∃ s ∈ gatesOf I.c .const, s < r := fun f hw hchi hc1 heval =>
-    let ⟨hk4, hc⟩ := ObsAffine.highSeedBit_eq_four I.hobs hk hw hchi heval
-    ⟨hk4, hc1 hc⟩
-  have hLeaf : ∀ u : Wire (64 + digitWidth I.rs) I.c.size,
-      ((∃ i : Fin 64, u = .input (Fin.castAdd _ i)) ∨
-        ∃ s, u = .gate s ∧ s ∈ (gatesOf I.c .const ∪ gatesOf I.c .obs).filter (· < r)) →
-      (∃ f : ObsAffine, f.maskWeight ≤ 2 ∧ f.chi = false ∧
-          (f.c1 = true → ∃ s ∈ gatesOf I.c .const, s < r) ∧
-          ∀ t : Fin 64, I.tr (seed64 t) u = f.eval I.obs t) ∨
-      ∃ i j : Fin 64, ∀ w : u64,
-        I.tr w u = ((I.obs w).getLsbD i.val && (I.obs w).getLsbD j.val) := by
-    rintro u (⟨i, rfl⟩ | ⟨s, rfl, hs⟩)
-    · exact Or.inl ⟨ObsAffine.obsBit i, (ObsAffine.maskWeight_obsBit i).trans (by decide), rfl,
-        fun h => Bool.noConfusion h, fun t => by rw [I.tr_obs, ObsAffine.eval_obsBit]⟩
-    obtain ⟨hsG, hsr⟩ := Finset.mem_filter.mp hs
-    by_cases hconst : wireClass I.c (.gate s) = .const
-    · exact Or.inl ⟨ObsAffine.const (I.tr 0#64 (.gate s)), by simp [ObsAffine.maskWeight_const],
-        rfl, fun _ => ⟨s, mem_gatesOf.mpr hconst, hsr⟩, fun t => by
-          rw [ObsAffine.eval_const]
-          exact trace_const_of_empty_support I.c _ hconst (I.env _) (I.env 0#64)⟩
-    obtain ⟨G⟩ := binGate_of_nonconst I.c s hconst
-    have hng : (wireClass I.c (.gate s)).hasGuess = false := by
-      rcases Finset.mem_union.mp hsG with h | h <;> rw [mem_gatesOf.mp h]
-    have ⟨hl, hr'⟩ := Bool.or_eq_false_iff.mp
-      ((congrArg WireClass.hasGuess G.wireClass_eq.symm).trans hng)
-    obtain ⟨isXor, u, u', hlt, hlt', _, htr⟩ := G
-    dsimp only at hl hr'
-    have hinput : ∀ {w : Wire (64 + digitWidth I.rs) I.c.size},
-        (∀ j : Fin I.c.size, w = .gate j → j < s) → (wireClass I.c w).hasGuess = false →
-        ∃ i : Fin 64, w = .input (Fin.castAdd _ i) :=
-      fun hwlt hw => (wire_cases_guessFree hw).resolve_right fun ⟨j, hj, hjG⟩ => by
-        have hjF : j ∈ (gatesOf I.c .const ∪ gatesOf I.c .obs).filter (· < r) :=
-          Finset.mem_filter.mpr ⟨hjG, lt_trans (hwlt j hj) hsr⟩
-        exact lt_irrefl _ ((Finset.card_le_one.mp hsmall j hjF s hs) ▸ hwlt j hj)
-    obtain ⟨i, rfl⟩ := hinput hlt hl
-    obtain ⟨j, rfl⟩ := hinput hlt' hr'
-    have hval : ∀ w : u64, I.tr w (.gate s) =
-        boolBin isXor (I.tr w (.input (Fin.castAdd _ i))) (I.tr w (.input (Fin.castAdd _ j))) :=
-      fun w => htr (I.env w)
-    cases isXor
-    · exact Or.inr ⟨i, j, fun w => by rw [hval, boolBin_false, I.tr_obs, I.tr_obs]⟩
-    · exact Or.inl ⟨ObsAffine.obsBit i ^^^ ObsAffine.obsBit j,
-        (ObsAffine.maskWeight_xor_le _ _).trans
-          (Nat.add_le_add (ObsAffine.maskWeight_obsBit i) (ObsAffine.maskWeight_obsBit j)),
-        rfl, fun h => Bool.noConfusion h, fun t => by
-          rw [hval, boolBin_true, I.tr_obs, I.tr_obs, ObsAffine.eval_xor, ObsAffine.eval_obsBit,
-            ObsAffine.eval_obsBit]⟩
-  have hrO := mem_gatesOf.mp hr
-  obtain ⟨G⟩ := binGate_of_nonconst I.c r (by simp [hrO])
-  have ⟨hl, hr'⟩ := Bool.or_eq_false_iff.mp
-    ((congrArg WireClass.hasGuess G.wireClass_eq.symm).trans (by rw [hrO]))
-  obtain ⟨isXor, v, v', hlt, hlt', _, htr⟩ := G
-  dsimp only at hl hr'
-  have toCone : ∀ {w : Wire (64 + digitWidth I.rs) I.c.size},
-      (∀ j : Fin I.c.size, w = .gate j → j < r) → (wireClass I.c w).hasGuess = false →
-      (∃ i : Fin 64, w = .input (Fin.castAdd _ i)) ∨
-        ∃ s, w = .gate s ∧ s ∈ (gatesOf I.c .const ∪ gatesOf I.c .obs).filter (· < r) :=
-    fun hwlt hw => (wire_cases_guessFree hw).imp id
-      fun ⟨j, hj, hjG⟩ => ⟨j, hj, Finset.mem_filter.mpr ⟨hjG, hwlt j hj⟩⟩
-  have hv := toCone hlt hl
-  have hv' := toCone hlt' hr'
-  have hval : ∀ w : u64, w.getLsbD k.val = boolBin isXor (I.tr w v) (I.tr w v') := fun w =>
-    (I.tr_gate_of_output hout w).symm.trans (htr (I.env w))
-  have hObsIn : ∀ (l : Fin 64) (u : Wire (64 + digitWidth I.rs) I.c.size),
-      ((∃ i : Fin 64, u = .input (Fin.castAdd _ i)) ∨
-        ∃ s, u = .gate s ∧ s ∈ (gatesOf I.c .const ∪ gatesOf I.c .obs).filter (· < r)) →
-      (∀ w : u64, w.getLsbD k.val = boolBin isXor ((I.obs w).getLsbD l.val) (I.tr w u)) →
-      k.val = 4 ∧ ∃ s ∈ gatesOf I.c .const, s < r := by
-    intro l u hu hlu
-    cases isXor
-    · exact (obs_and_ne_highBit I.hobs l k hk _ fun w => by rw [hlu, boolBin_false]).elim
-    rcases hLeaf u hu with ⟨f, hfw, hchi, hc1, hf⟩ | ⟨i, j, hf⟩
-    · exact hAff (ObsAffine.obsBit l ^^^ f)
-        (by have := ObsAffine.maskWeight_xor_le (ObsAffine.obsBit l) f
-            have := ObsAffine.maskWeight_obsBit l; omega)
-        (by rw [ObsAffine.xor_chi, hchi]; rfl)
-        (fun h => hc1 (by simpa [ObsAffine.xor_c1, ObsAffine.obsBit] using h))
-        (fun t => by rw [hlu, boolBin_true, hf, ObsAffine.eval_xor, ObsAffine.eval_obsBit])
-    · exact (obs_xor_and_ne_highBit I.hobs l i k hk _ fun w => by
-        rw [hlu, boolBin_true, hf]).elim
-  rcases hv with ⟨l, rfl⟩ | ⟨s, rfl, hs⟩
-  · exact hObsIn l v' hv' fun w => by rw [hval, I.tr_obs]
-  rcases hv' with ⟨l, rfl⟩ | ⟨s', rfl, hs'⟩
-  · exact hObsIn l (.gate s) (.inr ⟨s, rfl, hs⟩) fun w => by rw [hval, boolBin_comm, I.tr_obs]
-  obtain rfl : s = s' := Finset.card_le_one.mp hsmall s hs s' hs'
-  cases isXor
-  · rcases hLeaf (.gate s) (.inr ⟨s, rfl, hs⟩) with ⟨f, hfw, hchi, hc1, hf⟩ | ⟨i, j, hf⟩
-    · exact hAff f (by omega) hchi hc1 fun t => by rw [hval, boolBin_false, Bool.and_self, hf]
-    · exact (obs_and_ne_highBit I.hobs i k hk (fun w => (I.obs w).getLsbD j.val) fun w => by
-        rw [hval, boolBin_false, Bool.and_self, hf]).elim
-  · exact hAff (ObsAffine.const false) (by simp [ObsAffine.maskWeight_const]) rfl
-      (fun h => Bool.noConfusion h) fun t => by
-        rw [hval, boolBin_true, Bool.xor_self, ObsAffine.eval_const]
-
-lemma obs_high_output_pair_impossible (I : DecInv) {ka kb : Fin 64} {ra rb : Fin I.c.size}
-    (hka : 4 ≤ ka.val) (hkb : 4 ≤ kb.val) (hkab : ka ≠ kb)
-    (houta : I.c.outputs ka = .gate ra) (houtb : I.c.outputs kb = .gate rb)
-    (hra : ra ∈ gatesOf I.c .obs) (hrb : rb ∈ gatesOf I.c .obs) (hlt : ra < rb) : False := by
-  have hlt' : ra.val < rb.val := hlt
-  have hrb3 : rb.val < 3 := lt_of_lt_of_le rb.isLt I.hsize
-  have hsmall : ((gatesOf I.c .const ∪ gatesOf I.c .obs).filter (fun s => s < ra)).card ≤ 1 :=
-    Finset.card_le_one.mpr fun s hs s' hs' => by
-      have h1 : s.val < ra.val := (Finset.mem_filter.mp hs).2
-      have h2 : s'.val < ra.val := (Finset.mem_filter.mp hs').2
-      exact Fin.ext (by omega)
-  obtain ⟨hka4, κ, hκ, hκlt⟩ := obsGate_high_output_eq_four I hka houta hra hsmall
-  have hκlt' : κ.val < ra.val := hκlt
-  have hkb5 : 5 ≤ kb.val := by
-    have : ka.val ≠ kb.val := fun h => hkab (Fin.ext h)
-    omega
-  let b₀ : Bool := I.tr 0#64 (.gate κ)
-  have hκval : ∀ w : u64, I.tr w (.gate κ) = b₀ := fun w =>
-    trace_const_of_empty_support I.c (.gate κ) (mem_gatesOf.mp hκ) (I.env w) (I.env 0#64)
-  have hraval : ∀ w : u64, I.tr w (.gate ra) = w.getLsbD 4 := fun w => by
-    rw [I.tr_gate_of_output houta, hka4]
-  obtain ⟨G⟩ := binGate_of_nonconst I.c rb (by simp [mem_gatesOf.mp hrb])
-  have ⟨hl, hr'⟩ := Bool.or_eq_false_iff.mp
-    ((congrArg WireClass.hasGuess G.wireClass_eq.symm).trans (by rw [mem_gatesOf.mp hrb]))
-  obtain ⟨isXor, v, v', hvlt, hv'lt, _, htr⟩ := G
-  dsimp only at hl hr'
-  have htrB : ∀ w : u64, w.getLsbD kb.val = boolBin isXor (I.tr w v) (I.tr w v') :=
-    fun w => (I.tr_gate_of_output houtb w).symm.trans (htr (I.env w))
-  have hinput : ∀ u : Wire (64 + digitWidth I.rs) I.c.size,
-      (∀ j : Fin I.c.size, u = .gate j → j < rb) →
-      (wireClass I.c u).hasGuess = false →
-      (∃ i : Fin 64, u = .input (Fin.castAdd _ i)) ∨ u = .gate κ ∨ u = .gate ra := by
-    intro u hult hu
-    rcases wire_cases_guessFree hu with h | ⟨j, rfl, _⟩
-    · exact Or.inl h
-    · have hjlt : j.val < rb.val := hult j rfl
-      by_cases hj0 : j.val = 0
-      · exact Or.inr (Or.inl (congrArg Wire.gate (Fin.ext (by omega))))
-      · exact Or.inr (Or.inr (congrArg Wire.gate (Fin.ext (by omega))))
-  have hvW := hinput v hvlt hl
-  have hv'W := hinput v' hv'lt hr'
-  cases isXor with
-  | true =>
-    have haff : ∀ u : Wire (64 + digitWidth I.rs) I.c.size,
-        ((∃ i : Fin 64, u = .input (Fin.castAdd _ i)) ∨ u = .gate κ ∨ u = .gate ra) →
-        ∃ f : ObsAffine, f.maskWeight ≤ 1 ∧ f.chi = false ∧
-          ∀ t : Fin 64, I.tr (seed64 t) u = f.eval I.obs t := by
-      rintro u (⟨i, rfl⟩ | rfl | rfl)
-      · exact ⟨ObsAffine.obsBit i, ObsAffine.maskWeight_obsBit i, rfl,
-          fun t => by rw [I.tr_obs, ObsAffine.eval_obsBit]⟩
-      · exact ⟨ObsAffine.const b₀, by simp [ObsAffine.maskWeight_const], rfl,
-          fun t => by rw [hκval, ObsAffine.eval_const]⟩
-      · exact ⟨ObsAffine.seedBit 4, ObsAffine.maskWeight_seedBit 4, rfl,
-          fun t => by rw [hraval, ObsAffine.eval_seedBit I.hobs]; rfl⟩
-    obtain ⟨f, hfw, hfχ, hf⟩ := haff v hvW
-    obtain ⟨g, hgw, hgχ, hg⟩ := haff v' hv'W
-    have hkb4 := (ObsAffine.highSeedBit_eq_four I.hobs (f := f ^^^ g) hkb
-      (by have := ObsAffine.maskWeight_xor_le f g; omega)
-      (by rw [ObsAffine.xor_chi, hfχ, hgχ]; rfl) fun t => by
-        rw [htrB, boolBin_true, hf, hg, ObsAffine.eval_xor]).1
-    omega
-  | false =>
-    rcases hvW with ⟨i, rfl⟩ | hv
-    · exact obs_and_ne_highBit I.hobs i kb hkb (fun w => I.tr w v') fun w => by
-        rw [htrB, boolBin_false, I.tr_obs]
-    rcases hv'W with ⟨i, rfl⟩ | hv'
-    · exact obs_and_ne_highBit I.hobs i kb hkb (fun w => I.tr w v) fun w => by
-        rw [htrB, boolBin_false, I.tr_obs, Bool.and_comm]
-    have hsame : ∀ u : Wire (64 + digitWidth I.rs) I.c.size, u = .gate κ ∨ u = .gate ra →
-        I.tr 0#64 u = I.tr (BitVec.twoPow 64 kb.val) u := by
-      rintro u (rfl | rfl)
-      · rw [hκval, hκval]
-      · rw [hraval, hraval, BitVec.getLsbD_zero, BitVec.getLsbD_twoPow,
-          decide_eq_false (show kb.val ≠ 4 by omega), Bool.and_false]
-    have h0 := htrB 0#64
-    rw [hsame v hv, hsame v' hv', ← htrB, BitVec.getLsbD_zero, twoPow_getLsbD kb kb,
-      decide_eq_true rfl] at h0
-    exact Bool.noConfusion h0
-
-lemma obs_high_outputs_bound (I : DecInv) :
-    ((outputsOf I.c .obs).filter (fun k => 4 ≤ k.val)).card ≤ 1 ∧
-    ((gatesOf I.c .const).card + (gatesOf I.c .obs).card < 3 →
-      ∀ k ∈ outputsOf I.c .obs, 4 ≤ k.val → k.val = 4 ∧ 1 ≤ (gatesOf I.c .const).card) := by
-  constructor
-  · rw [Finset.card_le_one]
-    intro k₁ hk₁ k₂ hk₂
-    by_contra hne
-    obtain ⟨r₁, hr₁, ho₁⟩ := high_obs_output_is_gate I k₁ hk₁
-    obtain ⟨r₂, hr₂, ho₂⟩ := high_obs_output_is_gate I k₂ hk₂
-    have h4₁ := (Finset.mem_filter.mp hk₁).2
-    have h4₂ := (Finset.mem_filter.mp hk₂).2
-    rcases lt_trichotomy r₁ r₂ with h | rfl | h
-    · exact obs_high_output_pair_impossible I h4₁ h4₂ hne ho₁ ho₂ hr₁ hr₂ h
-    · exact hne (I.outputs_injective (ho₁.trans ho₂.symm))
-    · exact obs_high_output_pair_impossible I h4₂ h4₁ (Ne.symm hne) ho₂ ho₁ hr₂ hr₁ h
-  · intro hlt k hk hk4
-    obtain ⟨r, hr, hout⟩ := high_obs_output_is_gate I k (Finset.mem_filter.mpr ⟨hk, hk4⟩)
-    have hsmall : ((gatesOf I.c .const ∪ gatesOf I.c .obs).filter (fun s => s < r)).card ≤ 1 := by
-      have hrU : r ∈ gatesOf I.c .const ∪ gatesOf I.c .obs := Finset.mem_union_right _ hr
-      have hssub := Finset.card_lt_card
-        ((Finset.filter_ssubset (p := fun s => s < r)).mpr ⟨r, hrU, lt_irrefl r⟩)
-      have hunion := Finset.card_union_le (gatesOf I.c .const) (gatesOf I.c .obs)
-      omega
-    obtain ⟨hk4', s, hs, _⟩ := obsGate_high_output_eq_four I hk4 hout hr hsmall
-    exact ⟨hk4', Finset.card_pos.mpr ⟨s, hs⟩⟩
-
-structure Covered (I : InvCircuit) : Prop where
-  prod_eq : I.rs.prod = 2 ^ (outputsOf I.c .guess).card
-  obs_add_mix : (outputsOf I.c .obs).card + (outputsOf I.c .mix).card = 6
-  obs_high : ∀ k ∈ outputsOf I.c .obs, 4 ≤ k.val →
-    k.val = 4 ∧ 1 ≤ (gatesOf I.c .const).card
-  const_le_one : (gatesOf I.c .const).card ≤ 1
-
-structure OneSlack (I : InvCircuit) : Prop where
-  prod_le : I.rs.prod ≤ 2 ^ ((outputsOf I.c .guess).card + 1)
-  obs_eq : outputsOf I.c .obs = lowBits 4
-  mix_card : (outputsOf I.c .mix).card = 3
-  const_empty : gatesOf I.c .const = ∅
-
-lemma classify_circuit (I : DecInv) : Covered I ∨ OneSlack I := by
-  have hsize := I.hsize
-  have hle := I.hle
-  have hinj := I.outputs_injective
-  have hcap : 2 ^ (outputsOf I.c .guess).card ≤ I.rs.prod := by
-    have hcard := Fintype.card_le_of_surjective _ I.guess_eval_surjective
-    rw [Fintype.card_fun, Fintype.card_bool, Fintype.card_coe, Fintype.card_fin] at hcard
-    exact hcard
-  have hsum : (outputsOf I.c .obs).card + (outputsOf I.c .guess).card +
-      (outputsOf I.c .mix).card = 64 := by
-    have hpart := card_wireClass_partition (fun k => wireClass I.c (I.c.outputs k))
-    have h0 : (Finset.univ.filter (fun k : Fin 64 =>
-        wireClass I.c (I.c.outputs k) = .const)).card = 0 :=
-      Finset.card_eq_zero.mpr (Finset.filter_eq_empty_iff.mpr fun k _ hconst => by
-        have htr := trace_const_of_empty_support I.c (I.c.outputs k) hconst
-          (I.env 0#64) (I.env (BitVec.allOnes 64))
-        have e0 := I.tr_output 0#64 k
-        have e1 := I.tr_output (BitVec.allOnes 64) k
-        dsimp only [InvCircuit.tr] at e0 e1
-        rw [htr, e1, BitVec.getLsbD_allOnes, decide_eq_true k.isLt, BitVec.getLsbD_zero] at e0
-        exact Bool.noConfusion e0)
-    simp only [Fintype.card_fin] at hpart
-    unfold outputsOf; omega
-  have hmix := card_le_of_outputs_are_gates I.c hinj _ _ (S_mix_output_is_gate I.c)
-  have hT := card_le_of_outputs_are_gates I.c hinj _ _ (high_obs_output_is_gate I)
-  have hobsT := S_obs_card_le_four_add_high I.c
-  have hG := gate_classes_card I.c
-  have hS58 : (outputsOf I.c .guess).card ≤ 58 :=
-    (Nat.pow_le_pow_iff_right Nat.one_lt_two).mp (hcap.trans hle)
-  obtain ⟨hT1, hObsLt3⟩ := obs_high_outputs_bound I
-  set T := (outputsOf I.c .obs).filter (fun k => 4 ≤ k.val)
-  have h_need_six : 6 ≤ (outputsOf I.c .obs).card + (outputsOf I.c .mix).card := by omega
-  have h_obs_add_mix_ge_two : 2 ≤ (gatesOf I.c .obs).card + (gatesOf I.c .mix).card := by omega
-  have h_const_add_guess_le_one :
-      (gatesOf I.c .const).card + (gatesOf I.c .guess).card ≤ 1 := by omega
-  have h_const_le_one : (gatesOf I.c .const).card ≤ 1 := by omega
-  have h_obs_le_five : (outputsOf I.c .obs).card ≤ 5 := by omega
-  have h_mix_pos : 1 ≤ (gatesOf I.c .mix).card := by omega
-  have h_not_all_obsConst : (gatesOf I.c .const).card + (gatesOf I.c .obs).card < 3 := by omega
-  have hC1 := hObsLt3 h_not_all_obsConst
-  by_cases h58 : (outputsOf I.c .guess).card = 58
-  · exact Or.inl ⟨by rw [h58] at hcap ⊢; omega, by omega, hC1, h_const_le_one⟩
-  · have hT0 : T = ∅ := by
-      by_contra hTne
-      obtain ⟨k₀, hk₀⟩ := Finset.ne_empty_iff_nonempty.mp hTne
-      have hnc : 1 ≤ (gatesOf I.c .const).card :=
-        (hC1 k₀ (Finset.mem_filter.mp hk₀).1 (Finset.mem_filter.mp hk₀).2).2
-      have hTpos : 1 ≤ T.card := Finset.card_pos.mpr ⟨k₀, hk₀⟩
-      have h_need_seven : 7 ≤ (outputsOf I.c .obs).card + (outputsOf I.c .mix).card := by omega
-      have h_mix_le_one : (gatesOf I.c .mix).card ≤ 1 := by omega
-      omega
-    have hsub : outputsOf I.c .obs ⊆ lowBits 4 := fun k hk =>
-      mem_lowBits.mpr (by
-        by_contra h
-        exact Finset.notMem_empty k (hT0 ▸ Finset.mem_filter.mpr ⟨hk, by omega⟩))
-    have hTcard : T.card = 0 := by rw [hT0]; rfl
-    have hcard4 := card_lowBits (n := 4) (by decide)
-    have hSobs4 : (outputsOf I.c .obs).card = 4 := by have := Finset.card_le_card hsub; omega
-    have hSmix3 : (outputsOf I.c .mix).card = 3 := by omega
-    have h57 : (outputsOf I.c .guess).card = 57 := by omega
-    have h_const_zero : (gatesOf I.c .const).card = 0 := by omega
-    exact Or.inr ⟨by rw [h57]; exact hle,
-      Finset.eq_of_subset_of_card_le hsub (by omega), hSmix3,
-      Finset.card_eq_zero.mp h_const_zero⟩
 
 lemma trace_guess_eq_false_at_zero (I : InvCircuit) (hpos : 0 < I.rs.prod)
     (hdisj : gatesOf I.c .const = ∅ ∨ gatesOf I.c .guess = ∅) (o : u64)
@@ -1621,7 +738,584 @@ lemma gate1_mixed_decomp {D : ℕ} (c : Gf2Circuit (64 + D) 64)
     · exact Or.inl (by rw [toR₀ G.lhs_lt hv, toR₀ G.rhs_lt hv']; exact .gateGate)
   exact hShape.elim (⟨G, ·⟩) (⟨G.swap, ·⟩)
 
-lemma obsGate_size1_ne_xor_highSeedBits (I : DecInv)
+structure Covered (I : InvCircuit) : Prop where
+  prod_eq : I.rs.prod = 2 ^ (outputsOf I.c .guess).card
+  obs_add_mix : (outputsOf I.c .obs).card + (outputsOf I.c .mix).card = 6
+  obs_high : ∀ k ∈ outputsOf I.c .obs, 4 ≤ k.val →
+    k.val = 4 ∧ 1 ≤ (gatesOf I.c .const).card
+  const_le_one : (gatesOf I.c .const).card ≤ 1
+
+structure OneSlack (I : InvCircuit) : Prop where
+  prod_le : I.rs.prod ≤ 2 ^ ((outputsOf I.c .guess).card + 1)
+  obs_eq : outputsOf I.c .obs = lowBits 4
+  mix_card : (outputsOf I.c .mix).card = 3
+  const_empty : gatesOf I.c .const = ∅
+
+structure XorXorAny (I : InvCircuit) : Prop where
+  obs_triple_xor : ∃ (k l i j : Fin 64), 4 ≤ k.val ∧
+    ∀ w : u64, w.getLsbD k.val =
+      ((I.obs w).getLsbD l.val ^^ ((I.obs w).getLsbD i.val ^^ (I.obs w).getLsbD j.val))
+
+structure Tier1LowBitsProps (obs : u64 → u64) : Prop where
+  low_lt4 : ∀ (w : u64) (j : ℕ), j < 4 → (obs w).getLsbD j = w.getLsbD j
+  low_eq4 : ∀ (w : u64), (obs w).getLsbD 4 = !(w.getLsbD 4)
+
+lemma decorationObs_low5 (w : u64) (j : ℕ) (hj : j < 5) :
+    (decorationObs 1 0 w).getLsbD j = (w.getLsbD j ^^ decide (j = 4)) := by
+  have h := decorationSeed_xor_mask_setWidth w 1 0 (k := 0) (Nat.one_dvd _) (Nat.one_dvd _)
+  have hm : (16 * 1 + 16 * 0 : u64) = 16#64 := by decide
+  rw [hm] at h
+  have hb := congrArg (fun v => v.getLsbD j) h
+  have hj5 : j < 0 + 5 := by omega
+  have h16 : (16#64 : u64).getLsbD j = decide (j = 4) :=
+    (by decide : ∀ k : Fin 5, (16#64 : u64).getLsbD k.val = decide (k.val = 4)) ⟨j, hj⟩
+  simp only [BitVec.getLsbD_setWidth, BitVec.getLsbD_xor, hj5, decide_true,
+    Bool.true_and, h16] at hb
+  rw [← hb, Bool.xor_assoc, Bool.xor_self, Bool.xor_false]
+  rfl
+
+lemma decorationObs_tier1 : Tier1LowBitsProps (decorationObs 1 0) where
+  low_lt4 := fun w j hj => by simpa [hj.ne] using decorationObs_low5 w j (by omega)
+  low_eq4 := fun w => by simpa using decorationObs_low5 w 4 (by decide)
+
+structure Tier2WitnessProps (obs : u64 → u64) : Prop extends Tier1LowBitsProps obs where
+  highConst_flip : ∀ (b : Bool) (i : Fin 64), ∃ w : u64,
+    (∀ p : Fin 64, 4 ≤ p.val → w.getLsbD p.val = b) ∧ (obs w).getLsbD i.val = !b
+  bit4Only_zero : ∀ i : Fin 64, ∃ w : u64,
+    (∀ p : Fin 64, 4 ≤ p.val → w.getLsbD p.val = decide (p.val = 4)) ∧ (obs w).getLsbD i.val = false
+  hiZero_and : ∀ i j : Fin 64, ∃ w : u64,
+    (∀ p : Fin 64, 5 ≤ p.val → w.getLsbD p.val = false) ∧
+      (obs w).getLsbD i.val = true ∧ (obs w).getLsbD j.val = true
+  highZero_xor : ∀ i j : Fin 64, i ≠ j → ∃ w : u64,
+    (∀ p : Fin 64, 4 ≤ p.val → w.getLsbD p.val = false) ∧
+      (obs w).getLsbD i.val ≠ (obs w).getLsbD j.val
+  highBit_ne_and_zero : ∀ l i x : Fin 64, 4 ≤ x.val → ∃ w : u64,
+    (obs w).getLsbD l.val ≠ w.getLsbD x.val ∧ (obs w).getLsbD i.val = false
+
+structure Tier2Inv extends InvCircuit where
+  hobs : Tier2WitnessProps obs
+  hsize : c.size ≤ 3
+  hle : rs.prod ≤ 2 ^ 58
+
+instance : Coe Tier2Inv InvCircuit := ⟨Tier2Inv.toInvCircuit⟩
+
+def obsTable : Vector u64 64 := #v[
+  0xa2ca487ccbc22d70#64, 0x1a7acb25988f2031#64, 0xb9029ab86e03caf2#64, 0x3244ef938e0877d3#64,
+  0xc5cab0f7b09e01d4#64, 0x052afa155a9af4f5#64, 0x79d66ac581442e36#64, 0xa110cf8a48606d57#64,
+  0xbf748c1d9d462418#64, 0xca0a42aec704fc59#64, 0x8994ffb9af7b0eba#64, 0x00bcd488fa6b57fb#64,
+  0x25fc2626027a909c#64, 0xa36390267e3beb9d#64, 0x975a92b0e69352de#64, 0x0bea66823d9c3b3f#64,
+  0x96e84b78196c64c0#64, 0xb5bec11394ff9481#64, 0x289ceb2a341c32e2#64, 0xd076f252aa2f85c3#64,
+  0xae2311d03951de44#64, 0x3b49a917c14c5ba5#64, 0xe90c493ea4a9fd66#64, 0x70878e87e04318e7#64,
+  0x4d3fd27ec46dce28#64, 0x74b024dabf7eabc9#64, 0xb73500673334a50a#64, 0xb95b8146f0cc65ab#64,
+  0x00eab765dd80382c#64, 0x301cebeedf8227ed#64, 0xf508a539c55f294e#64, 0x6ea258fc642f320f#64,
+  0x86924210c0dd642f#64, 0x8c9284be7f0acd2e#64, 0x49a55a7fb6eba0cd#64, 0x2ba9aa3029145aac#64,
+  0xe323dfc57a9ea0ab#64, 0x5f818c9dee3751aa#64, 0x3f713cb54cdcf6e9#64, 0xa010fd05b1a56d68#64,
+  0xf38cd2dff28514a7#64, 0x6ed932c772c2fb06#64, 0xfcadfce9182ca485#64, 0xba0e2323dcc303c4#64,
+  0xd72eb50f1fa38863#64, 0xff6086f6d2e905a2#64, 0x898bdf8de690c421#64, 0x305835ca6d2c28e0#64,
+  0x01dbff45dcd1f9bf#64, 0x5b44a05d31e2b7de#64, 0xf5123e072805fc9d#64, 0x2c655e2e3c28349c#64,
+  0xa6e1461095b0d45b#64, 0xbe4484f5c0fc6e1a#64, 0xf6b6dd4c13fd1a39#64, 0xcde1cefdae4a8578#64,
+  0x1e1a8dafb8977ef7#64, 0x2eb000002d374416#64, 0x35e9d0ad6b5bdab5#64, 0x23103565f5a92714#64,
+  0x42446519561e32b3#64, 0x6ca8df1657505cd2#64, 0xd13e3270def7b5f1#64, 0xff8ff0aedf20a330#64
+]
+
+def obsBatchIdx (base : ℕ) (hbase : base + 16 ≤ 64) (r : Fin 16) : Fin 64 :=
+  ⟨base + r.val, by have := r.isLt; omega⟩
+
+lemma obsTable_eq_00_16 :
+    ∀ r : Fin 16, decorationObs 1 0 (seed64 (obsBatchIdx 0 (by decide) r)) =
+      obsTable[obsBatchIdx 0 (by decide) r] := by
+  decide +kernel
+
+lemma obsTable_eq_16_32 :
+    ∀ r : Fin 16, decorationObs 1 0 (seed64 (obsBatchIdx 16 (by decide) r)) =
+      obsTable[obsBatchIdx 16 (by decide) r] := by
+  decide +kernel
+
+lemma obsTable_eq_32_48 :
+    ∀ r : Fin 16, decorationObs 1 0 (seed64 (obsBatchIdx 32 (by decide) r)) =
+      obsTable[obsBatchIdx 32 (by decide) r] := by
+  decide +kernel
+
+lemma obsTable_eq_48_64 :
+    ∀ r : Fin 16, decorationObs 1 0 (seed64 (obsBatchIdx 48 (by decide) r)) =
+      obsTable[obsBatchIdx 48 (by decide) r] := by
+  decide +kernel
+
+lemma obsTable_eq : ∀ r : Fin 64, decorationObs 1 0 (seed64 r) = obsTable[r] := by
+  intro r
+  by_cases h16 : r.val < 16
+  · have hr : r = obsBatchIdx 0 (by decide) ⟨r.val, h16⟩ := Fin.ext (by simp [obsBatchIdx])
+    rw [hr]
+    exact obsTable_eq_00_16 ⟨r.val, h16⟩
+  · by_cases h32 : r.val < 32
+    · have hr : r = obsBatchIdx 16 (by decide) ⟨r.val - 16, by omega⟩ :=
+        Fin.ext (by simp [obsBatchIdx]; omega)
+      rw [hr]
+      exact obsTable_eq_16_32 ⟨r.val - 16, by omega⟩
+    · by_cases h48 : r.val < 48
+      · have hr : r = obsBatchIdx 32 (by decide) ⟨r.val - 32, by omega⟩ :=
+          Fin.ext (by simp [obsBatchIdx]; omega)
+        rw [hr]
+        exact obsTable_eq_32_48 ⟨r.val - 32, by omega⟩
+      · have hr : r = obsBatchIdx 48 (by decide) ⟨r.val - 48, by omega⟩ :=
+          Fin.ext (by simp [obsBatchIdx]; omega)
+        rw [hr]
+        exact obsTable_eq_48_64 ⟨r.val - 48, by omega⟩
+
+def orMaskAux (tbl : Vector u64 64) (p : Fin 64 → u64 → Bool) (f : u64 → u64) : ℕ → u64
+  | 0 => 0#64
+  | k + 1 => orMaskAux tbl p f k |||
+      if h : k < 64 then (if p ⟨k, h⟩ tbl[k] then f tbl[k] else 0#64) else 0#64
+
+lemma exists_of_orMask_getLsbD (tbl : Vector u64 64) (p : Fin 64 → u64 → Bool)
+    (f : u64 → u64) (i : Fin 64) {k : ℕ} (hk : (orMaskAux tbl p f k).getLsbD i.val = true) :
+    ∃ r : Fin 64, p r tbl[r] = true ∧ (f tbl[r]).getLsbD i.val = true := by
+  induction k with
+  | zero => simp [orMaskAux] at hk
+  | succ k ih =>
+    simp only [orMaskAux, BitVec.getLsbD_or, Bool.or_eq_true] at hk
+    rcases hk with hprev | hcur
+    · exact ih hprev
+    · split_ifs at hcur with hlt hp
+      · exact ⟨⟨k, hlt⟩, hp, hcur⟩
+      · simp at hcur
+      · simp at hcur
+
+lemma exists_of_orMask_eq_allOnes (tbl : Vector u64 64) (p : Fin 64 → u64 → Bool)
+    (f : u64 → u64) (h : orMaskAux tbl p f 64 = BitVec.allOnes 64) (i : Fin 64) :
+    ∃ r : Fin 64, p r tbl[r] = true ∧ (f tbl[r]).getLsbD i.val = true :=
+  exists_of_orMask_getLsbD tbl p f i (by rw [h, BitVec.getLsbD_allOnes]; simp [i.isLt])
+
+def obsCovers (tbl : Vector u64 64) (p : Fin 64 → u64 → Bool) (f : u64 → u64) : Bool :=
+  orMaskAux tbl p f 64 == BitVec.allOnes 64
+
+def obsTableCheck (tbl : Vector u64 64) : Bool :=
+  obsCovers tbl (fun r _ => decide (r.val < 16)) (fun x => x) &&
+  obsCovers tbl (fun r _ => decide (32 ≤ r.val ∧ r.val < 48)) (fun x => ~~~x) &&
+  obsCovers tbl (fun r _ => decide (16 ≤ r.val ∧ r.val < 32)) (fun x => ~~~x) &&
+  (List.finRange 64).all (fun l =>
+    obsCovers tbl (fun r x => x.getLsbD l.val ^^ decide (32 ≤ r.val)) (fun x => ~~~x) &&
+    obsCovers tbl (fun r x => x.getLsbD l.val ^^ decide (16 ≤ r.val ∧ r.val < 48)) (fun x => ~~~x) &&
+    obsCovers tbl (fun r x => decide (r.val < 32) && x.getLsbD l.val) (fun x => x) &&
+    ((orMaskAux tbl (fun r _ => decide (r.val < 16))
+      (fun x => if x.getLsbD l.val then ~~~x else x) 64 ||| BitVec.twoPow 64 l.val) ==
+      BitVec.allOnes 64))
+
+lemma obsTableCheck_sound {obs : u64 → u64} {tbl : Vector u64 64}
+    (h1 : Tier1LowBitsProps obs) (heq : ∀ r : Fin 64, obs (seed64 r) = tbl[r])
+    (hcov : obsTableCheck tbl = true) : Tier2WitnessProps obs := by
+  have hnot : ∀ {v : u64} {i : Fin 64}, (~~~v).getLsbD i.val = true → v.getLsbD i.val = false := by
+    intro v i hf
+    simpa [BitVec.getLsbD_not, i.isLt] using hf
+  simp only [obsTableCheck, obsCovers, Bool.and_eq_true, beq_iff_eq, List.all_eq_true,
+    List.mem_finRange, forall_const] at hcov
+  have hxor_ne : ∀ x y : Bool, (x ^^ y) = true → x ≠ y := by decide
+  obtain ⟨⟨⟨hB0, hB1⟩, hB0hi⟩, hpair⟩ := hcov
+  refine ⟨h1, fun b i => ?_, fun i => ?_, fun i j => ?_, fun i j hij => ?_, fun l i x hx => ?_⟩
+  · cases b
+    · obtain ⟨r, hp, hb⟩ := exists_of_orMask_eq_allOnes tbl _ _ hB0 i
+      have hr : r.val < 16 := of_decide_eq_true hp
+      refine ⟨seed64 r, fun p hp4 => ?_, by rw [heq r]; exact hb⟩
+      exact seed64_getLsbD_highConst hp4 (decide_eq_false (by omega)) (decide_eq_false (by omega))
+    · obtain ⟨r, hp, hb⟩ := exists_of_orMask_eq_allOnes tbl _ _ hB1 i
+      have hr : 32 ≤ r.val ∧ r.val < 48 := of_decide_eq_true hp
+      refine ⟨seed64 r, fun p hp4 => ?_, by rw [heq r]; exact hnot hb⟩
+      exact seed64_getLsbD_highConst hp4 (decide_eq_true (by omega)) (decide_eq_true (by omega))
+  · obtain ⟨r, hp, hb⟩ := exists_of_orMask_eq_allOnes tbl _ _ hB0hi i
+    have hr : 16 ≤ r.val ∧ r.val < 32 := of_decide_eq_true hp
+    refine ⟨seed64 r, fun p hp4 => ?_, by rw [heq r]; exact hnot hb⟩
+    rcases (show p.val = 4 ∨ 5 ≤ p.val by omega) with hp4 | hp5
+    · rw [hp4, seed64_getLsbD_four, decide_eq_true (show 16 ≤ r.val ∧ r.val < 48 by omega)]
+      rfl
+    · rw [seed64_getLsbD_hi r p.val hp5 p.isLt, decide_eq_false (show ¬ 32 ≤ r.val by omega),
+        decide_eq_false (show p.val ≠ 4 by omega)]
+  · obtain ⟨r, hp, hb⟩ := exists_of_orMask_eq_allOnes tbl _ _ (hpair i).1.2 j
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at hp
+    refine ⟨seed64 r, fun p hp5 => ?_, by rw [heq r]; exact hp.2, by rw [heq r]; exact hb⟩
+    rw [seed64_getLsbD_hi r p.val hp5 p.isLt, decide_eq_false (show ¬ 32 ≤ r.val by omega)]
+  · have hbit := congrArg (fun v : u64 => v.getLsbD j.val) (hpair i).2
+    simp only [BitVec.getLsbD_or, BitVec.getLsbD_allOnes, j.isLt, decide_true,
+      twoPow_getLsbD, decide_eq_false hij.symm, Bool.or_false] at hbit
+    obtain ⟨r, hp, hb⟩ := exists_of_orMask_getLsbD tbl _ _ j hbit
+    have hr : r.val < 16 := of_decide_eq_true hp
+    refine ⟨seed64 r, fun p hp4 => ?_, ?_⟩
+    · exact seed64_getLsbD_highConst hp4 (decide_eq_false (by omega)) (decide_eq_false (by omega))
+    rw [heq r]
+    cases hi : tbl[r].getLsbD i.val
+    · simp only [hi, Bool.false_eq_true, ↓reduceIte] at hb
+      rw [hb]; decide
+    · simp only [hi, ↓reduceIte] at hb
+      rw [hnot hb]; decide
+  · rcases (show x.val = 4 ∨ 5 ≤ x.val by omega) with hx4 | hx5
+    · obtain ⟨r, hp, hb⟩ := exists_of_orMask_eq_allOnes tbl _ _ (hpair l).1.1.2 i
+      refine ⟨seed64 r, ?_, by rw [heq r]; exact hnot hb⟩
+      rw [hx4, seed64_getLsbD_four, heq r]
+      exact hxor_ne _ _ hp
+    · obtain ⟨r, hp, hb⟩ := exists_of_orMask_eq_allOnes tbl _ _ (hpair l).1.1.1 i
+      refine ⟨seed64 r, ?_, by rw [heq r]; exact hnot hb⟩
+      rw [seed64_getLsbD_hi r x.val hx5 x.isLt, heq r]
+      exact hxor_ne _ _ hp
+
+lemma decorationSeed_tier2 : Tier2WitnessProps (decorationObs 1 0) :=
+  obsTableCheck_sound decorationObs_tier1 obsTable_eq
+    (show obsTableCheck obsTable = true by decide +kernel)
+
+lemma obs_and_ne_highBit {obs : u64 → u64} (hobs : Tier2WitnessProps obs)
+    (i x : Fin 64) (hx : 4 ≤ x.val) (Y : u64 → Bool) :
+    ¬ ∀ w : u64, ((obs w).getLsbD i.val && Y w) = w.getLsbD x.val := by
+  intro h
+  obtain ⟨w, hhigh, hi⟩ := hobs.highConst_flip true i
+  have hspec := h w
+  rw [hi, hhigh x hx, Bool.not_true, Bool.false_and] at hspec
+  exact Bool.false_ne_true hspec
+
+lemma obs_not_ne_hiBit {obs : u64 → u64} (hobs : Tier2WitnessProps obs)
+    (i k : Fin 64) (hk5 : 5 ≤ k.val) :
+    ¬ ∀ w : u64, (!(obs w).getLsbD i.val) = w.getLsbD k.val := by
+  intro h
+  obtain ⟨w, hhigh, hi⟩ := hobs.bit4Only_zero i
+  have hw := h w
+  rw [hi, Bool.not_false, hhigh k (by omega), decide_eq_false (show k.val ≠ 4 by omega)] at hw
+  exact Bool.noConfusion hw
+
+lemma obs_and_ne_xor_highBits {obs : u64 → u64} (hobs : Tier2WitnessProps obs)
+    (i j a m : Fin 64) (ham : a ≠ m) (ha : 4 ≤ a.val) (hm : 4 ≤ m.val) :
+    ¬ ∀ w : u64, ((obs w).getLsbD i.val && (obs w).getLsbD j.val) =
+      (w.getLsbD a.val ^^ w.getLsbD m.val) := by
+  have h4hi : ∀ (h : Fin 64), 5 ≤ h.val →
+      ¬ ∀ w : u64, ((obs w).getLsbD i.val && (obs w).getLsbD j.val) =
+        (w.getLsbD 4 ^^ w.getLsbD h.val) := by
+    intro h hh H
+    obtain ⟨w, hhigh, hb⟩ := hobs.bit4Only_zero i
+    have hw4 : w.getLsbD 4 = true := hhigh ⟨4, by decide⟩ le_rfl
+    have hbit := H w
+    rw [hb, hw4, hhigh h (by omega), decide_eq_false (show h.val ≠ 4 by omega)] at hbit
+    exact Bool.noConfusion hbit
+  intro H
+  by_cases ha5 : 5 ≤ a.val
+  · by_cases hm5 : 5 ≤ m.val
+    · obtain ⟨w, hhi, hw1, hw2⟩ := hobs.hiZero_and i j
+      have hbit := H w
+      rw [hw1, hw2, hhi a ha5, hhi m hm5] at hbit
+      exact Bool.noConfusion hbit
+    · exact h4hi a ha5 (fun w => by rw [H w, Bool.xor_comm, show m.val = 4 by omega])
+  · have hm5 : 5 ≤ m.val := by
+      have : a.val ≠ m.val := fun h => ham (Fin.ext h)
+      omega
+    exact h4hi m hm5 (fun w => by rw [H w, show a.val = 4 by omega])
+
+lemma obs_bin_zeroOnLow_ne_highBit {obs : u64 → u64} (hobs : Tier2WitnessProps obs)
+    {a i : Fin 64} (ha : 4 ≤ a.val) (isXor : Bool) (Y : u64 → Bool)
+    (hY : ∀ w : u64, (∀ p : Fin 64, 4 ≤ p.val → w.getLsbD p.val = false) → Y w = false)
+    (hval : ∀ w : u64, w.getLsbD a.val = boolBin isXor ((obs w).getLsbD i.val) (Y w)) :
+    False := by
+  cases isXor
+  · exact obs_and_ne_highBit hobs i a ha Y fun w => by rw [hval w, boolBin_false]
+  · obtain ⟨w, hlow, hi⟩ := hobs.highConst_flip false i
+    have h := hval w
+    rw [hY w hlow, hlow a ha, hi, boolBin_true] at h
+    simp at h
+
+lemma obs_bin_seedBit_impossible {obs : u64 → u64} (hobs : Tier2WitnessProps obs)
+    {a m i : Fin 64} (ha : 4 ≤ a.val) (hm : 4 ≤ m.val) (isXor : Bool)
+    (hval : ∀ w : u64, w.getLsbD a.val = boolBin isXor ((obs w).getLsbD i.val) (w.getLsbD m.val)) :
+    False :=
+  obs_bin_zeroOnLow_ne_highBit hobs ha isXor (fun w => w.getLsbD m.val) (fun _ hw => hw m hm) hval
+
+lemma obs_ne_xor_seedBits {obs : u64 → u64} (hobs : Tier2WitnessProps obs)
+    (i a m : Fin 64) (hpos : 4 ≤ a.val ∨ 4 ≤ m.val)
+    (h : ∀ w : u64, (obs w).getLsbD i.val = (w.getLsbD a.val ^^ w.getLsbD m.val)) : False := by
+  have hLoHi : ∀ (lo hi : Fin 64), lo.val < 4 → 4 ≤ hi.val →
+      (∀ w : u64, (obs w).getLsbD i.val = (w.getLsbD lo.val ^^ w.getLsbD hi.val)) → False := by
+    intro lo hi hlo hhi h'
+    by_cases hio : i = lo
+    · subst hio
+      have hw := h' (BitVec.twoPow 64 hi.val)
+      rw [hobs.low_lt4 _ _ hlo, twoPow_getLsbD hi i, twoPow_getLsbD hi hi,
+        decide_eq_false (by intro heq; subst heq; omega), decide_eq_true rfl] at hw
+      exact Bool.noConfusion hw
+    · obtain ⟨w, hhigh, hne⟩ := hobs.highZero_xor i lo hio
+      have hw := h' w
+      rw [hhigh hi hhi, Bool.xor_false, ← hobs.low_lt4 _ _ hlo] at hw
+      exact hne hw
+  by_cases ha4 : 4 ≤ a.val
+  · by_cases hm4 : 4 ≤ m.val
+    · obtain ⟨w, hlow, hi⟩ := hobs.highConst_flip false i
+      have hw := h w
+      rw [hi, hlow a ha4, hlow m hm4] at hw
+      exact Bool.noConfusion hw
+    · exact hLoHi m a (by omega) ha4 fun w => by rw [h w, Bool.xor_comm]
+  · exact hLoHi a m (by omega) (by omega) h
+
+lemma obs_xor_obs_ne_highBit {obs : u64 → u64} (hobs : Tier2WitnessProps obs)
+    (i j k : Fin 64) (hk : 4 ≤ k.val) :
+    ¬ ∀ w : u64, ((obs w).getLsbD i.val ^^ (obs w).getLsbD j.val) = w.getLsbD k.val := by
+  intro h
+  by_cases hij : i = j
+  · subst hij
+    have htp := h (BitVec.twoPow 64 k.val)
+    simp only [Bool.xor_self, twoPow_getLsbD, decide_true] at htp
+    exact Bool.noConfusion htp
+  · obtain ⟨w, hhigh, hne⟩ := hobs.highZero_xor i j hij
+    have hw := h w
+    rw [hhigh k hk] at hw
+    exact hne ((by decide : ∀ x y : Bool, (x ^^ y) = false → x = y) _ _ hw)
+
+lemma obs_xor_obs_ne_xor_highSeedBits {obs : u64 → u64} (hobs : Tier2WitnessProps obs)
+    (i₀ i₁ a b : Fin 64) (ha : 4 ≤ a.val) (hb : 4 ≤ b.val) (hab : a ≠ b) :
+    ¬ ∀ w : u64, ((obs w).getLsbD i₀.val ^^ (obs w).getLsbD i₁.val) =
+      (w.getLsbD a.val ^^ w.getLsbD b.val) := by
+  intro h
+  by_cases hi : i₀ = i₁
+  · subst hi
+    have htp := h (BitVec.twoPow 64 a.val)
+    simp only [Bool.xor_self, twoPow_getLsbD, decide_true, decide_eq_false hab.symm,
+      Bool.xor_false] at htp
+    exact Bool.noConfusion htp
+  · obtain ⟨w, hhigh, hne⟩ := hobs.highZero_xor i₀ i₁ hi
+    have hw := h w
+    rw [hhigh a ha, hhigh b hb, Bool.xor_false] at hw
+    exact hne ((by decide : ∀ x y : Bool, (x ^^ y) = false → x = y) _ _ hw)
+
+lemma obs_xor_and_ne_highBit {obs : u64 → u64} (hobs : Tier2WitnessProps obs)
+    (l i x : Fin 64) (hx : 4 ≤ x.val) (Y : u64 → Bool) :
+    ¬ ∀ w : u64, ((obs w).getLsbD l.val ^^ ((obs w).getLsbD i.val && Y w)) = w.getLsbD x.val := by
+  intro h
+  obtain ⟨w, hne, hi⟩ := hobs.highBit_ne_and_zero l i x hx
+  have hw := h w
+  rw [hi, Bool.false_and, Bool.xor_false] at hw
+  exact hne hw
+
+lemma high_obs_output_is_gate (I : Tier2Inv) :
+    ∀ k ∈ (outputsOf I.c .obs).filter (fun k => 4 ≤ k.val),
+      ∃ r ∈ gatesOf I.c .obs, I.c.outputs k = Wire.gate r := by
+  intro k hk
+  obtain ⟨hkS, hk4⟩ := Finset.mem_filter.mp hk
+  have hmem := mem_outputsOf.mp hkS
+  rcases wire_cases (I.c.outputs k) with ⟨i, hi⟩ | ⟨j, hj⟩ | ⟨r, hr⟩
+  · obtain ⟨w, hlow, hi'⟩ := I.hobs.highConst_flip false i
+    have hbit := I.tr_output w k
+    rw [hi, I.tr_obs, hi', hlow k hk4] at hbit
+    simp at hbit
+  · rw [hj, wireClass_natAdd] at hmem; simp at hmem
+  · exact ⟨r, mem_gatesOf.mpr (hr ▸ hmem), hr⟩
+
+lemma obsGate_high_output_eq_four_or_tripleXor (I : Tier2Inv) {k : Fin 64} {r : Fin I.c.size}
+    (hk : 4 ≤ k.val) (hout : I.c.outputs k = .gate r) (hr : r ∈ gatesOf I.c .obs)
+    (hsmall : ((gatesOf I.c .const ∪ gatesOf I.c .obs).filter (fun s => s < r)).card ≤ 1) :
+    (k.val = 4 ∧ ∃ s ∈ gatesOf I.c .const, s < r) ∨
+    (∃ s ∈ gatesOf I.c .obs, s < r ∧
+      ∃ l i j : Fin 64,
+        (∀ w : u64, I.tr w (.gate s) = ((I.obs w).getLsbD i.val ^^ (I.obs w).getLsbD j.val)) ∧
+        (∀ w : u64, w.getLsbD k.val =
+          ((I.obs w).getLsbD l.val ^^ ((I.obs w).getLsbD i.val ^^ (I.obs w).getLsbD j.val)))) := by
+  have hnotConst : ∀ b : Bool, ¬ ∀ w : u64, w.getLsbD k.val = b := by
+    intro b hb
+    have h0 := hb 0#64
+    have h1 := hb (BitVec.twoPow 64 k.val)
+    rw [BitVec.getLsbD_zero] at h0
+    rw [twoPow_getLsbD k k, decide_eq_true rfl] at h1
+    rw [← h0] at h1
+    exact Bool.noConfusion h1
+  have hLeaf : ∀ u : Wire (64 + digitWidth I.rs) I.c.size,
+      ((∃ i : Fin 64, u = .input (Fin.castAdd _ i)) ∨
+        ∃ s, u = .gate s ∧ s ∈ (gatesOf I.c .const ∪ gatesOf I.c .obs).filter (· < r)) →
+      (∃ i : Fin 64, ∀ w : u64, I.tr w u = (I.obs w).getLsbD i.val) ∨
+      (∃ s ∈ gatesOf I.c .const, s < r ∧ ∃ b : Bool, ∀ w : u64, I.tr w u = b) ∨
+      (∃ i j : Fin 64, ∀ w : u64,
+        I.tr w u = ((I.obs w).getLsbD i.val && (I.obs w).getLsbD j.val)) ∨
+      (∃ s ∈ gatesOf I.c .obs, s < r ∧
+        ∃ i j : Fin 64,
+          (∀ w : u64, I.tr w (.gate s) = ((I.obs w).getLsbD i.val ^^ (I.obs w).getLsbD j.val)) ∧
+          (∀ w : u64, I.tr w u = ((I.obs w).getLsbD i.val ^^ (I.obs w).getLsbD j.val))) := by
+    rintro u (⟨i, rfl⟩ | ⟨s, rfl, hs⟩)
+    · exact Or.inl ⟨i, fun w => I.tr_obs w i⟩
+    obtain ⟨hsG, hsr⟩ := Finset.mem_filter.mp hs
+    by_cases hconst : wireClass I.c (.gate s) = .const
+    · exact Or.inr (Or.inl ⟨s, mem_gatesOf.mpr hconst, hsr, I.tr 0#64 (.gate s), fun w =>
+        trace_const_of_empty_support I.c _ hconst (I.env w) (I.env 0#64)⟩)
+    obtain ⟨G⟩ := binGate_of_nonconst I.c s hconst
+    have hng : (wireClass I.c (.gate s)).hasGuess = false := by
+      rcases Finset.mem_union.mp hsG with h | h <;> rw [mem_gatesOf.mp h]
+    have hsO : s ∈ gatesOf I.c .obs := by
+      rcases Finset.mem_union.mp hsG with h | h
+      · exact absurd (mem_gatesOf.mp h) hconst
+      · exact h
+    have ⟨hl, hr'⟩ := Bool.or_eq_false_iff.mp
+      ((congrArg WireClass.hasGuess G.wireClass_eq.symm).trans hng)
+    have hinput : ∀ {w : Wire (64 + digitWidth I.rs) I.c.size},
+        (∀ j : Fin I.c.size, w = .gate j → j < s) → (wireClass I.c w).hasGuess = false →
+        ∃ i : Fin 64, w = .input (Fin.castAdd _ i) :=
+      fun hwlt hw => (wire_cases_guessFree hw).resolve_right fun ⟨j, hj, hjG⟩ => by
+        have hjF : j ∈ (gatesOf I.c .const ∪ gatesOf I.c .obs).filter (· < r) :=
+          Finset.mem_filter.mpr ⟨hjG, lt_trans (hwlt j hj) hsr⟩
+        exact lt_irrefl _ ((Finset.card_le_one.mp hsmall j hjF s hs) ▸ hwlt j hj)
+    obtain ⟨i, hi⟩ := hinput G.lhs_lt hl
+    obtain ⟨j, hj⟩ := hinput G.rhs_lt hr'
+    have hval : ∀ w : u64, I.tr w (.gate s) =
+        boolBin G.isXor ((I.obs w).getLsbD i.val) ((I.obs w).getLsbD j.val) := fun w => by
+      rw [InvCircuit.tr, G.trace_eq, hi, hj, ← InvCircuit.tr, ← InvCircuit.tr, I.tr_obs, I.tr_obs]
+    cases hisXor : G.isXor
+    · exact Or.inr (Or.inr (Or.inl ⟨i, j, fun w => by rw [hval w, hisXor, boolBin_false]⟩))
+    · have hval' : ∀ w : u64, I.tr w (.gate s) =
+          ((I.obs w).getLsbD i.val ^^ (I.obs w).getLsbD j.val) := fun w => by
+        rw [hval w, hisXor, boolBin_true]
+      exact Or.inr (Or.inr (Or.inr ⟨s, hsO, hsr, i, j, hval', hval'⟩))
+  have hrO := mem_gatesOf.mp hr
+  obtain ⟨G⟩ := binGate_of_nonconst I.c r (by simp [hrO])
+  have ⟨hl, hr'⟩ := Bool.or_eq_false_iff.mp
+    ((congrArg WireClass.hasGuess G.wireClass_eq.symm).trans (by rw [hrO]))
+  have toCone : ∀ {w : Wire (64 + digitWidth I.rs) I.c.size},
+      (∀ j : Fin I.c.size, w = .gate j → j < r) → (wireClass I.c w).hasGuess = false →
+      (∃ i : Fin 64, w = .input (Fin.castAdd _ i)) ∨
+        ∃ s, w = .gate s ∧ s ∈ (gatesOf I.c .const ∪ gatesOf I.c .obs).filter (· < r) :=
+    fun hwlt hw => (wire_cases_guessFree hw).imp id
+      fun ⟨j, hj, hjG⟩ => ⟨j, hj, Finset.mem_filter.mpr ⟨hjG, hwlt j hj⟩⟩
+  have hv := toCone G.lhs_lt hl
+  have hv' := toCone G.rhs_lt hr'
+  have hval : ∀ w : u64, w.getLsbD k.val = boolBin G.isXor (I.tr w G.lhs) (I.tr w G.rhs) :=
+    fun w => (I.tr_gate_of_output hout w).symm.trans (G.trace_eq (I.env w))
+  have hObsIn : ∀ (l : Fin 64) (u : Wire (64 + digitWidth I.rs) I.c.size),
+      ((∃ i : Fin 64, u = .input (Fin.castAdd _ i)) ∨
+        ∃ s, u = .gate s ∧ s ∈ (gatesOf I.c .const ∪ gatesOf I.c .obs).filter (· < r)) →
+      (∀ w : u64, w.getLsbD k.val = boolBin G.isXor ((I.obs w).getLsbD l.val) (I.tr w u)) →
+      (k.val = 4 ∧ ∃ s ∈ gatesOf I.c .const, s < r) ∨
+      (∃ s ∈ gatesOf I.c .obs, s < r ∧
+        ∃ l i j : Fin 64,
+          (∀ w : u64, I.tr w (.gate s) = ((I.obs w).getLsbD i.val ^^ (I.obs w).getLsbD j.val)) ∧
+          (∀ w : u64, w.getLsbD k.val =
+            ((I.obs w).getLsbD l.val ^^ ((I.obs w).getLsbD i.val ^^ (I.obs w).getLsbD j.val)))) := by
+    intro l u hu hlu
+    cases hisXor : G.isXor
+    · exact (obs_and_ne_highBit I.hobs l k hk _ fun w => by
+        rw [hlu w, hisXor, boolBin_false]).elim
+    rcases hLeaf u hu with ⟨i, hf⟩ | ⟨s, hsC, hsr, b, hf⟩ | ⟨i, j, hf⟩ |
+        ⟨s, hsO, hsr, i, j, hsVal, hf⟩
+    · exact (obs_xor_obs_ne_highBit I.hobs l i k hk fun w => by
+        rw [hlu w, hisXor, boolBin_true, hf w]).elim
+    · cases b
+      · obtain ⟨w, hlow, hl'⟩ := I.hobs.highConst_flip false l
+        have hw := hlu w
+        rw [hisXor, boolBin_true, hf w, Bool.xor_false, hl', hlow k hk] at hw
+        exact Bool.noConfusion hw
+      · rcases (show k.val = 4 ∨ 5 ≤ k.val by omega) with hk4 | hk5
+        · exact Or.inl ⟨hk4, s, hsC, hsr⟩
+        · exact (obs_not_ne_hiBit I.hobs l k hk5 fun w => by
+            rw [hlu w, hisXor, boolBin_true, hf w, Bool.xor_true]).elim
+    · exact (obs_xor_and_ne_highBit I.hobs l i k hk _ fun w => by
+        rw [hlu w, hisXor, boolBin_true, hf w]).elim
+    · exact Or.inr ⟨s, hsO, hsr, l, i, j, hsVal, fun w => by
+        rw [hlu w, hisXor, boolBin_true, hf w]⟩
+  rcases hv with ⟨l, hl'⟩ | ⟨s, hsEq, hs⟩
+  · exact hObsIn l G.rhs hv' fun w => by rw [hval w, hl', I.tr_obs]
+  rcases hv' with ⟨l, hl'⟩ | ⟨s', hs'Eq, hs'⟩
+  · exact hObsIn l (.gate s) (.inr ⟨s, rfl, hs⟩) fun w => by
+      rw [hval w, hsEq, hl', boolBin_comm, I.tr_obs]
+  obtain rfl : s = s' := Finset.card_le_one.mp hsmall s hs s' hs'
+  cases hisXor : G.isXor
+  · rcases hLeaf (.gate s) (.inr ⟨s, rfl, hs⟩) with ⟨i, hf⟩ | ⟨_, _, _, b, hf⟩ | ⟨i, j, hf⟩ |
+        ⟨_, _, _, i, j, _, hf⟩
+    · obtain ⟨w, hlow, hi⟩ := I.hobs.highConst_flip false i
+      have hw := hval w
+      rw [hisXor, hsEq, hs'Eq, boolBin_false, Bool.and_self, hf w, hi, hlow k hk] at hw
+      exact Bool.noConfusion hw
+    · exact (hnotConst b fun w => by
+        rw [hval w, hisXor, hsEq, hs'Eq, boolBin_false, Bool.and_self, hf w]).elim
+    · exact (obs_and_ne_highBit I.hobs i k hk (fun w => (I.obs w).getLsbD j.val) fun w => by
+        rw [hval w, hisXor, hsEq, hs'Eq, boolBin_false, Bool.and_self, hf w]).elim
+    · exact (obs_xor_obs_ne_highBit I.hobs i j k hk fun w => by
+        rw [hval w, hisXor, hsEq, hs'Eq, boolBin_false, Bool.and_self, hf w]).elim
+  · exact (hnotConst false fun w => by
+      rw [hval w, hisXor, hsEq, hs'Eq, boolBin_true, Bool.xor_self]).elim
+
+lemma obs_high_output_pair_implies_xorXorAny (I : Tier2Inv) {ka kb : Fin 64} {ra rb : Fin I.c.size}
+    (hka : 4 ≤ ka.val) (hkb : 4 ≤ kb.val) (hkab : ka ≠ kb)
+    (houta : I.c.outputs ka = .gate ra) (houtb : I.c.outputs kb = .gate rb)
+    (hra : ra ∈ gatesOf I.c .obs) (hrb : rb ∈ gatesOf I.c .obs) (hlt : ra < rb) :
+    XorXorAny I := by
+  have hlt' : ra.val < rb.val := hlt
+  have hrb3 : rb.val < 3 := lt_of_lt_of_le rb.isLt I.hsize
+  have hsmall : ((gatesOf I.c .const ∪ gatesOf I.c .obs).filter (fun s => s < ra)).card ≤ 1 :=
+    Finset.card_le_one.mpr fun s hs s' hs' => by
+      have h1 : s.val < ra.val := (Finset.mem_filter.mp hs).2
+      have h2 : s'.val < ra.val := (Finset.mem_filter.mp hs').2
+      exact Fin.ext (by omega)
+  rcases obsGate_high_output_eq_four_or_tripleXor I hka houta hra hsmall with
+      ⟨hka4, κ, hκ, hκlt⟩ | ⟨_, _, _, l, i, j, _, hraVal⟩
+  · exfalso
+    have hκlt' : κ.val < ra.val := hκlt
+    have hkb5 : 5 ≤ kb.val := by
+      have : ka.val ≠ kb.val := fun h => hkab (Fin.ext h)
+      omega
+    let b₀ : Bool := I.tr 0#64 (.gate κ)
+    have hκval : ∀ w : u64, I.tr w (.gate κ) = b₀ := fun w =>
+      trace_const_of_empty_support I.c (.gate κ) (mem_gatesOf.mp hκ) (I.env w) (I.env 0#64)
+    have hraval : ∀ w : u64, I.tr w (.gate ra) = w.getLsbD 4 := fun w => by
+      rw [I.tr_gate_of_output houta, hka4]
+    obtain ⟨G⟩ := binGate_of_nonconst I.c rb (by simp [mem_gatesOf.mp hrb])
+    have ⟨hl, hr'⟩ := Bool.or_eq_false_iff.mp
+      ((congrArg WireClass.hasGuess G.wireClass_eq.symm).trans (by rw [mem_gatesOf.mp hrb]))
+    obtain ⟨isXor, v, v', hvlt, hv'lt, _, htr⟩ := G
+    dsimp only at hl hr'
+    have htrB : ∀ w : u64, w.getLsbD kb.val = boolBin isXor (I.tr w v) (I.tr w v') :=
+      fun w => (I.tr_gate_of_output houtb w).symm.trans (htr (I.env w))
+    have hinput : ∀ u : Wire (64 + digitWidth I.rs) I.c.size,
+        (∀ j : Fin I.c.size, u = .gate j → j < rb) →
+        (wireClass I.c u).hasGuess = false →
+        (∃ i : Fin 64, u = .input (Fin.castAdd _ i)) ∨ u = .gate κ ∨ u = .gate ra := by
+      intro u hult hu
+      rcases wire_cases_guessFree hu with h | ⟨j, rfl, _⟩
+      · exact Or.inl h
+      · have hjlt : j.val < rb.val := hult j rfl
+        by_cases hj0 : j.val = 0
+        · exact Or.inr (Or.inl (congrArg Wire.gate (Fin.ext (by omega))))
+        · exact Or.inr (Or.inr (congrArg Wire.gate (Fin.ext (by omega))))
+    have hvW := hinput v hvlt hl
+    have hv'W := hinput v' hv'lt hr'
+    have hsame : ∀ u : Wire (64 + digitWidth I.rs) I.c.size, u = .gate κ ∨ u = .gate ra →
+        I.tr 0#64 u = I.tr (BitVec.twoPow 64 kb.val) u := by
+      rintro u (rfl | rfl)
+      · rw [hκval, hκval]
+      · rw [hraval, hraval, BitVec.getLsbD_zero, BitVec.getLsbD_twoPow,
+          decide_eq_false (show kb.val ≠ 4 by omega), Bool.and_false]
+    cases isXor with
+    | true =>
+      have hObsOther : ∀ (p : Fin 64) (u : Wire (64 + digitWidth I.rs) I.c.size),
+          ((∃ q : Fin 64, u = .input (Fin.castAdd _ q)) ∨ u = .gate κ ∨ u = .gate ra) →
+          (∀ w : u64, w.getLsbD kb.val = ((I.obs w).getLsbD p.val ^^ I.tr w u)) → False := by
+        rintro p u (⟨q, rfl⟩ | rfl | rfl) heq
+        · exact obs_xor_obs_ne_highBit I.hobs p q kb hkb fun w => by rw [heq w, I.tr_obs]
+        · cases hb0 : b₀
+          · obtain ⟨w, hlow, hp⟩ := I.hobs.highConst_flip false p
+            have hw := heq w
+            rw [hκval w, hb0, Bool.xor_false, hp, hlow kb hkb] at hw
+            exact Bool.noConfusion hw
+          · exact obs_not_ne_hiBit I.hobs p kb hkb5 fun w => by
+              rw [heq w, hκval w, hb0, Bool.xor_true]
+        · exact obs_bin_seedBit_impossible I.hobs hkb (by decide : 4 ≤ (4 : Fin 64).val) true
+            fun w => by rw [heq w, hraval w]; rfl
+      rcases hvW with ⟨p, rfl⟩ | hv
+      · exact hObsOther p v' hv'W fun w => by rw [htrB w, boolBin_true, I.tr_obs]
+      rcases hv'W with ⟨p, rfl⟩ | hv'
+      · exact hObsOther p v (.inr hv) fun w => by rw [htrB w, boolBin_true, I.tr_obs, Bool.xor_comm]
+      have h0 := htrB 0#64
+      rw [hsame v hv, hsame v' hv', ← htrB, BitVec.getLsbD_zero, twoPow_getLsbD kb kb,
+        decide_eq_true rfl] at h0
+      exact Bool.noConfusion h0
+    | false =>
+      rcases hvW with ⟨p, rfl⟩ | hv
+      · exact obs_and_ne_highBit I.hobs p kb hkb (fun w => I.tr w v') fun w => by
+          rw [htrB, boolBin_false, I.tr_obs]
+      rcases hv'W with ⟨p, rfl⟩ | hv'
+      · exact obs_and_ne_highBit I.hobs p kb hkb (fun w => I.tr w v) fun w => by
+          rw [htrB, boolBin_false, I.tr_obs, Bool.and_comm]
+      have h0 := htrB 0#64
+      rw [hsame v hv, hsame v' hv', ← htrB, BitVec.getLsbD_zero, twoPow_getLsbD kb kb,
+        decide_eq_true rfl] at h0
+      exact Bool.noConfusion h0
+  · exact ⟨ka, l, i, j, hka, hraVal⟩
+
+lemma obsGate_size1_ne_xor_highSeedBits (I : Tier2Inv)
     {r' : Fin I.c.size} (hr'O : r' ∈ gatesOf I.c .obs)
     (hGo : (gatesOf I.c .obs).card = 1) {a m : Fin 64} (ha : 4 ≤ a.val) (hm : 4 ≤ m.val) (ham : a ≠ m)
     (hval : ∀ w : u64, I.tr w (.gate r') = (w.getLsbD a.val ^^ w.getLsbD m.val)) : False := by
@@ -1640,11 +1334,11 @@ lemma obsGate_size1_ne_xor_highSeedBits (I : DecInv)
     cases isXor
     · cases b
       · exact hnotConst false fun w => by simpa [boolBin_false] using h w
-      · obtain ⟨w, hhigh, hp⟩ := obs_exists_highConst_ne I.hobs false p
+      · obtain ⟨w, hhigh, hp⟩ := I.hobs.highConst_flip false p
         have hw := h w
         rw [hhigh a ha, hhigh m hm, Bool.xor_self, boolBin_false, hp] at hw
         simp at hw
-    · obtain ⟨w, hhigh, hp⟩ := obs_exists_highConst_ne I.hobs b p
+    · obtain ⟨w, hhigh, hp⟩ := I.hobs.highConst_flip b p
       have hw := h w
       rw [hhigh a ha, hhigh m hm, Bool.xor_self, boolBin_true, hp] at hw
       cases b <;> simp at hw
@@ -1675,14 +1369,169 @@ lemma obsGate_size1_ne_xor_highSeedBits (I : DecInv)
   · cases isXor
     · exact obs_and_ne_xor_highBits I.hobs p q a m ham ha hm fun w => by
         simpa [hp w, hq w, boolBin_false] using hbin w
-    · exact ObsAffine.eval_xor_obsBits_ne_xor_highSeedBits I.hobs p q a m ha hm ham fun w => by
+    · exact obs_xor_obs_ne_xor_highSeedBits I.hobs p q a m ha hm ham fun w => by
         simpa [hp w, hq w, boolBin_true] using hbin w
   · exact hobsConst isXor p b₂ fun w => by simpa [hp w, hb₂ w] using hbin w
   · exact hobsConst isXor q b₁ fun w => by
       rw [boolBin_comm]; simpa [hb₁ w, hq w] using hbin w
   · exact hnotConst (boolBin isXor b₁ b₂) fun w => by simpa [hb₁ w, hb₂ w] using hbin w
 
-lemma covered_impossible (I : DecInv) (h : Covered I) : False := by
+lemma classify_circuit (I : Tier2Inv) : Covered I ∨ OneSlack I ∨ XorXorAny I := by
+  have hsize := I.hsize
+  have hle := I.hle
+  have hinj := I.outputs_injective
+  have hcap : 2 ^ (outputsOf I.c .guess).card ≤ I.rs.prod := I.toInvCircuit.two_pow_outputsOf_guess_le
+  have hsum : (outputsOf I.c .obs).card + (outputsOf I.c .guess).card +
+      (outputsOf I.c .mix).card = 64 := by
+    have hpart := card_wireClass_partition (fun k => wireClass I.c (I.c.outputs k))
+    have h0 : (outputsOf I.c .const).card = 0 := by rw [I.toInvCircuit.outputsOf_const_empty]; rfl
+    simp only [Fintype.card_fin] at hpart
+    unfold outputsOf at h0 ⊢; omega
+  have hmix := card_le_of_outputs_are_gates I.c hinj _ _ (S_mix_output_is_gate I.c)
+  have hT := card_le_of_outputs_are_gates I.c hinj _ _ (high_obs_output_is_gate I)
+  have hobsT := S_obs_card_le_four_add_high I.c
+  have hG := gate_classes_card I.c
+  have hS58 : (outputsOf I.c .guess).card ≤ 58 := I.toInvCircuit.outputsOf_guess_card_le hle
+  set T := (outputsOf I.c .obs).filter (fun k => 4 ≤ k.val)
+  have h_need_six : 6 ≤ (outputsOf I.c .obs).card + (outputsOf I.c .mix).card := by omega
+  have h_obs_add_mix_ge_two : 2 ≤ (gatesOf I.c .obs).card + (gatesOf I.c .mix).card := by omega
+  have h_const_add_guess_le_one :
+      (gatesOf I.c .const).card + (gatesOf I.c .guess).card ≤ 1 := by omega
+  have h_const_le_one : (gatesOf I.c .const).card ≤ 1 := by omega
+  by_cases hT2 : 2 ≤ T.card
+  · obtain ⟨k₁, hk₁, k₂, hk₂, hne⟩ := Finset.one_lt_card.mp (by omega : 1 < T.card)
+    obtain ⟨r₁, hr₁, ho₁⟩ := high_obs_output_is_gate I k₁ hk₁
+    obtain ⟨r₂, hr₂, ho₂⟩ := high_obs_output_is_gate I k₂ hk₂
+    have h4₁ := (Finset.mem_filter.mp hk₁).2
+    have h4₂ := (Finset.mem_filter.mp hk₂).2
+    rcases lt_trichotomy r₁ r₂ with h | rfl | h
+    · exact Or.inr (Or.inr (obs_high_output_pair_implies_xorXorAny I h4₁ h4₂ hne ho₁ ho₂ hr₁ hr₂ h))
+    · exact (hne (I.outputs_injective (ho₁.trans ho₂.symm))).elim
+    · exact Or.inr (Or.inr (obs_high_output_pair_implies_xorXorAny I h4₂ h4₁ (Ne.symm hne) ho₂ ho₁ hr₂ hr₁ h))
+  · have hT1 : T.card ≤ 1 := by omega
+    have h_obs_le_five : (outputsOf I.c .obs).card ≤ 5 := by omega
+    have h_mix_pos : 1 ≤ (gatesOf I.c .mix).card := by omega
+    have h_not_all_obsConst : (gatesOf I.c .const).card + (gatesOf I.c .obs).card < 3 := by omega
+    have hC1 : ∀ k ∈ outputsOf I.c .obs, 4 ≤ k.val →
+        k.val = 4 ∧ 1 ≤ (gatesOf I.c .const).card := by
+      intro k hk hk4
+      obtain ⟨r, hr, hout⟩ := high_obs_output_is_gate I k (Finset.mem_filter.mpr ⟨hk, hk4⟩)
+      have hsmall : ((gatesOf I.c .const ∪ gatesOf I.c .obs).filter (fun s => s < r)).card ≤ 1 := by
+        have hrU : r ∈ gatesOf I.c .const ∪ gatesOf I.c .obs := Finset.mem_union_right _ hr
+        have hssub := Finset.card_lt_card
+          ((Finset.filter_ssubset (p := fun s => s < r)).mpr ⟨r, hrU, lt_irrefl r⟩)
+        have hunion := Finset.card_union_le (gatesOf I.c .const) (gatesOf I.c .obs)
+        omega
+      rcases obsGate_high_output_eq_four_or_tripleXor I hk4 hout hr hsmall with
+          ⟨hk4', s, hs, _⟩ | ⟨s, hsO, hsr, _, i, j, hsVal, _⟩
+      · exact ⟨hk4', Finset.card_pos.mpr ⟨s, hs⟩⟩
+      · exfalso
+        have hGo2 : 2 ≤ (gatesOf I.c .obs).card := by
+          have hsub : ({s, r} : Finset (Fin I.c.size)) ⊆ gatesOf I.c .obs :=
+            Finset.insert_subset hsO (Finset.singleton_subset_iff.mpr hr)
+          have := Finset.card_le_card hsub
+          rwa [Finset.card_pair hsr.ne] at this
+        have hGo_eq2 : (gatesOf I.c .obs).card = 2 := by omega
+        have hGm_eq1 : (gatesOf I.c .mix).card = 1 := by omega
+        have hGg_eq0 : (gatesOf I.c .guess).card = 0 := by omega
+        have hT_eq1 : T.card = 1 := by
+          have : 1 ≤ T.card := Finset.card_pos.mpr ⟨k, Finset.mem_filter.mpr ⟨hk, hk4⟩⟩
+          omega
+        have hSobs5 : (outputsOf I.c .obs).card = 5 := by omega
+        have hSmix1 : (outputsOf I.c .mix).card = 1 := by omega
+        have hSguess58 : (outputsOf I.c .guess).card = 58 := by omega
+        have hprod_eq : I.rs.prod = 2 ^ (outputsOf I.c .guess).card := by
+          rw [hSguess58] at hcap ⊢; omega
+        have hlow4 : ∀ x : Fin 64, x ∉ outputsOf I.c .obs → 4 ≤ x.val := by
+          intro x hx
+          have hsplit := Finset.card_filter_add_card_filter_not (s := outputsOf I.c .obs)
+            (fun y : Fin 64 => 4 ≤ y.val)
+          have hsub : (outputsOf I.c .obs).filter (fun y : Fin 64 => ¬ 4 ≤ y.val) ⊆ lowBits 4 :=
+            fun y hy => mem_lowBits.mpr (by have := (Finset.mem_filter.mp hy).2; omega)
+          have hcard4 := card_lowBits (n := 4) (by decide)
+          have heq4 : (outputsOf I.c .obs).filter (fun y : Fin 64 => ¬ 4 ≤ y.val) = lowBits 4 :=
+            Finset.eq_of_subset_of_card_le hsub (by change T.card + _ = _ at hsplit; omega)
+          by_contra hlt4
+          have hmem : x ∈ (outputsOf I.c .obs).filter (fun y : Fin 64 => ¬ 4 ≤ y.val) := by
+            rw [heq4, mem_lowBits]; omega
+          exact hx (Finset.mem_filter.mp hmem).1
+        obtain ⟨a, haS⟩ := Finset.card_pos.mp (by omega : 0 < (outputsOf I.c .mix).card)
+        obtain ⟨r_mix, hr_mix, ha⟩ := S_mix_output_is_gate I.c a haS
+        have hmin : IsLeast ↑(gatesOf I.c .mix) r_mix :=
+          ⟨hr_mix, fun q hq => by
+            rw [Finset.card_le_one.mp (le_of_eq hGm_eq1) q hq r_mix hr_mix]⟩
+        obtain ⟨G, huObs, huGuess⟩ := earliestMixGate_inputs I.c hmin
+        have hGg0 : gatesOf I.c .guess = ∅ := Finset.card_eq_zero.mp hGg_eq0
+        obtain ⟨j_g, hj_g⟩ : ∃ j_g : Fin (digitWidth I.rs), G.rhs = .input (Fin.natAdd 64 j_g) := by
+          rcases wire_cases G.rhs with ⟨p, hp⟩ | ⟨j_g, hj_g⟩ | ⟨q, hq⟩
+          · rw [hp, wireClass_castAdd] at huGuess; simp at huGuess
+          · exact ⟨j_g, hj_g⟩
+          · exact absurd (hGg0 ▸ mem_gatesOf.mpr (hq ▸ huGuess)) (Finset.notMem_empty q)
+        have hguessD : (outputsOf I.c .guess).card = digitWidth I.rs :=
+          (digitWidth_of_prod_eq_two_pow I.rs (outputsOf I.c .guess).card hprod_eq).symm
+        have hunivG : guessInIndices I.c = Finset.univ :=
+          Finset.eq_univ_of_card _
+            (by rw [card_guessInIndices I.c hinj hGg_eq0, hguessD, Fintype.card_fin])
+        obtain ⟨m, hmS, hm⟩ := (Finset.mem_filter.mp (hunivG ▸ Finset.mem_univ j_g)).2
+        have haO : a ∉ outputsOf I.c .obs := fun h => by
+          have := (mem_outputsOf.mp haS).symm.trans (mem_outputsOf.mp h); simp at this
+        have hmO : m ∉ outputsOf I.c .obs := fun h => by
+          have := (mem_outputsOf.mp hmS).symm.trans (mem_outputsOf.mp h); simp at this
+        have ha4 : 4 ≤ a.val := hlow4 a haO
+        have hm4 : 4 ≤ m.val := hlow4 m hmO
+        have ham : a ≠ m := fun h => by rw [h, hm] at ha; cases ha
+        have hka : k ≠ a := fun h => haO (h ▸ hk)
+        have hvalM : ∀ w : u64,
+            w.getLsbD a.val = boolBin G.isXor (I.tr w G.lhs) (w.getLsbD m.val) := fun w => by
+          rw [← I.tr_gate_of_output ha w, InvCircuit.tr, G.trace_eq, hj_g,
+            ← InvCircuit.tr, ← InvCircuit.tr, I.tr_guess, I.digit_of_output hm w]
+        rcases wire_cases G.lhs with ⟨p, hp⟩ | ⟨j', hj'⟩ | ⟨q, hq⟩
+        · exact obs_bin_seedBit_impossible I.hobs ha4 hm4 G.isXor fun w => by
+            rw [hvalM w, hp, I.tr_obs]
+        · rw [hj', wireClass_natAdd] at huObs; simp at huObs
+        · have hGo_pair : gatesOf I.c .obs = {s, r} :=
+            (Finset.eq_of_subset_of_card_le
+              (Finset.insert_subset hsO (Finset.singleton_subset_iff.mpr hr))
+              (by rw [Finset.card_pair hsr.ne, hGo_eq2])).symm
+          have hqO : q ∈ ({s, r} : Finset (Fin I.c.size)) :=
+            hGo_pair ▸ mem_gatesOf.mpr (hq ▸ huObs)
+          rcases Finset.mem_insert.mp hqO with rfl | hqr
+          · cases hisXor : G.isXor
+            · exact highBit_ne_bit_and ham.symm (fun w => I.tr w (.gate q)) fun w => by
+                simpa [hisXor, hq, boolBin_false, Bool.and_comm] using hvalM w
+            · exact obs_xor_obs_ne_xor_highSeedBits I.hobs i j a m ha4 hm4 ham fun w => by
+                have hw := hvalM w
+                rw [hisXor, hq, boolBin_true, hsVal w] at hw
+                rw [hw, Bool.xor_assoc, Bool.xor_self, Bool.xor_false]
+          · rw [Finset.mem_singleton.mp hqr] at hq
+            exact highBit_ne_boolBin_bits hka ham.symm G.isXor fun w => by
+              rw [hvalM w, hq, I.tr_gate_of_output hout w]
+    by_cases h58 : (outputsOf I.c .guess).card = 58
+    · exact Or.inl ⟨by rw [h58] at hcap ⊢; omega, by omega, hC1, h_const_le_one⟩
+    · have hT0 : T = ∅ := by
+        by_contra hTne
+        obtain ⟨k₀, hk₀⟩ := Finset.ne_empty_iff_nonempty.mp hTne
+        have hnc : 1 ≤ (gatesOf I.c .const).card :=
+          (hC1 k₀ (Finset.mem_filter.mp hk₀).1 (Finset.mem_filter.mp hk₀).2).2
+        have hTpos : 1 ≤ T.card := Finset.card_pos.mpr ⟨k₀, hk₀⟩
+        have h_need_seven : 7 ≤ (outputsOf I.c .obs).card + (outputsOf I.c .mix).card := by omega
+        have h_mix_le_one : (gatesOf I.c .mix).card ≤ 1 := by omega
+        omega
+      have hsub : outputsOf I.c .obs ⊆ lowBits 4 := fun k hk =>
+        mem_lowBits.mpr (by
+          by_contra h
+          exact Finset.notMem_empty k (hT0 ▸ Finset.mem_filter.mpr ⟨hk, by omega⟩))
+      have hTcard : T.card = 0 := by rw [hT0]; rfl
+      have hcard4 := card_lowBits (n := 4) (by decide)
+      have hSobs4 : (outputsOf I.c .obs).card = 4 := by have := Finset.card_le_card hsub; omega
+      have hSmix3 : (outputsOf I.c .mix).card = 3 := by omega
+      have h57 : (outputsOf I.c .guess).card = 57 := by omega
+      have h_const_zero : (gatesOf I.c .const).card = 0 := by omega
+      exact Or.inr (Or.inl ⟨by rw [h57]; exact hle,
+        Finset.eq_of_subset_of_card_le hsub (by omega), hSmix3,
+        Finset.card_eq_zero.mp h_const_zero⟩)
+
+lemma covered_impossible (I : Tier2Inv) (h : Covered I) : False := by
   have hsize := I.hsize
   have hcount := h.obs_add_mix
   have hobsHigh := h.obs_high
@@ -1787,8 +1636,8 @@ lemma covered_impossible (I : DecInv) (h : Covered I) : False := by
         cases isXor
         · exact highBit_ne_bit_and ham.symm (fun w => (I.obs w).getLsbD i.val) (fun w => by
             simpa [boolBin_false, Bool.and_comm] using hval w)
-        · exact ObsAffine.eval_obsBit_ne_xor_seedBits I.hobs i a m hPairHigh fun r => by
-            rw [hval (seed64 r), boolBin_true, Bool.xor_assoc, Bool.xor_self, Bool.xor_false]
+        · exact obs_ne_xor_seedBits I.hobs i a m hPairHigh fun w => by
+            rw [hval w, boolBin_true, Bool.xor_assoc, Bool.xor_self, Bool.xor_false]
       · have h4 := hNotObsHigh (by omega)
         have h_no_const : (gatesOf I.c .const).card = 0 := by omega
         have hZ := S_guess_clear_forces_guess_zero I h.prod_eq
@@ -1900,12 +1749,12 @@ lemma covered_impossible (I : DecInv) (h : Covered I) : False := by
         exact Bool.noConfusion hw
       | gateObs i =>
         cases isXor₀
-        · obtain ⟨w, hlow, hi⟩ := obs_exists_highConst_ne I.hobs false i
+        · obtain ⟨w, hlow, hi⟩ := I.hobs.highConst_flip false i
           have hw := hval w
           simp only [hg0, I.tr_obs, boolBin_true, boolBin_false, hm₀, hlow a ha4, hlow m₀ hm₀4, hi,
             Bool.not_false, Bool.and_false, Bool.false_xor] at hw
           exact Bool.noConfusion hw
-        · exact ObsAffine.eval_xor_obsBits_ne_xor_highSeedBits I.hobs i₀ i a m₀ ha4 hm₀4
+        · exact obs_xor_obs_ne_xor_highSeedBits I.hobs i₀ i a m₀ ha4 hm₀4
             (Ne.symm hm₀a) fun w => by
               have hw := hval w
               simp only [hg0, I.tr_obs, boolBin_true, hm₀] at hw
@@ -1920,7 +1769,7 @@ lemma covered_impossible (I : DecInv) (h : Covered I) : False := by
             decide_true, decide_eq_false hm₀a, decide_eq_false hm'a, Bool.and_false,
             Bool.xor_false] at hw
           exact Bool.noConfusion hw
-        · obtain ⟨w, hlow, hi₀⟩ := obs_exists_highConst_ne I.hobs false i₀
+        · obtain ⟨w, hlow, hi₀⟩ := I.hobs.highConst_flip false i₀
           have hw := hval w
           simp only [hg0, I.tr_guess, boolBin_true, hm₀, hm', hlow a ha4, hlow m₀ hm₀4, hlow m' hm'4,
             hi₀, Bool.not_false, Bool.xor_false] at hw
@@ -1930,7 +1779,7 @@ lemma covered_impossible (I : DecInv) (h : Covered I) : False := by
         exact obs_bin_seedBit_impossible I.hobs ha4 hm'4 true fun w => by
           rw [hval w, I.tr_obs, I.tr_guess, hm']
 
-lemma oneSlack_impossible (I : DecInv) (h : OneSlack I) : False := by
+lemma oneSlack_impossible (I : Tier2Inv) (h : OneSlack I) : False := by
   have hprod := h.prod_le
   have hobsSet := h.obs_eq
   have hmixCard := h.mix_card
@@ -2017,7 +1866,7 @@ lemma oneSlack_impossible (I : DecInv) (h : OneSlack I) : False := by
       obtain rfl : j = α₀ := huniq j hj
       cases isXor
       · exact highBit_ne_bit_and hab (fun w => I.digit w j) hv
-      · obtain ⟨w, hlow, hi'⟩ := obs_exists_highConst_ne I.hobs false i₀
+      · obtain ⟨w, hlow, hi'⟩ := I.hobs.highConst_flip false i₀
         have hw := hv w
         rw [boolBin_true, h0, ← Bool.xor_assoc, Bool.xor_self, Bool.false_xor, hi', hlow b hb] at hw
         simp at hw
@@ -2029,15 +1878,323 @@ lemma oneSlack_impossible (I : DecInv) (h : OneSlack I) : False := by
           simpa [boolBin_true, I.tr_obs, I.tr_guess] using hval w
         obtain rfl : j = α₀ := huniq j hj
         have hxor : ∀ p q x y : Bool, (x ^^ p) = (y ^^ q) → (p ^^ q) = (x ^^ y) := by decide
-        exact ObsAffine.eval_xor_obsBits_ne_xor_highSeedBits I.hobs i₀ i a b ha hb hab fun w =>
+        exact obs_xor_obs_ne_xor_highSeedBits I.hobs i₀ i a b ha hb hab fun w =>
           hxor _ _ _ _ ((h0 w).symm.trans (h1 w))
-  · obtain ⟨w, hhigh, hi₀⟩ := obs_exists_highConst_ne I.hobs true i₀
+  · obtain ⟨w, hhigh, hi₀⟩ := I.hobs.highConst_flip true i₀
     have hJtrue : ∀ j ∈ guessInIndices I.c, I.digit w j = true := fun j hj => by
       obtain ⟨m, hm4, _, hmw⟩ := hJw j hj
       rw [hmw w, hhigh m hm4]
     have hU0 : I.digit w α₀ = false := hF (I.guess w) hJtrue α₀ hα₀
     rw [h0 w, hhigh a ha, hi₀] at hU0
     simp at hU0
+
+@[ext]
+structure ObsAffine where
+  mask : u64
+  c1 : Bool
+  chi : Bool
+
+namespace ObsAffine
+
+def obsBit (i : Fin 64) : ObsAffine := ⟨BitVec.twoPow 64 i.val, false, false⟩
+
+def seedBit (k : Fin 64) : ObsAffine :=
+  if k.val < 4 then ⟨BitVec.twoPow 64 k.val, false, false⟩
+  else if k.val = 4 then ⟨BitVec.twoPow 64 4, true, false⟩
+  else ⟨0#64, false, true⟩
+
+instance : XorOp ObsAffine := ⟨fun a b => ⟨a.mask ^^^ b.mask, a.c1 ^^ b.c1, a.chi ^^ b.chi⟩⟩
+
+lemma xor_mask (a b : ObsAffine) : (a ^^^ b).mask = a.mask ^^^ b.mask := rfl
+lemma xor_c1 (a b : ObsAffine) : (a ^^^ b).c1 = (a.c1 ^^ b.c1) := rfl
+lemma xor_chi (a b : ObsAffine) : (a ^^^ b).chi = (a.chi ^^ b.chi) := rfl
+
+def evalRow (f : ObsAffine) (row : Fin 64 → u64) (r : Fin 64) : Bool :=
+  gf2InnerProduct f.mask (row r) ^^ f.c1 ^^ (f.chi && decide (32 ≤ r.val))
+
+abbrev eval (f : ObsAffine) (obs : u64 → u64) (r : Fin 64) : Bool :=
+  f.evalRow (fun t => obs (seed64 t)) r
+
+def maskWeight (f : ObsAffine) : ℕ :=
+  weight fun i : Fin 64 => f.mask.getLsbD i.val
+
+def totalWeight (f : ObsAffine) : ℕ := f.maskWeight + f.c1.toNat + f.chi.toNat
+
+instance : Zero ObsAffine := ⟨⟨0#64, false, false⟩⟩
+
+lemma eval_obsBit (i : Fin 64) (obs : u64 → u64) (r : Fin 64) :
+    (obsBit i).eval obs r = (obs (seed64 r)).getLsbD i.val := by
+  rw [eval, evalRow, obsBit, gf2Dot_unit]
+  simp
+
+lemma eval_xor (a b : ObsAffine) (obs : u64 → u64) (r : Fin 64) :
+    (a ^^^ b).eval obs r = (a.eval obs r ^^ b.eval obs r) := by
+  rw [eval, eval, eval, evalRow, evalRow, evalRow, xor_mask, xor_c1, xor_chi, gf2Dot_xor]
+  exact (by decide : ∀ x y ca cb xa xb h : Bool,
+    (((x ^^ y) ^^ (ca ^^ cb)) ^^ ((xa ^^ xb) && h)) =
+      (((x ^^ ca) ^^ (xa && h)) ^^ ((y ^^ cb) ^^ (xb && h)))) _ _ _ _ _ _ _
+
+lemma eval_seedBit {obs : u64 → u64} (hobs : Tier1LowBitsProps obs) (k r : Fin 64) :
+    (seedBit k).eval obs r = (seed64 r).getLsbD k.val := by
+  unfold seedBit eval evalRow
+  split_ifs with h4 heq
+  · rw [gf2Dot_unit, hobs.low_lt4 _ _ h4]; simp
+  · rw [gf2Dot_unit _ ⟨4, by decide⟩, hobs.low_eq4, heq]; simp
+  · rw [gf2Dot_zero, seed64_getLsbD_hi r k.val (by omega) k.isLt]; simp
+
+lemma maskWeight_obsBit (i : Fin 64) : (obsBit i).maskWeight ≤ 1 := by
+  have hsub : Finset.univ.filter (fun t : Fin 64 =>
+      (BitVec.twoPow 64 i.val).getLsbD t.val = true) ⊆ {i} := by
+    intro t ht
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_singleton,
+      twoPow_getLsbD, decide_eq_true_eq] at ht ⊢
+    exact ht
+  exact (Finset.card_le_card hsub).trans (by simp)
+
+lemma maskWeight_seedBit (k : Fin 64) : (seedBit k).maskWeight ≤ 1 := by
+  unfold seedBit
+  split_ifs
+  · exact maskWeight_obsBit k
+  · exact maskWeight_obsBit ⟨4, by decide⟩
+  · simp [maskWeight, weight]
+
+lemma maskWeight_xor_le (a b : ObsAffine) :
+    (a ^^^ b).maskWeight ≤ a.maskWeight + b.maskWeight := by
+  have hsub : Finset.univ.filter (fun t : Fin 64 => (a.mask ^^^ b.mask).getLsbD t.val = true) ⊆
+      Finset.univ.filter (fun t : Fin 64 => a.mask.getLsbD t.val = true) ∪
+      Finset.univ.filter (fun t : Fin 64 => b.mask.getLsbD t.val = true) := by
+    intro t ht
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_union,
+      BitVec.getLsbD_xor] at ht ⊢
+    have hxor_true : ∀ x y : Bool, (x ^^ y) = true → x = true ∨ y = true := by decide
+    exact hxor_true _ _ ht
+  exact (Finset.card_le_card hsub).trans (Finset.card_union_le _ _)
+
+end ObsAffine
+
+structure DecObsProps (obs : u64 → u64) : Prop extends Tier2WitnessProps obs where
+  lin_indep : ∀ f : ObsAffine, f.totalWeight ≤ 6 →
+    (∀ r : Fin 64, f.eval obs r = false) → f = 0
+
+structure DecInv extends InvCircuit where
+  hobs : DecObsProps obs
+  hsize : c.size ≤ 3
+  hle : rs.prod ≤ 2 ^ 58
+
+def DecInv.toTier2 (I : DecInv) : Tier2Inv :=
+  { I.toInvCircuit with hobs := I.hobs.toTier2WitnessProps, hsize := I.hsize, hle := I.hle }
+
+def dualRows : Vector u64 64 := #v[
+  0x1e660dc4a1f290b2#64, 0x8618758e9640ee6b#64, 0x0623d29f715ca1ed#64, 0x535bbfd09ca675cf#64,
+  0x5a73723c9f2adf40#64, 0xad394cda9b6d6c19#64, 0xa0e0b9b700b38a22#64, 0xbeef185191f6f12b#64,
+  0x3699f989d1107385#64, 0xa9b0ec107e8daf5e#64, 0xa0e9b72ddd7140d7#64, 0xd7f602356ebb641a#64,
+  0x8b2432d61f80f57b#64, 0x1e42fa632118a969#64, 0xd636d872ae2fd065#64, 0x4af34d917cb77480#64,
+  0x3aea72306906cb21#64, 0xa109a9e0d72007dd#64, 0x6ecdcddc8172226c#64, 0x30a6d363fafba6f0#64,
+  0xbbc2aa9f2d5c8536#64, 0x678714c2d317fc5b#64, 0x30143b1b2c6fa2a7#64, 0x8e9a4f4dbd86ff53#64,
+  0xdfda231b5ff440fd#64, 0x0ed99105b36ac987#64, 0xaa2b9ebec029c565#64, 0x57574b4df13dacc3#64,
+  0x33d2f21fe74d2f4a#64, 0x972e8b94293648c2#64, 0xf1226f67530d49a5#64, 0x307dd03b9d20f984#64,
+  0xc3730ae2176325b4#64, 0x61069052d6148d83#64, 0x90c92ae3cce72f0d#64, 0x220c7706c57df018#64,
+  0x45336233846e30a8#64, 0xb232519ad1d08f06#64, 0x0bcea1b0104952d0#64, 0x3d08c1191a1c6e75#64,
+  0xd783f70324c77000#64, 0x545785f93f9ef1c7#64, 0x6723834faffc93b7#64, 0x484eba83d4c557d3#64,
+  0x19d9f2a0ad3c0974#64, 0x47ba381a7a9dfddd#64, 0x994810d3d274d9a1#64, 0x2c431ad10cabfb1f#64,
+  0x38b51a449c94a26e#64, 0x7cd56e9fa2c560de#64, 0x37e577031a5dc9eb#64, 0xffaa163a3f262299#64,
+  0x6a84cd95646f6458#64, 0x931b95ae017e66e8#64, 0xedf9dc8262781ccd#64, 0x436bc455b6fa65e1#64,
+  0x1a47075733c38a35#64, 0xe9aa065258780a0e#64, 0xaa1f3e37dc45231e#64, 0xd00810c34c41eb63#64,
+  0xff2168bd136fd586#64, 0x3d3ac04d67290d48#64, 0x109472011f82d6a4#64, 0x26071bdaf11f5e7a#64
+]
+
+def u62Cert : u64 := 0x213b40f2cde1868a#64
+
+def u65Cert : u64 := 0xfdfbb20107d94f3c#64
+
+def obsVHi : u64 := 0xffffffff00000000#64
+
+def obsDualPiv (j : Fin 64) : u64 :=
+  if j.val < 62 then BitVec.twoPow 64 j.val
+  else if j.val = 62 then BitVec.twoPow 64 63 else 0#64
+
+def obsRowCombAux (tbl : Vector u64 64) (d : u64) : ℕ → u64
+  | 0 => 0#64
+  | k + 1 => obsRowCombAux tbl d k ^^^
+      if h : k < 64 then (if d.getLsbD k then tbl[k] else 0#64) else 0#64
+
+lemma obsVHi_getLsbD : ∀ k : Fin 64, obsVHi.getLsbD k.val = decide (32 ≤ k.val) := by
+  decide +kernel
+
+lemma obsLin_swap (tbl : Vector u64 64) (f : ObsAffine)
+    (hrow : ∀ r : Fin 64, f.evalRow (fun r => tbl[r]) r = false) (d : u64) :
+    (gf2InnerProduct f.mask (obsRowCombAux tbl d 64) ^^
+      (f.c1 && gf2InnerProduct d (BitVec.allOnes 64)) ^^
+      (f.chi && gf2InnerProduct d obsVHi)) = false := by
+  suffices h : ∀ k ≤ 64, (gf2InnerProduct f.mask (obsRowCombAux tbl d k) ^^
+      (f.c1 && gf2DotAux k d (BitVec.allOnes 64)) ^^
+      (f.chi && gf2DotAux k d obsVHi)) = false by
+    simpa only [gf2InnerProduct] using h 64 le_rfl
+  intro k hk
+  induction k with
+  | zero => simp only [obsRowCombAux, gf2DotAux, gf2Dot_zero_right, Bool.and_false, Bool.xor_false]
+  | succ k ih =>
+    have hk' : k < 64 := by omega
+    simp only [obsRowCombAux, hk', ↓reduceDIte]
+    rw [gf2DotAux, gf2DotAux, BitVec.getLsbD_allOnes,
+      decide_eq_true hk', obsVHi_getLsbD ⟨k, hk'⟩, gf2Dot_xor_right, gf2Dot_ite_zero_right]
+    have hstep : ∀ A B C D E c1 chi h : Bool,
+        (A ^^ (c1 && B) ^^ (chi && C)) = false →
+        (E ^^ c1 ^^ (chi && h)) = false →
+        ((A ^^ (D && E)) ^^ (c1 && (B ^^ (D && true))) ^^ (chi && (C ^^ (D && h)))) = false := by
+      decide
+    exact hstep _ _ _ _ _ _ _ _ (ih (by omega)) (hrow ⟨k, hk'⟩)
+
+structure DualCert (tbl rows : Vector u64 64) (u62 u65 : u64) : Prop where
+  rowComb : ∀ j : Fin 64, obsRowCombAux tbl rows[j] 64 =
+    obsDualPiv j ^^^ (if u62.getLsbD j.val then BitVec.twoPow 64 62 else 0#64)
+  dot_allOnes : ∀ j : Fin 64, gf2InnerProduct rows[j] (BitVec.allOnes 64) = decide (j.val = 63)
+  dot_vHi : ∀ j : Fin 64, gf2InnerProduct rows[j] obsVHi = u65.getLsbD j.val
+  weight_u62 : 7 ≤ weight (fun t : Fin 64 => t.val < 62 && u62.getLsbD t.val)
+  weight_u65 : 7 ≤ weight (fun t : Fin 64 => t.val < 62 && u65.getLsbD t.val)
+  weight_xor : 7 ≤ weight (fun t : Fin 64 => t.val < 62 && (u62 ^^^ u65).getLsbD t.val)
+
+def checkDualCert (tbl rows : Vector u64 64) (u62 u65 : u64) : Bool :=
+  (List.finRange 64).all (fun j =>
+    obsRowCombAux tbl rows[j] 64 ==
+        obsDualPiv j ^^^ (if u62.getLsbD j.val then BitVec.twoPow 64 62 else 0#64) &&
+      gf2InnerProduct rows[j] (BitVec.allOnes 64) == decide (j.val = 63) &&
+      gf2InnerProduct rows[j] obsVHi == u65.getLsbD j.val) &&
+  decide (7 ≤ weight (fun t : Fin 64 => t.val < 62 && u62.getLsbD t.val)) &&
+  decide (7 ≤ weight (fun t : Fin 64 => t.val < 62 && u65.getLsbD t.val)) &&
+  decide (7 ≤ weight (fun t : Fin 64 => t.val < 62 && (u62 ^^^ u65).getLsbD t.val))
+
+lemma checkDualCert_sound {tbl rows : Vector u64 64} {u62 u65 : u64}
+    (h : checkDualCert tbl rows u62 u65 = true) : DualCert tbl rows u62 u65 := by
+  simp only [checkDualCert, Bool.and_eq_true, List.all_eq_true, List.mem_finRange,
+    forall_const, beq_iff_eq, decide_eq_true_eq] at h
+  obtain ⟨⟨⟨hj, h62⟩, h65⟩, hx⟩ := h
+  exact ⟨fun j => (hj j).1.1, fun j => (hj j).1.2, fun j => (hj j).2, h62, h65, hx⟩
+
+lemma DualCert.lin_indep {tbl rows : Vector u64 64} {u62 u65 : u64}
+    (hc : DualCert tbl rows u62 u65) (f : ObsAffine) (hcard : f.totalWeight ≤ 6)
+    (h : ∀ r : Fin 64, f.evalRow (fun r => tbl[r]) r = false) : f = 0 := by
+  have hkey : ∀ j : Fin 64,
+      ((gf2InnerProduct f.mask (obsDualPiv j) ^^ (u62.getLsbD j.val && f.mask.getLsbD 62)) ^^
+        (f.c1 && decide (j.val = 63)) ^^ (f.chi && u65.getLsbD j.val)) = false := by
+    intro j
+    have hs := obsLin_swap tbl f h rows[j]
+    rw [hc.rowComb j, hc.dot_allOnes j, hc.dot_vHi j, gf2Dot_xor_right, gf2Dot_ite_zero_right,
+      gf2Dot_unit_right f.mask ⟨62, by omega⟩] at hs
+    simpa using hs
+  have hlow : ∀ t : Fin 64, t.val < 62 →
+      f.mask.getLsbD t.val =
+        ((u62.getLsbD t.val && f.mask.getLsbD 62) ^^ (f.chi && u65.getLsbD t.val)) := by
+    intro t ht
+    have hk := hkey t
+    simp only [obsDualPiv, ht, ↓reduceIte, gf2Dot_unit_right f.mask t,
+      decide_eq_false (by omega : t.val ≠ 63), Bool.and_false, Bool.xor_false] at hk
+    simpa [Bool.xor_assoc] using hk
+  have hweight : ∀ V : u64,
+      7 ≤ weight (fun t : Fin 64 => t.val < 62 && V.getLsbD t.val) →
+      (∀ t : Fin 64, t.val < 62 → f.mask.getLsbD t.val = V.getLsbD t.val) → False := by
+    intro V hV hm
+    have h7 : 7 ≤ f.maskWeight := by
+      unfold ObsAffine.maskWeight weight
+      refine le_trans hV (Finset.card_le_card fun t ht => ?_)
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Bool.and_eq_true,
+        decide_eq_true_eq] at ht ⊢
+      rw [hm t ht.1]
+      exact ht.2
+    simp only [ObsAffine.totalWeight] at hcard
+    omega
+  cases h62 : f.mask.getLsbD 62 <;> cases hchi : f.chi
+  · have h63 : f.mask.getLsbD 63 = false := by
+      have hk := hkey 62
+      rw [show obsDualPiv 62 = BitVec.twoPow 64 63 from rfl,
+        gf2Dot_unit_right f.mask ⟨63, by decide⟩, h62, hchi,
+        (by decide : decide ((62 : Fin 64).val = 63) = false)] at hk
+      simpa using hk
+    have hc1 : f.c1 = false := by
+      have hk := hkey 63
+      rw [show obsDualPiv 63 = 0#64 from rfl, gf2Dot_zero_right, h62, hchi,
+        (by decide : decide ((63 : Fin 64).val = 63) = true)] at hk
+      simpa using hk
+    apply ObsAffine.ext
+    · change f.mask = 0#64
+      apply BitVec.eq_of_getLsbD_eq
+      intro i hi
+      rw [BitVec.getLsbD_zero]
+      by_cases hi62 : i < 62
+      · rw [hlow ⟨i, hi⟩ hi62, h62, hchi, Bool.and_false, Bool.false_and, Bool.xor_false]
+      · rcases (show i = 62 ∨ i = 63 by omega) with rfl | rfl
+        · exact h62
+        · exact h63
+    · exact hc1
+    · exact hchi
+  · exact (hweight u65 hc.weight_u65 fun t ht => by
+      rw [hlow t ht, h62, hchi, Bool.and_false, Bool.true_and, Bool.false_xor]).elim
+  · exact (hweight u62 hc.weight_u62 fun t ht => by
+      rw [hlow t ht, h62, hchi, Bool.and_true, Bool.false_and, Bool.xor_false]).elim
+  · exact (hweight (u62 ^^^ u65) hc.weight_xor fun t ht => by
+      rw [hlow t ht, h62, hchi, BitVec.getLsbD_xor, Bool.and_true, Bool.true_and]).elim
+
+lemma decorationSeed_empirical_props : DecObsProps (decorationObs 1 0) where
+  toTier2WitnessProps := decorationSeed_tier2
+  lin_indep := fun f hcard h =>
+    (checkDualCert_sound (show checkDualCert obsTable dualRows u62Cert u65Cert = true by
+      decide +kernel)).lin_indep f hcard (fun r => by
+        have heq : (fun t => decorationObs 1 0 (seed64 t)) = (fun t => obsTable[t]) :=
+          funext obsTable_eq
+        have hr := h r
+        dsimp only [ObsAffine.eval] at hr
+        rwa [heq] at hr)
+
+lemma ObsAffine.eq_of_eval_eq {obs : u64 → u64} (hobs : DecObsProps obs)
+    {f g : ObsAffine} (hw : f.maskWeight + g.maskWeight ≤ 4)
+    (h : ∀ r : Fin 64, f.eval obs r = g.eval obs r) : f = g := by
+  have hfg := maskWeight_xor_le f g
+  have hc1 : (f.c1 ^^ g.c1).toNat ≤ 1 := by cases f.c1 <;> cases g.c1 <;> decide
+  have hchi : (f.chi ^^ g.chi).toNat ≤ 1 := by cases f.chi <;> cases g.chi <;> decide
+  have h0 := hobs.lin_indep (f ^^^ g)
+    (by rw [totalWeight, xor_c1, xor_chi]; omega)
+    (fun r => by
+      have hr := congrArg (· ^^ g.eval obs r) (h r)
+      rw [Bool.xor_self, ← eval_xor] at hr
+      exact hr)
+  have hmask : f.mask ^^^ g.mask = 0#64 := congrArg ObsAffine.mask h0
+  have hc : (f.c1 ^^ g.c1) = false := congrArg ObsAffine.c1 h0
+  have hx : (f.chi ^^ g.chi) = false := congrArg ObsAffine.chi h0
+  have hxor_cancel : ∀ x y : Bool, (x ^^ y) = false → x = y := by decide
+  apply ObsAffine.ext
+  · have := congrArg (· ^^^ g.mask) hmask
+    rw [BitVec.xor_assoc, BitVec.xor_self, BitVec.xor_zero, BitVec.zero_xor] at this
+    exact this
+  · exact hxor_cancel _ _ hc
+  · exact hxor_cancel _ _ hx
+
+lemma ObsAffine.eval_tripleXor_obsBits_ne_highSeedBit {obs : u64 → u64} (hobs : DecObsProps obs)
+    {k l i j : Fin 64} (hk : 4 ≤ k.val)
+    (h : ∀ w : u64, w.getLsbD k.val =
+      ((obs w).getLsbD l.val ^^ ((obs w).getLsbD i.val ^^ (obs w).getLsbD j.val))) : False := by
+  let f : ObsAffine := obsBit l ^^^ (obsBit i ^^^ obsBit j)
+  have hfw : f.maskWeight ≤ 3 := by
+    have h1 := maskWeight_xor_le (obsBit l) (obsBit i ^^^ obsBit j)
+    have h2 := maskWeight_xor_le (obsBit i) (obsBit j)
+    have hl := maskWeight_obsBit l
+    have hi := maskWeight_obsBit i
+    have hj := maskWeight_obsBit j
+    dsimp only [f]
+    omega
+  have hfeq : f = seedBit k :=
+    eq_of_eval_eq hobs (by have := maskWeight_seedBit k; omega) fun r => by
+      rw [eval_xor, eval_xor, eval_obsBit, eval_obsBit, eval_obsBit,
+        eval_seedBit hobs.toTier1LowBitsProps]
+      exact (h (seed64 r)).symm
+  rcases (show k.val = 4 ∨ 5 ≤ k.val by omega) with hk4 | hk5
+  · have hc := congrArg ObsAffine.c1 hfeq
+    simp [f, obsBit, seedBit, xor_c1, hk4] at hc
+  · have hχ := congrArg ObsAffine.chi hfeq
+    simp [f, obsBit, seedBit, xor_chi, show ¬ k.val < 4 by omega, show k.val ≠ 4 by omega] at hχ
+
+lemma xorXorAny_impossible (I : DecInv) (h : XorXorAny I.toTier2) : False := by
+  obtain ⟨k, l, i, j, hk, hval⟩ := h.obs_triple_xor
+  exact ObsAffine.eval_tripleXor_obsBits_ne_highSeedBit I.hobs hk hval
 
 public theorem example_1_0 :
   ¬ DecorationSeedTheorem 1 0 3 (2 ^ 58) := by
@@ -2057,6 +2214,7 @@ public theorem example_1_0 :
     hsize := hsize
     hle := hrs ▸ hNle
   }
-  rcases classify_circuit I with h | h
-  · exact covered_impossible I h
-  · exact oneSlack_impossible I h
+  rcases classify_circuit I.toTier2 with h | h | h
+  · exact covered_impossible I.toTier2 h
+  · exact oneSlack_impossible I.toTier2 h
+  · exact xorXorAny_impossible I h
