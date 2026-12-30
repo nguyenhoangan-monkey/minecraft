@@ -1,0 +1,33 @@
+{
+  "nodes": {
+    "abstract_3_2pow58_impossible": {
+      "id": "abstract_3_2pow58_impossible",
+      "informal_problem": {
+        "statement": "theorem abstract_3_2pow58_impossible\n    (F : u64 → u64) (parity : Bool)\n    (hshell : TwoAdicShell F parity)\n    (hobs : CircuitObstruction F) :\n    ¬ DecorationSeedTheoremFor F 3 (2 ^ 58)"
+      },
+      "informal_proof": null,
+      "formal_theorem": null,
+      "formal_sketch": null,
+      "definitions": "",
+      "and_nodes": [],
+      "reverse_dependency_ids": [],
+      "search_metadata": {
+        "live_heuristic_cost": 5.0,
+        "live_success_probability": 0.7,
+        "claim_timestamp": 1798627788.0910301,
+        "processing": true,
+        "dispatch_count": 1,
+        "informal_dispatches": 1
+      }
+    }
+  },
+  "environment": {
+    "imports": [],
+    "open_namespaces": [],
+    "shared_definitions": "import Minecraft.Decoration.Definition\nimport Minecraft.Decoration.Example_1_0\nset_option maxHeartbeats 4000000",
+    "dynamic_headers": []
+  },
+  "allowed_axioms": [],
+  "global_informal_proof": null,
+  "graph_metadata": {}
+}
