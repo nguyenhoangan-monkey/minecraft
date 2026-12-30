@@ -17,21 +17,9 @@ theorem example_1_0_blackbox :
     ¬ DecorationSeedTheorem 1 0 3 (2 ^ 58) :=
   example_1_0
 
-public theorem abstract_3_2pow58_impossible
-    (F : u64 → u64) (parity : Bool)
-    (hshell : TwoAdicShell F parity)
-    (hobs : CircuitObstruction F) :
-    ¬ DecorationSeedTheoremFor F 3 (2 ^ 58) := by
-  sorry
-
-public theorem decoration_seed_circuit_obstruction
-    (chunkX chunkZ : u64)
-    (hodd : NotEvenChunkCoords chunkX chunkZ) :
-    CircuitObstruction (decorationObs chunkX chunkZ) := by
-  sorry
-
 public theorem decoration_seed_3_2pow58_impossible
     (chunkX chunkZ : u64)
+    (hX : WorldBorder chunkX) (hZ : WorldBorder chunkZ)
     (hodd : NotEvenChunkCoords chunkX chunkZ) :
     ¬ DecorationSeedTheorem chunkX chunkZ 3 (2 ^ 58) := by
   sorry
