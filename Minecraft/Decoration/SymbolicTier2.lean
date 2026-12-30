@@ -1106,69 +1106,140 @@ public theorem not_tier2WitnessProps_26629_0 : ¬ Tier2WitnessProps (decorationO
   rw [hall r] at hbit
   exact Bool.noConfusion hbit
 
-def negPairsAllOdd : Vector (u64 × u64) 6 := #v[
-  (0x00ab97ccffffffff#64, 0x0118adb5ffffffff#64),
-  (0x00bcffff20f4ffff#64, 0x0102ffffa716ffff#64),
-  (0xffff00d13e7affff#64, 0xffff00d6de7affff#64),
-  (0x0013ffffffffb1a6#64, 0x00bdffffffff65d6#64),
-  (0xffff0019ffff2dca#64, 0xffff001fffff91a5#64),
-  (0xffffffff009e984c#64, 0xffffffff00a62e52#64)
+lemma decSum_eq_pair_allOdd {x z w₁ w₂ : u64} {m : ℕ} (hm : m ≤ 59)
+    (ha : ((decAB w₂).1 - (decAB w₁).1).setWidth (m + 1) = 0)
+    (hb : ((decAB w₂).2 - (decAB w₁).2).setWidth (m + 1) = 0)
+    {j : ℕ} (hjm : j ≤ m) :
+    (decSum x z w₂).getLsbD j = (decSum x z w₁).getLsbD j := by
+  have hm1 : m + 1 ≤ 64 := by omega
+  have hdiff : (decSum x z w₂ - decSum x z w₁).setWidth (m + 1) = 0 := by
+    have hrew : decSum x z w₂ - decSum x z w₁ =
+        x * ((decAB w₂).1 - (decAB w₁).1) + z * ((decAB w₂).2 - (decAB w₁).2) := by
+      dsimp only [decSum]
+      grind
+    rw [hrew, BitVec.setWidth_add _ _ hm1, BitVec.setWidth_mul _ _ hm1,
+      BitVec.setWidth_mul _ _ hm1, ha, hb]
+    simp
+  exact getLsbD_eq_of_sub_setWidth_zero (by omega) hdiff hjm
+
+def pairsJoint33 : Vector (u64 × u64 × Bool) 21 := #v[
+  (0x6c0b537798a5dd21#64, 0x3b1b3b7e1a37992d#64, true),
+  (0xb8e06ac5b587ede1#64, 0xfc7f3ce99783fa63#64, true),
+  (0x11b5362aff32b660#64, 0x4c9bbf4ffab6476e#64, true),
+  (0xa642ded9551d9a60#64, 0xef6ac3e94dafba01#64, true),
+  (0x6e1dc405daf8ad79#64, 0x36ade7b5f665e751#64, true),
+  (0x50920d4f7ed65af0#64, 0x638049f6aca2b1d9#64, false),
+  (0x23fbb906ce3c9d89#64, 0x0797aa55a9f8702b#64, false),
+  (0xd460cb27046f86cb#64, 0xd8fdef4ed67e6254#64, true),
+  (0x6c977c67c19eeb14#64, 0x5bf5a67d6b887d8d#64, false),
+  (0x979fd95f381879c6#64, 0xbb58a56991fc18f9#64, true),
+  (0x4c534f595ef9598b#64, 0x75747e93aa7af2e5#64, true),
+  (0x5e2e211cb8b89a12#64, 0x3cdc09d96dc87844#64, true),
+  (0xde3a008f5fc937b9#64, 0xbe63ef4a6df86c8e#64, true),
+  (0xf2d75fb8da75a8f9#64, 0xb09a7da1a92f1a13#64, true),
+  (0x8ffb01da57b7d712#64, 0x81bdc26b3cbe2773#64, false),
+  (0x33a573da77d79bd1#64, 0x1e9fd5bffed4bd2a#64, false),
+  (0x1413e75ee61be5ea#64, 0x79e362c625b24774#64, true),
+  (0x28d3caf7d6a3b7b4#64, 0x55798070bb291922#64, false),
+  (0xa3f7a47434f958a0#64, 0xf3c107f73337c1cf#64, true),
+  (0x5637e9943756364b#64, 0x4114bbaee80dad43#64, false),
+  (0x226700aa0562e0cc#64, 0x461566f6252dacc6#64, false)
 ]
 
-lemma negPairsAllOdd_ok :
-    ∀ idx : Fin 6,
-      ((decAB negPairsAllOdd[idx].1).1 + (decAB negPairsAllOdd[idx].2).1).setWidth 24 = 0#24 ∧
-      ((decAB negPairsAllOdd[idx].1).2 + (decAB negPairsAllOdd[idx].2).2).setWidth 24 = 0#24 := by
+def checkPairJoint33 (p : u64 × u64 × Bool) : Bool :=
+  let a₁ := (decAB p.1).1
+  let a₂ := (decAB p.2.1).1
+  let b₁ := (decAB p.1).2
+  let b₂ := (decAB p.2.1).2
+  if p.2.2 then (a₁ + a₂).setWidth 33 == 0#33 && (b₁ + b₂).setWidth 33 == 0#33
+  else (a₂ - a₁).setWidth 33 == 0#33 && (b₂ - b₁).setWidth 33 == 0#33
+
+lemma pairsJoint33_ok : ∀ idx : Fin 21, checkPairJoint33 pairsJoint33[idx] = true := by
   decide +kernel
 
-lemma negPairsAllOdd_covers :
-    ∀ i k : Fin 64,
-      (List.finRange 6).any (fun idx =>
-        negPairsAllOdd[idx].1.getLsbD i.val && negPairsAllOdd[idx].2.getLsbD i.val &&
-        negPairsAllOdd[idx].1.getLsbD k.val && negPairsAllOdd[idx].2.getLsbD k.val) = true := by
+lemma pairsJoint33_covers_ne :
+    ∀ i k : Fin 64, 5 ≤ i.val → i.val ≤ 36 → 4 ≤ k.val →
+      (List.finRange 21).any (fun idx =>
+        let p := pairsJoint33[idx]
+        ((p.1.getLsbD i.val ^^ p.2.1.getLsbD i.val) ^^
+          (p.1.getLsbD k.val ^^ p.2.1.getLsbD k.val)) == !p.2.2) = true := by
   decide +kernel
 
-public theorem obs_ne_highBit_allOdd_le27 (x z : u64) (hodd : (x + z).getLsbD 0 = true)
-    (i k : Fin 64) (hi : i.val ≤ 27) (hk : 4 ≤ k.val) :
+lemma pairsJoint33_covers_and :
+    ∀ i k : Fin 64, 5 ≤ i.val → i.val ≤ 36 → 4 ≤ k.val →
+      (List.finRange 21).any (fun idx =>
+        let p := pairsJoint33[idx]
+        p.1.getLsbD k.val && p.2.1.getLsbD k.val &&
+          ((p.1.getLsbD i.val ^^ p.2.1.getLsbD i.val) == !p.2.2)) = true := by
+  decide +kernel
+
+public theorem obs_ne_highBit_allOdd_le36 (x z : u64) (hodd : (x + z).getLsbD 0 = true)
+    (i k : Fin 64) (hi : i.val ≤ 36) (hk : 4 ≤ k.val) :
     ¬ ∀ w : u64, (decorationObs x z w).getLsbD i.val = w.getLsbD k.val := by
   by_cases hi5 : i.val < 5
   · exact obs_ne_highBit_of_lt5 hodd hi5 hk
-  · have hcov := negPairsAllOdd_covers i k
+  · have hcov := pairsJoint33_covers_ne i k (by omega) hi hk
     rw [List.any_eq_true] at hcov
-    obtain ⟨idx, -, hbits⟩ := hcov
-    simp only [Bool.and_eq_true] at hbits
-    have hflip := decSum_neg_pair_allOdd (x := x) (z := z) (m := 23) (by omega) hodd
-      (negPairsAllOdd_ok idx).1 (negPairsAllOdd_ok idx).2 (j := i.val - 4) (by omega) (by omega)
-    exact ne_highBit_of_decSum_flip (by omega) hflip
-      (by rw [hbits.1.1.1, hbits.1.1.2, hbits.1.2, hbits.2]; rfl)
+    obtain ⟨idx, -, hcond⟩ := hcov
+    have hok := pairsJoint33_ok idx
+    unfold checkPairJoint33 at hok
+    dsimp only at hcond hok
+    cases hneg : pairsJoint33[idx].2.2
+    · rw [hneg] at hok hcond
+      simp only [Bool.and_eq_true, beq_iff_eq, Bool.not_false, Bool.false_eq_true,
+        ↓reduceIte] at hok hcond
+      exact ne_highBit_of_decSum_eq (by omega)
+        (decSum_eq_pair_allOdd (m := 32) (by omega) hok.1 hok.2 (by omega)) hcond
+    · rw [hneg] at hok hcond
+      simp only [Bool.and_eq_true, beq_iff_eq, Bool.not_true, ↓reduceIte] at hok hcond
+      exact ne_highBit_of_decSum_flip (by omega)
+        (decSum_neg_pair_allOdd (m := 32) (by omega) hodd hok.1 hok.2 (by omega) (by omega)) hcond
 
-public theorem obs_not_ne_hiBit_allOdd_le27 (x z : u64) (hodd : (x + z).getLsbD 0 = true)
-    (i k : Fin 64) (hi : i.val ≤ 27) (hk : 5 ≤ k.val) :
+public theorem obs_not_ne_hiBit_allOdd_le36 (x z : u64) (hodd : (x + z).getLsbD 0 = true)
+    (i k : Fin 64) (hi : i.val ≤ 36) (hk : 5 ≤ k.val) :
     ¬ ∀ w : u64, (!(decorationObs x z w).getLsbD i.val) = w.getLsbD k.val := by
   by_cases hi5 : i.val < 5
   · exact obs_not_ne_hiBit_of_lt5 hodd hi5 hk
-  · have hcov := negPairsAllOdd_covers i k
+  · have hcov := pairsJoint33_covers_ne i k (by omega) hi (by omega)
     rw [List.any_eq_true] at hcov
-    obtain ⟨idx, -, hbits⟩ := hcov
-    simp only [Bool.and_eq_true] at hbits
-    have hflip := decSum_neg_pair_allOdd (x := x) (z := z) (m := 23) (by omega) hodd
-      (negPairsAllOdd_ok idx).1 (negPairsAllOdd_ok idx).2 (j := i.val - 4) (by omega) (by omega)
-    exact not_ne_hiBit_of_decSum_flip (by omega) hflip
-      (by rw [hbits.1.1.1, hbits.1.1.2, hbits.1.2, hbits.2]; rfl)
+    obtain ⟨idx, -, hcond⟩ := hcov
+    have hok := pairsJoint33_ok idx
+    unfold checkPairJoint33 at hok
+    dsimp only at hcond hok
+    cases hneg : pairsJoint33[idx].2.2
+    · rw [hneg] at hok hcond
+      simp only [Bool.and_eq_true, beq_iff_eq, Bool.not_false, Bool.false_eq_true,
+        ↓reduceIte] at hok hcond
+      exact not_ne_hiBit_of_decSum_eq (by omega)
+        (decSum_eq_pair_allOdd (m := 32) (by omega) hok.1 hok.2 (by omega)) hcond
+    · rw [hneg] at hok hcond
+      simp only [Bool.and_eq_true, beq_iff_eq, Bool.not_true, ↓reduceIte] at hok hcond
+      exact not_ne_hiBit_of_decSum_flip (by omega)
+        (decSum_neg_pair_allOdd (m := 32) (by omega) hodd hok.1 hok.2 (by omega) (by omega)) hcond
 
-public theorem obs_and_ne_highBit_allOdd_le27 (x z : u64) (hodd : (x + z).getLsbD 0 = true)
-    (i k : Fin 64) (hi : i.val ≤ 27) (hk : 4 ≤ k.val) (Y : u64 → Bool) :
+public theorem obs_and_ne_highBit_allOdd_le36 (x z : u64) (hodd : (x + z).getLsbD 0 = true)
+    (i k : Fin 64) (hi : i.val ≤ 36) (hk : 4 ≤ k.val) (Y : u64 → Bool) :
     ¬ ∀ w : u64, ((decorationObs x z w).getLsbD i.val && Y w) = w.getLsbD k.val := by
   by_cases hi5 : i.val < 5
   · exact obs_and_ne_highBit_of_lt5 hodd hi5 hk Y
-  · have hcov := negPairsAllOdd_covers i k
+  · have hcov := pairsJoint33_covers_and i k (by omega) hi hk
     rw [List.any_eq_true] at hcov
-    obtain ⟨idx, -, hbits⟩ := hcov
-    simp only [Bool.and_eq_true] at hbits
-    have hflip := decSum_neg_pair_allOdd (x := x) (z := z) (m := 23) (by omega) hodd
-      (negPairsAllOdd_ok idx).1 (negPairsAllOdd_ok idx).2 (j := i.val - 4) (by omega) (by omega)
-    exact and_ne_highBit_of_decSum_flip (by omega) Y hflip hbits.1.2 hbits.2
-      (by rw [hbits.1.1.1, hbits.1.1.2]; rfl)
+    obtain ⟨idx, -, hcond⟩ := hcov
+    have hok := pairsJoint33_ok idx
+    unfold checkPairJoint33 at hok
+    dsimp only at hcond hok
+    cases hneg : pairsJoint33[idx].2.2
+    · rw [hneg] at hok hcond
+      simp only [Bool.and_eq_true, beq_iff_eq, Bool.not_false, Bool.false_eq_true,
+        ↓reduceIte] at hok hcond
+      exact and_ne_highBit_of_decSum_eq (by omega) Y
+        (decSum_eq_pair_allOdd (m := 32) (by omega) hok.1 hok.2 (by omega))
+        hcond.1.1 hcond.1.2 hcond.2
+    · rw [hneg] at hok hcond
+      simp only [Bool.and_eq_true, beq_iff_eq, Bool.not_true, ↓reduceIte] at hok hcond
+      exact and_ne_highBit_of_decSum_flip (by omega) Y
+        (decSum_neg_pair_allOdd (m := 32) (by omega) hodd hok.1 hok.2 (by omega) (by omega))
+        hcond.1.1 hcond.1.2 hcond.2
 
 def diffPairsAllOdd : Vector (u64 × u64) 36 := #v[
   (0x0000000000040000#64, 0x0000000000060000#64),
@@ -1385,20 +1456,20 @@ public theorem obs_tripleXor_ne_highSeedBit_allOdd_le16 (x z : u64)
   intro h
   by_cases hli : l = i
   · subst hli
-    exact obs_ne_highBit_allOdd_le27 x z hodd j k (by omega) hk fun w => by
+    exact obs_ne_highBit_allOdd_le36 x z hodd j k (by omega) hk fun w => by
       have hw := h w
       rw [← Bool.xor_assoc, Bool.xor_self, Bool.false_xor] at hw
       exact hw.symm
   · by_cases hlj : l = j
     · subst hlj
-      exact obs_ne_highBit_allOdd_le27 x z hodd i k (by omega) hk fun w => by
+      exact obs_ne_highBit_allOdd_le36 x z hodd i k (by omega) hk fun w => by
         have hw := h w
         rw [Bool.xor_comm ((decorationObs x z w).getLsbD i.val), ← Bool.xor_assoc, Bool.xor_self,
           Bool.false_xor] at hw
         exact hw.symm
     · by_cases hij : i = j
       · subst hij
-        exact obs_ne_highBit_allOdd_le27 x z hodd l k (by omega) hk fun w => by
+        exact obs_ne_highBit_allOdd_le36 x z hodd l k (by omega) hk fun w => by
           have hw := h w
           rw [Bool.xor_self, Bool.xor_false] at hw
           exact hw.symm
