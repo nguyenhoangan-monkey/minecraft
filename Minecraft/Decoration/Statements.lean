@@ -3,7 +3,7 @@ module
 public import Minecraft.Decoration.Definition
 
 import Minecraft.Decoration.Naive
-import Minecraft.Decoration.Example_1_0
+import Minecraft.Decoration.DontHave3Gates
 
 public theorem decoration_seed_2adic_proof (chunkX chunkZ : u64) :
     DecorationSeedTheorem chunkX chunkZ 2 (2 ^ 59) :=

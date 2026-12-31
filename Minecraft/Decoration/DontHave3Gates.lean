@@ -3372,15 +3372,6 @@ lemma const_xor_and_ne_highBit {obs : u64 → u64} (hobs : EvenParityObsProps ob
     rw [hi, Bool.false_and, Bool.xor_false, hlow] at hspec
     exact Bool.noConfusion hspec
 
-lemma const_xor_obsXor_and_ne_highBit {obs : u64 → u64} (hobs : EvenParityObsProps obs)
-    (c : Bool) (i j x : Fin 64) (hx : 5 ≤ x.val) (Y : u64 → Bool) :
-    ¬ ∀ w : u64, (c ^^ (((obs w).getLsbD i.val ^^ (obs w).getLsbD j.val) && Y w)) = w.getLsbD x.val := by
-  intro h
-  obtain ⟨w, hbit, hij⟩ := hobs.hiBit_obs_eq (!c) x i j hx
-  have hspec := h w
-  rw [hij, Bool.xor_self, Bool.false_and, Bool.xor_false, hbit] at hspec
-  cases c <;> exact Bool.noConfusion hspec
-
 lemma obs_xor_and_ne_highBit {obs : u64 → u64} (hobs : EvenParityObsProps obs)
     (c : Bool) (l i x : Fin 64) (hx : 5 ≤ x.val) (Y : u64 → Bool) :
     ¬ ∀ w : u64, (((obs w).getLsbD l.val ^^ c) ^^ ((obs w).getLsbD i.val && Y w)) = w.getLsbD x.val := by
