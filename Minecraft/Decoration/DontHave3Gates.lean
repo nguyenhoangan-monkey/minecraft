@@ -3,6 +3,7 @@ module
 public import Minecraft.Decoration.Definition
 import Minecraft.Decoration.SeedSpace
 import Minecraft.Computability.CircuitIR
+import all Minecraft.Xoroshiro.Definition
 import Mathlib.Data.Finset.Card
 import Batteries.Data.BitVec.Lemmas
 import Mathlib.Tactic.Lemma
@@ -8445,3 +8446,885 @@ theorem evenParity_3_2pow58_impossible
 
 public theorem example_1_1 : ¬ DecorationSeedTheorem 1 1 3 (2 ^ 58) :=
   evenParity_3_2pow58_impossible (decorationObs 1 1) decorationSeed11_empirical_props
+
+/-!
+## White-box ARX model of `decorationSeed`
+
+The 3-gate lower bound is currently discharged from tabulated observation
+witnesses. The lemmas below open the reference pipeline so those witnesses can
+be replaced by algebraic facts about `mix64`, xoroshiro, and the coordinate mix.
+-/
+
+def xorshiftRight (s : ℕ) (x : u64) : u64 :=
+  x ^^^ (x >>> s)
+
+/-- For a shift in `[22, 32)`, two doubling stages invert `x ^^^ (x >>> s)`. -/
+def unxorshiftRight (s : ℕ) (y : u64) : u64 :=
+  let y := y ^^^ (y >>> s)
+  y ^^^ (y >>> (2 * s))
+
+lemma xorshiftRight_getLsbD (s : ℕ) (x : u64) (i : ℕ) :
+    (xorshiftRight s x).getLsbD i = (x.getLsbD i ^^ x.getLsbD (s + i)) := by
+  simp [xorshiftRight, BitVec.getLsbD_xor, BitVec.getLsbD_ushiftRight]
+
+lemma unxorshiftRight_xorshiftRight {s : ℕ} (hs : 22 ≤ s) (hs' : s < 32) (x : u64) :
+    unxorshiftRight s (xorshiftRight s x) = x := by
+  apply BitVec.eq_of_getLsbD_eq
+  intro i hi
+  set y := xorshiftRight s x
+  set z := y ^^^ (y >>> s)
+  change (z ^^^ (z >>> (2 * s))).getLsbD i = x.getLsbD i
+  simp only [BitVec.getLsbD_xor, BitVec.getLsbD_ushiftRight]
+  have hy (j : ℕ) : y.getLsbD j = (x.getLsbD j ^^ x.getLsbD (s + j)) :=
+    xorshiftRight_getLsbD s x j
+  have hz (j : ℕ) : z.getLsbD j = (y.getLsbD j ^^ y.getLsbD (s + j)) := by
+    simp [z, BitVec.getLsbD_xor, BitVec.getLsbD_ushiftRight]
+  have hxor : ∀ a b c : Bool, (a ^^ b ^^ (b ^^ c)) = (a ^^ c) := by decide
+  have hcancel : ∀ a b : Bool, (a ^^ b ^^ b) = a := by decide
+  by_cases hhigh : 64 ≤ s + i
+  · have hz_i : z.getLsbD i = x.getLsbD i := by
+      simp [hz, hy, BitVec.getLsbD_of_ge x (s + i) hhigh,
+        BitVec.getLsbD_of_ge x (s + (s + i)) (by omega)]
+    have hz2 : z.getLsbD (2 * s + i) = false := BitVec.getLsbD_of_ge _ _ (by omega)
+    simp [hz_i, hz2]
+  · by_cases hmid : 64 ≤ 2 * s + i
+    · have hz_i : z.getLsbD i = x.getLsbD i := by
+        simp [hz, hy, BitVec.getLsbD_of_ge x (s + (s + i)) (by omega), hcancel]
+      have hz2 : z.getLsbD (2 * s + i) = false := BitVec.getLsbD_of_ge _ _ hmid
+      simp [hz_i, hz2]
+    · have hz_i : z.getLsbD i = (x.getLsbD i ^^ x.getLsbD (2 * s + i)) := by
+        simp [hz, hy, hxor, show s + (s + i) = 2 * s + i by omega]
+      have hz2 : z.getLsbD (2 * s + i) = x.getLsbD (2 * s + i) := by
+        simp [hz, hy, BitVec.getLsbD_of_ge x (s + (2 * s + i)) (by omega),
+          BitVec.getLsbD_of_ge x (s + (s + (2 * s + i))) (by omega)]
+      simp [hz_i, hz2, hcancel]
+
+lemma xorshiftRight_unxorshiftRight {s : ℕ} (hs : 22 ≤ s) (hs' : s < 32) (y : u64) :
+    xorshiftRight s (unxorshiftRight s y) = y := by
+  apply BitVec.eq_of_getLsbD_eq
+  intro i hi
+  set z := unxorshiftRight s y
+  change (z ^^^ (z >>> s)).getLsbD i = y.getLsbD i
+  simp only [BitVec.getLsbD_xor, BitVec.getLsbD_ushiftRight]
+  have hz (j : ℕ) :
+      z.getLsbD j =
+        ((y.getLsbD j ^^ y.getLsbD (s + j)) ^^
+          (y.getLsbD (2 * s + j) ^^ y.getLsbD (s + (2 * s + j)))) := by
+    simp [z, unxorshiftRight, BitVec.getLsbD_xor, BitVec.getLsbD_ushiftRight]
+  have hcancel : ∀ a b : Bool, (a ^^ b ^^ b) = a := by decide
+  by_cases hhigh : 64 ≤ s + i
+  · have hz_i : z.getLsbD i = y.getLsbD i := by
+      simp [hz, BitVec.getLsbD_of_ge y (s + i) hhigh,
+        BitVec.getLsbD_of_ge y (2 * s + i) (by omega),
+        BitVec.getLsbD_of_ge y (s + (2 * s + i)) (by omega)]
+    have hz_s : z.getLsbD (s + i) = false := BitVec.getLsbD_of_ge _ _ hhigh
+    simp [hz_i, hz_s]
+  · by_cases hmid : 64 ≤ 2 * s + i
+    · have hz_i : z.getLsbD i = (y.getLsbD i ^^ y.getLsbD (s + i)) := by
+        simp [hz, BitVec.getLsbD_of_ge y (2 * s + i) hmid,
+          BitVec.getLsbD_of_ge y (s + (2 * s + i)) (by omega)]
+      have hz_s : z.getLsbD (s + i) = y.getLsbD (s + i) := by
+        simp [hz, BitVec.getLsbD_of_ge y (s + (s + i)) (by omega),
+          BitVec.getLsbD_of_ge y (2 * s + (s + i)) (by omega),
+          BitVec.getLsbD_of_ge y (s + (2 * s + (s + i))) (by omega)]
+      simp [hz_i, hz_s, hcancel]
+    · have hz_i : z.getLsbD i =
+          (y.getLsbD i ^^ y.getLsbD (s + i) ^^ y.getLsbD (2 * s + i)) := by
+        simp [hz, BitVec.getLsbD_of_ge y (s + (2 * s + i)) (by omega)]
+      have hz_s : z.getLsbD (s + i) =
+          (y.getLsbD (s + i) ^^ y.getLsbD (2 * s + i)) := by
+        simp [hz, BitVec.getLsbD_of_ge y (2 * s + (s + i)) (by omega),
+          BitVec.getLsbD_of_ge y (s + (2 * s + (s + i))) (by omega),
+          show s + (s + i) = 2 * s + i by omega]
+      simp [hz_i, hz_s]
+
+def kMix1Inv : u64 := 0x96de1b173f119089#64
+def kMix2Inv : u64 := 0x319642b2d24d8ec3#64
+
+lemma kMix1_mul_inv : kMix1 * kMix1Inv = 1#64 := by decide
+lemma kMix2_mul_inv : kMix2 * kMix2Inv = 1#64 := by decide
+lemma kMix1Inv_mul : kMix1Inv * kMix1 = 1#64 := by
+  rw [BitVec.mul_comm, kMix1_mul_inv]
+lemma kMix2Inv_mul : kMix2Inv * kMix2 = 1#64 := by
+  rw [BitVec.mul_comm, kMix2_mul_inv]
+
+lemma mul_kMix1_leftInverse (x : u64) : x * kMix1 * kMix1Inv = x := by
+  rw [BitVec.mul_assoc, kMix1_mul_inv, BitVec.mul_one]
+lemma mul_kMix1_rightInverse (x : u64) : x * kMix1Inv * kMix1 = x := by
+  rw [BitVec.mul_assoc, kMix1Inv_mul, BitVec.mul_one]
+lemma mul_kMix2_leftInverse (x : u64) : x * kMix2 * kMix2Inv = x := by
+  rw [BitVec.mul_assoc, kMix2_mul_inv, BitVec.mul_one]
+lemma mul_kMix2_rightInverse (x : u64) : x * kMix2Inv * kMix2 = x := by
+  rw [BitVec.mul_assoc, kMix2Inv_mul, BitVec.mul_one]
+
+def unmix64 (x : u64) : u64 :=
+  let x := unxorshiftRight 31 x
+  let x := x * kMix2Inv
+  let x := unxorshiftRight 27 x
+  let x := x * kMix1Inv
+  unxorshiftRight 30 x
+
+lemma mix64_eq_stages (x : u64) :
+    mix64 x =
+      xorshiftRight 31
+        (xorshiftRight 27 (xorshiftRight 30 x * kMix1) * kMix2) := by
+  simp [mix64, xorshiftRight]
+
+lemma unmix64_mix64 (x : u64) : unmix64 (mix64 x) = x := by
+  rw [mix64_eq_stages]
+  simp only [unmix64]
+  rw [unxorshiftRight_xorshiftRight (s := 31) (by decide) (by decide)]
+  rw [mul_kMix2_leftInverse]
+  rw [unxorshiftRight_xorshiftRight (s := 27) (by decide) (by decide)]
+  rw [mul_kMix1_leftInverse]
+  exact unxorshiftRight_xorshiftRight (s := 30) (by decide) (by decide) _
+
+lemma mix64_unmix64 (y : u64) : mix64 (unmix64 y) = y := by
+  rw [mix64_eq_stages]
+  simp only [unmix64]
+  rw [xorshiftRight_unxorshiftRight (s := 30) (by decide) (by decide)]
+  rw [mul_kMix1_rightInverse]
+  rw [xorshiftRight_unxorshiftRight (s := 27) (by decide) (by decide)]
+  rw [mul_kMix2_rightInverse]
+  exact xorshiftRight_unxorshiftRight (s := 31) (by decide) (by decide) _
+
+/-- SplitMix64 `mix64` is inverted by undoing the two odd multiplies and the three xorshifts. -/
+theorem mix64_bijective : Function.Bijective mix64 :=
+  ⟨fun x y h => by
+      simpa [unmix64_mix64] using congrArg unmix64 h,
+    fun y => ⟨unmix64 y, mix64_unmix64 y⟩⟩
+
+lemma xSetSeed_injective : Function.Injective xSetSeed := by
+  intro s t h
+  have hlo : mix64 (s ^^^ kSilver) = mix64 (t ^^^ kSilver) := congrArg Prod.fst h
+  exact (BitVec.xor_left_inj kSilver).mp (mix64_bijective.1 hlo)
+
+/--
+`xSetSeed` lands in a 64-dimensional slice of `u64 × u64`: the high word is the
+SplitMix image of the recovered low input plus `kGolden`.
+-/
+lemma xSetSeed_image (lo hi : u64) :
+    (∃ s, xSetSeed s = (lo, hi)) ↔
+      ∃ t, mix64 t = lo ∧ hi = mix64 (t + kGolden) := by
+  constructor
+  · rintro ⟨s, hs⟩
+    refine ⟨s ^^^ kSilver, congrArg Prod.fst hs, (congrArg Prod.snd hs).symm⟩
+  · rintro ⟨t, hlo, hhi⟩
+    refine ⟨t ^^^ kSilver, ?_⟩
+    simp [xSetSeed, BitVec.xor_assoc, hlo, hhi]
+
+lemma xSetSeed_hi_eq_of_lo {s : u64} :
+    (xSetSeed s).2 = mix64 (unmix64 (xSetSeed s).1 + kGolden) := by
+  simp [xSetSeed, unmix64_mix64]
+
+/-! Pipeline identities connecting `next64`, `nextLongJ`, and `decorationSeed`. -/
+
+set_option maxRecDepth 10000
+
+def next64Out (s : u64 × u64) : u64 :=
+  rotl (s.1 + s.2) 17 + s.1
+
+def next64State (s : u64 × u64) : u64 × u64 :=
+  let h := s.2 ^^^ s.1
+  (rotl s.1 49 ^^^ h ^^^ (h <<< 21), rotl h 28)
+
+lemma next64_run_eq (s : u64 × u64) : next64.run s = (next64Out s, next64State s) := by
+  cases s
+  simp [next64, next64Out, next64State, StateT.run]
+  rfl
+
+lemma next64Out_eq_reg (lo hi : u64) : next64Out (lo, hi) = reg lo hi .o1 := by
+  simp [next64Out, reg]
+
+lemma next64State_eq_reg (lo hi : u64) :
+    next64State (lo, hi) = (reg lo hi .L, reg lo hi .H) := by
+  simp [next64State, reg, BitVec.xor_comm hi lo]
+
+def nextLongJOf (o1 o2 : u64) : u64 :=
+  let hi32 := (o1 >>> 32).truncate 32
+  let lo32 := (o2 >>> 32).truncate 32
+  (hi32.signExtend 64 <<< 32) + lo32.signExtend 64
+
+lemma nextLongJ_run_eq (s : u64 × u64) :
+    nextLongJ.run s =
+      (nextLongJOf (From2NextLongs s).1 (From2NextLongs s).2,
+        next64State (next64State s)) := by
+  cases s
+  simp [nextLongJ, next64, nextLongJOf, From2NextLongs, next64State, StateT.run]
+  rfl
+
+def seedMultipliersOf (s : u64 × u64) : u64 × u64 :=
+  let o12 := From2NextLongs s
+  let s1 := next64State (next64State s)
+  let o34 := From2NextLongs s1
+  (nextLongJOf o12.1 o12.2 ||| 1, nextLongJOf o34.1 o34.2 ||| 1)
+
+lemma twoNextLongJ_eq_bind :
+    (do
+      let a := (← nextLongJ) ||| 1
+      let b := (← nextLongJ) ||| 1
+      return (a, b)
+    ) = (nextLongJ >>= fun o1 => nextLongJ >>= fun o2 => pure (o1 ||| 1, o2 ||| 1)) :=
+  rfl
+
+lemma twoNextLongJ_run' (s : u64 × u64) :
+    (do
+      let a := (← nextLongJ) ||| 1
+      let b := (← nextLongJ) ||| 1
+      return (a, b)
+    ).run' s = seedMultipliersOf s := by
+  rw [twoNextLongJ_eq_bind]
+  simp only [StateT.run']
+  change ((nextLongJ >>= fun o1 =>
+      nextLongJ >>= fun o2 => pure (o1 ||| 1, o2 ||| 1)).run s).1 = _
+  rw [StateT.run_bind, nextLongJ_run_eq]
+  simp only [bind, pure]
+  erw [StateT.run_bind, nextLongJ_run_eq]
+  simp [seedMultipliersOf, StateT.pure, StateT.run, bind, pure]
+
+def seedMultipliers (w : u64) : u64 × u64 :=
+  seedMultipliersOf (xSetSeed w)
+
+lemma seedMultipliers_eq_reference (w : u64) :
+    seedMultipliers w =
+      (do
+        let a := (← nextLongJ) ||| 1
+        let b := (← nextLongJ) ||| 1
+        return (a, b)
+      ).run' (xSetSeed w) :=
+  (twoNextLongJ_run' (xSetSeed w)).symm
+
+lemma decorationSeed_eq_multipliers (w chunkX chunkZ : u64) :
+    decorationSeed w chunkX chunkZ =
+      (16 * chunkX * (seedMultipliers w).1 + 16 * chunkZ * (seedMultipliers w).2) ^^^ w := by
+  unfold decorationSeed
+  rw [← seedMultipliers_eq_reference]
+
+/-! One xoroshiro step as an ARX system. -/
+
+inductive XoroStepReg
+  | lo | hi | t | L | H | c0 | s1 | c1 | o1
+
+def XoroStepReg.idx : XoroStepReg → Nat
+  | .lo => 0 | .hi => 1 | .t => 2 | .L => 3 | .H => 4
+  | .c0 => 5 | .s1 => 6 | .c1 => 7 | .o1 => 8
+
+def XoroStepReg.ofIdx : Nat → XoroStepReg
+  | 0 => .lo | 1 => .hi | 2 => .t | 3 => .L | 4 => .H
+  | 5 => .c0 | 6 => .s1 | 7 => .c1 | _ => .o1
+
+lemma XoroStepReg.ofIdx_idx (r : XoroStepReg) : XoroStepReg.ofIdx r.idx = r := by
+  cases r <;> rfl
+
+lemma XoroStepReg.idx_lt (r : XoroStepReg) : r.idx < 9 := by
+  cases r <;> decide
+
+def XoroStepReg.wire (r : XoroStepReg) (i : Fin 64) : Fin 576 :=
+  ⟨r.idx * 64 + i.val, by have := r.idx_lt; have := i.isLt; omega⟩
+
+def xoroStepReg (lo hi : u64) : XoroStepReg → u64
+  | .lo => lo
+  | .hi => hi
+  | .t => lo ^^^ hi
+  | .L => rotl lo 49 ^^^ (lo ^^^ hi) ^^^ ((lo ^^^ hi) <<< 21)
+  | .H => rotl (lo ^^^ hi) 28
+  | .c0 => carry lo hi
+  | .s1 => lo + hi
+  | .c1 => carry (rotl (lo + hi) 17) lo
+  | .o1 => rotl (lo + hi) 17 + lo
+
+def packXoroStepBasis (lo hi : u64) : BitVec 256 :=
+  carry (rotl (lo + hi) 17) lo ++ (carry lo hi ++ (hi ++ lo))
+
+def xoroStepWordRows (r : XoroStepReg) : Nat → BitVec 256 :=
+  let lo := basisRow 0
+  let hi := basisRow 1
+  let c0 := basisRow 2
+  let c1 := basisRow 3
+  let t := xorRow lo hi
+  let L := xorRow (xorRow (rotlRow lo 49) t) (shlRow t 21)
+  let H := rotlRow t 28
+  let s1 := addRow lo hi c0
+  match r with
+  | .lo => lo | .hi => hi | .t => t | .L => L | .H => H
+  | .c0 => c0 | .s1 => s1 | .c1 => c1
+  | .o1 => addRow (rotlRow s1 17) lo c1
+
+def xoroStepIndices (r : XoroStepReg) : List (Fin 576) :=
+  (List.finRange 64).map r.wire
+
+def carryChainWires {nRows : Nat}
+    (dst x y : Fin 64 → Fin nRows) : List (CarryRel nRows) :=
+  .carry2 (dst 0) (x 0) (y 0) ::
+    (List.finRange 63).map fun k =>
+      let k1 : Fin 64 := ⟨k.val + 1, by omega⟩
+      let k0 : Fin 64 := ⟨k.val, by omega⟩
+      .carry3 (dst k1) (x k1) (y k1) (dst k0)
+
+def xoroStepSystem : ArxGf2System 576 256 where
+  rows := Vector.ofFn fun (idx : Fin 576) =>
+    xoroStepWordRows (XoroStepReg.ofIdx (idx.val / 64)) (idx.val % 64)
+  carries :=
+    carryChainWires (XoroStepReg.wire .c0) (XoroStepReg.wire .lo) (XoroStepReg.wire .hi) ++
+    carryChainWires (XoroStepReg.wire .c1)
+      (fun i => XoroStepReg.wire .s1 ⟨(i.val + 47) % 64, Nat.mod_lt _ (by decide)⟩)
+      (XoroStepReg.wire .lo)
+  obs := xoroStepIndices .o1
+  targets := xoroStepIndices .L ++ xoroStepIndices .H
+
+def RepresentsN {n : Nat} (B : BitVec n) (f : Nat → BitVec n) (x : u64) : Prop :=
+  ∀ i < 64, gf2InnerProduct (f i) B = x.getLsbD i
+
+lemma RepresentsN.xor {n : Nat} {B : BitVec n} {f g : Nat → BitVec n} {x y : u64}
+    (hf : RepresentsN B f x) (hg : RepresentsN B g y) :
+    RepresentsN B (xorRow f g) (x ^^^ y) := fun i hi => by
+  rw [xorRow, gf2Dot_xor, hf i hi, hg i hi, BitVec.getLsbD_xor]
+
+lemma RepresentsN.rotl {n : Nat} {B : BitVec n} {f : Nat → BitVec n} {x : u64}
+    (hf : RepresentsN B f x) (k : Nat) (hk : k < 64 := by decide) :
+    RepresentsN B (rotlRow f k) (rotl x k) := fun i hi => by
+  rw [rotlRow, getLsbD_rotl x k i hi hk, hf _ (Nat.mod_lt _ (by decide))]
+
+lemma RepresentsN.shl {n : Nat} {B : BitVec n} {f : Nat → BitVec n} {x : u64}
+    (hf : RepresentsN B f x) (k : Nat) :
+    RepresentsN B (shlRow f k) (x <<< k) := fun i hi => by
+  simp only [shlRow, BitVec.getLsbD_shiftLeft, hi, decide_true, Bool.true_and]
+  split
+  · rw [hf (i - k) (by omega)]
+    simp [show ¬ i < k by omega]
+  · rw [gf2Dot_zero]
+    simp [show i < k by omega]
+
+lemma RepresentsN.add {n : Nat} {B : BitVec n} {fx fy fc : Nat → BitVec n} {x y : u64}
+    (hx : RepresentsN B fx x) (hy : RepresentsN B fy y) (hc : RepresentsN B fc (carry x y)) :
+    RepresentsN B (addRow fx fy fc) (x + y) := fun i hi => by
+  rw [addRow, gf2Dot_xor, gf2Dot_xor, hx i hi, hy i hi, BitVec.getLsbD_add hi]
+  cases i with
+  | zero => simp [gf2Dot_zero, BitVec.carry_zero]
+  | succ k =>
+    simp only [beq_iff_eq, Nat.succ_ne_zero, ite_false, Nat.add_sub_cancel]
+    rw [hc k (by omega), getLsbD_carry x y k (by omega)]
+    cases x.getLsbD (k + 1) <;> cases y.getLsbD (k + 1) <;>
+      cases BitVec.carry (k + 1) x y false <;> rfl
+
+def xoroStepBasisReg : Fin 4 → XoroStepReg
+  | 0 => .lo | 1 => .hi | 2 => .c0 | _ => .c1
+
+lemma represents_xoroStep_basis (lo hi : u64) (b : Fin 4) :
+    RepresentsN (packXoroStepBasis lo hi) (basisRow b)
+      (xoroStepReg lo hi (xoroStepBasisReg b)) := by
+  intro j hj
+  rw [basisRow]
+  change gf2InnerProduct (BitVec.twoPow 256 (b.val * 64 + j)) _ = _
+  rw [gf2Dot_unit _ ⟨b.val * 64 + j, by omega⟩]
+  match b with
+  | 0 | 1 | 2 | 3 =>
+    simp only [packXoroStepBasis, xoroStepBasisReg, xoroStepReg, BitVec.getLsbD_append]
+    repeat (split <;> try omega)
+    exact congrArg _ (by omega)
+
+lemma represents_xoroStepWordRows (lo hi : u64) (r : XoroStepReg) :
+    RepresentsN (packXoroStepBasis lo hi) (xoroStepWordRows r) (xoroStepReg lo hi r) := by
+  have hlo := represents_xoroStep_basis lo hi 0
+  have hhi := represents_xoroStep_basis lo hi 1
+  have ht := hlo.xor hhi
+  have hL := ((hlo.rotl 49).xor ht).xor (ht.shl 21)
+  have hH := ht.rotl 28
+  have hs1 := hlo.add hhi (represents_xoroStep_basis lo hi 2)
+  cases r with
+  | lo => exact hlo
+  | hi => exact hhi
+  | t => exact ht
+  | L => exact hL
+  | H => exact hH
+  | c0 => exact represents_xoroStep_basis lo hi 2
+  | s1 => exact hs1
+  | c1 => exact represents_xoroStep_basis lo hi 3
+  | o1 => exact (hs1.rotl 17).add hlo (represents_xoroStep_basis lo hi 3)
+
+lemma evalRow_xoroStep (lo hi : u64) (r : XoroStepReg) (i : Fin 64) :
+    xoroStepSystem.evalRow (packXoroStepBasis lo hi) (r.wire i) =
+      (xoroStepReg lo hi r).getLsbD i.val := by
+  have hrep := represents_xoroStepWordRows lo hi r
+  have hdiv : (r.wire i).val / 64 = r.idx := by have := i.isLt; simp [XoroStepReg.wire]; omega
+  have hmod : (r.wire i).val % 64 = i.val := by have := i.isLt; simp [XoroStepReg.wire]
+  have hrow : xoroStepSystem.row (r.wire i) = xoroStepWordRows r i.val := by
+    change (Vector.ofFn fun (idx : Fin 576) =>
+      xoroStepWordRows (XoroStepReg.ofIdx (idx.val / 64)) (idx.val % 64))[(r.wire i).val]'((r.wire i).isLt) = _
+    rw [Vector.getElem_ofFn]
+    dsimp only
+    rw [hdiv, hmod, XoroStepReg.ofIdx_idx]
+  rw [ArxGf2System.evalRow, hrow]
+  exact hrep i.val i.isLt
+
+lemma xoroStep_c0 (lo hi : u64) :
+    xoroStepReg lo hi .c0 = carry (xoroStepReg lo hi .lo) (xoroStepReg lo hi .hi) :=
+  rfl
+
+lemma xoroStep_c1 (lo hi : u64) :
+    xoroStepReg lo hi .c1 =
+      carry (rotl (xoroStepReg lo hi .s1) 17) (xoroStepReg lo hi .lo) :=
+  rfl
+
+lemma carryChainWires_ok {nRows nCols : Nat} (sys : ArxGf2System nRows nCols)
+    (basis : BitVec nCols) (dst x y : Fin 64 → Fin nRows) (xv yv : u64)
+    (hx : ∀ i : Fin 64, sys.evalRow basis (x i) = xv.getLsbD i.val)
+    (hy : ∀ i : Fin 64, sys.evalRow basis (y i) = yv.getLsbD i.val)
+    (hc : ∀ i : Fin 64, sys.evalRow basis (dst i) = (carry xv yv).getLsbD i.val)
+    {rel : CarryRel nRows} (hrel : rel ∈ carryChainWires dst x y) :
+    rel.holds (sys.evalRow basis) := by
+  simp only [carryChainWires, List.mem_cons, List.mem_map, List.mem_finRange, true_and] at hrel
+  rcases hrel with rfl | ⟨k, rfl⟩
+  · dsimp only [CarryRel.holds]
+    rw [hc 0, hx 0, hy 0]
+    exact getLsbD_carry_zero xv yv
+  · dsimp only [CarryRel.holds]
+    rw [hc ⟨k.val + 1, by omega⟩, hc ⟨k.val, by omega⟩,
+      hx ⟨k.val + 1, by omega⟩, hy ⟨k.val + 1, by omega⟩]
+    exact getLsbD_carry_succ xv yv k.val (by omega)
+
+lemma xoroStep_carries_ok (lo hi : u64) {rel : CarryRel 576}
+    (hrel : rel ∈ xoroStepSystem.carries) :
+    rel.holds (xoroStepSystem.evalRow (packXoroStepBasis lo hi)) := by
+  simp only [xoroStepSystem, List.mem_append] at hrel
+  rcases hrel with h | h
+  · refine carryChainWires_ok xoroStepSystem _ _ _ _ lo hi ?_ ?_ ?_ h
+    · intro i; exact evalRow_xoroStep lo hi .lo i
+    · intro i; exact evalRow_xoroStep lo hi .hi i
+    · intro i; exact evalRow_xoroStep lo hi .c0 i
+  · refine carryChainWires_ok xoroStepSystem _ _ _ _
+      (rotl (lo + hi) 17) lo ?_ ?_ ?_ h
+    · intro i
+      have := evalRow_xoroStep lo hi .s1 ⟨(i.val + 47) % 64, Nat.mod_lt _ (by decide)⟩
+      refine this.trans ?_
+      exact (getLsbD_rotl (lo + hi) 17 i.val i.isLt).symm
+    · intro i; exact evalRow_xoroStep lo hi .lo i
+    · intro i; exact evalRow_xoroStep lo hi .c1 i
+
+lemma xoroStepReg_o1_eq_next64Out (lo hi : u64) :
+    xoroStepReg lo hi .o1 = next64Out (lo, hi) :=
+  rfl
+
+lemma xoroStepReg_LH_eq_next64State (lo hi : u64) :
+    (xoroStepReg lo hi .L, xoroStepReg lo hi .H) = next64State (lo, hi) := by
+  simp [xoroStepReg, next64State, BitVec.xor_comm lo hi]
+
+/-! Four xoroshiro steps, chaining the one-step rows. -/
+
+def xoroFourState (s : u64 × u64) : Nat → u64 × u64
+  | 0 => s
+  | n + 1 => next64State (xoroFourState s n)
+
+lemma xoroFourState_succ (s : u64 × u64) (n : Nat) :
+    xoroFourState s (n + 1) = next64State (xoroFourState s n) :=
+  rfl
+
+def packStepCarries (lo hi : u64) : BitVec 128 :=
+  carry (rotl (lo + hi) 17) lo ++ carry lo hi
+
+def packXoroFourBasis (lo hi : u64) : BitVec 640 :=
+  let s0 := (lo, hi)
+  let s1 := xoroFourState s0 1
+  let s2 := xoroFourState s0 2
+  let s3 := xoroFourState s0 3
+  packStepCarries s3.1 s3.2 ++
+    (packStepCarries s2.1 s2.2 ++
+      (packStepCarries s1.1 s1.2 ++
+        (packStepCarries s0.1 s0.2 ++ (hi ++ lo))))
+
+def xoroFourWordRows : Nat → XoroStepReg → Nat → BitVec 640
+  | 0, r, i =>
+    let lo := basisRow (n := 640) 0
+    let hi := basisRow 1
+    let c0 := basisRow 2
+    let c1 := basisRow 3
+    let t := xorRow lo hi
+    let L := xorRow (xorRow (rotlRow lo 49) t) (shlRow t 21)
+    let H := rotlRow t 28
+    let s1 := addRow lo hi c0
+    match r with
+    | .lo => lo i | .hi => hi i | .t => t i | .L => L i | .H => H i
+    | .c0 => c0 i | .s1 => s1 i | .c1 => c1 i
+    | .o1 => addRow (rotlRow s1 17) lo c1 i
+  | step + 1, .lo, i => xoroFourWordRows step .L i
+  | step + 1, .hi, i => xoroFourWordRows step .H i
+  | step + 1, r, i =>
+    let lo := xoroFourWordRows step .L
+    let hi := xoroFourWordRows step .H
+    let c0 := basisRow (n := 640) (2 + 2 * (step + 1))
+    let c1 := basisRow (3 + 2 * (step + 1))
+    let t := xorRow lo hi
+    let L := xorRow (xorRow (rotlRow lo 49) t) (shlRow t 21)
+    let H := rotlRow t 28
+    let s1 := addRow lo hi c0
+    match r with
+    | .lo => lo i | .hi => hi i | .t => t i | .L => L i | .H => H i
+    | .c0 => c0 i | .s1 => s1 i | .c1 => c1 i
+    | .o1 => addRow (rotlRow s1 17) lo c1 i
+
+def xoroFourReg (lo hi : u64) (step : Nat) (r : XoroStepReg) : u64 :=
+  let s := xoroFourState (lo, hi) step
+  xoroStepReg s.1 s.2 r
+
+def xoroFourWire (step : Nat) (hstep : step < 4) (r : XoroStepReg) (i : Fin 64) : Fin 2304 :=
+  ⟨(step * 9 + r.idx) * 64 + i.val, by
+    have := r.idx_lt; have := i.isLt; omega⟩
+
+def xoroFourStepOf (idx : Fin 2304) : Nat := idx.val / 576
+def xoroFourRegOf (idx : Fin 2304) : XoroStepReg :=
+  XoroStepReg.ofIdx ((idx.val / 64) % 9)
+
+lemma xoroFourStepOf_wire (step : Nat) (hstep : step < 4) (r : XoroStepReg) (i : Fin 64) :
+    xoroFourStepOf (xoroFourWire step hstep r i) = step := by
+  have := r.idx_lt; have := i.isLt
+  simp [xoroFourStepOf, xoroFourWire]
+  omega
+
+lemma xoroFourRegOf_wire (step : Nat) (hstep : step < 4) (r : XoroStepReg) (i : Fin 64) :
+    xoroFourRegOf (xoroFourWire step hstep r i) = r := by
+  have hr := r.idx_lt
+  have hi := i.isLt
+  have hdiv : ((step * 9 + r.idx) * 64 + i.val) / 64 = step * 9 + r.idx := by omega
+  have hmod : (step * 9 + r.idx) % 9 = r.idx := by omega
+  simp [xoroFourRegOf, xoroFourWire, hdiv, hmod, XoroStepReg.ofIdx_idx]
+
+lemma xoroFourBitOf_wire (step : Nat) (hstep : step < 4) (r : XoroStepReg) (i : Fin 64) :
+    (xoroFourWire step hstep r i).val % 64 = i.val := by
+  have hr := r.idx_lt
+  have hi := i.isLt
+  simp [xoroFourWire]
+
+def xoroFourIndices (step : Nat) (hstep : step < 4) (r : XoroStepReg) : List (Fin 2304) :=
+  (List.finRange 64).map (xoroFourWire step hstep r)
+
+def xoroFourCarries : List (CarryRel 2304) :=
+  (List.finRange 4).flatMap fun step =>
+    let hstep := step.isLt
+    carryChainWires (xoroFourWire step.val hstep .c0)
+        (xoroFourWire step.val hstep .lo) (xoroFourWire step.val hstep .hi) ++
+      carryChainWires (xoroFourWire step.val hstep .c1)
+        (fun i => xoroFourWire step.val hstep .s1
+          ⟨(i.val + 47) % 64, Nat.mod_lt _ (by decide)⟩)
+        (xoroFourWire step.val hstep .lo)
+
+def xoroFourSystem : ArxGf2System 2304 640 where
+  rows := Vector.ofFn fun (idx : Fin 2304) =>
+    xoroFourWordRows (xoroFourStepOf idx) (xoroFourRegOf idx) (idx.val % 64)
+  carries := xoroFourCarries
+  obs :=
+    xoroFourIndices 0 (by decide) .o1 ++ xoroFourIndices 1 (by decide) .o1 ++
+      xoroFourIndices 2 (by decide) .o1 ++ xoroFourIndices 3 (by decide) .o1
+  targets :=
+    xoroFourIndices 3 (by decide) .L ++ xoroFourIndices 3 (by decide) .H
+
+def xoroFourBasisWord (lo hi : u64) : Fin 10 → u64
+  | 0 => lo
+  | 1 => hi
+  | 2 => carry lo hi
+  | 3 => carry (rotl (lo + hi) 17) lo
+  | 4 => let s := xoroFourState (lo, hi) 1; carry s.1 s.2
+  | 5 => let s := xoroFourState (lo, hi) 1; carry (rotl (s.1 + s.2) 17) s.1
+  | 6 => let s := xoroFourState (lo, hi) 2; carry s.1 s.2
+  | 7 => let s := xoroFourState (lo, hi) 2; carry (rotl (s.1 + s.2) 17) s.1
+  | 8 => let s := xoroFourState (lo, hi) 3; carry s.1 s.2
+  | _ => let s := xoroFourState (lo, hi) 3; carry (rotl (s.1 + s.2) 17) s.1
+
+lemma packXoroFour_getLsbD (lo hi : u64) (b : Fin 10) (j : Nat) (hj : j < 64) :
+    (packXoroFourBasis lo hi).getLsbD (b.val * 64 + j) =
+      (xoroFourBasisWord lo hi b).getLsbD j := by
+  match b with
+  | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 =>
+    simp only [packXoroFourBasis, packStepCarries, xoroFourBasisWord, BitVec.getLsbD_append]
+    repeat (split <;> try omega)
+    exact congrArg _ (by omega)
+
+lemma represents_xoroFour_basis (lo hi : u64) (b : Fin 10) :
+    RepresentsN (packXoroFourBasis lo hi) (basisRow b) (xoroFourBasisWord lo hi b) := by
+  intro j hj
+  rw [basisRow]
+  change gf2InnerProduct (BitVec.twoPow 640 (b.val * 64 + j)) _ = _
+  rw [gf2Dot_unit _ ⟨b.val * 64 + j, by omega⟩]
+  exact packXoroFour_getLsbD lo hi b j hj
+
+lemma xoroFourReg_lo_succ (lo hi : u64) (step : Nat) :
+    xoroFourReg lo hi (step + 1) .lo = xoroFourReg lo hi step .L := by
+  simp [xoroFourReg, xoroFourState, xoroStepReg, next64State, BitVec.xor_comm]
+
+lemma xoroFourReg_hi_succ (lo hi : u64) (step : Nat) :
+    xoroFourReg lo hi (step + 1) .hi = xoroFourReg lo hi step .H := by
+  simp [xoroFourReg, xoroFourState, xoroStepReg, next64State, BitVec.xor_comm]
+
+lemma xoroFour_c0_basis (lo hi : u64) (step : Nat) (hstep : step < 4) :
+    xoroFourBasisWord lo hi ⟨2 + 2 * step, by omega⟩ =
+      carry (xoroFourState (lo, hi) step).1 (xoroFourState (lo, hi) step).2 := by
+  match step, hstep with
+  | 0, _ | 1, _ | 2, _ | 3, _ => simp [xoroFourBasisWord, xoroFourState]
+
+lemma xoroFour_c1_basis (lo hi : u64) (step : Nat) (hstep : step < 4) :
+    xoroFourBasisWord lo hi ⟨3 + 2 * step, by omega⟩ =
+      let s := xoroFourState (lo, hi) step
+      carry (rotl (s.1 + s.2) 17) s.1 := by
+  match step, hstep with
+  | 0, _ | 1, _ | 2, _ | 3, _ => simp [xoroFourBasisWord, xoroFourState]
+
+lemma represents_xoroFourWordRows (lo hi : u64) (step : Nat) (hstep : step < 4)
+    (r : XoroStepReg) :
+    RepresentsN (packXoroFourBasis lo hi) (xoroFourWordRows step r)
+      (xoroFourReg lo hi step r) := by
+  induction step generalizing r with
+  | zero =>
+    have hlo := represents_xoroFour_basis lo hi 0
+    have hhi := represents_xoroFour_basis lo hi 1
+    have hc0 := represents_xoroFour_basis lo hi 2
+    have hc1 := represents_xoroFour_basis lo hi 3
+    simp only [xoroFourBasisWord] at hlo hhi hc0 hc1
+    have ht := hlo.xor hhi
+    have hL := ((hlo.rotl 49).xor ht).xor (ht.shl 21)
+    have hH := ht.rotl 28
+    have hs1 := hlo.add hhi hc0
+    cases r with
+    | lo => exact hlo
+    | hi => exact hhi
+    | t => exact ht
+    | L => exact hL
+    | H => exact hH
+    | c0 => exact hc0
+    | s1 => exact hs1
+    | c1 => exact hc1
+    | o1 => exact (hs1.rotl 17).add hlo hc1
+  | succ step ih =>
+    have hstep' : step < 4 := Nat.lt_of_succ_lt hstep
+    have hlo : RepresentsN (packXoroFourBasis lo hi) (xoroFourWordRows (step + 1) .lo)
+        (xoroFourReg lo hi (step + 1) .lo) := by
+      change RepresentsN (packXoroFourBasis lo hi) (xoroFourWordRows step .L)
+        (xoroFourReg lo hi (step + 1) .lo)
+      rw [xoroFourReg_lo_succ]
+      exact ih hstep' .L
+    have hhi : RepresentsN (packXoroFourBasis lo hi) (xoroFourWordRows (step + 1) .hi)
+        (xoroFourReg lo hi (step + 1) .hi) := by
+      change RepresentsN (packXoroFourBasis lo hi) (xoroFourWordRows step .H)
+        (xoroFourReg lo hi (step + 1) .hi)
+      rw [xoroFourReg_hi_succ]
+      exact ih hstep' .H
+    have hc0 : RepresentsN (packXoroFourBasis lo hi)
+        (basisRow (n := 640) (2 + 2 * (step + 1)))
+        (carry (xoroFourState (lo, hi) (step + 1)).1
+          (xoroFourState (lo, hi) (step + 1)).2) := by
+      have := represents_xoroFour_basis lo hi ⟨2 + 2 * (step + 1), by omega⟩
+      rwa [xoroFour_c0_basis lo hi (step + 1) hstep] at this
+    have hc1 : RepresentsN (packXoroFourBasis lo hi)
+        (basisRow (n := 640) (3 + 2 * (step + 1)))
+        (let s := xoroFourState (lo, hi) (step + 1)
+         carry (rotl (s.1 + s.2) 17) s.1) := by
+      have := represents_xoroFour_basis lo hi ⟨3 + 2 * (step + 1), by omega⟩
+      rwa [xoroFour_c1_basis lo hi (step + 1) hstep] at this
+    have ht := hlo.xor hhi
+    have hL := ((hlo.rotl 49).xor ht).xor (ht.shl 21)
+    have hH := ht.rotl 28
+    have hs1 := hlo.add hhi hc0
+    cases r with
+    | lo => exact hlo
+    | hi => exact hhi
+    | t => exact ht
+    | L => exact hL
+    | H => exact hH
+    | c0 => exact hc0
+    | s1 => exact hs1
+    | c1 => exact hc1
+    | o1 => exact (hs1.rotl 17).add hlo hc1
+
+lemma evalRow_xoroFour (lo hi : u64) (step : Nat) (hstep : step < 4)
+    (r : XoroStepReg) (i : Fin 64) :
+    xoroFourSystem.evalRow (packXoroFourBasis lo hi) (xoroFourWire step hstep r i) =
+      (xoroFourReg lo hi step r).getLsbD i.val := by
+  have hrep := represents_xoroFourWordRows lo hi step hstep r
+  have hrow : xoroFourSystem.row (xoroFourWire step hstep r i) =
+      xoroFourWordRows step r i.val := by
+    change (Vector.ofFn fun (idx : Fin 2304) =>
+      xoroFourWordRows (xoroFourStepOf idx) (xoroFourRegOf idx) (idx.val % 64))[
+        (xoroFourWire step hstep r i).val]'((xoroFourWire step hstep r i).isLt) = _
+    rw [Vector.getElem_ofFn]
+    dsimp only
+    rw [xoroFourStepOf_wire, xoroFourRegOf_wire, xoroFourBitOf_wire]
+  rw [ArxGf2System.evalRow, hrow]
+  exact hrep i.val i.isLt
+
+lemma xoroFourReg_o1 (lo hi : u64) (step : Nat) :
+    xoroFourReg lo hi step .o1 = next64Out (xoroFourState (lo, hi) step) :=
+  rfl
+
+lemma xoroFour_carries_ok (lo hi : u64) {rel : CarryRel 2304}
+    (hrel : rel ∈ xoroFourSystem.carries) :
+    rel.holds (xoroFourSystem.evalRow (packXoroFourBasis lo hi)) := by
+  simp only [xoroFourSystem, xoroFourCarries, List.mem_flatMap, List.mem_finRange,
+    true_and, List.mem_append] at hrel
+  obtain ⟨step, hrel⟩ := hrel
+  let s := xoroFourState (lo, hi) step.val
+  rcases hrel with h | h
+  · refine carryChainWires_ok xoroFourSystem _ _ _ _ s.1 s.2 ?_ ?_ ?_ h
+    · intro i; exact evalRow_xoroFour lo hi step.val step.isLt .lo i
+    · intro i; exact evalRow_xoroFour lo hi step.val step.isLt .hi i
+    · intro i; exact evalRow_xoroFour lo hi step.val step.isLt .c0 i
+  · refine carryChainWires_ok xoroFourSystem _ _ _ _
+      (rotl (s.1 + s.2) 17) s.1 ?_ ?_ ?_ h
+    · intro i
+      have := evalRow_xoroFour lo hi step.val step.isLt .s1
+        ⟨(i.val + 47) % 64, Nat.mod_lt _ (by decide)⟩
+      refine this.trans ?_
+      exact (getLsbD_rotl (s.1 + s.2) 17 i.val i.isLt).symm
+    · intro i; exact evalRow_xoroFour lo hi step.val step.isLt .lo i
+    · intro i; exact evalRow_xoroFour lo hi step.val step.isLt .c1 i
+
+/-! `nextLongJ` from two xoroshiro outputs. -/
+
+lemma signExtend32_shift32_getLsbD (o : u64) (i : Nat) (hi : i < 64) :
+    ((((o >>> 32).truncate 32).signExtend 64) <<< 32).getLsbD i =
+      if i < 32 then false else o.getLsbD i := by
+  rw [BitVec.getLsbD_shiftLeft]
+  simp only [hi, decide_true, Bool.true_and]
+  by_cases h : i < 32
+  · simp [h]
+  · have hi32 : i - 32 < 32 := by omega
+    simp only [decide_eq_false h, Bool.not_false, Bool.true_and, ite_eq_right h,
+      BitVec.getLsbD_signExtend, BitVec.truncate, BitVec.getLsbD_setWidth,
+      BitVec.getLsbD_ushiftRight, show i - 32 < 64 by omega, hi32, decide_true,
+      show 32 + (i - 32) = i by omega, ↓reduceIte]
+
+lemma signExtend32_getLsbD (o : u64) (i : Nat) (hi : i < 64) :
+    (((o >>> 32).truncate 32).signExtend 64).getLsbD i =
+      o.getLsbD (32 + min i 31) := by
+  simp only [BitVec.getLsbD_signExtend, BitVec.truncate, BitVec.getLsbD_setWidth,
+    BitVec.getLsbD_ushiftRight, hi, decide_true, Bool.true_and]
+  by_cases h : i < 32
+  · simp [h, show min i 31 = i by omega]
+  · simp [h, BitVec.msb_eq_getLsbD_last, show min i 31 = 31 by omega]
+
+def nextLongJCarry (o1 o2 : u64) : u64 :=
+  carry ((((o1 >>> 32).truncate 32).signExtend 64) <<< 32)
+    (((o2 >>> 32).truncate 32).signExtend 64)
+
+lemma nextLongJOf_eq_add (o1 o2 : u64) :
+    nextLongJOf o1 o2 =
+      ((((o1 >>> 32).truncate 32).signExtend 64) <<< 32) +
+        (((o2 >>> 32).truncate 32).signExtend 64) :=
+  rfl
+
+def packNextLongJBasis (o1 o2 : u64) : BitVec 192 :=
+  nextLongJCarry o1 o2 ++ (o2 ++ o1)
+
+def nextLongJARow (i : Nat) : BitVec 192 :=
+  if i < 32 then 0 else basisRow (n := 192) 0 i
+
+def nextLongJBRow (i : Nat) : BitVec 192 :=
+  basisRow (n := 192) 1 (32 + min i 31)
+
+def nextLongJWordRows : Nat → Nat → BitVec 192
+  | 0, i => nextLongJARow i
+  | 1, i => nextLongJBRow i
+  | 2, i => basisRow 2 i
+  | _, i => addRow nextLongJARow nextLongJBRow (basisRow 2) i
+
+def nextLongJWire (reg : Fin 4) (i : Fin 64) : Fin 256 :=
+  ⟨reg.val * 64 + i.val, by have := reg.isLt; have := i.isLt; omega⟩
+
+def nextLongJSystem : ArxGf2System 256 192 where
+  rows := Vector.ofFn fun (idx : Fin 256) =>
+    nextLongJWordRows (idx.val / 64) (idx.val % 64)
+  carries :=
+    carryChainWires (nextLongJWire 2) (nextLongJWire 0) (nextLongJWire 1)
+  obs := (List.finRange 64).map (nextLongJWire 3)
+  targets := (List.finRange 64).map (nextLongJWire 3)
+
+lemma packNextLongJ_getLsbD (o1 o2 : u64) (b : Fin 3) (j : Nat) (hj : j < 64) :
+    (packNextLongJBasis o1 o2).getLsbD (b.val * 64 + j) =
+      (match b with | 0 => o1 | 1 => o2 | _ => nextLongJCarry o1 o2).getLsbD j := by
+  match b with
+  | 0 | 1 | 2 =>
+    simp only [packNextLongJBasis, BitVec.getLsbD_append]
+    repeat (split <;> try omega)
+    exact congrArg _ (by omega)
+
+lemma represents_nextLongJ_basis (o1 o2 : u64) (b : Fin 3) :
+    RepresentsN (packNextLongJBasis o1 o2) (basisRow b)
+      (match b with | 0 => o1 | 1 => o2 | _ => nextLongJCarry o1 o2) := by
+  intro j hj
+  rw [basisRow]
+  change gf2InnerProduct (BitVec.twoPow 192 (b.val * 64 + j)) _ = _
+  rw [gf2Dot_unit _ ⟨b.val * 64 + j, by omega⟩]
+  exact packNextLongJ_getLsbD o1 o2 b j hj
+
+lemma represents_nextLongJA (o1 o2 : u64) :
+    RepresentsN (packNextLongJBasis o1 o2) nextLongJARow
+      ((((o1 >>> 32).truncate 32).signExtend 64) <<< 32) := by
+  intro i hi
+  by_cases h : i < 32
+  · simp [nextLongJARow, h, gf2Dot_zero, signExtend32_shift32_getLsbD o1 i hi]
+  · have hbasis := represents_nextLongJ_basis o1 o2 0 i hi
+    simp only [nextLongJARow, h, ↓reduceIte] at hbasis ⊢
+    refine hbasis.trans ?_
+    rw [signExtend32_shift32_getLsbD o1 i hi, ite_eq_right h]
+
+lemma represents_nextLongJB (o1 o2 : u64) :
+    RepresentsN (packNextLongJBasis o1 o2) nextLongJBRow
+      (((o2 >>> 32).truncate 32).signExtend 64) := by
+  intro i hi
+  have hmin : 32 + min i 31 < 64 := by omega
+  have hbasis := represents_nextLongJ_basis o1 o2 1 (32 + min i 31) hmin
+  simp only [nextLongJBRow] at hbasis ⊢
+  exact hbasis.trans (signExtend32_getLsbD o2 i hi).symm
+
+lemma represents_nextLongJWordRows (o1 o2 : u64) (reg : Fin 4) :
+    RepresentsN (packNextLongJBasis o1 o2) (nextLongJWordRows reg.val)
+      (match reg with
+        | 0 => ((((o1 >>> 32).truncate 32).signExtend 64) <<< 32)
+        | 1 => (((o2 >>> 32).truncate 32).signExtend 64)
+        | 2 => nextLongJCarry o1 o2
+        | _ => nextLongJOf o1 o2) := by
+  have hA := represents_nextLongJA o1 o2
+  have hB := represents_nextLongJB o1 o2
+  have hC := represents_nextLongJ_basis o1 o2 2
+  match reg with
+  | 0 => exact hA
+  | 1 => exact hB
+  | 2 => exact hC
+  | 3 =>
+    change RepresentsN (packNextLongJBasis o1 o2)
+      (addRow nextLongJARow nextLongJBRow (basisRow 2)) (nextLongJOf o1 o2)
+    rw [nextLongJOf_eq_add]
+    exact hA.add hB hC
+
+lemma evalRow_nextLongJ (o1 o2 : u64) (reg : Fin 4) (i : Fin 64) :
+    nextLongJSystem.evalRow (packNextLongJBasis o1 o2) (nextLongJWire reg i) =
+      (match reg with
+        | 0 => ((((o1 >>> 32).truncate 32).signExtend 64) <<< 32)
+        | 1 => (((o2 >>> 32).truncate 32).signExtend 64)
+        | 2 => nextLongJCarry o1 o2
+        | _ => nextLongJOf o1 o2).getLsbD i.val := by
+  have hrep := represents_nextLongJWordRows o1 o2 reg
+  have hdiv : (nextLongJWire reg i).val / 64 = reg.val := by
+    have := i.isLt; simp [nextLongJWire]; omega
+  have hmod : (nextLongJWire reg i).val % 64 = i.val := by
+    have := i.isLt; simp [nextLongJWire]
+  have hrow : nextLongJSystem.row (nextLongJWire reg i) =
+      nextLongJWordRows reg.val i.val := by
+    change (Vector.ofFn fun (idx : Fin 256) =>
+      nextLongJWordRows (idx.val / 64) (idx.val % 64))[(nextLongJWire reg i).val]'
+        ((nextLongJWire reg i).isLt) = _
+    rw [Vector.getElem_ofFn]
+    dsimp only
+    rw [hdiv, hmod]
+  rw [ArxGf2System.evalRow, hrow]
+  exact hrep i.val i.isLt
+
+lemma nextLongJ_carries_ok (o1 o2 : u64) {rel : CarryRel 256}
+    (hrel : rel ∈ nextLongJSystem.carries) :
+    rel.holds (nextLongJSystem.evalRow (packNextLongJBasis o1 o2)) := by
+  refine carryChainWires_ok nextLongJSystem _ _ _ _
+    ((((o1 >>> 32).truncate 32).signExtend 64) <<< 32)
+    (((o2 >>> 32).truncate 32).signExtend 64) ?_ ?_ ?_ hrel
+  · intro i; exact evalRow_nextLongJ o1 o2 0 i
+  · intro i; exact evalRow_nextLongJ o1 o2 1 i
+  · intro i; exact evalRow_nextLongJ o1 o2 2 i
+
+
+
