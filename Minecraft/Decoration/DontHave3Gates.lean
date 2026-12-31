@@ -8,18 +8,6 @@ import Batteries.Data.BitVec.Lemmas
 import Mathlib.Tactic.Lemma
 import Mathlib.Tactic.Linter.Style
 
-/-!
-# Three gates are not enough for chunks `(1, 0)` and `(1, 1)`
-
-For the chunks `(1, 0)` and `(1, 1)`, no decoder circuit with at most three gates recovers the
-world seed from the decoration seed while guessing at most `2 ^ 58` times.
-
-The file has three parts. The first part sets up the shared circuit framework. The
-`Example_1_0` and `Example_1_1` namespaces then prove the two chunks; they classify circuits
-the same way, so they use the same declaration names. The second proof reuses the general
-lemmas from the first.
--/
-
 open Cslib.Circuits
 
 def boolBin (isXor x y : Bool) : Bool :=
@@ -239,9 +227,6 @@ lemma digitBits_extract_radix (rs : List ℕ) (J : Finset (Fin (digitWidth rs)))
         · exact Nat.mul_lt_mul_of_lt_of_le (hhead_bound.2 h) hP''1 hP''_pos
         · exact Nat.mul_lt_mul_of_le_of_lt hhead_bound.1 (hP''2 (by omega)) hr_pos
 
-/-! ### Forcing a free digit bit with a few pinned bits -/
-
-/-- If bit `i` of `d` is set, `d` is at least `2 ^ i` plus whatever sits below bit `i`. -/
 lemma two_pow_add_mod_le {d i : ℕ} (hi : d.testBit i = true) : 2 ^ i + d % 2 ^ i ≤ d := by
   have hdiv := Nat.div_add_mod d (2 ^ i)
   rw [Nat.testBit_eq_decide_div_mod_eq, decide_eq_true_iff] at hi
@@ -251,7 +236,6 @@ lemma two_pow_add_mod_le {d i : ℕ} (hi : d.testBit i = true) : 2 ^ i + d % 2 ^
   have := Nat.le_mul_of_pos_right (2 ^ i) hq
   omega
 
-/-- Two set bits `i > j` make `d ≥ 2 ^ i + 2 ^ j`. -/
 lemma two_pow_add_two_pow_le {d i j : ℕ} (hji : j < i) (hi : d.testBit i = true)
     (hj : d.testBit j = true) : 2 ^ i + 2 ^ j ≤ d := by
   have h1 := two_pow_add_mod_le hi
@@ -259,7 +243,6 @@ lemma two_pow_add_two_pow_le {d i j : ℕ} (hji : j < i) (hi : d.testBit i = tru
     rw [Nat.testBit_mod_two_pow, decide_eq_true hji, Bool.true_and, hj])
   omega
 
-/-- Three set bits `i > j > k` make `d ≥ 2 ^ i + 2 ^ j + 2 ^ k`. -/
 lemma two_pow_add_two_pow_add_two_pow_le {d i j k : ℕ} (hji : j < i) (hkj : k < j)
     (hi : d.testBit i = true) (hj : d.testBit j = true) (hk : d.testBit k = true) :
     2 ^ i + 2 ^ j + 2 ^ k ≤ d := by
@@ -269,9 +252,6 @@ lemma two_pow_add_two_pow_add_two_pow_le {d i j k : ℕ} (hji : j < i) (hkj : k 
     (by rw [Nat.testBit_mod_two_pow, decide_eq_true (hkj.trans hji), Bool.true_and, hk])
   omega
 
-/-- **Top-bit forcing.** A digit below `r ≤ 2 ^ c - 2 ^ (c - t)` never has all of its top `t` bits
-set. So if some digit sets every bit except `a₀`, then `a₀` is one of the top `t` bits, and setting
-the other `t - 1` top bits forces `a₀` to `0`. -/
 lemma testBit_top_forcing {r c t d₀ : ℕ} (a₀ : Fin c) (ht : t ≤ c)
     (hr : r ≤ 2 ^ c - 2 ^ (c - t)) (hd₀ : d₀ < r)
     (hd₀J : ∀ i : Fin c, i ≠ a₀ → d₀.testBit i.val = true) :
@@ -303,9 +283,6 @@ lemma testBit_top_forcing {r c t d₀ : ℕ} (a₀ : Fin c) (ht : t ≤ c)
       · exact hK i (Finset.mem_erase.mpr ⟨hia, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hi⟩⟩)
     omega
 
-/-- **Single-radix forcing.** A radix `r` with `2 ^ (c - 1) < r` and at most `(2 ^ t - 1) / 2 ^ t`
-of `2 ^ c` values: if some digit sets every bit except `a₀`, then at most `t - 1` other bits force
-`a₀` to `0` (`testBit_top_forcing`, capping `t` at `c`). -/
 lemma testBit_single_forcing {r c t d₀ : ℕ} (a₀ : Fin c) (ht : 1 ≤ t)
     (hb : r * 2 ^ (t - 1) ≤ (2 ^ t - 1) * 2 ^ (c - 1)) (hd₀ : d₀ < r)
     (hd₀J : ∀ i : Fin c, i ≠ a₀ → d₀.testBit i.val = true) :
@@ -342,12 +319,6 @@ lemma testBit_single_forcing {r c t d₀ : ℕ} (a₀ : Fin c) (ht : 1 ≤ t)
     obtain ⟨K, hK, hKc, hF⟩ := testBit_top_forcing a₀ le_rfl hrc hd₀ hd₀J
     exact ⟨K, hK, by omega, hF⟩
 
-/-- **Two missing bits in one radix.** A radix with `2 ^ (c - 1) < r < (4 / 7) 2 ^ c`, where some
-digit sets every bit except `a₀, a₁`: at most two other bits force `a₀` or `a₁` to `0`. If the top
-bit is not missing then the second bit is (else that digit is `≥ (3 / 4) 2 ^ c`), and the top bit
-forces it. If the top bit is missing, the second bit forces it unless the second bit is missing too;
-then bits `c - 3, c - 4` force the top bit, since `2 ^ (c - 1) + 2 ^ (c - 3) + 2 ^ (c - 4)` is
-`(11 / 16) 2 ^ c ≥ (4 / 7) 2 ^ c`. -/
 lemma testBit_two_missing_forcing {r c d₀ : ℕ} (a₀ a₁ : Fin c) (h01 : a₀ ≠ a₁)
     (hr : 2 ^ (c - 1) < r) (hb : 7 * r < 4 * 2 ^ c) (hd₀ : d₀ < r)
     (hd₀J : ∀ i : Fin c, i ≠ a₀ → i ≠ a₁ → d₀.testBit i.val = true) :
@@ -371,7 +342,6 @@ lemma testBit_two_missing_forcing {r c d₀ : ℕ} (a₀ a₁ : Fin c) (h01 : a�
   let sec : Fin c := ⟨c - 2, by omega⟩
   let thr : Fin c := ⟨c - 3, by omega⟩
   let fou : Fin c := ⟨c - 4, by omega⟩
-  -- No digit below `r` sets both top bits, or the top bit with bits `c - 3` and `c - 4`.
   have hts : ∀ d < r, d.testBit top.val = true → d.testBit sec.val = true → False := fun d hd ht hs => by
     have := two_pow_add_two_pow_le (by simp only [top, sec]; omega) ht hs
     simp only [top, sec] at this; omega
@@ -383,7 +353,7 @@ lemma testBit_two_missing_forcing {r c d₀ : ℕ} (a₀ a₁ : Fin c) (h01 : a�
   have hne : ∀ x y : Fin c, x.val ≠ y.val → x ≠ y := fun x y h e => h (congrArg Fin.val e)
   by_cases htop : top = a₀ ∨ top = a₁
   · by_cases hsec : sec = a₀ ∨ sec = a₁
-    · -- Missing bits are the top two; bits `c - 3, c - 4` force the top bit.
+    ·
       have hv : c - 2 ≤ a₀.val ∧ c - 2 ≤ a₁.val := by
         have hv01 : a₀.val ≠ a₁.val := fun h => h01 (Fin.ext h)
         have ht' : c - 1 = a₀.val ∨ c - 1 = a₁.val := htop.imp (congrArg Fin.val) (congrArg Fin.val)
@@ -420,15 +390,12 @@ lemma testBit_two_missing_forcing {r c d₀ : ℕ} (a₀ a₁ : Fin c) (h01 : a�
     · rfl
     · exact (hts d hd (hK top (Finset.mem_singleton_self _)) hbit).elim
 
-/-- Pinning the digit bits in `K` to `1` forces digit bit `e` to `0` in every guess. -/
 def Forces (rs : List ℕ) (K : Finset (Fin (digitWidth rs))) (e : Fin (digitWidth rs)) : Prop :=
   ∀ g : Fin rs.prod, (∀ u ∈ K, digitBits rs g u = true) → digitBits rs g e = false
 
-/-- The bits of `J` that fall in the first radix of `r :: rs`. -/
 def headPart {c W : ℕ} (J : Finset (Fin (c + W))) : Finset (Fin c) :=
   Finset.univ.filter fun i => Fin.castAdd W i ∈ J
 
-/-- The bits of `J` that fall in the remaining radices of `r :: rs`. -/
 def tailPart {c W : ℕ} (J : Finset (Fin (c + W))) : Finset (Fin W) :=
   Finset.univ.filter fun j => Fin.natAdd c j ∈ J
 
@@ -438,7 +405,6 @@ lemma mem_headPart {c W : ℕ} {J : Finset (Fin (c + W))} {i : Fin c} :
 lemma mem_tailPart {c W : ℕ} {J : Finset (Fin (c + W))} {j : Fin W} :
     j ∈ tailPart J ↔ Fin.natAdd c j ∈ J := by simp [tailPart]
 
-/-- Bits outside `B` fill `A` once `A` and `B` are disjoint and together have `c` elements. -/
 lemma card_add_card_le_of_disjoint {c : ℕ} (A B : Finset (Fin c)) (h : ∀ i ∈ B, i ∉ A) :
     A.card + B.card ≤ c := by
   have hu := Finset.card_union_of_disjoint (Finset.disjoint_left.mpr fun i hA hB => h i hB hA)
@@ -456,9 +422,6 @@ lemma mem_of_card_add_card_eq {c : ℕ} (A B : Finset (Fin c)) (h : ∀ i ∈ B,
   rw [Finset.card_insert_of_notMem hiA] at this
   omega
 
-/-- What the first radix and the remaining radices of `r :: rs` inherit from a guess `g₀` that
-sets every bit of `J`: the first digit `g₀ / P` sets the head bits and the rest `g₀ mod P` sets the
-tail bits, so `2 ^ |J_head| ≤ r` and `2 ^ |J_tail| ≤ P` (strictly if the tail has a free bit). -/
 lemma digitBits_cons_facts (r : ℕ) (rs : List ℕ) (J : Finset (Fin (Nat.clog 2 r + digitWidth rs)))
     (g₀ : Fin (r :: rs).prod) (hg₀ : ∀ j ∈ J, digitBits (r :: rs) g₀ j = true) :
     0 < rs.prod ∧ g₀.val / rs.prod < r ∧ J.card = (headPart J).card + (tailPart J).card ∧
@@ -517,10 +480,6 @@ lemma forces_lift_tail (r : ℕ) (rs : List ℕ) (J : Finset (Fin (Nat.clog 2 r 
     exact hF _ fun j hj => (digitBits_cons_natAdd r rs g j).symm.trans
       (hg _ (Finset.mem_map_of_mem _ hj))
 
-/-- **Single forcing.** If the guess space is at most `(2 ^ t - 1) / 2 ^ (t - 1)` times `2 ^ |J|`,
-some guess sets every bit of `J`, and `e ∉ J`, then at most `t - 1` bits of `J` force `e` to `0`.
-The radix holding `e` must have every other bit in `J` (a second free bit would double its size),
-and it is small enough for `testBit_single_forcing`. -/
 lemma digitBits_single_forcing (rs : List ℕ) (J : Finset (Fin (digitWidth rs)))
     (g₀ : Fin rs.prod) (hg₀ : ∀ j ∈ J, digitBits rs g₀ j = true) (t : ℕ) (ht : 1 ≤ t)
     (hle : rs.prod * 2 ^ (t - 1) ≤ (2 ^ t - 1) * 2 ^ J.card)
@@ -539,7 +498,6 @@ lemma digitBits_single_forcing (rs : List ℕ) (J : Finset (Fin (digitWidth rs))
     have := Nat.two_pow_pos t
     omega
   rw [← hT, ← hD, hprod, hJcard, pow_add] at hle
-  -- Cancel the rest of the space, which is at least `2 ^ M'`.
   have key : r * T ≤ D * 2 ^ J₁.card := by
     have h1 : r * T * 2 ^ M' ≤ D * 2 ^ J₁.card * 2 ^ M' :=
       calc r * T * 2 ^ M' ≤ r * T * P' := Nat.mul_le_mul_left _ hP'1
@@ -583,9 +541,6 @@ lemma digitBits_single_forcing (rs : List ℕ) (J : Finset (Fin (digitWidth rs))
     rw [← hemba, hdg a₀]
     exact hF d hd fun i hi => by rw [← hdg i]; exact hg _ (Finset.mem_map_of_mem _ hi)
 
-/-- Shared bookkeeping for the multi-bit forcing lemmas: in `r :: rs`, the free bits `E` split into
-those in the first radix and those in the rest, and a free bit of the first radix lies outside its
-part of `J`. -/
 lemma headPart_free {c W : ℕ} {J E : Finset (Fin (c + W))} (hEJ : ∀ e ∈ E, e ∉ J) :
     ∀ i ∈ headPart E, i ∉ headPart J := fun _ hi hiJ =>
   hEJ _ (mem_headPart.mp hi) (mem_headPart.mp hiJ)
@@ -594,11 +549,9 @@ lemma tailPart_free {c W : ℕ} {J E : Finset (Fin (c + W))} (hEJ : ∀ e ∈ E,
     ∀ j ∈ tailPart E, j ∉ tailPart J := fun _ hj hjJ =>
   hEJ _ (mem_tailPart.mp hj) (mem_tailPart.mp hjJ)
 
-/-- A list with no radices has no digit bits, so it has no set of two or three free bits. -/
 lemma card_digitBits_nil (E : Finset (Fin (digitWidth []))) : E.card = 0 :=
   Finset.card_eq_zero.mpr (Finset.eq_empty_of_forall_notMem fun x => x.elim0)
 
-/-- A first radix missing two bits beyond `J_head` is more than four times `2 ^ |J_head|`. -/
 lemma head_gt_of_missing {r h m : ℕ} (hm : h + m ≤ Nat.clog 2 r) (hm1 : 1 ≤ m) :
     2 ^ (m - 1) * 2 ^ h < r := by
   have hr : 2 ^ (Nat.clog 2 r - 1) < r := (Nat.lt_clog_iff_pow_lt Nat.one_lt_two).mp (by omega)
@@ -606,11 +559,6 @@ lemma head_gt_of_missing {r h m : ℕ} (hm : h + m ≤ Nat.clog 2 r) (hm1 : 1 �
     _ ≤ 2 ^ (Nat.clog 2 r - 1) := Nat.pow_le_pow_right Nat.zero_lt_two (by omega)
     _ < r := hr
 
-/-- **Pair forcing (`9 > 8`).** If the guess space is at most `2 ^ (|J| + 1)`, some guess sets every
-bit of `J`, and `E` holds two free bits, then at most one bit of `J` forces a bit of `E` to `0`.
-The two free bits cannot share a radix (it would be twice too big), so they lie in two radices
-whose sizes multiply to at most twice their share of `2 ^ |J|`. Since `3 · 3 > 8`, one of them is
-at most `3 / 4` of its power of two and `testBit_single_forcing` applies to it. -/
 lemma digitBits_pair_forcing (rs : List ℕ) (J : Finset (Fin (digitWidth rs)))
     (g₀ : Fin rs.prod) (hg₀ : ∀ j ∈ J, digitBits rs g₀ j = true)
     (E : Finset (Fin (digitWidth rs))) (hE : E.card = 2) (hEJ : ∀ e ∈ E, e ∉ J)
@@ -619,7 +567,6 @@ lemma digitBits_pair_forcing (rs : List ℕ) (J : Finset (Fin (digitWidth rs)))
   induction rs with
   | nil => exact absurd hE (by rw [card_digitBits_nil]; omega)
   | cons r rs ih =>
-    -- View `J`, `E` and the answer as sets of positions in `clog 2 r + digitWidth rs`.
     change (r :: rs).prod ≤ 2 * 2 ^ Finset.card (α := Fin (Nat.clog 2 r + digitWidth rs)) J at hle
     change Finset.card (α := Fin (Nat.clog 2 r + digitWidth rs)) E = 2 at hE
     change ∃ K : Finset (Fin (Nat.clog 2 r + digitWidth rs)), K ⊆ J ∧ K.card ≤ 1 ∧
@@ -658,8 +605,7 @@ lemma digitBits_pair_forcing (rs : List ℕ) (J : Finset (Fin (digitWidth rs)))
         obtain ⟨K, hK, hKc, hF'⟩ := forces_lift_head r rs J K₀ a
           (fun i hi => hall i fun h => haK (h ▸ hi)) hF
         exact ⟨K, hK, by omega, _, mem_headPart.mp haE, hF'⟩
-      · -- The first radix is above `3 / 4` of its power of two: the rest has less than `4 / 3`
-        -- slack.
+      ·
         have h3 : 3 * rs.prod < 4 * 2 ^ (tailPart J).card := by
           rw [hJh] at hle
           refine Nat.lt_of_mul_lt_mul_left (a := 2 ^ (Nat.clog 2 r - 1)) ?_
@@ -674,10 +620,6 @@ lemma digitBits_pair_forcing (rs : List ℕ) (J : Finset (Fin (digitWidth rs)))
       have := Nat.mul_lt_mul_of_lt_of_le h2r htail1 hP
       nlinarith
 
-/-- **Triple forcing at one bit of slack (`9 / 32 > 1 / 4`).** If the guess space is at most
-`2 ^ (|J| + 1)`, some guess sets every bit of `J`, and `E` holds three free bits, then two different
-bits of `E` are each forced to `0` by at most one bit of `J`. Pair forcing on two of them forces one,
-say `e`, and pair forcing on the two bits of `E` other than `e` forces a second one. -/
 lemma digitBits_triple_forcing_oneSlack (rs : List ℕ) (J : Finset (Fin (digitWidth rs)))
     (g₀ : Fin rs.prod) (hg₀ : ∀ j ∈ J, digitBits rs g₀ j = true)
     (E : Finset (Fin (digitWidth rs))) (hE : E.card = 3) (hEJ : ∀ e ∈ E, e ∉ J)
@@ -693,11 +635,6 @@ lemma digitBits_triple_forcing_oneSlack (rs : List ℕ) (J : Finset (Fin (digitW
   exact ⟨e₁, hE₁ he₁, e₂, Finset.mem_of_mem_erase he₂, (Finset.ne_of_mem_erase he₂).symm,
     ⟨K₁, hK₁, hK₁c, hF₁⟩, K₂, hK₂, hK₂c, hF₂⟩
 
-/-- **Two free bits with less than `16 / 7` slack.** If `7 · |space| < 16 · 2 ^ |J|`, some guess sets
-every bit of `J`, and `E` holds two free bits, then at most two bits of `J` force a bit of `E` to
-`0`. Both in one radix: it is below `(4 / 7) 2 ^ c`, and `testBit_two_missing_forcing` applies. In
-two radices: the first is at most `7 / 4` of its share (then `testBit_single_forcing` with three top
-bits), or the rest has at most `(16 / 7) / (7 / 4) < 7 / 4` slack (`343 > 256`). -/
 lemma digitBits_two_forcing (rs : List ℕ) (J : Finset (Fin (digitWidth rs)))
     (g₀ : Fin rs.prod) (hg₀ : ∀ j ∈ J, digitBits rs g₀ j = true)
     (E : Finset (Fin (digitWidth rs))) (hE : E.card = 2) (hEJ : ∀ e ∈ E, e ∉ J)
@@ -706,7 +643,6 @@ lemma digitBits_two_forcing (rs : List ℕ) (J : Finset (Fin (digitWidth rs)))
   induction rs with
   | nil => exact absurd hE (by rw [card_digitBits_nil]; omega)
   | cons r rs ih =>
-    -- View `J`, `E` and the answer as sets of positions in `clog 2 r + digitWidth rs`.
     change 7 * (r :: rs).prod < 16 * 2 ^ Finset.card (α := Fin (Nat.clog 2 r + digitWidth rs)) J at hle
     change Finset.card (α := Fin (Nat.clog 2 r + digitWidth rs)) E = 2 at hE
     change ∃ K : Finset (Fin (Nat.clog 2 r + digitWidth rs)), K ⊆ J ∧ K.card ≤ 2 ∧
@@ -742,7 +678,7 @@ lemma digitBits_two_forcing (rs : List ℕ) (J : Finset (Fin (digitWidth rs)))
           obtain ⟨K, hK, hKc, hF'⟩ := forces_lift_head r rs J K₀ a
             (fun i hi => hall i fun h => haK (h ▸ hi)) hF
           exact ⟨K, hK, by omega, _, mem_headPart.mp haE, hF'⟩
-        · -- `(7 / 4)(7 / 4) > 16 / 7`: the rest is at most `7 / 4` of its share.
+        ·
           have h4 : rs.prod * 4 ≤ 7 * 2 ^ (tailPart J).card := by
             rw [hJh] at hle
             by_contra hcon
@@ -753,8 +689,7 @@ lemma digitBits_two_forcing (rs : List ℕ) (J : Finset (Fin (digitWidth rs)))
             (by norm_num) (by norm_num; omega) t hfree
           obtain ⟨K, hK, hKc, hF'⟩ := forces_lift_tail r rs J K₀ t hK₀ hF
           exact ⟨K, hK, by omega, _, mem_tailPart.mp htE, hF'⟩
-      · -- The first radix misses a second bit: it is twice its share, and the rest has less
-        -- than `8 / 7` slack.
+      ·
         have h2r := head_gt_of_missing (m := 2) (h := (headPart J).card) (r := r) (by omega) (by omega)
         norm_num at h2r
         have h4 : rs.prod * 4 ≤ 7 * 2 ^ (tailPart J).card := by
@@ -791,13 +726,6 @@ lemma digitBits_two_forcing (rs : List ℕ) (J : Finset (Fin (digitWidth rs)))
       refine ⟨K, hK, by omega, _, mem_headPart.mp ?_, hF'⟩
       rw [ha]; rcases he with rfl | rfl <;> simp
 
-/-- **Three free bits with slack two (`343 > 256`).** If the guess space is at most `4 · 2 ^ |J|`,
-some guess sets every bit of `J`, and `E` holds three free bits, then at most two bits of `J` force a
-bit of `E` to `0`. All three in one radix would make it more than four times its share. Two in the
-first radix: it is below `(4 / 7) 2 ^ c` (`testBit_two_missing_forcing`), or the rest is at most
-`7 / 4` of its share. One in the first radix: it is at most `7 / 4` of its share, or the rest is
-below `16 / 7` of its share (`digitBits_two_forcing`). Three separate radices each above `7 / 4`
-would need `(7 / 4) ^ 3 = 343 / 64 > 4`. -/
 lemma digitBits_three_forcing (rs : List ℕ) (J : Finset (Fin (digitWidth rs)))
     (g₀ : Fin rs.prod) (hg₀ : ∀ j ∈ J, digitBits rs g₀ j = true)
     (E : Finset (Fin (digitWidth rs))) (hE : E.card = 3) (hEJ : ∀ e ∈ E, e ∉ J)
@@ -806,7 +734,6 @@ lemma digitBits_three_forcing (rs : List ℕ) (J : Finset (Fin (digitWidth rs)))
   induction rs with
   | nil => exact absurd hE (by rw [card_digitBits_nil]; omega)
   | cons r rs ih =>
-    -- View `J`, `E` and the answer as sets of positions in `clog 2 r + digitWidth rs`.
     change (r :: rs).prod ≤ 4 * 2 ^ Finset.card (α := Fin (Nat.clog 2 r + digitWidth rs)) J at hle
     change Finset.card (α := Fin (Nat.clog 2 r + digitWidth rs)) E = 3 at hE
     change ∃ K : Finset (Fin (Nat.clog 2 r + digitWidth rs)), K ⊆ J ∧ K.card ≤ 2 ∧
@@ -883,7 +810,7 @@ lemma digitBits_three_forcing (rs : List ℕ) (J : Finset (Fin (digitWidth rs)))
           (fun i hi => hall i (hK₀a i hi).1 (hK₀a i hi).2) hF
         refine ⟨K, hK, by omega, _, mem_headPart.mp ?_, hF'⟩
         rw [ha]; rcases he with rfl | rfl <;> simp
-      · -- The first radix is at least `16 / 7` of its share: the rest is at most `7 / 4`.
+      ·
         have h4 : rs.prod * 4 ≤ 7 * 2 ^ (tailPart J).card := by
           rw [hJh] at hle
           refine Nat.le_of_mul_le_mul_left (c := 4 * 2 ^ (Nat.clog 2 r - 2)) ?_ (by positivity)
@@ -904,30 +831,28 @@ structure WireClass where
   hasGuess : Bool
   deriving DecidableEq
 
-namespace WireClass
+abbrev WireClass.const : WireClass := ⟨false, false⟩
+abbrev WireClass.obs : WireClass := ⟨true, false⟩
+abbrev WireClass.guess : WireClass := ⟨false, true⟩
+abbrev WireClass.mix : WireClass := ⟨true, true⟩
 
-abbrev const : WireClass := ⟨false, false⟩
-abbrev obs : WireClass := ⟨true, false⟩
-abbrev guess : WireClass := ⟨false, true⟩
-abbrev mix : WireClass := ⟨true, true⟩
-
-def join (a b : WireClass) : WireClass :=
+def WireClass.join (a b : WireClass) : WireClass :=
   ⟨a.hasObs || b.hasObs, a.hasGuess || b.hasGuess⟩
 
-def ofSupport {D : ℕ} (s : Finset (Fin (64 + D))) : WireClass :=
+def WireClass.ofSupport {D : ℕ} (s : Finset (Fin (64 + D))) : WireClass :=
   ⟨decide (∃ i ∈ s, i.val < 64), decide (∃ i ∈ s, 64 ≤ i.val)⟩
 
-lemma hasObs_ofSupport {D : ℕ} (s : Finset (Fin (64 + D))) :
+lemma WireClass.hasObs_ofSupport {D : ℕ} (s : Finset (Fin (64 + D))) :
     (ofSupport s).hasObs = true ↔ ∃ i ∈ s, i.val < 64 := decide_eq_true_iff
 
-lemma hasGuess_ofSupport {D : ℕ} (s : Finset (Fin (64 + D))) :
+lemma WireClass.hasGuess_ofSupport {D : ℕ} (s : Finset (Fin (64 + D))) :
     (ofSupport s).hasGuess = true ↔ ∃ i ∈ s, 64 ≤ i.val := decide_eq_true_iff
 
-lemma ofSupport_union {D : ℕ} (s t : Finset (Fin (64 + D))) :
+lemma WireClass.ofSupport_union {D : ℕ} (s t : Finset (Fin (64 + D))) :
     ofSupport (s ∪ t) = (ofSupport s).join (ofSupport t) := by
   ext <;> simp [join, ofSupport, Finset.mem_union, or_and_right, exists_or]
 
-lemma ofSupport_eq_const_iff {D : ℕ} (s : Finset (Fin (64 + D))) :
+lemma WireClass.ofSupport_eq_const_iff {D : ℕ} (s : Finset (Fin (64 + D))) :
     ofSupport s = .const ↔ s = ∅ := by
   constructor
   · intro h
@@ -941,8 +866,6 @@ lemma ofSupport_eq_const_iff {D : ℕ} (s : Finset (Fin (64 + D))) :
       rw [h] at hg; exact Bool.noConfusion hg
   · rintro rfl
     simp [ofSupport]
-
-end WireClass
 
 def wireClass {D : ℕ} (c : Gf2Circuit (64 + D) 64) (v : Wire (64 + D) c.size) : WireClass :=
   WireClass.ofSupport (c.program.wireSupport v)
@@ -987,44 +910,40 @@ lemma inputWires_obs_bit (rs : List ℕ) (o : u64) (g : Fin rs.prod) (i : Fin 64
     inputWires rs o g (Fin.castAdd (digitWidth rs) i) = o.getLsbD i.val := by
   rw [inputWires_castAdd]; rfl
 
-namespace InvCircuit
-
-abbrev env (I : InvCircuit) (w : u64) : Fin (64 + digitWidth I.rs) → Bool :=
+abbrev InvCircuit.env (I : InvCircuit) (w : u64) : Fin (64 + digitWidth I.rs) → Bool :=
   inputWires I.rs (I.obs w) (I.guess w)
 
-abbrev tr (I : InvCircuit) (w : u64) (v : Wire (64 + digitWidth I.rs) I.c.size) : Bool :=
+abbrev InvCircuit.tr (I : InvCircuit) (w : u64) (v : Wire (64 + digitWidth I.rs) I.c.size) : Bool :=
   I.c.program.trace gf2Interp (I.env w) v
 
-abbrev digit (I : InvCircuit) (w : u64) (j : Fin (digitWidth I.rs)) : Bool :=
+abbrev InvCircuit.digit (I : InvCircuit) (w : u64) (j : Fin (digitWidth I.rs)) : Bool :=
   digitBits I.rs (I.guess w) j
 
-lemma tr_output (I : InvCircuit) (w : u64) (k : Fin 64) :
+lemma InvCircuit.tr_output (I : InvCircuit) (w : u64) (k : Fin 64) :
     I.tr w (I.c.outputs k) = w.getLsbD k.val := by
   have hbit := congrArg (fun bv : u64 => bv.getLsbD k.val) (I.eval_eq w)
   simp only [BitVec.getLsbD_ofFnLE, k.isLt, ↓reduceDIte] at hbit
   exact hbit
 
-lemma tr_obs (I : InvCircuit) (w : u64) (i : Fin 64) :
+lemma InvCircuit.tr_obs (I : InvCircuit) (w : u64) (i : Fin 64) :
     I.tr w (.input (Fin.castAdd (digitWidth I.rs) i)) = (I.obs w).getLsbD i.val := by
   rw [InvCircuit.tr, Program.trace_input, InvCircuit.env, inputWires_obs_bit]
 
-lemma tr_guess (I : InvCircuit) (w : u64) (j : Fin (digitWidth I.rs)) :
+lemma InvCircuit.tr_guess (I : InvCircuit) (w : u64) (j : Fin (digitWidth I.rs)) :
     I.tr w (.input (Fin.natAdd 64 j)) = I.digit w j := by
   rw [InvCircuit.tr, Program.trace_input, InvCircuit.env, inputWires_natAdd]
 
-lemma tr_gate_of_output (I : InvCircuit) {k : Fin 64} {r : Fin I.c.size}
+lemma InvCircuit.tr_gate_of_output (I : InvCircuit) {k : Fin 64} {r : Fin I.c.size}
     (h : I.c.outputs k = .gate r) (w : u64) :
     I.tr w (.gate r) = w.getLsbD k.val := by
   rw [← h]; exact I.tr_output w k
 
-lemma digit_of_output (I : InvCircuit) {k : Fin 64} {j : Fin (digitWidth I.rs)}
+lemma InvCircuit.digit_of_output (I : InvCircuit) {k : Fin 64} {j : Fin (digitWidth I.rs)}
     (h : I.c.outputs k = .input (Fin.natAdd 64 j)) (w : u64) :
     I.digit w j = w.getLsbD k.val := by
   rw [← I.tr_guess w j, ← h]; exact I.tr_output w k
 
-/-- A copied guess digit that equals seed bit `m` is copied to output `m` itself: its output bit
-`k` satisfies `w[k] = w[m]` for every seed, so `k = m`. -/
-lemma output_of_digit_eq (I : InvCircuit) {j : Fin (digitWidth I.rs)}
+lemma InvCircuit.output_of_digit_eq (I : InvCircuit) {j : Fin (digitWidth I.rs)}
     (hj : j ∈ guessInIndices I.c) {m : Fin 64} (hm : ∀ w, I.digit w j = w.getLsbD m.val) :
     I.c.outputs m = .input (Fin.natAdd 64 j) := by
   obtain ⟨k, -, hko⟩ := (Finset.mem_filter.mp hj).2
@@ -1033,8 +952,6 @@ lemma output_of_digit_eq (I : InvCircuit) {j : Fin (digitWidth I.rs)}
     exact highBit_ne_boolBin_bits hne hne false fun w => by
       rw [← I.digit_of_output hko w, hm w, boolBin_false, Bool.and_self]
   rwa [← hkm]
-
-end InvCircuit
 
 lemma wire_cases {D s : ℕ} (v : Wire (64 + D) s) :
     (∃ i : Fin 64, v = .input (Fin.castAdd D i)) ∨
@@ -1130,16 +1047,12 @@ lemma S_mix_card_add_unused_le {D : ℕ} (c : Gf2Circuit (64 + D) 64)
   rw [Finset.card_sdiff_of_subset hR] at hle
   have := Finset.card_le_card hR; omega
 
-/-- If the observation outputs are exactly the low `n` bits, every output that depends on the guess
-sits at a position `≥ n`. -/
 lemma le_of_hasGuess {D n : ℕ} (c : Gf2Circuit (64 + D) 64) (hobs : outputsOf c .obs = lowBits n)
     (k : Fin 64) (hk : (wireClass c (c.outputs k)).hasGuess = true) : n ≤ k.val :=
   not_lt.mp fun hlt => by
     have := mem_outputsOf.mp (hobs ▸ mem_lowBits.mpr hlt)
     rw [this] at hk; cases hk
 
-/-- When there are no more mix gates than mix outputs, every mix gate is an output: an unused one
-would leave the mix outputs on even fewer gates. -/
 lemma exists_output_of_mix_gate {D : ℕ} (c : Gf2Circuit (64 + D) 64)
     (hinj : Function.Injective c.outputs) (hle : (gatesOf c .mix).card ≤ (outputsOf c .mix).card)
     {r : Fin c.size} (hr : r ∈ gatesOf c .mix) : ∃ x, c.outputs x = .gate r := by
@@ -1150,8 +1063,6 @@ lemma exists_output_of_mix_gate {D : ℕ} (c : Gf2Circuit (64 + D) 64)
   rw [Finset.card_singleton] at h1
   omega
 
-/-- The guess digits copied to outputs are counted by the guess outputs that are not gates: each
-such output is a distinct guess input wire. -/
 lemma card_guessInIndices_eq {D : ℕ} (c : Gf2Circuit (64 + D) 64)
     (hinj : Function.Injective c.outputs) :
     (guessInIndices c).card = ((outputsOf c .guess).filter fun k => ∀ q, c.outputs k ≠ .gate q).card := by
@@ -1173,7 +1084,6 @@ lemma card_guessInIndices_eq {D : ℕ} (c : Gf2Circuit (64 + D) 64)
       · exact absurd hr (hkg r)
   rw [← Finset.card_image_of_injective _ hφ, himg, Finset.card_image_of_injective _ hinj]
 
-/-- Without guess gates, every guess output copies its own guess digit. -/
 lemma card_guessInIndices {D : ℕ} (c : Gf2Circuit (64 + D) 64)
     (hinj : Function.Injective c.outputs) (hG : (gatesOf c .guess).card = 0) :
     (guessInIndices c).card = (outputsOf c .guess).card := by
@@ -1183,7 +1093,6 @@ lemma card_guessInIndices {D : ℕ} (c : Gf2Circuit (64 + D) 64)
   rw [Finset.card_eq_zero.mp hG] at this
   exact Finset.notMem_empty q this
 
-/-- With at most one digit outside `J`, any two digits outside `J` agree. -/
 lemma eq_of_notMem_of_card_le {n : ℕ} {J : Finset (Fin n)} (hn : n ≤ J.card + 1) {x y : Fin n}
     (hx : x ∉ J) (hy : y ∉ J) : x = y :=
   Finset.card_le_one.mp (by rw [Finset.card_compl, Fintype.card_fin]; omega)
@@ -1235,7 +1144,6 @@ lemma InvCircuit.outputsOf_guess_card_le (I : InvCircuit) (hle : I.rs.prod ≤ 2
     (outputsOf I.c .guess).card ≤ 58 :=
   (Nat.pow_le_pow_iff_right Nat.one_lt_two).mp (I.two_pow_outputsOf_guess_le.trans hle)
 
-/-- The seed whose set bits are exactly `S`. -/
 def pinSeed (S : Finset (Fin 64)) : u64 := BitVec.ofFnLE fun i => decide (i ∈ S)
 
 lemma pinSeed_getLsbD (S : Finset (Fin 64)) (p : Fin 64) :
@@ -1250,8 +1158,6 @@ lemma pinSeed_not_mem {S : Finset (Fin 64)} {p : Fin 64} (h : p ∉ S) :
     (pinSeed S).getLsbD p.val = false := by
   rw [pinSeed_getLsbD, decide_eq_false h]
 
-/-- If pinning the bits of `S` to `1` forces `d = 0`, a gate `w[c] = f ∘ d` is an XOR in which `f`
-copies `w[c]` on every such seed: an AND would vanish on the seed whose set bits are `c` and `S`. -/
 lemma forcedDigit_copy {S : Finset (Fin 64)} {c : Fin 64} (isX : Bool) {f d : u64 → Bool}
     (hd : ∀ w : u64, (∀ p ∈ S, w.getLsbD p.val = true) → d w = false)
     (heq : ∀ w, w.getLsbD c.val = boolBin isX (f w) (d w)) :
@@ -1264,8 +1170,6 @@ lemma forcedDigit_copy {S : Finset (Fin 64)} {c : Fin 64} (isX : Bool) {f d : u6
   · intro w hw
     rw [heq w, boolBin_true, hd w hw, Bool.xor_false]
 
-/-- Digits of `J` that copy seed bits `m` with property `P`. Pinning such digits is pinning those
-seed bits, and the all-ones seed sets every digit of `J`. -/
 def CopiesSeeds (I : InvCircuit) (J : Finset (Fin (digitWidth I.rs))) (P : Fin 64 → Prop) : Prop :=
   ∀ u ∈ J, ∃ m : Fin 64, P m ∧ ∀ w, I.digit w u = w.getLsbD m.val
 
@@ -1275,7 +1179,6 @@ lemma CopiesSeeds.allTrue {I : InvCircuit} {J : Finset (Fin (digitWidth I.rs))} 
     obtain ⟨m, -, hm⟩ := hJ j hj
     rw [← InvCircuit.digit, hm, BitVec.getLsbD_allOnes, decide_eq_true m.isLt]
 
-/-- A digit forced by pinned copied digits is forced by pinning their seed bits. -/
 lemma CopiesSeeds.seedPins {I : InvCircuit} {K : Finset (Fin (digitWidth I.rs))}
     {P : Fin 64 → Prop} (hK : CopiesSeeds I K P) {e : Fin (digitWidth I.rs)} (hF : Forces I.rs K e) :
     ∃ S : Finset (Fin 64), S.card ≤ K.card ∧ (∀ p ∈ S, P p) ∧
@@ -1291,14 +1194,11 @@ lemma CopiesSeeds.seedPins {I : InvCircuit} {K : Finset (Fin (digitWidth I.rs))}
 lemma CopiesSeeds.mono {I : InvCircuit} {J K : Finset (Fin (digitWidth I.rs))} {P : Fin 64 → Prop}
     (hJ : CopiesSeeds I J P) (hKJ : K ⊆ J) : CopiesSeeds I K P := fun u hu => hJ u (hKJ hu)
 
-/-- The copied guess digits copy guess outputs. -/
 lemma InvCircuit.copiesSeeds_guessIn (I : InvCircuit) :
     CopiesSeeds I (guessInIndices I.c) (· ∈ outputsOf I.c .guess) := fun u hu => by
   obtain ⟨m, hmS, hmo⟩ := (Finset.mem_filter.mp hu).2
   exact ⟨m, hmS, I.digit_of_output hmo⟩
 
-/-- `digitBits_pair_forcing` for a circuit: with one bit of slack over digits copying seed bits,
-one pinned seed bit forces one of two free digits to `0`. -/
 lemma CopiesSeeds.pair_forcing {I : InvCircuit} {J : Finset (Fin (digitWidth I.rs))}
     {P : Fin 64 → Prop} (hJ : CopiesSeeds I J P) (hle : I.rs.prod ≤ 2 * 2 ^ J.card)
     {e₀ e₁ : Fin (digitWidth I.rs)} (h₀ : e₀ ∉ J) (h₁ : e₁ ∉ J) (hne : e₀ ≠ e₁) :
@@ -1309,8 +1209,6 @@ lemma CopiesSeeds.pair_forcing {I : InvCircuit} {J : Finset (Fin (digitWidth I.r
   obtain ⟨S, hSc, hSP, hFS⟩ := (hJ.mono hK).seedPins hF
   exact ⟨S, hSc.trans hKc, hSP, e, by simpa using he, hFS⟩
 
-/-- `digitBits_three_forcing` for a circuit: with two bits of slack over digits copying seed bits,
-two pinned seed bits force one of three free digits to `0`. -/
 lemma CopiesSeeds.three_forcing {I : InvCircuit} {J : Finset (Fin (digitWidth I.rs))}
     {P : Fin 64 → Prop} (hJ : CopiesSeeds I J P) (hle : I.rs.prod ≤ 4 * 2 ^ J.card)
     {e₀ e₁ e₂ : Fin (digitWidth I.rs)} (h₀ : e₀ ∉ J) (h₁ : e₁ ∉ J) (h₂ : e₂ ∉ J)
@@ -1323,7 +1221,6 @@ lemma CopiesSeeds.three_forcing {I : InvCircuit} {J : Finset (Fin (digitWidth I.
   obtain ⟨S, hSc, hSP, hFS⟩ := (hJ.mono hK).seedPins hF
   exact ⟨S, hSc.trans hKc, hSP, e, by simpa using he, hFS⟩
 
-/-- `CopiesSeeds.pair_forcing` for the copied guess digits: the pin is a guess output. -/
 lemma InvCircuit.pair_forcing (I : InvCircuit)
     (hle : I.rs.prod ≤ 2 * 2 ^ (guessInIndices I.c).card) {e₀ e₁ : Fin (digitWidth I.rs)}
     (h₀ : e₀ ∉ guessInIndices I.c) (h₁ : e₁ ∉ guessInIndices I.c) (hne : e₀ ≠ e₁) :
@@ -1332,7 +1229,6 @@ lemma InvCircuit.pair_forcing (I : InvCircuit)
   obtain ⟨S, hSc, hSP, hrest⟩ := I.copiesSeeds_guessIn.pair_forcing hle h₀ h₁ hne
   exact ⟨S, fun p hp => hSP p hp, hSc, hrest⟩
 
-/-- `CopiesSeeds.three_forcing` for the copied guess digits: the pins are guess outputs. -/
 lemma InvCircuit.three_forcing (I : InvCircuit)
     (hle : I.rs.prod ≤ 4 * 2 ^ (guessInIndices I.c).card) {e₀ e₁ e₂ : Fin (digitWidth I.rs)}
     (h₀ : e₀ ∉ guessInIndices I.c) (h₁ : e₁ ∉ guessInIndices I.c) (h₂ : e₂ ∉ guessInIndices I.c)
@@ -1811,8 +1707,6 @@ lemma gate1_mixed_decomp {D : ℕ} (c : Gf2Circuit (64 + D) 64)
     · exact Or.inl (by rw [toR₀ G.lhs_lt hv, toR₀ G.rhs_lt hv']; exact .gateGate)
   exact hShape.elim (⟨G, ·⟩) (⟨G.swap, ·⟩)
 
-namespace Example_1_0
-
 def seed64 (r : Fin 64) : u64 :=
   if r.val < 32 then BitVec.ofNat 64 r.val
   else BitVec.allOnes 64 ^^^ BitVec.ofNat 64 (r.val - 32)
@@ -1840,14 +1734,14 @@ lemma seed64_getLsbD_highConst {r p : Fin 64} {b : Bool} (hp : 4 ≤ p.val)
   · rw [hp4, seed64_getLsbD_four, h4]
   · rw [seed64_getLsbD_hi r p.val hp5 p.isLt, hhi]
 
-structure Covered (I : InvCircuit) : Prop where
+structure OddCovered (I : InvCircuit) : Prop where
   prod_eq : I.rs.prod = 2 ^ (outputsOf I.c .guess).card
   obs_add_mix : (outputsOf I.c .obs).card + (outputsOf I.c .mix).card = 6
   obs_high : ∀ k ∈ outputsOf I.c .obs, 4 ≤ k.val →
     k.val = 4 ∧ 1 ≤ (gatesOf I.c .const).card
   const_le_one : (gatesOf I.c .const).card ≤ 1
 
-structure OneSlack (I : InvCircuit) : Prop where
+structure OddOneSlack (I : InvCircuit) : Prop where
   prod_le : I.rs.prod ≤ 2 ^ ((outputsOf I.c .guess).card + 1)
   obs_eq : outputsOf I.c .obs = lowBits 4
   mix_card : (outputsOf I.c .mix).card = 3
@@ -1858,8 +1752,6 @@ structure XorXorAny (I : InvCircuit) : Prop where
     ∀ w : u64, w.getLsbD k.val =
       ((I.obs w).getLsbD l.val ^^ ((I.obs w).getLsbD i.val ^^ (I.obs w).getLsbD j.val))
 
-/-- At `k = 0` the 2-adic mask lemma says the low 5 bits of the decoration seed are the
-world bits flipped by the low bits of `16 * chunkX + 16 * chunkZ`. -/
 lemma decorationObs_getLsbD_low (chunkX chunkZ w : u64) (j : ℕ) (hj : j < 5) :
     (decorationObs chunkX chunkZ w).getLsbD j =
       (w.getLsbD j ^^ (16 * chunkX + 16 * chunkZ).getLsbD j) := by
@@ -1875,12 +1767,6 @@ lemma decorationObs_low4 (w : u64) (j : ℕ) (hj : j < 4) :
     (by decide : ∀ k : Fin 4, (16 * 1 + 16 * 0 : u64).getLsbD k.val = false) ⟨j, hj⟩
   rw [decorationObs_getLsbD_low 1 0 w j (by omega), h16, Bool.xor_false]
 
-/-- Observation facts that both parity examples read off their certificate tables. Seed bits at
-positions `≥ t` lie above the low bits that `obs` copies, and fixing a few of them still leaves the
-observation bits free: bit `i` can be `1` while up to `nZero + 2` high bits are `0`, it can be `0`
-while up to `nOne + 2` high bits are `1`, and two distinct observation bits can differ while up to
-`nXor + 2` high bits are `0`. Writing the bounds as `_ + 2` lets the lemmas below, which never fix
-more than two high bits, apply to both tables without side conditions. -/
 structure HighBitObsProps (obs : u64 → u64) (t nZero nOne nXor : ℕ) : Prop where
   highBits_zero_obs_true : ∀ (S : Finset (Fin 64)) (i : Fin 64), S.card ≤ nZero + 2 →
     (∀ p ∈ S, t ≤ p.val) → ∃ w : u64,
@@ -1892,19 +1778,18 @@ structure HighBitObsProps (obs : u64 → u64) (t nZero nOne nXor : ℕ) : Prop w
     (∀ p ∈ S, t ≤ p.val) → i ≠ j → ∃ w : u64,
       (∀ p ∈ S, w.getLsbD p.val = false) ∧ (obs w).getLsbD i.val ≠ (obs w).getLsbD j.val
 
-namespace HighBitObsProps
+section
 
 variable {obs : u64 → u64} {t nZero nOne nXor : ℕ}
 
-lemma highBit_zero_obs_true (hobs : HighBitObsProps obs t nZero nOne nXor)
+lemma HighBitObsProps.highBit_zero_obs_true (hobs : HighBitObsProps obs t nZero nOne nXor)
     {x : Fin 64} (hx : t ≤ x.val) (i : Fin 64) :
     ∃ w : u64, w.getLsbD x.val = false ∧ (obs w).getLsbD i.val = true := by
   obtain ⟨w, hw, hi⟩ := hobs.highBits_zero_obs_true {x} i
     (by rw [Finset.card_singleton]; omega) (by simpa using hx)
   exact ⟨w, hw x (Finset.mem_singleton_self x), hi⟩
 
-/-- Two high seed bits can both be set to `b` while observation bit `i` is `!b`. -/
-lemma highPair_flip (hobs : HighBitObsProps obs t nZero nOne nXor)
+lemma HighBitObsProps.highPair_flip (hobs : HighBitObsProps obs t nZero nOne nXor)
     (b : Bool) {a m : Fin 64} (ha : t ≤ a.val) (hm : t ≤ m.val) (i : Fin 64) :
     ∃ w : u64, w.getLsbD a.val = b ∧ w.getLsbD m.val = b ∧ (obs w).getLsbD i.val = !b := by
   have hmem : ∀ p ∈ ({a, m} : Finset (Fin 64)), t ≤ p.val := fun p hp => by
@@ -1921,8 +1806,7 @@ lemma highPair_flip (hobs : HighBitObsProps obs t nZero nOne nXor)
     exact ⟨w, hw a (Finset.mem_insert_self a {m}),
       hw m (Finset.mem_insert_of_mem (Finset.mem_singleton_self m)), hi⟩
 
-/-- `obs_i ∧ Y` cannot copy a high seed bit: set that bit to `1` while `obs_i = 0`. -/
-lemma obs_and_ne_highBit (hobs : HighBitObsProps obs t nZero nOne nXor)
+lemma HighBitObsProps.obs_and_ne_highBit (hobs : HighBitObsProps obs t nZero nOne nXor)
     (i x : Fin 64) (hx : t ≤ x.val) (Y : u64 → Bool) :
     ¬ ∀ w : u64, ((obs w).getLsbD i.val && Y w) = w.getLsbD x.val := by
   intro h
@@ -1931,10 +1815,7 @@ lemma obs_and_ne_highBit (hobs : HighBitObsProps obs t nZero nOne nXor)
   rw [hi, hhigh x (Finset.mem_singleton_self x), Bool.false_and] at hspec
   exact Bool.false_ne_true hspec
 
-/-- A gate `obs_i ∘ Y` cannot copy the high seed bit `a` when `Y` vanishes once a few other high
-bits `S` are cleared. For AND this is `obs_and_ne_highBit`; for XOR, clear `a` and `S` together
-while `obs_i = 1`, so the gate outputs `1` but bit `a` is `0`. -/
-lemma obs_bin_zeroOnLow_ne_highBit (hobs : HighBitObsProps obs t nZero nOne nXor)
+lemma HighBitObsProps.obs_bin_zeroOnLow_ne_highBit (hobs : HighBitObsProps obs t nZero nOne nXor)
     {a i : Fin 64} (ha : t ≤ a.val) (isXor : Bool) (Y : u64 → Bool)
     (S : Finset (Fin 64)) (hScard : S.card ≤ nZero + 1) (hShigh : ∀ p ∈ S, t ≤ p.val)
     (hY : ∀ w : u64, (∀ p ∈ S, w.getLsbD p.val = false) → Y w = false)
@@ -1953,7 +1834,7 @@ lemma obs_bin_zeroOnLow_ne_highBit (hobs : HighBitObsProps obs t nZero nOne nXor
       hlow a (Finset.mem_insert_self a S), hi, boolBin_true] at h
     exact Bool.noConfusion h
 
-lemma obs_bin_seedBit_impossible (hobs : HighBitObsProps obs t nZero nOne nXor)
+lemma HighBitObsProps.obs_bin_seedBit_impossible (hobs : HighBitObsProps obs t nZero nOne nXor)
     {a m i : Fin 64} (ha : t ≤ a.val) (hm : t ≤ m.val) (isXor : Bool)
     (hval : ∀ w : u64, w.getLsbD a.val = boolBin isXor ((obs w).getLsbD i.val) (w.getLsbD m.val)) :
     False :=
@@ -1961,9 +1842,7 @@ lemma obs_bin_seedBit_impossible (hobs : HighBitObsProps obs t nZero nOne nXor)
     (by rw [Finset.card_singleton]; omega) (by simpa using hm)
     (fun w hw => hw m (Finset.mem_singleton_self m)) hval
 
-/-- `obs_i ⊕ obs_j` cannot copy a high seed bit `k`: if `i = j` the XOR is constantly `0`;
-otherwise clear `k` while the two observation bits differ. -/
-lemma obs_xor_obs_ne_highBit (hobs : HighBitObsProps obs t nZero nOne nXor)
+lemma HighBitObsProps.obs_xor_obs_ne_highBit (hobs : HighBitObsProps obs t nZero nOne nXor)
     (i j k : Fin 64) (hk : t ≤ k.val) :
     ¬ ∀ w : u64, ((obs w).getLsbD i.val ^^ (obs w).getLsbD j.val) = w.getLsbD k.val := by
   intro h
@@ -1978,10 +1857,7 @@ lemma obs_xor_obs_ne_highBit (hobs : HighBitObsProps obs t nZero nOne nXor)
     rw [hhigh k (Finset.mem_singleton_self k)] at hw
     exact hne ((by decide : ∀ x y : Bool, (x ^^ y) = false → x = y) _ _ hw)
 
-/-- `obs_{i₀} ⊕ obs_{i₁}` cannot equal `w_a ⊕ w_b` for distinct high bits: if `i₀ = i₁` the left
-side is `0` while the seed `2^a` makes the right side `1`; otherwise clear `a` and `b` while the
-two observation bits differ. -/
-lemma obs_xor_obs_ne_xor_highSeedBits (hobs : HighBitObsProps obs t nZero nOne nXor)
+lemma HighBitObsProps.obs_xor_obs_ne_xor_highSeedBits (hobs : HighBitObsProps obs t nZero nOne nXor)
     (i₀ i₁ a b : Fin 64) (ha : t ≤ a.val) (hb : t ≤ b.val) (hab : a ≠ b) :
     ¬ ∀ w : u64, ((obs w).getLsbD i₀.val ^^ (obs w).getLsbD i₁.val) =
       (w.getLsbD a.val ^^ w.getLsbD b.val) := by
@@ -2002,7 +1878,7 @@ lemma obs_xor_obs_ne_xor_highSeedBits (hobs : HighBitObsProps obs t nZero nOne n
       hhigh b (Finset.mem_insert_of_mem (Finset.mem_singleton_self b)), Bool.xor_false] at hw
     exact hne ((by decide : ∀ x y : Bool, (x ^^ y) = false → x = y) _ _ hw)
 
-end HighBitObsProps
+end
 
 structure OddParityObsProps (obs : u64 → u64) : Prop extends HighBitObsProps obs 4 1 0 0 where
   low_lt4 : ∀ (w : u64) (j : ℕ), j < 4 → (obs w).getLsbD j = w.getLsbD j
@@ -2026,7 +1902,7 @@ structure OddParityInv extends InvCircuit where
   hsize : c.size ≤ 3
   hle : rs.prod ≤ 2 ^ 58
 
-def obsTable : Vector u64 64 := #v[
+def oddObsTable : Vector u64 64 := #v[
   0xa2ca487ccbc22d70#64, 0x1a7acb25988f2031#64, 0xb9029ab86e03caf2#64, 0x3244ef938e0877d3#64,
   0xc5cab0f7b09e01d4#64, 0x052afa155a9af4f5#64, 0x79d66ac581442e36#64, 0xa110cf8a48606d57#64,
   0xbf748c1d9d462418#64, 0xca0a42aec704fc59#64, 0x8994ffb9af7b0eba#64, 0x00bcd488fa6b57fb#64,
@@ -2048,28 +1924,26 @@ def obsTable : Vector u64 64 := #v[
 def obsBatchIdx (base : ℕ) (hbase : base + 16 ≤ 64) (r : Fin 16) : Fin 64 :=
   ⟨base + r.val, by have := r.isLt; omega⟩
 
-lemma obsTable_eq_00_16 :
+lemma oddObsTable_eq_00_16 :
     ∀ r : Fin 16, decorationObs 1 0 (seed64 (obsBatchIdx 0 (by decide) r)) =
-      obsTable[obsBatchIdx 0 (by decide) r] := by
+      oddObsTable[obsBatchIdx 0 (by decide) r] := by
   decide +kernel
 
-lemma obsTable_eq_16_32 :
+lemma oddObsTable_eq_16_32 :
     ∀ r : Fin 16, decorationObs 1 0 (seed64 (obsBatchIdx 16 (by decide) r)) =
-      obsTable[obsBatchIdx 16 (by decide) r] := by
+      oddObsTable[obsBatchIdx 16 (by decide) r] := by
   decide +kernel
 
-lemma obsTable_eq_32_48 :
+lemma oddObsTable_eq_32_48 :
     ∀ r : Fin 16, decorationObs 1 0 (seed64 (obsBatchIdx 32 (by decide) r)) =
-      obsTable[obsBatchIdx 32 (by decide) r] := by
+      oddObsTable[obsBatchIdx 32 (by decide) r] := by
   decide +kernel
 
-lemma obsTable_eq_48_64 :
+lemma oddObsTable_eq_48_64 :
     ∀ r : Fin 16, decorationObs 1 0 (seed64 (obsBatchIdx 48 (by decide) r)) =
-      obsTable[obsBatchIdx 48 (by decide) r] := by
+      oddObsTable[obsBatchIdx 48 (by decide) r] := by
   decide +kernel
 
-/-- A 64-entry table of `f ∘ seed64` is checked by `decide` in four batches of 16 seeds;
-this glues the four batch facts back into one statement about every seed. -/
 lemma seed64_table_eq (f : u64 → u64) (tbl : Vector u64 64)
     (h₀ : ∀ r : Fin 16, f (seed64 (obsBatchIdx 0 (by decide) r)) = tbl[obsBatchIdx 0 (by decide) r])
     (h₁ : ∀ r : Fin 16, f (seed64 (obsBatchIdx 16 (by decide) r)) = tbl[obsBatchIdx 16 (by decide) r])
@@ -2096,8 +1970,8 @@ lemma seed64_table_eq (f : u64 → u64) (tbl : Vector u64 64)
         rw [hr]
         exact h₃ ⟨r.val - 48, by omega⟩
 
-lemma obsTable_eq : ∀ r : Fin 64, decorationObs 1 0 (seed64 r) = obsTable[r] :=
-  seed64_table_eq _ _ obsTable_eq_00_16 obsTable_eq_16_32 obsTable_eq_32_48 obsTable_eq_48_64
+lemma oddObsTable_eq : ∀ r : Fin 64, decorationObs 1 0 (seed64 r) = oddObsTable[r] :=
+  seed64_table_eq _ _ oddObsTable_eq_00_16 oddObsTable_eq_16_32 oddObsTable_eq_32_48 oddObsTable_eq_48_64
 
 def orMaskAux (tbl : Vector u64 64) (p : Fin 64 → u64 → Bool) (f : u64 → u64) : ℕ → u64
   | 0 => 0#64
@@ -2126,7 +2000,7 @@ lemma exists_of_orMask_eq_allOnes (tbl : Vector u64 64) (p : Fin 64 → u64 → 
 def obsCovers (tbl : Vector u64 64) (p : Fin 64 → u64 → Bool) (f : u64 → u64) : Bool :=
   orMaskAux tbl p f 64 == BitVec.allOnes 64
 
-def obsTableCheck (tbl : Vector u64 64) : Bool :=
+def oddObsTableCheck (tbl : Vector u64 64) : Bool :=
   obsCovers tbl (fun r _ => decide (r.val < 16)) (fun x => x) &&
   obsCovers tbl (fun r _ => decide (32 ≤ r.val ∧ r.val < 48)) (fun x => ~~~x) &&
   obsCovers tbl (fun r _ => decide (16 ≤ r.val ∧ r.val < 32)) (fun x => ~~~x) &&
@@ -2138,17 +2012,12 @@ def obsTableCheck (tbl : Vector u64 64) : Bool :=
       (fun x => if x.getLsbD l.val then ~~~x else x) 64 ||| BitVec.twoPow 64 l.val) ==
       BitVec.allOnes 64))
 
-/-- Early-exit OR of per-row bit masks: it succeeds as soon as the accumulated mask is all ones.
-Every certificate check below is an instance, with a row mask whose set bits mark output bits
-for which that row's seed is a counterexample. -/
 def orMaskRows {α : Type} (f : α → u64) (rows : List α) (acc : u64) : Bool :=
   if acc == BitVec.allOnes 64 then true
   else match rows with
   | [] => false
   | x :: rest => orMaskRows f rest (acc ||| f x)
 
-/-- If the early-exit OR succeeds, each bit `j` is set in the starting mask or in some row's mask,
-so some row witnesses the property that the row mask encodes at bit `j`. -/
 lemma orMaskRows_sound {α : Type} (f : α → u64) (rows : List α) (acc : u64)
     (h : orMaskRows f rows acc = true) (j : Fin 64) :
     acc.getLsbD j.val = true ∨ ∃ x ∈ rows, (f x).getLsbD j.val = true := by
@@ -2170,8 +2039,6 @@ lemma orMaskRows_sound {α : Type} (f : α → u64) (rows : List α) (acc : u64)
         · exact Or.inr ⟨x, List.mem_cons_self .., hcur⟩
       · exact Or.inr ⟨y, List.mem_cons_of_mem _ hy, hyj⟩
 
-/-- Row `(b, x)` flips `x` exactly when `b ≠ x_l ⊕ x_i`, so a set bit `j` marks
-`b ≠ x_l ⊕ x_i ⊕ x_j`. -/
 def orMaskTripleAux (rows : List (Bool × u64)) (l i : Fin 64) (acc : u64) : Bool :=
   orMaskRows (fun p => if p.1 ^^ p.2.getLsbD l.val ^^ p.2.getLsbD i.val then ~~~p.2 else p.2)
     rows acc
@@ -2234,15 +2101,15 @@ lemma checkTripleXor_sound {obs : u64 → u64} {tbl : Vector u64 64}
     rw [h]
     exact (by decide : ∀ a b c : Bool, (a ^^ (b ^^ c)) = (b ^^ (a ^^ c))) _ _ _
 
-lemma obsTableCheck_sound {obs : u64 → u64} {tbl : Vector u64 64}
+lemma oddObsTableCheck_sound {obs : u64 → u64} {tbl : Vector u64 64}
     (hlow : ∀ (w : u64) (j : ℕ), j < 4 → (obs w).getLsbD j = w.getLsbD j)
     (heq : ∀ r : Fin 64, obs (seed64 r) = tbl[r])
-    (hcov : obsTableCheck tbl = true) (htriple : checkTripleXor tbl = true) :
+    (hcov : oddObsTableCheck tbl = true) (htriple : checkTripleXor tbl = true) :
     OddParityObsProps obs := by
   have hnot : ∀ {v : u64} {i : Fin 64}, (~~~v).getLsbD i.val = true → v.getLsbD i.val = false := by
     intro v i hf
     simpa [BitVec.getLsbD_not, i.isLt] using hf
-  simp only [obsTableCheck, obsCovers, Bool.and_eq_true, beq_iff_eq, List.all_eq_true,
+  simp only [oddObsTableCheck, obsCovers, Bool.and_eq_true, beq_iff_eq, List.all_eq_true,
     List.mem_finRange, forall_const] at hcov
   have hxor_ne : ∀ x y : Bool, (x ^^ y) = true → x ≠ y := by decide
   obtain ⟨⟨⟨hB0, hB1⟩, hB0hi⟩, hpair⟩ := hcov
@@ -2299,9 +2166,9 @@ lemma obsTableCheck_sound {obs : u64 → u64} {tbl : Vector u64 64}
       exact hxor_ne _ _ hp
 
 lemma decorationSeed_empirical_props : OddParityObsProps (decorationObs 1 0) :=
-  obsTableCheck_sound decorationObs_low4 obsTable_eq
-    (show obsTableCheck obsTable = true by decide +kernel)
-    (show checkTripleXor obsTable = true by decide +kernel)
+  oddObsTableCheck_sound decorationObs_low4 oddObsTable_eq
+    (show oddObsTableCheck oddObsTable = true by decide +kernel)
+    (show checkTripleXor oddObsTable = true by decide +kernel)
 
 lemma obs_not_ne_hiBit {obs : u64 → u64} (hobs : OddParityObsProps obs)
     (i k : Fin 64) (hk5 : 5 ≤ k.val) :
@@ -2312,7 +2179,7 @@ lemma obs_not_ne_hiBit {obs : u64 → u64} (hobs : OddParityObsProps obs)
   rw [hi, Bool.not_false, hk] at hw
   exact Bool.noConfusion hw
 
-lemma obs_and_ne_xor_highBits {obs : u64 → u64} (hobs : OddParityObsProps obs)
+lemma obs_and_ne_xor_highBits_odd {obs : u64 → u64} (hobs : OddParityObsProps obs)
     (i j a m : Fin 64) (ham : a ≠ m) (ha : 4 ≤ a.val) (hm : 4 ≤ m.val) :
     ¬ ∀ w : u64, ((obs w).getLsbD i.val && (obs w).getLsbD j.val) =
       (w.getLsbD a.val ^^ w.getLsbD m.val) := by
@@ -2337,7 +2204,7 @@ lemma obs_and_ne_xor_highBits {obs : u64 → u64} (hobs : OddParityObsProps obs)
       omega
     exact h4hi m hm5 (fun w => by rw [H w, show a.val = 4 by omega])
 
-lemma obs_ne_xor_seedBits {obs : u64 → u64} (hobs : OddParityObsProps obs)
+lemma obs_ne_xor_seedBits_odd {obs : u64 → u64} (hobs : OddParityObsProps obs)
     (i a m : Fin 64) (hpos : 4 ≤ a.val ∨ 4 ≤ m.val)
     (h : ∀ w : u64, (obs w).getLsbD i.val = (w.getLsbD a.val ^^ w.getLsbD m.val)) : False := by
   have hLoHi : ∀ (lo hi : Fin 64), lo.val < 4 → 4 ≤ hi.val →
@@ -2368,7 +2235,7 @@ lemma obs_ne_xor_seedBits {obs : u64 → u64} (hobs : OddParityObsProps obs)
     · exact hLoHi m a (by omega) ha4 fun w => by rw [h w, Bool.xor_comm]
   · exact hLoHi a m (by omega) (by omega) h
 
-lemma obs_xor_and_ne_highBit {obs : u64 → u64} (hobs : OddParityObsProps obs)
+lemma obs_xor_and_ne_highBit_odd {obs : u64 → u64} (hobs : OddParityObsProps obs)
     (l i x : Fin 64) (hx : 4 ≤ x.val) (Y : u64 → Bool) :
     ¬ ∀ w : u64, ((obs w).getLsbD l.val ^^ ((obs w).getLsbD i.val && Y w)) = w.getLsbD x.val := by
   intro h
@@ -2493,7 +2360,7 @@ lemma obsGate_high_output_eq_four_or_tripleXor (I : OddParityInv) {k : Fin 64} {
         · exact Or.inl ⟨hk4, s, hsC, hsr⟩
         · exact (obs_not_ne_hiBit I.hobs l k hk5 fun w => by
             rw [hlu w, hisXor, boolBin_true, hf w, Bool.xor_true]).elim
-    · exact (obs_xor_and_ne_highBit I.hobs l i k hk _ fun w => by
+    · exact (obs_xor_and_ne_highBit_odd I.hobs l i k hk _ fun w => by
         rw [hlu w, hisXor, boolBin_true, hf w]).elim
     · exact Or.inr ⟨s, hsO, hsr, l, i, j, hsVal, fun w => by
         rw [hlu w, hisXor, boolBin_true, hf w]⟩
@@ -2658,7 +2525,7 @@ lemma obsGate_size1_ne_xor_highSeedBits (I : OddParityInv)
     (htr (I.env w)).symm.trans (hval w)
   rcases harg v hlt hl with ⟨p, hp⟩ | ⟨b₁, hb₁⟩ <;> rcases harg v' hlt' hr' with ⟨q, hq⟩ | ⟨b₂, hb₂⟩
   · cases isXor
-    · exact obs_and_ne_xor_highBits I.hobs p q a m ham ha hm fun w => by
+    · exact obs_and_ne_xor_highBits_odd I.hobs p q a m ham ha hm fun w => by
         simpa [hp w, hq w, boolBin_false] using hbin w
     · exact I.hobs.obs_xor_obs_ne_xor_highSeedBits p q a m ha hm ham fun w => by
         simpa [hp w, hq w, boolBin_true] using hbin w
@@ -2667,8 +2534,8 @@ lemma obsGate_size1_ne_xor_highSeedBits (I : OddParityInv)
       rw [boolBin_comm]; simpa [hb₁ w, hq w] using hbin w
   · exact hnotConst (boolBin isXor b₁ b₂) fun w => by simpa [hb₁ w, hb₂ w] using hbin w
 
-lemma classify_circuit (I : OddParityInv) :
-    Covered I.toInvCircuit ∨ OneSlack I.toInvCircuit ∨ XorXorAny I.toInvCircuit := by
+lemma classify_circuit_odd (I : OddParityInv) :
+    OddCovered I.toInvCircuit ∨ OddOneSlack I.toInvCircuit ∨ XorXorAny I.toInvCircuit := by
   have hsize := I.hsize
   have hle := I.hle
   have hinj := I.outputs_injective
@@ -2823,7 +2690,7 @@ lemma classify_circuit (I : OddParityInv) :
         Finset.eq_of_subset_of_card_le hsub (by omega), hSmix3,
         Finset.card_eq_zero.mp h_const_zero⟩)
 
-lemma covered_impossible (I : OddParityInv) (h : Covered I.toInvCircuit) : False := by
+lemma covered_impossible_odd (I : OddParityInv) (h : OddCovered I.toInvCircuit) : False := by
   have hsize := I.hsize
   have hcount := h.obs_add_mix
   have hobsHigh := h.obs_high
@@ -2928,7 +2795,7 @@ lemma covered_impossible (I : OddParityInv) (h : Covered I.toInvCircuit) : False
         cases isXor
         · exact highBit_ne_bit_and ham.symm (fun w => (I.obs w).getLsbD i.val) (fun w => by
             simpa [boolBin_false, Bool.and_comm] using hval w)
-        · exact obs_ne_xor_seedBits I.hobs i a m hPairHigh fun w => by
+        · exact obs_ne_xor_seedBits_odd I.hobs i a m hPairHigh fun w => by
             rw [hval w, boolBin_true, Bool.xor_assoc, Bool.xor_self, Bool.xor_false]
       · have h4 := hNotObsHigh (by omega)
         have h_no_const : (gatesOf I.c .const).card = 0 := by omega
@@ -3081,7 +2948,7 @@ lemma covered_impossible (I : OddParityInv) (h : Covered I.toInvCircuit) : False
         exact I.hobs.obs_bin_seedBit_impossible ha4 hm'4 true fun w => by
           rw [hval w, I.tr_obs, I.tr_guess, hm']
 
-lemma oneSlack_impossible (I : OddParityInv) (h : OneSlack I.toInvCircuit) : False := by
+lemma oneSlack_impossible_odd (I : OddParityInv) (h : OddOneSlack I.toInvCircuit) : False := by
   have hprod := h.prod_le
   have hobsSet := h.obs_eq
   have hmixCard := h.mix_card
@@ -3144,7 +3011,6 @@ lemma oneSlack_impossible (I : OddParityInv) (h : OneSlack I.toInvCircuit) : Fal
     unfold outputsOf at h0c hobs4 hmixCard ⊢; omega
   have hle1 : I.rs.prod ≤ 2 * 2 ^ (guessInIndices I.c).card := by
     rw [hJcard, ← pow_succ']; exact hprod
-  -- Guess outputs are high bits other than `a` and `b`.
   have hpos : ∀ x : Fin 64, 4 ≤ x.val → ∀ S ⊆ outputsOf I.c .guess, ∀ p ∈ insert x S, 4 ≤ p.val :=
     fun x hx S hS p hp => by
       rcases Finset.mem_insert.mp hp with rfl | hp
@@ -3154,8 +3020,6 @@ lemma oneSlack_impossible (I : OddParityInv) (h : OneSlack I.toInvCircuit) : Fal
     have := mem_outputsOf.mp (hS hbS)
     rw [hob, mem_gatesOf.mp (hGmix ▸ Finset.mem_univ r₁)] at this
     simp at this
-  -- A second free digit `j ≠ α₀`: by pair forcing, pinning at most one guess output to `1`
-  -- forces `α₀` or `j` to `0`.
   have hPair : ∀ j ∉ guessInIndices I.c, j ≠ α₀ → ∃ S ⊆ outputsOf I.c .guess, S.card ≤ 1 ∧
       ((∀ w : u64, (∀ p ∈ S, w.getLsbD p.val = true) → I.digit w α₀ = false) ∨
         (∀ w : u64, (∀ p ∈ S, w.getLsbD p.val = true) → I.digit w j = false)) := by
@@ -3165,7 +3029,6 @@ lemma oneSlack_impossible (I : OddParityInv) (h : OneSlack I.toInvCircuit) : Fal
     rcases he with rfl | rfl
     · exact Or.inl hF
     · exact Or.inr hF
-  -- `digit α₀ = w[a] ^^ obs[i₀]` is `1` at a seed with `w[a] = 1`, the pins `1` and `obs[i₀] = 0`.
   have hα₀_free : ∀ S ⊆ outputsOf I.c .guess, S.card ≤ 1 →
       ¬ ∀ w : u64, (∀ p ∈ S, w.getLsbD p.val = true) → I.digit w α₀ = false := by
     intro S hS hSc H
@@ -3199,7 +3062,6 @@ lemma oneSlack_impossible (I : OddParityInv) (h : OneSlack I.toInvCircuit) : Fal
       have hw := hv w
       rw [boolBin_true, h0, ← Bool.xor_assoc, Bool.xor_self, Bool.false_xor, hi', hlow] at hw
       simp at hw
-    -- `digit j = w[a] ^^ w[b]` is `1` at the seed whose set bits are `a` and the pins.
     obtain ⟨S, hS, hSc, hF | hF⟩ := hPair j hj hjα
     · exact hα₀_free S hS hSc hF
     · let w : u64 := pinSeed (insert a S)
@@ -3221,7 +3083,6 @@ lemma oneSlack_impossible (I : OddParityInv) (h : OneSlack I.toInvCircuit) : Fal
       have hxor : ∀ p q x y : Bool, (x ^^ p) = (y ^^ q) → (p ^^ q) = (x ^^ y) := by decide
       exact I.hobs.obs_xor_obs_ne_xor_highSeedBits i₀ i a b ha hb hab fun w =>
         hxor _ _ _ _ ((h0 w).symm.trans (h1 w))
-    -- `digit j = w[b] ^^ obs[i]` is `1` at a seed with `w[b] = 1`, the pins `1` and `obs[i] = 0`.
     obtain ⟨S, hS, hSc, hF | hF⟩ := hPair j hj hjα
     · exact hα₀_free S hS hSc hF
     · obtain ⟨w, hw, hi⟩ := I.hobs.highBits_one_obs_false (insert b S) i
@@ -3254,21 +3115,15 @@ theorem oddParity_3_2pow58_impossible
     hsize := hsize
     hle := hrs ▸ hNle
   }
-  rcases classify_circuit I with h | h | h
-  · exact covered_impossible I h
-  · exact oneSlack_impossible I h
+  rcases classify_circuit_odd I with h | h | h
+  · exact covered_impossible_odd I h
+  · exact oneSlack_impossible_odd I h
   · exact xorXorAny_impossible I h
-
-end Example_1_0
 
 public theorem example_1_0 :
     ¬ DecorationSeedTheorem 1 0 3 (2 ^ 58) :=
-  Example_1_0.oddParity_3_2pow58_impossible (decorationObs 1 0)
-    Example_1_0.decorationSeed_empirical_props
-
-namespace Example_1_1
-
-open Example_1_0
+  oddParity_3_2pow58_impossible (decorationObs 1 0)
+    decorationSeed_empirical_props
 
 structure EvenParityObsProps (obs : u64 → u64) : Prop
     extends HighBitObsProps obs 5 3 7 1 where
@@ -3306,18 +3161,13 @@ structure EvenParityObsProps (obs : u64 → u64) : Prop
         (obs w).getLsbD l.val = true ∧ (obs w).getLsbD i.val = false
   highBits_ne_obs_false : ∀ (a m l : Fin 64), 5 ≤ a.val → 5 ≤ m.val → a ≠ m → ∃ w : u64,
     w.getLsbD a.val ≠ w.getLsbD m.val ∧ (obs w).getLsbD l.val = false
-  highBits_one_obs_ne : ∀ (S : Finset (Fin 64)) (i j : Fin 64), S.card ≤ 9 →
+  highBits_one_obs_pattern : ∀ (S : Finset (Fin 64)) (i j : Fin 64) (x y : Bool), S.card ≤ 9 →
     (∀ p ∈ S, 5 ≤ p.val) → i ≠ j → ∃ w : u64,
-      (∀ p ∈ S, w.getLsbD p.val = true) ∧ (obs w).getLsbD i.val ≠ (obs w).getLsbD j.val
+      (∀ p ∈ S, w.getLsbD p.val = true) ∧ (obs w).getLsbD i.val = x ∧ (obs w).getLsbD j.val = y
   highBits_one_obs_zero_zero : ∀ (S : Finset (Fin 64)) (i j : Fin 64), S.card ≤ 9 →
     (∀ p ∈ S, 5 ≤ p.val) → ∃ w : u64,
       (∀ p ∈ S, w.getLsbD p.val = true) ∧
         (obs w).getLsbD i.val = false ∧ (obs w).getLsbD j.val = false
-  highAll_one_obs_zero_zero : ∀ (i j : Fin 64), ∃ w : u64,
-    (∀ p : Fin 64, 5 ≤ p.val → w.getLsbD p.val = true) ∧
-      (obs w).getLsbD i.val = false ∧ (obs w).getLsbD j.val = false
-  highAll_one_obs_true : ∀ (i : Fin 64), ∃ w : u64,
-    (∀ p : Fin 64, 5 ≤ p.val → w.getLsbD p.val = true) ∧ (obs w).getLsbD i.val = true
   tripleAffine_ne_highBit : ∀ (k i₀ i₁ i₂ : Fin 64) (c : Bool), 5 ≤ k.val → ∃ w : u64,
     w.getLsbD k.val ≠
       ((obs w).getLsbD i₀.val ^^ (obs w).getLsbD i₁.val ^^ (obs w).getLsbD i₂.val ^^ c)
@@ -3347,7 +3197,7 @@ lemma seed64_getLsbD_lo_hi (r : Fin 64) (hr : 32 ≤ r.val) (k : ℕ) (hk : k < 
     BitVec.getLsbD_allOnes, BitVec.getLsbD_ofNat, show k < 64 by omega, decide_true,
     Bool.true_and, Bool.true_xor]
 
-def obsTable : Vector u64 64 := #v[
+def evenObsTable : Vector u64 64 := #v[
   0xa7b093feab808800#64, 0x85f052765e32b1c1#64, 0xff4313730d9dcc62#64, 0x736ccb7d7e8c6843#64,
   0x2e6a36b6793d3444#64, 0x091f2922fdff7f85#64, 0xdc7e808089bf2326#64, 0x4374c503d90300e7#64,
   0x36b962794f64c488#64, 0xbe946b917436a709#64, 0xa0437bb400f8106a#64, 0x01e793f8011880ab#64,
@@ -3366,28 +3216,28 @@ def obsTable : Vector u64 64 := #v[
   0x06ab6ce64afa1c23#64, 0xa62bc97d417672e2#64, 0xa97ffd06835b10e1#64, 0xaeb59e2ee1f8a540#64
 ]
 
-lemma obsTable_eq_00_16 :
+lemma evenObsTable_eq_00_16 :
     ∀ r : Fin 16, decorationObs 1 1 (seed64 (obsBatchIdx 0 (by decide) r)) =
-      obsTable[obsBatchIdx 0 (by decide) r] := by
+      evenObsTable[obsBatchIdx 0 (by decide) r] := by
   decide +kernel
 
-lemma obsTable_eq_16_32 :
+lemma evenObsTable_eq_16_32 :
     ∀ r : Fin 16, decorationObs 1 1 (seed64 (obsBatchIdx 16 (by decide) r)) =
-      obsTable[obsBatchIdx 16 (by decide) r] := by
+      evenObsTable[obsBatchIdx 16 (by decide) r] := by
   decide +kernel
 
-lemma obsTable_eq_32_48 :
+lemma evenObsTable_eq_32_48 :
     ∀ r : Fin 16, decorationObs 1 1 (seed64 (obsBatchIdx 32 (by decide) r)) =
-      obsTable[obsBatchIdx 32 (by decide) r] := by
+      evenObsTable[obsBatchIdx 32 (by decide) r] := by
   decide +kernel
 
-lemma obsTable_eq_48_64 :
+lemma evenObsTable_eq_48_64 :
     ∀ r : Fin 16, decorationObs 1 1 (seed64 (obsBatchIdx 48 (by decide) r)) =
-      obsTable[obsBatchIdx 48 (by decide) r] := by
+      evenObsTable[obsBatchIdx 48 (by decide) r] := by
   decide +kernel
 
-lemma obsTable_eq : ∀ r : Fin 64, decorationObs 1 1 (seed64 r) = obsTable[r] :=
-  seed64_table_eq _ _ obsTable_eq_00_16 obsTable_eq_16_32 obsTable_eq_32_48 obsTable_eq_48_64
+lemma evenObsTable_eq : ∀ r : Fin 64, decorationObs 1 1 (seed64 r) = evenObsTable[r] :=
+  seed64_table_eq _ _ evenObsTable_eq_00_16 evenObsTable_eq_16_32 evenObsTable_eq_32_48 evenObsTable_eq_48_64
 
 def neSeeds : Vector u64 48 := #v[
   0x0000000000000000#64, 0x5692161d100b05e5#64, 0xdbd238973a2b148a#64, 0x1e535eede31428f0#64,
@@ -3455,7 +3305,7 @@ def obsHiMask : u64 := 0xffffffffffffffe0#64
 lemma obsHiMask_getLsbD : ∀ i : Fin 64, obsHiMask.getLsbD i.val = decide (5 ≤ i.val) := by
   decide +kernel
 
-def obsTableCheck (tbl : Vector u64 64) : Bool :=
+def evenObsTableCheck (tbl : Vector u64 64) : Bool :=
   obsCovers tbl (fun r _ => decide (r.val < 32)) (fun x => x) &&
   obsCovers tbl (fun r _ => decide (r.val < 32)) (fun x => ~~~x) &&
   obsCovers tbl (fun r _ => decide (32 ≤ r.val)) (fun x => ~~~x) &&
@@ -3479,12 +3329,10 @@ def obsTableCheck (tbl : Vector u64 64) : Bool :=
     ((orMaskAux tbl (fun r x => decide (r.val < 32) && x.getLsbD l.val)
       (fun x => ~~~x) 64 ||| BitVec.twoPow 64 l.val) == BitVec.allOnes 64) &&
     obsCovers tbl (fun r x => decide (r.val < 32) && x.getLsbD l.val) (fun x => x)) &&
-  (List.finRange 64).all (fun l =>
-    (orMaskAux tbl (fun r _ => decide (32 ≤ r.val))
-      (fun x => if x.getLsbD l.val then ~~~x else x) 64 ||| BitVec.twoPow 64 l.val) ==
-      BitVec.allOnes 64)
+  (List.finRange 64).all (fun l => [false, true].all fun x => [false, true].all fun y =>
+    (orMaskAux tbl (fun r v => decide (32 ≤ r.val) && (v.getLsbD l.val == x))
+      (fun v => if y then v else ~~~v) 64 ||| BitVec.twoPow 64 l.val) == BitVec.allOnes 64)
 
-/-- Row `x` keeps the bits that agree with `x_i`, so a set bit `j` marks `x_i = x_j`. -/
 def orMaskPairRows (rows : List u64) (i : Fin 64) (acc : u64) : Bool :=
   orMaskRows (fun x => if x.getLsbD i.val then x else ~~~x) rows acc
 
@@ -3523,8 +3371,6 @@ lemma checkNeObsEq_sound {obs : u64 → u64} {tbl : Vector u64 64}
     rw [heq r, seed64_getLsbD_hi r k.val hk k.isLt]
     exact (by decide : ∀ a b : Bool, (a ^^ b) = true → a ≠ b) _ _ hne
 
-/-- Row `(b, x)` contributes `¬x` only when `x_l ⊕ x_p ≠ b`, so a set bit `i` marks a row with
-`x_l ⊕ x_p ≠ b` and `x_i = 0`. -/
 def orMaskXorZero (rows : List (Bool × u64)) (l p : Fin 64) (acc : u64) : Bool :=
   orMaskRows (fun q => if (q.2.getLsbD l.val ^^ q.2.getLsbD p.val) ^^ q.1 then ~~~q.2 else 0#64)
     rows acc
@@ -3573,8 +3419,6 @@ lemma checkXorZero_sound {obs : u64 → u64} {tbl : Vector u64 64}
   · obtain ⟨w, hw, hi0⟩ := hlt k p l i hk h
     exact ⟨w, by rwa [Bool.xor_comm], hi0⟩
 
-/-- Row `(s, o)` contributes `¬o` only when the seed bits `s_a` and `s_m` differ, so a set bit
-`l` marks a seed with `s_a ≠ s_m` whose observation has `o_l = 0`. -/
 def orMaskNeRows (rows : List (u64 × u64)) (a m : Fin 64) (acc : u64) : Bool :=
   orMaskRows (fun q => if q.1.getLsbD a.val ^^ q.1.getLsbD m.val then ~~~q.2 else 0#64) rows acc
 
@@ -3628,21 +3472,19 @@ structure ObsAffine where
   c1 : Bool
   chi : Bool
 
-namespace ObsAffine
-
-def obsBit (i : Fin 64) : ObsAffine := ⟨BitVec.twoPow 64 i.val, false, false⟩
+def ObsAffine.obsBit (i : Fin 64) : ObsAffine := ⟨BitVec.twoPow 64 i.val, false, false⟩
 
 instance : XorOp ObsAffine := ⟨fun a b => ⟨a.mask ^^^ b.mask, a.c1 ^^ b.c1, a.chi ^^ b.chi⟩⟩
 
-def evalRow (f : ObsAffine) (row : Fin 64 → u64) (r : Fin 64) : Bool :=
+def ObsAffine.evalRow (f : ObsAffine) (row : Fin 64 → u64) (r : Fin 64) : Bool :=
   gf2InnerProduct f.mask (row r) ^^ f.c1 ^^ (f.chi && decide (32 ≤ r.val))
 
-def maskWeight (f : ObsAffine) : ℕ :=
+def ObsAffine.maskWeight (f : ObsAffine) : ℕ :=
   (Finset.univ.filter (fun i : Fin 64 => f.mask.getLsbD i.val = true)).card
 
 instance : Zero ObsAffine := ⟨⟨0#64, false, false⟩⟩
 
-lemma maskWeight_obsBit (i : Fin 64) : (obsBit i).maskWeight ≤ 1 := by
+lemma ObsAffine.maskWeight_obsBit (i : Fin 64) : (obsBit i).maskWeight ≤ 1 := by
   have hsub : Finset.univ.filter (fun t : Fin 64 =>
       (BitVec.twoPow 64 i.val).getLsbD t.val = true) ⊆ {i} := by
     intro t ht
@@ -3651,7 +3493,7 @@ lemma maskWeight_obsBit (i : Fin 64) : (obsBit i).maskWeight ≤ 1 := by
     exact ht
   exact (Finset.card_le_card hsub).trans (by simp)
 
-lemma maskWeight_xor_le (a b : ObsAffine) :
+lemma ObsAffine.maskWeight_xor_le (a b : ObsAffine) :
     (a ^^^ b).maskWeight ≤ a.maskWeight + b.maskWeight := by
   have hsub : Finset.univ.filter (fun t : Fin 64 => (a.mask ^^^ b.mask).getLsbD t.val = true) ⊆
       Finset.univ.filter (fun t : Fin 64 => a.mask.getLsbD t.val = true) ∪
@@ -3661,8 +3503,6 @@ lemma maskWeight_xor_le (a b : ObsAffine) :
       BitVec.getLsbD_xor] at ht ⊢
     exact (by decide : ∀ x y : Bool, (x ^^ y) = true → x = true ∨ y = true) _ _ ht
   exact (Finset.card_le_card hsub).trans (Finset.card_union_le _ _)
-
-end ObsAffine
 
 def dualRows : Vector u64 64 := #v[
   0xba52f6a28a82a2a8#64, 0xef602b6b412691f0#64, 0xd3df82cb98ca8530#64, 0x7b7a1590293ff150#64,
@@ -3781,12 +3621,12 @@ lemma DualCert.lin_indep {tbl rows : Vector u64 64} {u64c u65c : u64}
   · exact (hweight (u64c ^^^ u65c) hc.weight_xor fun t => by
       rw [hbit t, hc1, hchi, BitVec.getLsbD_xor, Bool.true_and, Bool.true_and]).elim
 
-lemma obsTableCheck_sound {obs : u64 → u64} {tbl rows : Vector u64 64} {u64c u65c : u64}
+lemma evenObsTableCheck_sound {obs : u64 → u64} {tbl rows : Vector u64 64} {u64c u65c : u64}
     {seeds neTbl : Vector u64 48}
     (hlow : ∀ (w : u64) (j : ℕ), j < 5 → (obs w).getLsbD j = w.getLsbD j)
     (heq : ∀ r : Fin 64, obs (seed64 r) = tbl[r])
     (hneEq : ∀ r : Fin 48, obs seeds[r] = neTbl[r])
-    (hcov : obsTableCheck tbl = true)
+    (hcov : evenObsTableCheck tbl = true)
     (hneObsEq : checkNeObsEq tbl = true)
     (hxorZero : checkXorZero tbl = true)
     (hneTbl : checkNeTable seeds neTbl = true)
@@ -3797,7 +3637,7 @@ lemma obsTableCheck_sound {obs : u64 → u64} {tbl rows : Vector u64 64} {u64c u
     simpa [BitVec.getLsbD_not, i.isLt] using hf
   have hxor_ne : ∀ x y : Bool, (x ^^ y) = true → x ≠ y := by decide
   have hdual' := checkDualCert_sound hdual
-  simp only [obsTableCheck, obsCovers, Bool.and_eq_true, beq_iff_eq, List.all_eq_true,
+  simp only [evenObsTableCheck, obsCovers, Bool.and_eq_true, beq_iff_eq, List.all_eq_true,
     List.mem_finRange, forall_const] at hcov
   obtain ⟨⟨⟨⟨⟨⟨hLo1, hLo0⟩, hHi0⟩, hHi1⟩, hLow5⟩, hPair⟩, hNe⟩ := hcov
   refine ⟨⟨fun S i _ hS => ?_, fun S i _ hS => ?_, fun S i j _ hS hij => ?_⟩, hlow,
@@ -3809,7 +3649,8 @@ lemma obsTableCheck_sound {obs : u64 → u64} {tbl rows : Vector u64 64} {u64c u
     checkXorZero_sound heq hxorZero,
     fun S l i _ hS hli => ?_,
     checkNeTable_sound hneEq hneTbl,
-    fun S i j _ hS hij => ?_, fun S i j _ hS => ?_, fun i j => ?_, fun i => ?_, fun k i₀ i₁ i₂ c hk => ?_, fun k i₀ i₁ i₂ i₃ c hk => ?_,
+    fun S i j x y _ hS hij => ?_, fun S i j _ hS => ?_, fun k i₀ i₁ i₂ c hk => ?_,
+    fun k i₀ i₁ i₂ i₃ c hk => ?_,
     fun a m i₀ i₁ i₂ ha hm h01 h02 h12 => ?_⟩
   · obtain ⟨r, hp, hb⟩ := exists_of_orMask_eq_allOnes tbl _ _ hLo1 i
     have hr : r.val < 32 := of_decide_eq_true hp
@@ -3901,31 +3742,23 @@ lemma obsTableCheck_sound {obs : u64 → u64} {tbl rows : Vector u64 64} {u64c u
     simp only [Bool.and_eq_true, decide_eq_true_eq] at hp
     exact ⟨seed64 r, fun p hpS => by rw [seed64_getLsbD_hi r p.val (hS p hpS) p.isLt,
       decide_eq_false (by omega)], by rw [heq r]; exact hp.2, by rw [heq r]; exact hnot hb⟩
-  · have hbit := congrArg (fun v : u64 => v.getLsbD j.val) (hNe i)
+  · have hbit := congrArg (fun v : u64 => v.getLsbD j.val)
+      (hNe i x (by cases x <;> simp) y (by cases y <;> simp))
     simp only [BitVec.getLsbD_or, BitVec.getLsbD_allOnes, j.isLt, decide_true,
       twoPow_getLsbD, decide_eq_false hij.symm, Bool.or_false] at hbit
     obtain ⟨r, hp, hb⟩ := exists_of_orMask_getLsbD tbl _ _ j hbit
-    have hr : 32 ≤ r.val := of_decide_eq_true hp
+    simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hp
     refine ⟨seed64 r, fun p hpS => by rw [seed64_getLsbD_hi r p.val (hS p hpS) p.isLt,
-      decide_eq_true hr], ?_⟩
+      decide_eq_true hp.1], by rw [heq r]; exact hp.2, ?_⟩
     rw [heq r]
-    cases hi : tbl[r].getLsbD i.val
-    · simp only [hi, Bool.false_eq_true, ↓reduceIte] at hb; rw [hb]; decide
-    · simp only [hi, ↓reduceIte] at hb; rw [hnot hb]; decide
+    cases y
+    · simp only [Bool.false_eq_true, ↓reduceIte] at hb; exact hnot hb
+    · simpa only [↓reduceIte] using hb
   · obtain ⟨⟨⟨⟨⟨⟨⟨hP1, _⟩, _⟩, _⟩, _⟩, _⟩, _⟩, _⟩ := hPair i
     obtain ⟨r, hp, hb⟩ := exists_of_orMask_eq_allOnes tbl _ _ hP1 j
     simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true'] at hp
     exact ⟨seed64 r, fun p hpS => by rw [seed64_getLsbD_hi r p.val (hS p hpS) p.isLt,
       decide_eq_true hp.1], by rw [heq r]; exact hp.2, by rw [heq r]; exact hnot hb⟩
-  · obtain ⟨⟨⟨⟨⟨⟨⟨hP1, _⟩, _⟩, _⟩, _⟩, _⟩, _⟩, _⟩ := hPair i
-    obtain ⟨r, hp, hb⟩ := exists_of_orMask_eq_allOnes tbl _ _ hP1 j
-    simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true'] at hp
-    exact ⟨seed64 r, fun p hp5 => by rw [seed64_getLsbD_hi r p.val hp5 p.isLt,
-      decide_eq_true hp.1], by rw [heq r]; exact hp.2, by rw [heq r]; exact hnot hb⟩
-  · obtain ⟨r, hp, hb⟩ := exists_of_orMask_eq_allOnes tbl _ _ hHi1 i
-    have hr : 32 ≤ r.val := of_decide_eq_true hp
-    exact ⟨seed64 r, fun p hp5 => by rw [seed64_getLsbD_hi r p.val hp5 p.isLt,
-      decide_eq_true hr], by rw [heq r]; exact hb⟩
   · by_contra hno
     push Not at hno
     let f : ObsAffine :=
@@ -4006,24 +3839,24 @@ lemma obsTableCheck_sound {obs : u64 → u64} {tbl rows : Vector u64 64} {u64c u
     exact Bool.noConfusion hm0
 
 lemma decorationSeed11_empirical_props : EvenParityObsProps (decorationObs 1 1) :=
-  obsTableCheck_sound decorationObs11_low5 obsTable_eq neTable_eq
-    (show obsTableCheck obsTable = true by decide +kernel)
-    (show checkNeObsEq obsTable = true by decide +kernel)
-    (show checkXorZero obsTable = true by decide +kernel)
+  evenObsTableCheck_sound decorationObs11_low5 evenObsTable_eq neTable_eq
+    (show evenObsTableCheck evenObsTable = true by decide +kernel)
+    (show checkNeObsEq evenObsTable = true by decide +kernel)
+    (show checkXorZero evenObsTable = true by decide +kernel)
     (show checkNeTable neSeeds neTable = true by decide +kernel)
-    (show checkDualCert obsTable dualRows u64Cert u65Cert = true by decide +kernel)
+    (show checkDualCert evenObsTable dualRows u64Cert u65Cert = true by decide +kernel)
 
 structure EvenParityInv extends InvCircuit where
   hobs : EvenParityObsProps obs
   hsize : c.size ≤ 3
   hle : rs.prod ≤ 2 ^ 58
 
-structure Covered (I : InvCircuit) : Prop where
+structure EvenCovered (I : InvCircuit) : Prop where
   prod_eq : I.rs.prod = 2 ^ (outputsOf I.c .guess).card
   obs_sub : outputsOf I.c .obs ⊆ lowBits 5
   obs_add_mix : (outputsOf I.c .obs).card + (outputsOf I.c .mix).card = 6
 
-structure OneSlack (I : InvCircuit) : Prop where
+structure EvenOneSlack (I : InvCircuit) : Prop where
   prod_le : I.rs.prod ≤ 2 ^ ((outputsOf I.c .guess).card + 1)
   obs_sub : outputsOf I.c .obs ⊆ lowBits 5
   obs_add_mix : (outputsOf I.c .obs).card + (outputsOf I.c .mix).card = 7
@@ -4083,7 +3916,7 @@ lemma const_xor_and_ne_highBit {obs : u64 → u64} (hobs : EvenParityObsProps ob
     rw [hi, Bool.false_and, Bool.xor_false, hlow] at hspec
     exact Bool.noConfusion hspec
 
-lemma obs_xor_and_ne_highBit {obs : u64 → u64} (hobs : EvenParityObsProps obs)
+lemma obs_xor_and_ne_highBit_even {obs : u64 → u64} (hobs : EvenParityObsProps obs)
     (c : Bool) (l i x : Fin 64) (hx : 5 ≤ x.val) (Y : u64 → Bool) :
     ¬ ∀ w : u64, (((obs w).getLsbD l.val ^^ c) ^^ ((obs w).getLsbD i.val && Y w)) = w.getLsbD x.val := by
   intro h
@@ -4115,10 +3948,6 @@ lemma obs_xor_obs_xor_and_ne_highBit {obs : u64 → u64} (hobs : EvenParityObsPr
     rw [hi, Bool.false_and, Bool.xor_false] at hw
     exact hne hw
 
-/-- With at most one pinned bit, `w[x] ⊕ obs[i]` can still be `1` for a high bit `x` off the pins.
-If the pin is high, set it and `x` to `1` with `obs[i] = 0`. A low pin `b₀` with low `i` makes
-`obs[i]` the seed bit `w[i]`, so one of the seeds with set bits `{b₀}` or `{b₀, x}` works. A low pin
-with high `i` is the clause `lowBit_one_highBits_one_hiObs_false`. -/
 lemma EvenParityObsProps.exists_pins_xor_obs {obs : u64 → u64} (hobs : EvenParityObsProps obs)
     {S : Finset (Fin 64)} (hS : S.card ≤ 1) {x : Fin 64} (hx : 5 ≤ x.val) (hxS : x ∉ S)
     (i : Fin 64) : ∃ w : u64, (∀ p ∈ S, w.getLsbD p.val = true) ∧
@@ -4192,7 +4021,7 @@ lemma affine4_ne_highBit {obs : u64 → u64} (hobs : EvenParityObsProps obs)
   obtain ⟨w, hw⟩ := hobs.quadAffine_ne_highBit x i j l p c hx
   exact hw (h w)
 
-lemma obs_ne_xor_seedBits {obs : u64 → u64} (hobs : EvenParityObsProps obs)
+lemma obs_ne_xor_seedBits_even {obs : u64 → u64} (hobs : EvenParityObsProps obs)
     (i a m : Fin 64) (ham : a ≠ m)
     (h : ∀ w : u64, (obs w).getLsbD i.val = (w.getLsbD a.val ^^ w.getLsbD m.val)) : False := by
   have hLoHi : ∀ (lo hi : Fin 64), lo.val < 5 → 5 ≤ hi.val →
@@ -4236,7 +4065,7 @@ lemma obs_ne_xor_seedBits {obs : u64 → u64} (hobs : EvenParityObsProps obs)
           hobs.low_lt5 _ _ (by omega : m.val < 5), h w]
         exact (by decide : ∀ x y : Bool, false = ((x ^^ y) ^^ x ^^ y)) _ _
 
-lemma obs_and_ne_xor_highBits {obs : u64 → u64} (hobs : EvenParityObsProps obs)
+lemma obs_and_ne_xor_highBits_even {obs : u64 → u64} (hobs : EvenParityObsProps obs)
     (l a m : Fin 64) (ham : a ≠ m) (ha : 5 ≤ a.val) (hm : 5 ≤ m.val) (Y : u64 → Bool) :
     ¬ ∀ w : u64, ((obs w).getLsbD l.val && Y w) = (w.getLsbD a.val ^^ w.getLsbD m.val) := by
   intro h
@@ -4244,8 +4073,6 @@ lemma obs_and_ne_xor_highBits {obs : u64 → u64} (hobs : EvenParityObsProps obs
   have hw := h w
   rw [hl, Bool.false_and] at hw
   exact hne ((by decide : ∀ x y : Bool, false = (x ^^ y) → x = y) _ _ hw)
-
-/-! ### Case 1: Pure-obs high bit (`5 ≤ k.val`) is impossible for `c.size ≤ 3` -/
 
 inductive ObsDepth1 (obs : u64 → u64) (f : u64 → Bool) : Prop
   | const (b : Bool) : (∀ w, f w = b) → ObsDepth1 obs f
@@ -4288,7 +4115,6 @@ lemma obsDepth1_ne_highBit {obs : u64 → u64} (hobs : EvenParityObsProps obs)
     exact hobs.obs_and_ne_highBit i k hk (fun w => (obs w).getLsbD j.val) fun w =>
       ((h w).trans (hij w)).symm
 
-/-- Kill `w[k] = boolBin isXor (f w) (g w)` when `f` is a depth-1 gate and `g` is a depth-1 gate or obs input. -/
 lemma obsDepth1_bin_ne_highBit {obs : u64 → u64} (hobs : EvenParityObsProps obs)
     {k : Fin 64} (hk : 5 ≤ k.val) (isXor : Bool) {f g : u64 → Bool}
     (hf : (∃ i : Fin 64, ∀ w, f w = (obs w).getLsbD i.val) ∨ ObsDepth1 obs f)
@@ -4331,7 +4157,7 @@ lemma obsDepth1_bin_ne_highBit {obs : u64 → u64} (hobs : EvenParityObsProps ob
         exact affine3_ne_highBit hobs i p q k false hk fun w => by
           rw [h w, boolBin_true, hi w, hpq w]; simp only [Bool.xor_assoc, Bool.xor_false]
       | and2 p q hpq =>
-        exact obs_xor_and_ne_highBit hobs false i p k hk
+        exact obs_xor_and_ne_highBit_even hobs false i p k hk
           (fun w => (obs w).getLsbD q.val) fun w => by
             rw [h w, boolBin_true, hi w, hpq w, Bool.xor_false]
     · cases hfD with
@@ -4342,7 +4168,7 @@ lemma obsDepth1_bin_ne_highBit {obs : u64 → u64} (hobs : EvenParityObsProps ob
         exact affine3_ne_highBit hobs p q j k false hk fun w => by
           rw [h w, boolBin_true, hpq w, hj w, Bool.xor_false]
       | and2 p q hpq =>
-        exact obs_xor_and_ne_highBit hobs false j p k hk
+        exact obs_xor_and_ne_highBit_even hobs false j p k hk
           (fun w => (obs w).getLsbD q.val) fun w => by
             rw [h w, boolBin_true, hpq w, hj w, Bool.xor_false, Bool.xor_comm]
     · cases hfD with
@@ -4383,7 +4209,6 @@ lemma obsDepth1_bin_ne_highBit {obs : u64 → u64} (hobs : EvenParityObsProps ob
             (fun w => (obs w).getLsbD j.val) (fun w => (obs w).getLsbD q.val) fun w => by
               rw [h w, boolBin_true, hij w, hpq w]
 
-/-- Every depth-≤2 pure-obs gate (in a circuit of size ≤ 3) falls into one of these shapes. -/
 inductive ObsDepth2 (obs : u64 → u64) (f : u64 → Bool) : Prop
   | const (b : Bool) : (∀ w, f w = b) → ObsDepth2 obs f
   | bit (i : Fin 64) (c : Bool) : (∀ w, f w = ((obs w).getLsbD i.val ^^ c)) → ObsDepth2 obs f
@@ -4434,11 +4259,10 @@ lemma obsDepth2_ne_highBit {obs : u64 → u64} (hobs : EvenParityObsProps obs)
   | andXor i j Y hY =>
     exact obs_xor_obs_and_ne_highBit hobs i j k hk Y fun w => ((h w).trans (hY w)).symm
   | xorBitAnd l i Y hY =>
-    exact obs_xor_and_ne_highBit hobs false l i k hk Y fun w => by rw [h w, hY w, Bool.xor_false]
+    exact obs_xor_and_ne_highBit_even hobs false l i k hk Y fun w => by rw [h w, hY w, Bool.xor_false]
   | xorConstAnd c i Y hY =>
     exact const_xor_and_ne_highBit hobs c i k hk Y fun w => ((h w).trans (hY w)).symm
 
-/-- Kill `w[k] = boolBin isXor ((obs w)[p]) (f w)` when `f` has `ObsDepth2`. -/
 lemma obs_bin_depth2_ne_highBit {obs : u64 → u64} (hobs : EvenParityObsProps obs)
     {k : Fin 64} (hk : 5 ≤ k.val) (isXor : Bool) (p : Fin 64) {f : u64 → Bool}
     (hf : ObsDepth2 obs f)
@@ -4458,7 +4282,7 @@ lemma obs_bin_depth2_ne_highBit {obs : u64 → u64} (hobs : EvenParityObsProps o
       exact affine4_ne_highBit hobs p i j l k false hk fun w => by
         rw [h w, boolBin_true, hl w]; simp only [Bool.xor_assoc, Bool.xor_false]
     | andBit i Y hY =>
-      exact obs_xor_and_ne_highBit hobs false p i k hk Y fun w => by
+      exact obs_xor_and_ne_highBit_even hobs false p i k hk Y fun w => by
         rw [h w, boolBin_true, hY w, Bool.xor_false]
     | andXor i j Y hY =>
       exact obs_xor_obsXor_and_ne_highBit hobs p i j k hk Y fun w => by
@@ -4467,10 +4291,9 @@ lemma obs_bin_depth2_ne_highBit {obs : u64 → u64} (hobs : EvenParityObsProps o
       exact obs_xor_obs_xor_and_ne_highBit hobs p l i k hk Y fun w => by
         rw [h w, boolBin_true, hY w, Bool.xor_assoc]
     | xorConstAnd c i Y hY =>
-      exact obs_xor_and_ne_highBit hobs c p i k hk Y fun w => by
+      exact obs_xor_and_ne_highBit_even hobs c p i k hk Y fun w => by
         rw [h w, boolBin_true, hY w]; simp only [Bool.xor_assoc]
 
-/-- Kill `w[k] = boolBin isXor (g0 w) (g1 w)` where `g1` is built from `g0` and obs inputs. -/
 lemma obs_gate0_bin_gate1_ne_highBit {obs : u64 → u64} (hobs : EvenParityObsProps obs)
     {k : Fin 64} (hk : 5 ≤ k.val) (isXor : Bool) {g0 g1 : u64 → Bool}
     (hg0 : ObsDepth1 obs g0)
@@ -4502,7 +4325,6 @@ lemma obs_gate0_bin_gate1_ne_highBit {obs : u64 → u64} (hobs : EvenParityObsPr
           rw [h w, boolBin_true, hg1E w, boolBin_true, Bool.xor_false]
           exact (by decide : ∀ a b : Bool, (a ^^ (b ^^ a)) = b) _ _
 
-/-- Case 1: No circuit of size ≤ 3 can output a high seed bit `w[k]` (`5 ≤ k`) purely from `obs`. -/
 lemma high_obs_output_impossible (I : EvenParityInv) {k : Fin 64}
     (hk : k ∈ outputsOf I.c .obs) (hk5 : 5 ≤ k.val) : False := by
   rcases wire_cases (I.c.outputs k) with ⟨i, hi⟩ | ⟨j, hj⟩ | ⟨r, hr⟩
@@ -4638,8 +4460,8 @@ lemma high_obs_output_impossible (I : EvenParityInv) {k : Fin 64}
         · exact not_const_highBit k false fun w => by
             rw [hval w, his, hL, hR, boolBin_true, Bool.xor_self]
 
-lemma classify_circuit (I : EvenParityInv) :
-    Covered I.toInvCircuit ∨ OneSlack I.toInvCircuit ∨ TwoSlack I.toInvCircuit := by
+lemma classify_circuit_even (I : EvenParityInv) :
+    EvenCovered I.toInvCircuit ∨ EvenOneSlack I.toInvCircuit ∨ TwoSlack I.toInvCircuit := by
   have hsize := I.hsize
   have hle := I.hle
   have hinj := I.outputs_injective
@@ -4668,7 +4490,6 @@ lemma classify_circuit (I : EvenParityInv) :
       exact Or.inr (Or.inr ⟨by rw [h56]; exact hle,
         Finset.eq_of_subset_of_card_le hobsSub5 (by omega), by omega⟩)
 
-/-- Kill `I.tr w (.gate r') = (w[a] ^^ w[m])` when `r'` is a pure-obs gate in a cone of ≤ 2 `.obs`/`.const` gates. -/
 lemma obsGate_le2_ne_xor_highSeedBits (I : EvenParityInv)
     {r' : Fin I.c.size} (hr'O : r' ∈ gatesOf I.c .obs)
     (hSmall : (gatesOf I.c .const).card + (gatesOf I.c .obs).card ≤ 2)
@@ -4695,7 +4516,7 @@ lemma obsGate_le2_ne_xor_highSeedBits (I : EvenParityInv)
     intro l i Y h
     by_cases hli : l = i
     · subst hli
-      exact obs_and_ne_xor_highBits I.hobs l a m ham ha hm (fun w => !(Y w)) fun w => by
+      exact obs_and_ne_xor_highBits_even I.hobs l a m ham ha hm (fun w => !(Y w)) fun w => by
         rw [← h w]
         exact (by decide : ∀ x y : Bool, (x && !y) = (x ^^ (x && y))) _ _
     · obtain ⟨w, hlow, hl, hi⟩ := I.hobs.highBits_zero_obs_true_false {a, m} l i
@@ -4788,7 +4609,7 @@ lemma obsGate_le2_ne_xor_highSeedBits (I : EvenParityInv)
         exact I.hobs.obs_xor_obs_ne_xor_highSeedBits i j a m ha hm ham fun w =>
           (hij w).symm.trans (heq w)
       | and2 i j hij =>
-        exact obs_and_ne_xor_highBits I.hobs i a m ham ha hm
+        exact obs_and_ne_xor_highBits_even I.hobs i a m ham ha hm
           (fun w => (I.obs w).getLsbD j.val) fun w => (hij w).symm.trans (heq w)
   have hkillInput : ∀ (p : Fin 64) {f : u64 → Bool},
       ((∃ i : Fin 64, ∀ w, f w = (I.obs w).getLsbD i.val) ∨ ObsDepth1 I.obs f) →
@@ -4796,7 +4617,7 @@ lemma obsGate_le2_ne_xor_highSeedBits (I : EvenParityInv)
         (w.getLsbD a.val ^^ w.getLsbD m.val)) → False := by
     intro p f hf heq
     cases his : G.isXor
-    · exact obs_and_ne_xor_highBits I.hobs p a m ham ha hm f fun w => by
+    · exact obs_and_ne_xor_highBits_even I.hobs p a m ham ha hm f fun w => by
         simpa [his, boolBin_false] using heq w
     · rcases hf with ⟨q, hq⟩ | hD
       · exact I.hobs.obs_xor_obs_ne_xor_highSeedBits p q a m ha hm ham fun w => by
@@ -4830,9 +4651,7 @@ lemma obsGate_le2_ne_xor_highSeedBits (I : EvenParityInv)
   · exact hnotConst false fun w => by
       simpa [his, hL, hR, boolBin_true, Bool.xor_self] using hbin w
 
-/-! ### Case 2a: Covered (`O_g = 58`, `O_o + O_m = 6`, `rs.prod = 2 ^ 58`) -/
-
-lemma covered_impossible (I : EvenParityInv) (h : Covered I.toInvCircuit) : False := by
+lemma covered_impossible_even (I : EvenParityInv) (h : EvenCovered I.toInvCircuit) : False := by
   have hsize := I.hsize
   have hcount := h.obs_add_mix
   have hobsSub5 := h.obs_sub
@@ -4888,7 +4707,7 @@ lemma covered_impossible (I : EvenParityInv) (h : Covered I.toInvCircuit) : Fals
         cases isXor
         · exact highBit_ne_bit_and ham.symm (fun w => (I.obs w).getLsbD i.val) (fun w => by
             simpa [boolBin_false, Bool.and_comm] using hval w)
-        · exact obs_ne_xor_seedBits I.hobs i a m ham fun w => by
+        · exact obs_ne_xor_seedBits_even I.hobs i a m ham fun w => by
             rw [hval w, boolBin_true, Bool.xor_assoc, Bool.xor_self, Bool.xor_false]
       · have hval : ∀ w : u64,
             w.getLsbD a.val = boolBin isXor ((I.obs w).getLsbD i.val) (I.tr w uGuess) :=
@@ -4901,9 +4720,7 @@ lemma covered_impossible (I : EvenParityInv) (h : Covered I.toInvCircuit) : Fals
           by_cases hAllHigh : 5 ≤ a.val ∧ ∀ k ∈ S, 5 ≤ k.val
           · exact I.hobs.obs_bin_zeroOnLow_ne_highBit hAllHigh.1 isXor (fun w => I.tr w uGuess)
               S hScard hAllHigh.2 hZ hval
-          · -- At least one bit in `insert a S` is < 5, so `(outputsOf .obs).card < 5`, forcing
-            -- `(outputsOf .obs).card = 4`, `(outputsOf .mix).card = 2`, `(gatesOf .mix).card = 2`,
-            -- `(gatesOf .guess).card = 1`, `(gatesOf .obs).card = 0`.
+          ·
             have hobs_lt5 : (outputsOf I.c .obs).card < 5 := by
               by_contra hge5
               have h5 := hNotObsHigh_of_obs5 (by omega)
@@ -4915,7 +4732,6 @@ lemma covered_impossible (I : EvenParityInv) (h : Covered I.toInvCircuit) : Fals
             have hSm2 : (outputsOf I.c .mix).card = 2 := by omega
             have hSo4 : (outputsOf I.c .obs).card = 4 := by omega
             have hGo0 : (gatesOf I.c .obs).card = 0 := by omega
-            -- Exactly one bit `b₀ < 5` is outside `outputsOf .obs`!
             have huniqLow : ∀ x y : Fin 64, x.val < 5 → y.val < 5 →
                 x ∉ outputsOf I.c .obs → y ∉ outputsOf I.c .obs → x = y := fun x y hx hy hxO hyO => by
               by_contra hxy
@@ -4933,7 +4749,7 @@ lemma covered_impossible (I : EvenParityInv) (h : Covered I.toInvCircuit) : Fals
             have haNotS : a ∉ S := fun haS => by
               have := (mem_outputsOf.mp (hSsub haS)).symm.trans (ha ▸ mem_gatesOf.mp hmin.1); simp at this
             by_cases ha5 : 5 ≤ a.val
-            · -- `a ≥ 5`, so some unique `b₀ ∈ S` has `b₀ < 5`, and all other `k ∈ S` have `5 ≤ k`!
+            ·
               have hS_ex : ∃ b₀ ∈ S, b₀.val < 5 := by
                 by_contra hno; push Not at hno; exact hAllHigh ⟨ha5, hno⟩
               obtain ⟨b₀, hb₀S, hb₀5⟩ := hS_ex
@@ -4981,7 +4797,7 @@ lemma covered_impossible (I : EvenParityInv) (h : Covered I.toInvCircuit) : Fals
                   have hw := hval w
                   rw [boolBin_true, hZ0, hiT, hwhi a (Finset.mem_insert_self a _)] at hw
                   exact Bool.noConfusion hw
-            · -- `a < 5`, so `a` is the unique low bit outside `outputsOf .obs`, hence all `k ∈ S` have `5 ≤ k`!
+            ·
               have hShigh : ∀ k ∈ S, 5 ≤ k.val := fun k hk => by
                 by_contra hlt
                 exact haNotS (huniqLow a k (by omega) (by omega) haO
@@ -5004,27 +4820,17 @@ lemma covered_impossible (I : EvenParityInv) (h : Covered I.toInvCircuit) : Fals
                     rw [boolBin_false, hwa, hi0, Bool.false_and] at hw
                     exact Bool.noConfusion hw
               · by_cases hia : i = a
-                · -- `w[a] = obs[a] ^^ uGuess = w[a] ^^ uGuess`, so `uGuess` is identically `false`!
+                ·
                   have huG0 : ∀ w : u64, I.tr w uGuess = false := fun w => by
                     have hw := hval w
                     rw [hia, boolBin_true, I.hobs.low_lt5 _ _ (by omega : a.val < 5)] at hw
                     exact (by decide : ∀ x y : Bool, x = (x ^^ y) → y = false) _ _ hw
-                  -- So `uGuess` cannot be a direct guess input (those are surjective), hence it's the unique guess gate `r_g`,
-                  -- and `r_g` is not an output, so all 58 guess outputs are direct inputs!
                   obtain ⟨r_g, hr_g⟩ : ∃ r_g, uGuess = .gate r_g := by
                     rcases wire_cases uGuess with ⟨p, hp⟩ | ⟨j_g, hj_g⟩ | ⟨r_g, hr_g⟩
                     · exfalso; have hwc : wireClass I.c uGuess = .guess := huGuess
                       rw [hp, wireClass_castAdd] at hwc; simp at hwc
                     · exfalso
-                      -- `digit j_g` must take `true` since `digitBits` is surjective on `2^58`
-                      -- Even simpler: `outputsOf .guess` has size 58, `gatesOf .guess` has size 1,
-                      -- if `j_g ∈ J`, its output `m` has `w[m] = false` for all `w`, impossible!
-                      -- If `j_g ∉ J`, `S_guess_local_clear` gave `digitBits` bijective (`Φ` bijective),
-                      -- Wait: use `two_pow_outputsOf_guess_le` directly via `I.guess_eval_surjective`!
                       have hsurj := I.guess_eval_surjective
-                      -- Actually `digitBits I.rs` has `I.rs.prod = 2 ^ (digitWidth I.rs)`,
-                      -- so every `j_g` takes `true` for some `g` — wait, `I.guess` might not hit that `g` unless `g` is in `range I.guess`!
-                      -- `I.guess` IS surjective onto `Fin I.rs.prod` because `F ∘ I.guess` is surjective and `F` is bijective!
                       have hD : digitWidth I.rs = (outputsOf I.c .guess).card := hguessD.symm
                       let F : Fin I.rs.prod → (outputsOf I.c .guess → Bool) := fun g k =>
                         I.c.program.trace gf2Interp (inputWires I.rs 0#64 g) (I.c.outputs k.val)
@@ -5044,13 +4850,11 @@ lemma covered_impossible (I : EvenParityInv) (h : Covered I.toInvCircuit) : Fals
                         have hout := I.tr_output w k
                         dsimp only [InvCircuit.tr, InvCircuit.env] at hout
                         rw [hout, BitVec.getLsbD_ofFnLE, dite_eq_left k.isLt, dite_eq_left hk]
-                      -- Now every `g` has `digitBits I.rs g j_g = false`, contradicting `2 ^ 58 = I.rs.prod`!
                       have hzero : ∀ g : Fin I.rs.prod, digitBits I.rs g j_g = false := fun g => by
                         obtain ⟨w, rfl⟩ := hGsurj g
                         have := huG0 w; rwa [hj_g, I.tr_guess] at this
                       have hsub : (Finset.univ.erase j_g : Finset (Fin (digitWidth I.rs))).card = digitWidth I.rs - 1 := by
                         rw [Finset.card_erase_of_mem (Finset.mem_univ j_g), Finset.card_univ, Fintype.card_fin]
-                      -- `digitBits` is injective because `F` factors through it!
                       have hdigInj : Function.Injective (digitBits I.rs) := fun g₁ g₂ hdig =>
                         hFbij.1 (funext fun k => by simp only [F, inputWires, hdig])
                       have hdigBij : Function.Bijective (digitBits I.rs) :=
@@ -5062,7 +4866,6 @@ lemma covered_impossible (I : EvenParityInv) (h : Covered I.toInvCircuit) : Fals
                       have h1 := congrFun hg j_g
                       rw [hzero g] at h1; exact Bool.noConfusion h1
                     · exact ⟨r_g, hr_g⟩
-                  -- Now `r_g` is identically `false`, so `r_g` is not an output, hence every guess output is a direct input!
                   have hr_g_not_out : ∀ k, I.c.outputs k ≠ .gate r_g := fun k hk =>
                     not_const_highBit k false fun w => by
                       rw [← I.tr_gate_of_output hk w, ← hr_g, huG0 w]
@@ -5096,7 +4899,6 @@ lemma covered_impossible (I : EvenParityInv) (h : Covered I.toInvCircuit) : Fals
                     intro j
                     have hj : j ∈ guessInIndices I.c := huniv ▸ Finset.mem_univ j
                     exact (Finset.mem_filter.mp hj).2
-                  -- Now pick the OTHER `.mix` output `b₁ ≠ a` (`5 ≤ b₁.val`) at gate `r₁ ≠ r₀`!
                   obtain ⟨b₁, hb₁S, hb₁ne⟩ := Finset.exists_mem_ne (by omega : 1 < (outputsOf I.c .mix).card) a
                   obtain ⟨r₁, hr₁M, hb₁⟩ := S_mix_output_is_gate I.c b₁ hb₁S
                   have hb₁5 : 5 ≤ b₁.val := by
@@ -5191,7 +4993,7 @@ lemma covered_impossible (I : EvenParityInv) (h : Covered I.toInvCircuit) : Fals
                     have hw := hval w
                     rw [boolBin_true, hZ w hwhi, hwa, hiT, Bool.xor_false] at hw
                     exact Bool.noConfusion hw
-        · -- `G_c ≥ 1` and `G_g ≥ 1` and `G_m ≥ 1`, so `G_c = 1, G_g = 1, G_m = 1, G_o = 0`, `O_m = 1, O_o = 5`!
+        ·
           have hGc1 : (gatesOf I.c .const).card = 1 := by omega
           have hGg1 : (gatesOf I.c .guess).card = 1 := by omega
           have hGm1 : (gatesOf I.c .mix).card = 1 := by omega
@@ -5207,8 +5009,7 @@ lemma covered_impossible (I : EvenParityInv) (h : Covered I.toInvCircuit) : Fals
             trace_const_of_empty_support I.c _ (mem_gatesOf.mp hr_c) (I.env w) (I.env 0#64)
           cases isXor
           · exact I.hobs.obs_and_ne_highBit i a ha5 (fun w => I.tr w uGuess) fun w => (hval w).symm
-          · -- `w[a] = obs[i] ^^ tr uGuess`
-            -- Case split on whether `r_g` is an output `m ∈ outputsOf .guess`
+          ·
             by_cases hrg_out : ∃ m ∈ outputsOf I.c .guess, I.c.outputs m = .gate r_g
             · obtain ⟨m, hmS, hmg⟩ := hrg_out
               have hm5 : 5 ≤ m.val := hGuessHigh m hmS
@@ -5218,7 +5019,7 @@ lemma covered_impossible (I : EvenParityInv) (h : Covered I.toInvCircuit) : Fals
                 · obtain ⟨m', hm'S, hm'⟩ := (Finset.mem_filter.mp hjJ).2
                   exact I.hobs.obs_bin_seedBit_impossible ha5 (hGuessHigh m' hm'S) true fun w => by
                     rw [hval w, I.tr_guess, I.digit_of_output hm' w]
-                · -- `j ∉ J`, so `j` is the unique non-J guess index and must appear in `r_g`!
+                ·
                   obtain ⟨Gg⟩ := binGate_of_nonconst I.c r_g (by simp [mem_gatesOf.mp hr_g])
                   have hJ_compl : ∀ j' : Fin (digitWidth I.rs), j' ∉ guessInIndices I.c → j' = j := by
                     have hJcard : (guessInIndices I.c).card = digitWidth I.rs - 1 := by
@@ -5350,7 +5151,7 @@ lemma covered_impossible (I : EvenParityInv) (h : Covered I.toInvCircuit) : Fals
                   (mem_gatesOf.mpr huGuess) r_g hr_g
                 exact I.hobs.obs_bin_seedBit_impossible ha5 hm5 true fun w => by
                   rw [hval w, hqeq, I.tr_gate_of_output hmg w]
-            · -- `r_g` is NOT an output, so all 58 guess outputs are direct inputs!
+            ·
               push Not at hrg_out
               have hcov' : ∀ j : Fin (digitWidth I.rs),
                   ∃ m ∈ outputsOf I.c .guess, I.c.outputs m = .input (Fin.natAdd 64 j) := by
@@ -5440,17 +5241,12 @@ lemma covered_impossible (I : EvenParityInv) (h : Covered I.toInvCircuit) : Fals
                     hb] at hw
                   exact Bool.noConfusion hw
     · rw [wireClass_natAdd] at huObs; simp at huObs
-    · -- `uObs = .gate r'` (`r' ∈ gatesOf I.c .obs`)
+    ·
       have hr'O : r' ∈ gatesOf I.c .obs := mem_gatesOf.mpr huObs
       have hGo_pos : 1 ≤ (gatesOf I.c .obs).card := Finset.card_pos.mpr ⟨r', hr'O⟩
       have hSmall : (gatesOf I.c .const).card + (gatesOf I.c .obs).card ≤ 2 := by omega
       by_cases hGg : (gatesOf I.c .guess).card = 0
       · have hSo5 : (outputsOf I.c .obs).card = 5 ∨ (outputsOf I.c .obs).card = 4 := by omega
-        -- Actually if `O_o = 4`, then `O_m = 2`, so `G_m = 2, G_o = 1, G_c = G_g = 0`!
-        -- Wait: handle `5 ≤ a ∧ 5 ≤ m` vs `a < 5 ∨ m < 5`?
-        -- If `O_o = 5`, `a, m ≥ 5`! What if `O_o = 4` (`G_m = 2, G_o = 1, G_c = 0, G_g = 0`)?
-        -- Then `r'` is a single obs gate (`obs[p] ^^ obs[q]` or `obs[p] && obs[q]`), and `a` or `m` could be `< 5`.
-        -- Actually `w[a] ^^ w[m] = tr r'` with `r'` depth 1 (`obs[p] ^^ obs[q]` or `obs[p] && obs[q]`) is impossible for ALL `a ≠ m`!
         obtain ⟨m, hmS, ham, hmw⟩ := hGuessSeed hGg
         have hmain : ∀ w : u64,
             w.getLsbD a.val = boolBin isXor (I.tr w (.gate r')) (w.getLsbD m.val) := fun w => by
@@ -5471,7 +5267,6 @@ lemma covered_impossible (I : EvenParityInv) (h : Covered I.toInvCircuit) : Fals
             have hGo1 : (gatesOf I.c .obs).card = 1 := by omega
             have hGc0 : (gatesOf I.c .const).card = 0 := by omega
             have hSo4 : (outputsOf I.c .obs).card = 4 := by omega
-            -- And ONLY ONE of `a, m` can be `< 5` (since `outputsOf .obs ⊆ lowBits 5` has card 4)!
             have hnotBothLow : 5 ≤ a.val ∨ 5 ≤ m.val := by
               by_contra hcon; push Not at hcon
               have hmO : m ∉ outputsOf I.c .obs := fun h => by
@@ -5503,9 +5298,8 @@ lemma covered_impossible (I : EvenParityInv) (h : Covered I.toInvCircuit) : Fals
                 (∀ w : u64, boolBin Gr'.isXor ((I.obs w).getLsbD p.val) ((I.obs w).getLsbD q.val) =
                   (w.getLsbD lo.val ^^ w.getLsbD hi.val)) → False := fun lo hi hlo hhi heq => by
               cases his : Gr'.isXor
-              · -- `obs[p] && obs[q] = w[lo] ^^ w[hi]` -> use `hiBit_ne_obs_and_zero` or `obs_and_ne_highBit`!
-                -- Wait: `w[hi] = w[lo] ^^ (obs[p] && obs[q]) = obs[lo] ^^ (obs[p] && obs[q])`!
-                exact obs_xor_and_ne_highBit I.hobs false lo p hi hhi (fun w => (I.obs w).getLsbD q.val) fun w => by
+              ·
+                exact obs_xor_and_ne_highBit_even I.hobs false lo p hi hhi (fun w => (I.obs w).getLsbD q.val) fun w => by
                   have hw := heq w
                   rw [his, boolBin_false] at hw
                   rw [Bool.xor_false, I.hobs.low_lt5 _ _ hlo, hw]
@@ -5522,7 +5316,7 @@ lemma covered_impossible (I : EvenParityInv) (h : Covered I.toInvCircuit) : Fals
             rcases hnotBothLow with ha5 | hm5
             · exact hkill_lo_hi m a (by omega) ha5 fun w => by rw [hbin' w, Bool.xor_comm]
             · exact hkill_lo_hi a m (by omega) hm5 hbin'
-      · -- `G_g ≥ 1` and `G_o ≥ 1` and `G_m ≥ 1`, so `G_g = 1, G_o = 1, G_m = 1, G_c = 0, O_m = 1, O_o = 5`!
+      ·
         have hGg1 : (gatesOf I.c .guess).card = 1 := by omega
         have hGo1 : (gatesOf I.c .obs).card = 1 := by omega
         have hGc0 : (gatesOf I.c .const).card = 0 := by omega
@@ -5584,14 +5378,14 @@ lemma covered_impossible (I : EvenParityInv) (h : Covered I.toInvCircuit) : Fals
               rw [his', boolBin_true, hZ w (fun k hk => hlow k (Finset.mem_insert_of_mem hk)),
                 hlow a (Finset.mem_insert_self a S), Bool.xor_false] at hw
               exact hne ((by decide : ∀ x y : Bool, false = (x ^^ y) → x = y) _ _ hw)
-  · -- `r₀` is NOT an output (`O_m + 1 ≤ G_m`, so `G_m ∈ {2, 3}`)
+  ·
     push Not at h_earliestMix_isOutput
     have h1 := S_mix_card_add_unused_le I.c hinj {r₀}
       (Finset.singleton_subset_iff.mpr hmin.1)
       (fun r hr k => by rw [Finset.mem_singleton] at hr; subst hr; exact h_earliestMix_isOutput k)
     rw [Finset.card_singleton] at h1
     by_cases hGm3 : (gatesOf I.c .mix).card = 3
-    · -- All 3 gates are `.mix`, `G_c = G_o = G_g = 0`, `O_m ≤ 2`, so `O_o ≥ 4`!
+    ·
       have hsize3 : I.c.size = 3 := by omega
       have huniv : gatesOf I.c .mix = Finset.univ :=
         Finset.eq_univ_of_card _ (by rw [hGm3, Fintype.card_fin, hsize3])
@@ -5617,7 +5411,6 @@ lemma covered_impossible (I : EvenParityInv) (h : Covered I.toInvCircuit) : Fals
         obtain ⟨m₀, hm₀S, hm₀o⟩ := hcov hGguess j₀
         have hm₀a : m₀ ≠ a := fun h => by rw [h, ha] at hm₀o; cases hm₀o
         have hm₀ : ∀ w : u64, I.digit w j₀ = w.getLsbD m₀.val := I.digit_of_output hm₀o
-        -- Notice `O_o ≥ 4`, so at most ONE bit `< 5` is outside `outputsOf .obs`!
         have hSo_ge4 : 4 ≤ (outputsOf I.c .obs).card := by omega
         have hnotBothLow : ∀ x y : Fin 64, x ≠ y →
             x ∉ outputsOf I.c .obs → y ∉ outputsOf I.c .obs → 5 ≤ x.val ∨ 5 ≤ y.val :=
@@ -5645,7 +5438,7 @@ lemma covered_impossible (I : EvenParityInv) (h : Covered I.toInvCircuit) : Fals
             cases isXor₀
             · exact highBit_ne_bit_and hm₀a (fun w => (I.obs w).getLsbD i₀.val) fun w => by
                 simpa [boolBin_false, Bool.and_self, hg0, hm₀, Bool.and_comm] using hval w
-            · exact obs_ne_xor_seedBits I.hobs i₀ a m₀ hm₀a.symm fun w => by
+            · exact obs_ne_xor_seedBits_even I.hobs i₀ a m₀ hm₀a.symm fun w => by
                 have hw := hval w
                 rw [boolBin_false, Bool.and_self, hg0, boolBin_true, hm₀] at hw
                 rw [hw, Bool.xor_assoc, Bool.xor_self, Bool.xor_false]
@@ -5717,7 +5510,7 @@ lemma covered_impossible (I : EvenParityInv) (h : Covered I.toInvCircuit) : Fals
                   simp only [hg0, I.tr_obs, boolBin_true, boolBin_false, hm₀, hwa, hwm, hi,
                     Bool.and_false, Bool.false_xor] at hw
                   exact Bool.noConfusion hw
-                · exact obs_xor_and_ne_highBit I.hobs false i i₀ a ha5 (fun w => w.getLsbD m₀.val) fun w => by
+                · exact obs_xor_and_ne_highBit_even I.hobs false i i₀ a ha5 (fun w => w.getLsbD m₀.val) fun w => by
                     rw [hval w, boolBin_true, hg0, boolBin_false, hm₀, I.tr_obs, Bool.xor_false, Bool.xor_comm]
               · have hm₀5 : 5 ≤ m₀.val := (hnotBothLow a m₀ hm₀a.symm haO hm₀O).resolve_left ha5
                 by_cases hi5 : i.val < 5
@@ -5780,8 +5573,6 @@ lemma covered_impossible (I : EvenParityInv) (h : Covered I.toInvCircuit) : Fals
                     rw [hwa_obs w, Bool.xor_false]
                 · by_cases hi₀a : i₀ = a
                   · subst i₀
-                    -- `a < 5` is outside `outputsOf .obs`, so `O_o = 4, O_m = 2`,
-                    -- hence `r₂` is the second `.mix` output `b₁ ≥ 5` (`b₁ ≠ a`)!
                     have hSo4 : (outputsOf I.c .obs).card = 4 := by
                       by_contra hne4
                       have h5 := hNotObsHigh_of_obs5 (by omega)
@@ -5935,11 +5726,11 @@ lemma covered_impossible (I : EvenParityInv) (h : Covered I.toInvCircuit) : Fals
           | obsGuess i j =>
             obtain ⟨m', _, hm'o⟩ := hcov hGguess j
             have hm'a : m' ≠ a := fun h => by rw [h, ha] at hm'o; cases hm'o
-            exact obs_ne_xor_seedBits I.hobs i a m' hm'a.symm fun w => by
+            exact obs_ne_xor_seedBits_even I.hobs i a m' hm'a.symm fun w => by
               have hw := hval w
               rw [boolBin_true, I.tr_obs, I.tr_guess, I.digit_of_output hm'o] at hw
               rw [hw, Bool.xor_assoc, Bool.xor_self, Bool.xor_false]
-      · -- Both `r₀` and `r₁` are unused as outputs, so `O_m = 1, O_o = 5`, and `r₂` is the unique `.mix` output `a ≥ 5`!
+      ·
         push Not at hr₁out
         have h2 := S_mix_card_add_unused_le I.c hinj {r₀, r₁}
           (by rw [huniv]; exact Finset.subset_univ _)
@@ -5983,7 +5774,6 @@ lemma covered_impossible (I : EvenParityInv) (h : Covered I.toInvCircuit) : Fals
         have hval2 : ∀ w : u64, w.getLsbD a.val =
             boolBin G₂.isXor (I.tr w G₂.lhs) (I.tr w G₂.rhs) := fun w =>
           (I.tr_gate_of_output hra w).symm.trans (G₂.trace_eq (I.env w))
-        -- Helper: kill `w[a] = u && Y w` whenever `u` is `obs[p]`, `w[m]`, or `r₀`.
         have hkill_and_wire : ∀ (u : Wire (64 + digitWidth I.rs) I.c.size) (Y : u64 → Bool),
             (∀ k, u = .gate k → k < r₂) → u ≠ .gate r₁ →
             (∀ w, w.getLsbD a.val = (I.tr w u && Y w)) → False := fun u Y hult hne1 heq => by
@@ -6010,7 +5800,6 @@ lemma covered_impossible (I : EvenParityInv) (h : Covered I.toInvCircuit) : Fals
                 hhigh m₀ (Finset.mem_insert_of_mem (Finset.mem_singleton_self m₀)),
                 Bool.xor_self, Bool.false_and] at hw
               exact Bool.noConfusion hw
-        -- Helper: kill `w[a] = tr r₁` (for `r₂ = r₁ && r₁` or when another term vanishes).
         have hkill_eq_r1 : (∀ w, w.getLsbD a.val = I.tr w (.gate r₁)) → False := fun heq => by
           cases isXor₁ with
           | false =>
@@ -6078,12 +5867,10 @@ lemma covered_impossible (I : EvenParityInv) (h : Covered I.toInvCircuit) : Fals
                 simpa [his2, boolBin_false, Bool.and_comm] using hval2 w
           · exact hkill_and_wire G₂.lhs (fun w => I.tr w G₂.rhs) G₂.lhs_lt hL1 fun w => by
               simpa [his2, boolBin_false] using hval2 w
-        · -- `G₂.isXor = true`: `w[a] = tr lhs ^^ tr rhs`!
-          -- Zeroing guess bits used in `r₀, r₁, r₂` collapses `r₀, r₁, r₂` to a small pure-obs formula!
+        ·
           have hzero_r0 : ∀ w : u64, w.getLsbD m₀.val = false →
               I.tr w (.gate r₀) = if isXor₀ then (I.obs w).getLsbD i₀.val else false := fun w hm0 => by
             rw [hg0, hm0]; cases isXor₀ <;> simp [boolBin]
-          -- Helper: on any `S` (`a ∉ S` or `a ∈ S`, all `∈ S` have `≥ 5`), kill collapsed pure-obs formulas!
           have hkill_zero_false : ∀ (Sg : Finset (Fin 64)), a ∉ Sg →
               (∀ w : u64, (∀ m ∈ Sg, w.getLsbD m.val = false) → w.getLsbD a.val = false) → False :=
             fun Sg haSg h0 => by
@@ -6129,7 +5916,6 @@ lemma covered_impossible (I : EvenParityInv) (h : Covered I.toInvCircuit) : Fals
                                 · exact hSh r hr)
               have hw := h0 w fun m hm => hlow m (Finset.mem_insert_of_mem hm)
               rw [hlow a (Finset.mem_insert_self a _), hp1, hq1] at hw; exact Bool.noConfusion hw
-          -- Classify each wire `< r₂` when `r₁` is NOT used vs when `r₁` IS used:
           have hwire_lt : ∀ u : Wire (64 + digitWidth I.rs) I.c.size,
               (∀ k, u = .gate k → k < r₂) →
               (∃ p : Fin 64, u = .input (Fin.castAdd _ p)) ∨
@@ -6142,11 +5928,9 @@ lemma covered_impossible (I : EvenParityInv) (h : Covered I.toInvCircuit) : Fals
               rcases (show q.val = 0 ∨ q.val = 1 by omega) with h0 | h1
               · exact Or.inr (Or.inr (Or.inl (congrArg Wire.gate (Fin.ext (by omega)))))
               · exact Or.inr (Or.inr (Or.inr (congrArg Wire.gate (Fin.ext (by simp [r₁, h1])))))
-          -- First: handle `lhs = rhs` (`w[a] = false`)
           by_cases hlr : G₂.lhs = G₂.rhs
           · exact not_const_highBit a false fun w => by
               simpa [his2, hlr, boolBin_true, Bool.xor_self] using hval2 w
-          -- Helper: kill `w[a] = tr r₁ ^^ f w` when `f` is `obs[p]`, `w[m]`, or `r₀`!
           have hkill_r1_xor_obs : ∀ (p : Fin 64),
               (∀ w, w.getLsbD a.val = (I.tr w (.gate r₁) ^^ (I.obs w).getLsbD p.val)) → False :=
             fun p heq => by
@@ -6172,7 +5956,7 @@ lemma covered_impossible (I : EvenParityInv) (h : Covered I.toInvCircuit) : Fals
                       have := heq w
                       rw [hg1, boolBin_false, I.tr_obs, hzero_r0 w (hw m₀ (Finset.mem_singleton_self m₀))] at this
                       simpa using this
-                  · -- `w[a] = ((obs[i₀] ^^ w[m₀]) && obs[i]) ^^ obs[p]`: when `w[m₀] = 0`, `(obs[i₀] && obs[i]) ^^ obs[p]`!
+                  ·
                     by_cases hpi₀ : p = i₀
                     · subst hpi₀
                       by_cases hpi : p = i
@@ -6208,7 +5992,7 @@ lemma covered_impossible (I : EvenParityInv) (h : Covered I.toInvCircuit) : Fals
                         have := heq w
                         rw [hg1, boolBin_true, I.tr_obs, hzero_r0 w (hw m₀ (Finset.mem_singleton_self m₀))] at this
                         simpa using this
-                  · -- `w[a] = obs[i₀] ^^ w[m₀] ^^ obs[i] ^^ obs[p]`!
+                  ·
                     by_cases h1 : i₀ = i
                     · subst h1
                       exact I.hobs.obs_bin_seedBit_impossible ha5 hm₀5 true fun w => by
@@ -6549,7 +6333,7 @@ lemma covered_impossible (I : EvenParityInv) (h : Covered I.toInvCircuit) : Fals
           · exact hkill_r1_xor_r0 fun w => by
               simpa [his2, hL, hR, boolBin_true] using hval2 w
           · exact hlr (hL.trans hR.symm)
-    · -- `G_m = 2`, `O_m = 1, O_o = 5`, 1 non-mix gate (`G_c = 1` or `G_o = 1` or `G_g = 1`)
+    ·
       have hGm2 : (gatesOf I.c .mix).card = 2 := by omega
       have hSo5 : (outputsOf I.c .obs).card = 5 := by omega
       have hSm1 : (outputsOf I.c .mix).card = 1 := by omega
@@ -6572,7 +6356,7 @@ lemma covered_impossible (I : EvenParityInv) (h : Covered I.toInvCircuit) : Fals
           boolBin G₁.isXor (I.tr w G₁.lhs) (I.tr w G₁.rhs) := fun w =>
         (I.tr_gate_of_output ha w).symm.trans (G₁.trace_eq (I.env w))
       by_cases hGg : (gatesOf I.c .guess).card = 0
-      · -- `G_g = 0`, so `G_c + G_o = 1`! Every guess wire is a direct seed bit `w[m]` (`5 ≤ m, m ≠ a`).
+      ·
         have hU : ∀ j : Fin (digitWidth I.rs), ∃ m : Fin 64, 5 ≤ m.val ∧ m ≠ a ∧
             ∀ w : u64, I.digit w j = w.getLsbD m.val := fun j => by
           obtain ⟨m, hmS, hmo⟩ := hcov hGg j
@@ -6589,7 +6373,6 @@ lemma covered_impossible (I : EvenParityInv) (h : Covered I.toInvCircuit) : Fals
             boolBin isXor₀ (I.tr w uObs₀) (w.getLsbD m₀.val) := fun w => by
           rw [hg0, hj₀, I.tr_guess, hm₀]
         have hSmall : (gatesOf I.c .const).card + (gatesOf I.c .obs).card ≤ 1 := by omega
-        -- Every guess-free wire `< r₁` is either `obs[p]` or `ObsDepth1`!
         have hgf_shape : ∀ u : Wire (64 + digitWidth I.rs) I.c.size,
             (wireClass I.c u).hasGuess = false →
             (∃ p : Fin 64, ∀ w, I.tr w u = (I.obs w).getLsbD p.val) ∨
@@ -6624,7 +6407,6 @@ lemma covered_impossible (I : EvenParityInv) (h : Covered I.toInvCircuit) : Fals
             · exact .xor2 p q fun w => by
                 rw [InvCircuit.tr, Gs.trace_eq, his, boolBin_true, hp, hq,
                   ← InvCircuit.tr, ← InvCircuit.tr, I.tr_obs, I.tr_obs]
-        -- Classify every wire `< r₁` as guess-free, seed bit `w[m]`, or `.gate r₀`!
         have harg1 : ∀ u : Wire (64 + digitWidth I.rs) I.c.size,
             (∀ k, u = .gate k → k < r₁) →
             ((wireClass I.c u).hasGuess = false ∧
@@ -6648,14 +6430,12 @@ lemma covered_impossible (I : EvenParityInv) (h : Covered I.toInvCircuit) : Fals
                 · exact Or.inr (Or.inr rfl)
                 · exact absurd (Finset.mem_singleton.mp hq1) (hult q rfl).ne
         have huObs₀_shape := hgf_shape uObs₀ (by rw [huObs₀])
-        -- Helper: kill `w[a] = f w` where `f` is obs-bit or `ObsDepth1`
         have hkill_gf : ∀ {f : u64 → Bool},
             ((∃ p : Fin 64, ∀ w, f w = (I.obs w).getLsbD p.val) ∨ ObsDepth1 I.obs f) →
             (∀ w, w.getLsbD a.val = f w) → False := fun hf heq => by
           rcases hf with ⟨p, hp⟩ | hD
           · exact affine1_ne_highBit I.hobs p a false ha5 fun w => by rw [heq w, hp w, Bool.xor_false]
           · exact obsDepth1_ne_highBit I.hobs ha5 hD heq
-        -- Helper: kill `w[a] = f w && Y w` when `f` is obs-bit or `ObsDepth1` (unless `f = const true`)
         have hkill_and_gf : ∀ {f : u64 → Bool} (Y : u64 → Bool),
             ((∃ p : Fin 64, ∀ w, f w = (I.obs w).getLsbD p.val) ∨ ObsDepth1 I.obs f) →
             (∀ w, w.getLsbD a.val = (f w && Y w)) → (∀ w, f w = true) ∨ False := fun Y hf heq => by
@@ -6672,7 +6452,6 @@ lemma covered_impossible (I : EvenParityInv) (h : Covered I.toInvCircuit) : Fals
             | and2 p q hpq =>
               exact Or.inr (I.hobs.obs_and_ne_highBit p a ha5
                 (fun w => (I.obs w).getLsbD q.val && Y w) fun w => by rw [heq w, hpq w, Bool.and_assoc])
-        -- Helper: kill `w[a] = tr r₀`
         have hkill_eq_r0 : (∀ w, w.getLsbD a.val = I.tr w (.gate r₀)) → False := fun heq => by
           cases isXor₀
           · exact highBit_ne_bit_and hm₀a (fun w => I.tr w uObs₀) fun w => by
@@ -6683,7 +6462,6 @@ lemma covered_impossible (I : EvenParityInv) (h : Covered I.toInvCircuit) : Fals
             · cases hD with
               | const b hb =>
                 exact not_const_highBit a b fun w => by
-                  -- wait `w[a] = b ^^ w[m₀]`: plug `0` and `twoPow a`!
                   have h0 := heq 0#64
                   have h1 := heq (BitVec.twoPow 64 a.val)
                   simp only [hg0', boolBin_true, hb, BitVec.getLsbD_zero, twoPow_getLsbD,
@@ -6694,11 +6472,10 @@ lemma covered_impossible (I : EvenParityInv) (h : Covered I.toInvCircuit) : Fals
                   have hw := heq w; rw [hg0', boolBin_true, hpq w] at hw
                   rw [hw]; exact (by decide : ∀ x y : Bool, x = ((x ^^ y) ^^ y)) _ _
               | and2 p q hpq =>
-                exact obs_and_ne_xor_highBits I.hobs p a m₀ hm₀a.symm ha5 hm₀5
+                exact obs_and_ne_xor_highBits_even I.hobs p a m₀ hm₀a.symm ha5 hm₀5
                   (fun w => (I.obs w).getLsbD q.val) fun w => by
                     have hw := heq w; rw [hg0', boolBin_true, hpq w] at hw
                     rw [hw]; exact (by decide : ∀ x y : Bool, x = ((x ^^ y) ^^ y)) _ _
-        -- Helper: kill `w[a] = f w ^^ g w` where `f` is guess-free and `g` is `w[m]`
         have hkill_gf_xor_seed : ∀ {f : u64 → Bool} (m : Fin 64), 5 ≤ m.val → m ≠ a →
             ((∃ p : Fin 64, ∀ w, f w = (I.obs w).getLsbD p.val) ∨ ObsDepth1 I.obs f) →
             (∀ w, w.getLsbD a.val = (f w ^^ w.getLsbD m.val)) → False := fun m hm5 hma hf heq => by
@@ -6717,22 +6494,16 @@ lemma covered_impossible (I : EvenParityInv) (h : Covered I.toInvCircuit) : Fals
                 have hw := heq w; rw [hpq w] at hw
                 rw [hw]; exact (by decide : ∀ x y : Bool, x = ((x ^^ y) ^^ y)) _ _
             | and2 p q hpq =>
-              exact obs_and_ne_xor_highBits I.hobs p a m hma.symm ha5 hm5
+              exact obs_and_ne_xor_highBits_even I.hobs p a m hma.symm ha5 hm5
                 (fun w => (I.obs w).getLsbD q.val) fun w => by
                   have hw := heq w; rw [hpq w] at hw
                   rw [hw]; exact (by decide : ∀ x y : Bool, x = ((x ^^ y) ^^ y)) _ _
-        -- Helper: kill `w[a] = f w ^^ tr r₀` where `f` is guess-free!
-        -- Notice `G_c + G_o ≤ 1`, so at most ONE non-input obs/const gate exists!
-        -- That means if `uObs₀` is a gate `s` AND `f` is a gate `s'`, then `s = s'`!
-        -- Even simpler: when `w[m₀] = 0`, `tr r₀` is `0` (if `isXor₀ = false`) or `tr uObs₀` (if `isXor₀ = true`).
-        -- Wait: if `isXor₀ = false`, `w[a] = f w` whenever `w[m₀] = 0`!
-        -- And if `isXor₀ = true`, `w[a] ^^ w[m₀] = f w ^^ tr uObs₀`!
         have hkill_gf_xor_r0 : ∀ (u : Wire (64 + digitWidth I.rs) I.c.size),
             (wireClass I.c u).hasGuess = false →
             (∀ w, w.getLsbD a.val = (I.tr w u ^^ I.tr w (.gate r₀))) → False := fun u hu heq => by
           have hfu := hgf_shape u hu
           cases isXor₀
-          · -- `w[a] = f w ^^ (tr uObs₀ && w[m₀])`, so when `w[m₀] = 0`, `w[a] = f w`!
+          ·
             rcases hfu with ⟨p, hp⟩ | hD
             · obtain ⟨w, hlow, hp1⟩ := I.hobs.highBits_zero_obs_true {a, m₀} p
                 (Finset.card_le_two.trans (by decide))
@@ -6779,8 +6550,7 @@ lemma covered_impossible (I : EvenParityInv) (h : Covered I.toInvCircuit) : Fals
                   hlow m₀ (Finset.mem_insert_of_mem (Finset.mem_singleton_self m₀)),
                   hp1, hq1, Bool.and_false, Bool.xor_false] at hw
                 exact Bool.noConfusion hw
-          · -- `isXor₀ = true`: `w[a] ^^ w[m₀] = tr u ^^ tr uObs₀`!
-            -- Since `G_c + G_o ≤ 1`, if BOTH `u` and `uObs₀` are gates, they are the SAME gate (`u = uObs₀`), so `tr u ^^ tr uObs₀ = false`!
+          ·
             have hxor : ∀ w, (I.tr w u ^^ I.tr w uObs₀) = (w.getLsbD a.val ^^ w.getLsbD m₀.val) := fun w => by
               have hw := heq w; rw [hg0', boolBin_true] at hw
               rw [hw]; exact (by decide : ∀ x y z : Bool, (x ^^ y) = ((x ^^ (y ^^ z)) ^^ z)) _ _ _
@@ -6872,7 +6642,6 @@ lemma covered_impossible (I : EvenParityInv) (h : Covered I.toInvCircuit) : Fals
                 simp only [hs', hss, Bool.xor_self, twoPow_getLsbD, decide_true,
                   decide_eq_false hm₀a, Bool.xor_false] at hw
                 exact Bool.noConfusion hw
-        -- Now dispatch `G₁.isXor` on `G₁.lhs, G₁.rhs`!
         cases his1 : G₁.isXor
         · rcases harg1 G₁.lhs G₁.lhs_lt with ⟨_, hL⟩ | ⟨m, _, hma, hL⟩ | hL
           · rcases hkill_and_gf (fun w => I.tr w G₁.rhs) hL
@@ -6913,7 +6682,7 @@ lemma covered_impossible (I : EvenParityInv) (h : Covered I.toInvCircuit) : Fals
                 decide_true, decide_eq_false hma, decide_eq_false hm₀a, Bool.and_false,
                 Bool.xor_false] at hw
               exact Bool.noConfusion hw
-            · -- `w[a] = w[m] ^^ tr uObs₀ ^^ w[m₀]`: when `w[m] = w[m₀] = w[a] = 0`, `tr uObs₀ = 0`!
+            ·
               rcases huObs₀_shape with ⟨p, hp⟩ | hD
               · obtain ⟨w, hlow, hp1⟩ := I.hobs.highBits_zero_obs_true {a, m, m₀} p
                   (by have := Finset.card_insert_le a {m, m₀}; have := Finset.card_le_two (a := m) (b := m₀); omega)
@@ -7048,7 +6817,7 @@ lemma covered_impossible (I : EvenParityInv) (h : Covered I.toInvCircuit) : Fals
                   exact Bool.noConfusion hw
           · exact not_const_highBit a false fun w => by
               simpa [his1, hL, hR, boolBin_true, Bool.xor_self] using hval1 w
-      · -- `G_g = 1`, `G_c = G_o = 0`, `G_m = 2`!
+      ·
         have hGg1 : (gatesOf I.c .guess).card = 1 := by omega
         have hGc0 : (gatesOf I.c .const).card = 0 := by omega
         have hGo0 : (gatesOf I.c .obs).card = 0 := by omega
@@ -7204,10 +6973,6 @@ lemma covered_impossible (I : EvenParityInv) (h : Covered I.toInvCircuit) : Fals
           · exact not_const_highBit a false fun w => by
               simpa [his1, hL, hR, boolBin_true, Bool.xor_self] using hval1 w
 
-/-! ### Shared helpers for `OneSlack` and `TwoSlack` -/
-
-/-- A wire expression relative to a high target bit `b` (`5 ≤ b.val`), used to discharge
-`w[b] = boolBin isXor (f w) (g w)` uniformly across `OneSlack` and `TwoSlack`. -/
 inductive LinTerm (obs : u64 → u64) (b : Fin 64) (f : u64 → Bool) : Prop
   | const (c : Bool) : (∀ w, f w = c) → LinTerm obs b f
   | obsBit (p : Fin 64) : (∀ w, f w = (obs w).getLsbD p.val) → LinTerm obs b f
@@ -7438,7 +7203,7 @@ lemma linTerm_bin_ne_highBit {obs : u64 → u64} (hobs : EvenParityObsProps obs)
         exact affine3_ne_highBit hobs p q r b false hb5 fun w => by
           rw [heq w, boolBin_true, hp w, hqr w, ← Bool.xor_assoc, Bool.xor_false]
       | obsAnd q r hqr =>
-        exact obs_xor_and_ne_highBit hobs false p q b hb5
+        exact obs_xor_and_ne_highBit_even hobs false p q b hb5
           (fun w => (obs w).getLsbD r.val) fun w => by
             rw [heq w, boolBin_true, hp w, hqr w, Bool.xor_false]
       | seedZero S hSc _ hSh hZ =>
@@ -7475,7 +7240,7 @@ lemma linTerm_bin_ne_highBit {obs : u64 → u64} (hobs : EvenParityObsProps obs)
           (fun w => (obs w).getLsbD q.val) fun w => by
             rw [heq w, boolBin_true, hpq w, hc₂ w, Bool.xor_comm]
       | obsBit r hr =>
-        exact obs_xor_and_ne_highBit hobs false r p b hb5
+        exact obs_xor_and_ne_highBit_even hobs false r p b hb5
           (fun w => (obs w).getLsbD q.val) fun w => by
             rw [heq w, boolBin_true, hpq w, hr w, Bool.xor_comm, Bool.xor_false]
       | obsXor r s hrs =>
@@ -7551,8 +7316,6 @@ lemma linTerm_bin_ne_highBit {obs : u64 → u64} (hobs : EvenParityObsProps obs)
             hw a₂ (Finset.mem_insert_of_mem (Finset.mem_singleton_self a₂)),
             Bool.false_xor, Bool.false_xor]
 
-/-! ### Case 3: TwoSlack (`O_g = 56`, `O_o = 5`, `O_m = 3`, `G_m = 3`, `rs.prod ≤ 2 ^ 58`) -/
-
 lemma twoSlack_impossible (I : EvenParityInv) (h : TwoSlack I.toInvCircuit) : False := by
   have hprod := h.prod_le
   have hobsSet := h.obs_eq
@@ -7611,7 +7374,6 @@ lemma twoSlack_impossible (I : EvenParityInv) (h : TwoSlack I.toInvCircuit) : Fa
     refine ⟨fun hj => ?_, fun w => by rw [hval w]; exact hxor _ _⟩
     obtain ⟨m, _, hm5, _, _, _, hm⟩ := hJw j hj
     exact I.hobs.obs_bin_seedBit_impossible hx hm5 true fun w => by rw [hval w, hm w]; rfl
-  -- Gate 0: `w[a] = obs[i₀] ^^ digit α₀`, `α₀ ∉ J`
   obtain ⟨isXor₀, i₀, α₀, htr₀⟩ :=
     gate0_mixed_shape I.c (r := r₀) rfl (by rw [hGmix]; exact Finset.mem_univ _)
   have hg0 : ∀ w : u64,
@@ -7624,8 +7386,6 @@ lemma twoSlack_impossible (I : EvenParityInv) (h : TwoSlack I.toInvCircuit) : Fa
     · rfl
   subst h_gate0_isXor
   obtain ⟨hα₀, h0⟩ := hObsXorGuess ha hg0
-  -- Gate 1: must introduce a second non-`J` index `α₁ ≠ α₀`, with either
-  -- `digit α₁ = w[b] ^^ obs[i₁]` or `digit α₁ = w[a] ^^ w[b]`!
   obtain ⟨⟨isXor₁, u₁, v₁, _, _, _, htr₁⟩, hshape₁⟩ :=
     gate1_mixed_decomp I.c (r₀ := r₀) (r₁ := r₁) rfl rfl (by rw [hGmix]; exact Finset.mem_univ _)
   have hg1 : ∀ w : u64, w.getLsbD b.val = boolBin isXor₁ (I.tr w u₁) (I.tr w v₁) := fun w =>
@@ -7670,7 +7430,6 @@ lemma twoSlack_impossible (I : EvenParityInv) (h : TwoSlack I.toInvCircuit) : Fa
             hxor _ _ _ _ ((h0 w).symm.trans (h1 w))).elim
         · exact ⟨j, hj, hj0, Or.inl ⟨i, h1⟩⟩
   obtain ⟨α₁, hα₁, hα₁₀, hα₁_spec⟩ := hα₁_ex
-  -- Helper: classify wires `< r₂` when all non-`J` indices are in `{α₀, α₁}`
   have hLin_of_known : ∀ (u : Wire (64 + digitWidth I.rs) I.c.size),
       (∀ k, u = .gate k → k < r₂) →
       (∀ j : Fin (digitWidth I.rs), u = .input (Fin.natAdd 64 j) →
@@ -7699,15 +7458,12 @@ lemma twoSlack_impossible (I : EvenParityInv) (h : TwoSlack I.toInvCircuit) : Fa
       · have hqeq : q = r₁ := Fin.ext hq1
         exact .seedZero {b} (by simp) (by simpa using hbc.symm) (by simpa using hb) fun w hw => by
           rw [hqeq, I.tr_gate_of_output hob w, hw b (Finset.mem_singleton_self b)]
-  -- Gate 2 (`I.c.outputs c = .gate r₂`)
   obtain ⟨G₂⟩ := binGate_of_nonconst I.c r₂ (by simp [mem_gatesOf.mp (hGmix ▸ Finset.mem_univ r₂)])
   have hval2 : ∀ w : u64, w.getLsbD c.val =
       boolBin G₂.isXor (I.tr w G₂.lhs) (I.tr w G₂.rhs) := fun w =>
     (I.tr_gate_of_output hoc w).symm.trans (G₂.trace_eq (I.env w))
-  -- Two bits of slack: `rs.prod ≤ 2 ^ 58 = 4 * 2 ^ 56`, so triple forcing applies.
   have hle : I.rs.prod ≤ 4 * 2 ^ (guessInIndices I.c).card := by
     rw [hJcard]; rw [hM56] at hprod; exact hprod.trans (by norm_num)
-  -- A pinned guess output is a high bit other than the mix outputs `a, b, c`.
   have hpin : ∀ S ⊆ outputsOf I.c .guess, ∀ p ∈ S, 5 ≤ p.val ∧ p ≠ a ∧ p ≠ b ∧ p ≠ c := by
     intro S hS p hp
     have hpS := mem_outputsOf.mp (hS hp)
@@ -7715,8 +7471,6 @@ lemma twoSlack_impossible (I : EvenParityInv) (h : TwoSlack I.toInvCircuit) : Fa
     · rw [hoa, mem_gatesOf.mp (hGmix ▸ Finset.mem_univ r₀)] at hpS; simp at hpS
     · rw [hob, mem_gatesOf.mp (hGmix ▸ Finset.mem_univ r₁)] at hpS; simp at hpS
     · rw [hoc, mem_gatesOf.mp (hGmix ▸ Finset.mem_univ r₂)] at hpS; simp at hpS
-  -- `digit α₀ = w[a] ^^ obs[i₀]` is `1` at a seed setting `a` and the pins with `obs[i₀] = 0`,
-  -- so no small pin set forces it to `0`.
   have hα₀_free : ∀ S ⊆ outputsOf I.c .guess, S.card ≤ 2 →
       ¬ ∀ w : u64, (∀ p ∈ S, w.getLsbD p.val = true) → I.digit w α₀ = false := by
     intro S hS hSc H
@@ -7726,8 +7480,6 @@ lemma twoSlack_impossible (I : EvenParityInv) (h : TwoSlack I.toInvCircuit) : Fa
     have hd := H w fun p hp => hw p (Finset.mem_insert_of_mem hp)
     rw [h0 w, hw a (Finset.mem_insert_self a S), hi] at hd
     exact Bool.noConfusion hd
-  -- The same for `α₁`: `w[b] ^^ obs[i₁]` is `1` like `α₀`, and `w[a] ^^ w[b]` is `1` at the seed
-  -- whose set bits are `a` and the pins.
   have hα₁_free : ∀ S ⊆ outputsOf I.c .guess, S.card ≤ 2 →
       ¬ ∀ w : u64, (∀ p ∈ S, w.getLsbD p.val = true) → I.digit w α₁ = false := by
     intro S hS hSc H
@@ -7743,8 +7495,6 @@ lemma twoSlack_impossible (I : EvenParityInv) (h : TwoSlack I.toInvCircuit) : Fa
         rw [Finset.mem_insert, not_or]
         exact ⟨Ne.symm hab, fun hbS => (hpin S hS b hbS).2.2.1 rfl⟩)] at hd
       exact Bool.noConfusion hd
-  -- Any digit outside `J ∪ {α₀, α₁}` is forced to `0` by pinning a few guess outputs: triple
-  -- forcing pins at most two of them and forces one of `α₀, α₁, γ`, and the first two are free.
   have hforce : ∀ γ ∉ guessInIndices I.c, γ ≠ α₀ → γ ≠ α₁ → ∃ S ⊆ outputsOf I.c .guess,
       S.card ≤ 2 ∧ ∀ w : u64, (∀ p ∈ S, w.getLsbD p.val = true) → I.digit w γ = false := by
     intro γ hγ hγ₀ hγ₁
@@ -7754,9 +7504,6 @@ lemma twoSlack_impossible (I : EvenParityInv) (h : TwoSlack I.toInvCircuit) : Fa
     · exact (hα₀_free S hS hSc hF).elim
     · exact (hα₁_free S hS hSc hF).elim
     · exact ⟨S, hS, hSc, hF⟩
-  -- Gate 2 cannot read a fresh digit `α₂ ∉ J ∪ {α₀, α₁}`. Pin `S` so that `digit α₂ = 0`. An AND
-  -- then vanishes although `w[c] = 1` can be set. An XOR makes the other input `u` copy `w[c]` on
-  -- every seed pinning `S`, and each possible `u` differs from `w[c]` on one such seed.
   have hkill_fresh : ∀ (u : Wire (64 + digitWidth I.rs) I.c.size) (α₂ : Fin (digitWidth I.rs)),
       (∀ k, u = .gate k → k < r₂) → α₂ ∉ guessInIndices I.c → α₂ ≠ α₀ → α₂ ≠ α₁ →
       (∀ w, w.getLsbD c.val = boolBin G₂.isXor (I.tr w u) (I.digit w α₂)) → False := by
@@ -7780,13 +7527,13 @@ lemma twoSlack_impossible (I : EvenParityInv) (h : TwoSlack I.toInvCircuit) : Fa
       exact Bool.noConfusion h'
     · simp only [I.tr_guess] at hcopy
       by_cases hj : j ∈ guessInIndices I.c
-      · -- `digit j = w[m]`: set `m` and the pins but not `c`.
+      ·
         obtain ⟨m, _, _, _, _, hmc, hm⟩ := hJw j hj
         have h' := hcopy (pinSeed ({m} ∪ S)) (hpins {m})
         rw [hm, pinSeed_mem (p := m) (by simp), pinSeed_not_mem (p := c) (by simp [hmc.symm, hcS])] at h'
         exact Bool.noConfusion h'
       by_cases hj0 : j = α₀
-      · -- `digit α₀ = w[a] ^^ obs[i₀]`: set `a`, `c` and the pins with `obs[i₀] = 1`.
+      ·
         subst hj0
         obtain ⟨w, hw, hi⟩ := I.hobs.highBits_one_obs_true (insert c (insert a S)) i₀
           (by have := Finset.card_insert_le c (insert a S); have := Finset.card_insert_le a S
@@ -7809,12 +7556,12 @@ lemma twoSlack_impossible (I : EvenParityInv) (h : TwoSlack I.toInvCircuit) : Fa
           rw [h1, hwc_c, hwc_off a hac fun h => (hpin S hS a h).2.1 rfl,
             hwc_off b hbc fun h => (hpin S hS b h).2.2.1 rfl] at h'
           exact Bool.noConfusion h'
-      · -- Another fresh digit is forced to `0` by its own pins `S'`.
+      ·
         obtain ⟨S', -, -, hF'⟩ := hforce j hj hj0 hj1
         have h' := hcopy (pinSeed ({c} ∪ (S ∪ S'))) fun x hx => pinSeed_mem (by simp [hx])
         rw [hF' _ fun x hx => pinSeed_mem (by simp [hx]), pinSeed_mem (by simp)] at h'
         exact Bool.noConfusion h'
-    · -- An earlier gate copies `w[a]` or `w[b]`, which is `0` at `wc`.
+    ·
       have h' := hcopy wc (hpins {c})
       have hqlt : q.val < 2 := hult q rfl
       rcases (show q.val = 0 ∨ q.val = 1 by omega) with hq0 | hq1
@@ -7840,10 +7587,6 @@ lemma twoSlack_impossible (I : EvenParityInv) (h : TwoSlack I.toInvCircuit) : Fa
     exact hkill_fresh G₂.rhs α₂ G₂.rhs_lt hα₂ hα₂₀ hα₂₁ fun w => by
       simpa [hLα₂, I.tr_guess, boolBin_comm] using hval2 w
 
-/-! ### Case 2b: OneSlack (`O_g = 57`, `O_o + O_m = 7`, `rs.prod ≤ 2 ^ 58`) -/
-
-/-- Kill `w[b] = boolBin isXor (f w) (w[a₁] ^^ w[a₂] ^^ obs[p])` when `f` is `obs[q]`,
-a `seedZero` of size ≤ 2, or `w[a₃] ^^ obs[p]` (same `p`). -/
 lemma linTerm_bin_seed2XorObs_ne_highBit {obs : u64 → u64} (hobs : EvenParityObsProps obs)
     {b a₁ a₂ p : Fin 64} (hb5 : 5 ≤ b.val) (ha₁5 : 5 ≤ a₁.val) (ha₂5 : 5 ≤ a₂.val)
     (ha₁b : a₁ ≠ b) (ha₂b : a₂ ≠ b) (isXor : Bool) {f : u64 → Bool}
@@ -7915,21 +7658,11 @@ lemma linTerm_bin_seed2XorObs_ne_highBit {obs : u64 → u64} (hobs : EvenParityO
     · exact not_const_highBit b false fun w => by
         simpa [boolBin_true, hself w, Bool.xor_self] using heq w
 
-/-- An input of a late gate: an observation bit, a seed bit away from the output `c` and from the
-guess outputs, or a guess digit. -/
 def LateInput (I : InvCircuit) (c : Fin 64) (f : u64 → Bool) : Prop :=
   (∃ p : Fin 64, ∀ w, f w = (I.obs w).getLsbD p.val) ∨
   (∃ y : Fin 64, 5 ≤ y.val ∧ y ≠ c ∧ y ∉ outputsOf I.c .guess ∧ ∀ w, f w = w.getLsbD y.val) ∨
   (∃ j, ∀ w, f w = I.digit w j)
 
-/-- With one bit of slack and all guess outputs high, a late gate `w[c] = f ∘ g` is impossible
-when exactly one free digit `α`, with `digit α = w[x] ⊕ obs[i]`, is known.
-* If neither input is another free digit, both inputs are `LinTerm`s.
-* Otherwise one input is a further free digit `γ`. Pair forcing pins one guess output and forces
-  `α` or `γ` to `0`. Setting `x` and the pin with `obs[i] = 0` makes `α = 1`. If `γ` is forced,
-  the gate is an XOR and the other input copies `w[c]` on every pinned seed
-  (`forcedDigit_copy`). Each kind of input differs from `w[c]` on one such seed; another free
-  digit is forced to `0` by its own pin. -/
 lemma lateGate_one_free_digit_impossible (I : EvenParityInv)
     (hle : I.rs.prod ≤ 2 * 2 ^ (guessInIndices I.c).card)
     (hGhigh : ∀ m ∈ outputsOf I.c .guess, 5 ≤ m.val)
@@ -7959,7 +7692,6 @@ lemma lateGate_one_free_digit_impossible (I : EvenParityInv)
         · subst hjα
           exact .seed1XorObs x i hx5 hxc fun w => by rw [hj w, hαv w]
         · exact (hnf ⟨j, hjJ, hjα, hj⟩).elim
-  -- Pair forcing with `α` always forces the other free digit.
   have hforce : ∀ γ ∉ guessInIndices I.c, γ ≠ α → ∃ S ⊆ outputsOf I.c .guess, S.card ≤ 1 ∧
       ∀ w : u64, (∀ p ∈ S, w.getLsbD p.val = true) → I.digit w γ = false := by
     intro γ hγ hγα
@@ -8018,8 +7750,7 @@ lemma lateGate_one_free_digit_impossible (I : EvenParityInv)
     exact hfresh γ hf hγ hγα fun w => by rw [heq w, hgγ w]
   exact linTerm_bin_ne_highBit I.hobs hc5 isX (hLin hf hfn) (hLin hg hgn) heq
 
-/-- `OneSlack` subcase `O_o = 4` (`O_m = 3, G_m = 3, G_c = G_o = G_g = 0`). -/
-lemma oneSlack_obs4_impossible (I : EvenParityInv) (h : OneSlack I.toInvCircuit)
+lemma oneSlack_obs4_impossible (I : EvenParityInv) (h : EvenOneSlack I.toInvCircuit)
     (hM57 : (outputsOf I.c .guess).card = 57) (hSo4 : (outputsOf I.c .obs).card = 4) : False := by
   have hprod := h.prod_le
   have hobsSub5 := h.obs_sub
@@ -8089,7 +7820,6 @@ lemma oneSlack_obs4_impossible (I : EvenParityInv) (h : OneSlack I.toInvCircuit)
   have hcG : c ∉ outputsOf I.c .guess := fun h' => by
     have := mem_outputsOf.mp h'; rw [hoc, mem_gatesOf.mp (hGmix ▸ Finset.mem_univ r₂)] at this
     simp at this
-  -- Gate 0: `w[a] = boolBin isXor₀ obs[i₀] (digit α₀)`
   obtain ⟨isXor₀, i₀, α₀, htr₀⟩ :=
     gate0_mixed_shape I.c (r := r₀) rfl (by rw [hGmix]; exact Finset.mem_univ _)
   have hg0 : ∀ w : u64,
@@ -8112,15 +7842,14 @@ lemma oneSlack_obs4_impossible (I : EvenParityInv) (h : OneSlack I.toInvCircuit)
     subst h_isXor₀
     have hα₀ : α₀ ∉ guessInIndices I.c := fun hmem => by
       obtain ⟨m, _, hma, _, _, hm⟩ := hJw α₀ hmem
-      exact obs_ne_xor_seedBits I.hobs i₀ a m hma.symm fun w => by
+      exact obs_ne_xor_seedBits_even I.hobs i₀ a m hma.symm fun w => by
         have hw := hg0 w; rw [boolBin_true, hm w] at hw
         rw [hw]; exact (by decide : ∀ x y : Bool, x = ((x ^^ y) ^^ y)) _ _
     have h0 : ∀ w : u64, I.digit w α₀ = (w.getLsbD a.val ^^ (I.obs w).getLsbD i₀.val) := fun w => by
       have hw := hg0 w; rw [boolBin_true] at hw
       rw [hw]; exact (by decide : ∀ x y : Bool, y = ((x ^^ y) ^^ x)) _ _
     by_cases hb5 : 5 ≤ b.val
-    · -- Gate 1 cannot read a free digit `j ≠ α₀`: pair forcing pins one guess output and forces
-      -- `α₀` or `j` to `0`, and `α₀ = w[a] ⊕ obs[i₀]` stays free under one pin.
+    ·
       have hforce : ∀ j ∉ guessInIndices I.c, j ≠ α₀ → ∃ S ⊆ outputsOf I.c .guess, S.card ≤ 1 ∧
           ∀ w : u64, (∀ p ∈ S, w.getLsbD p.val = true) → I.digit w j = false := by
         intro j hj hjα
@@ -8150,7 +7879,6 @@ lemma oneSlack_obs4_impossible (I : EvenParityInv) (h : OneSlack I.toInvCircuit)
           exact affine1_ne_highBit I.hobs i₀ b false hb5 fun w => by
             have hw := hv w; rw [boolBin_true, h0 w] at hw
             rw [hw, Bool.xor_false]; exact (by decide : ∀ x y : Bool, (x ^^ (x ^^ y)) = y) _ _
-        -- `digit j = w[a] ⊕ w[b]` is `1` at the seed whose set bits are `a` and the pin.
         obtain ⟨S, hS, -, hF⟩ := hforce j hj hj0
         have hw := hv (pinSeed (insert a S))
         rw [boolBin_true, pinSeed_mem (p := a) (Finset.mem_insert_self a S),
@@ -8167,19 +7895,18 @@ lemma oneSlack_obs4_impossible (I : EvenParityInv) (h : OneSlack I.toInvCircuit)
           rw [hw]; exact (by decide : ∀ x y : Bool, y = ((x ^^ y) ^^ x)) _ _
         by_cases hj : j ∈ guessInIndices I.c
         · obtain ⟨m, _, _, hmb, _, hm⟩ := hJw j hj
-          exact obs_ne_xor_seedBits I.hobs i b m hmb.symm fun w => by
+          exact obs_ne_xor_seedBits_even I.hobs i b m hmb.symm fun w => by
             rw [← hm w, hj_eq w]; exact (by decide : ∀ x y : Bool, y = (x ^^ (x ^^ y))) _ _
         by_cases hj0 : j = α₀
         · subst hj0
           exact I.hobs.obs_xor_obs_ne_xor_highSeedBits i₀ i a b ha5 hb5 hab fun w => by
             have hw := (h0 w).symm.trans (hj_eq w)
             exact (by decide : ∀ x y z t : Bool, (x ^^ y) = (z ^^ t) → (y ^^ t) = (x ^^ z)) _ _ _ _ hw
-        -- `digit j = w[b] ⊕ obs[i]` stays free under one pin.
         obtain ⟨S, hS, hSc, hF⟩ := hforce j hj hj0
         obtain ⟨w, hw, h1⟩ := I.hobs.exists_pins_xor_obs hSc hb5 (fun h => hbG (hS h)) i
         rw [← hj_eq w, hF w hw] at h1
         exact Bool.noConfusion h1
-    · -- `b < 5`, so `5 ≤ c.val` and every guess output is high.
+    ·
       have hc5 : 5 ≤ c.val := (hnotBothLow b c hbc hbO hcO).resolve_left hb5
       have hGhigh : ∀ m ∈ outputsOf I.c .guess, 5 ≤ m.val := fun m hmS => by
         have hmO : m ∉ outputsOf I.c .obs := fun h' => by
@@ -8199,7 +7926,7 @@ lemma oneSlack_obs4_impossible (I : EvenParityInv) (h : OneSlack I.toInvCircuit)
               (I.tr_gate_of_output hob w).trans (I.hobs.low_lt5 w b.val (by omega)).symm⟩
       exact lateGate_one_free_digit_impossible I hle hGhigh hc5 hcG ha5 hac hα₀ h0 G₂.isXor
         (hin G₂.lhs G₂.lhs_lt) (hin G₂.rhs G₂.rhs_lt) hg2
-  · -- `a < 5`: then `5 ≤ b.val`, `5 ≤ c.val`, and ALL `m ∈ outputsOf .guess` have `5 ≤ m.val`!
+  ·
     have hb5 : 5 ≤ b.val := (hnotBothLow a b hab haO hbO).resolve_left ha5
     have hc5 : 5 ≤ c.val := (hnotBothLow a c hac haO hcO).resolve_left ha5
     have hAllGHigh : ∀ m ∈ outputsOf I.c .guess, 5 ≤ m.val := fun m hm => by
@@ -8209,7 +7936,6 @@ lemma oneSlack_obs4_impossible (I : EvenParityInv) (h : OneSlack I.toInvCircuit)
         have := (mem_outputsOf.mp hm).symm.trans (h' ▸ hoa ▸ mem_gatesOf.mp (hGmix ▸ Finset.mem_univ r₀))
         simp at this
       exact (hnotBothLow a m hma.symm haO hmO).resolve_left ha5
-    -- Analyze `r₁` (`w[b]`)!
     have hα₁_ex : ∃ (α₁ : Fin (digitWidth I.rs)) (p₁ : Fin 64), α₁ ∉ guessInIndices I.c ∧
         ∀ w : u64, I.digit w α₁ = (w.getLsbD b.val ^^ (I.obs w).getLsbD p₁.val) := by
       cases hshape₁ with
@@ -8240,7 +7966,7 @@ lemma oneSlack_obs4_impossible (I : EvenParityInv) (h : OneSlack I.toInvCircuit)
             simpa [boolBin_false, I.tr_obs, I.tr_guess] using (hg1 w).symm).elim
         · by_cases hj : j ∈ guessInIndices I.c
           · obtain ⟨m, _, _, hmb, _, hm⟩ := hJw j hj
-            exact (obs_ne_xor_seedBits I.hobs i b m hmb.symm fun w => by
+            exact (obs_ne_xor_seedBits_even I.hobs i b m hmb.symm fun w => by
               have hw := hg1 w; rw [boolBin_true, I.tr_obs, I.tr_guess, hm w] at hw
               rw [hw]; exact (by decide : ∀ x y : Bool, x = ((x ^^ y) ^^ y)) _ _).elim
           · exact ⟨j, i, hj, fun w => by
@@ -8262,9 +7988,6 @@ lemma oneSlack_obs4_impossible (I : EvenParityInv) (h : OneSlack I.toInvCircuit)
     exact lateGate_one_free_digit_impossible I hle hAllGHigh hc5 hcG hb5 hbc hα₁ h1 G₂.isXor
       (hin G₂.lhs G₂.lhs_lt) (hin G₂.rhs G₂.rhs_lt) hg2
 
-/-- A value that, on every seed setting the pinned bits `T` and at most two further high bits `Y`
-(other than the target `b`), is a constant XOR an optional observation bit. Seed bits, seed bits
-XOR an observation bit, and digits forced to `0` by `T` all have this form. -/
 def PinnedAtom (obs : u64 → u64) (T : Finset (Fin 64)) (b : Fin 64) (f : u64 → Bool) : Prop :=
   ∃ (Y : Finset (Fin 64)) (c fl : Bool) (p : Fin 64), Y.card ≤ 2 ∧ (∀ y ∈ Y, 5 ≤ y.val ∧ y ≠ b) ∧
     ∀ w : u64, (∀ x ∈ T, w.getLsbD x.val = true) → (∀ y ∈ Y, w.getLsbD y.val = true) →
@@ -8278,15 +8001,12 @@ lemma PinnedAtom.obsBit {obs : u64 → u64} {T : Finset (Fin 64)} {b : Fin 64} {
     (p : Fin 64) (hf : ∀ w, f w = (obs w).getLsbD p.val) : PinnedAtom obs T b f :=
   ⟨∅, false, true, p, by simp, by simp, fun w _ _ => by rw [hf w, Bool.true_and, Bool.false_xor]⟩
 
-/-- A seed bit, optionally XOR an observation bit. -/
 lemma PinnedAtom.seed {obs : u64 → u64} {T : Finset (Fin 64)} {b y : Fin 64} {f : u64 → Bool}
     (hy5 : 5 ≤ y.val) (hyb : y ≠ b) (fl : Bool) (p : Fin 64)
     (hf : ∀ w, f w = (w.getLsbD y.val ^^ (fl && (obs w).getLsbD p.val))) : PinnedAtom obs T b f :=
   ⟨{y}, true, fl, p, by simp, by simpa using ⟨hy5, hyb⟩, fun w _ hY => by
     rw [hf w, hY y (Finset.mem_singleton_self y)]⟩
 
-/-- A gate over two seed bits, optionally XOR an observation bit: once both bits are set the seed
-part is the constant `boolBin isX true true`. -/
 lemma PinnedAtom.seed2 {obs : u64 → u64} {T : Finset (Fin 64)} {b y y' : Fin 64}
     {f : u64 → Bool} (hy5 : 5 ≤ y.val) (hyb : y ≠ b) (hy'5 : 5 ≤ y'.val) (hy'b : y' ≠ b)
     (isX fl : Bool) (p : Fin 64)
@@ -8301,20 +8021,129 @@ lemma PinnedAtom.mono {obs : u64 → u64} {T T' : Finset (Fin 64)} {b : Fin 64} 
   obtain ⟨Y, c, fl, p, hYc, hY, hv⟩ := hf
   exact ⟨Y, c, fl, p, hYc, hY, fun w hw hwY => hv w (fun x hx => hw x (hTT' hx)) hwY⟩
 
-/-- A pinned atom under at most two pins of its own, all high bits other than `b`. -/
+lemma PinnedAtom.of_fn {obs : u64 → u64} {T : Finset (Fin 64)} {b : Fin 64} {f : u64 → Bool}
+    (p : Fin 64) (F : Bool → Bool)
+    (hf : ∀ w : u64, (∀ x ∈ T, w.getLsbD x.val = true) → f w = F ((obs w).getLsbD p.val)) :
+    PinnedAtom obs T b f :=
+  ⟨∅, F false, F false ^^ F true, p, by simp, by simp, fun w hw _ => by
+    rw [hf w hw]
+    cases (obs w).getLsbD p.val <;> cases F false <;> cases F true <;> rfl⟩
+
+lemma PinnedAtom.obs_bin_seed {obs : u64 → u64} {T : Finset (Fin 64)} {b m : Fin 64}
+    {f : u64 → Bool} (hm5 : 5 ≤ m.val) (hmb : m ≠ b) (i : Fin 64) (isX : Bool)
+    (hf : ∀ w, f w = boolBin isX ((obs w).getLsbD i.val) (w.getLsbD m.val)) :
+    PinnedAtom obs T b f :=
+  ⟨{m}, isX, true, i, by simp, by simpa using ⟨hm5, hmb⟩, fun w _ hY => by
+    rw [hf w, hY m (Finset.mem_singleton_self m)]
+    cases isX <;> cases (obs w).getLsbD i.val <;> rfl⟩
+
+lemma PinnedAtom.bin_zero {obs : u64 → u64} {T : Finset (Fin 64)} {b : Fin 64}
+    {d g f : u64 → Bool} (hd : ∀ w : u64, (∀ x ∈ T, w.getLsbD x.val = true) → d w = false)
+    (hg : PinnedAtom obs T b g) (isX : Bool) (hf : ∀ w, f w = boolBin isX (g w) (d w)) :
+    PinnedAtom obs T b f := by
+  cases isX
+  · exact .zero fun w hw => by rw [hf w, hd w hw, boolBin_false, Bool.and_false]
+  · obtain ⟨Y, c, fl, p, hYc, hY, hv⟩ := hg
+    exact ⟨Y, c, fl, p, hYc, hY, fun w hw hwY => by
+      rw [hf w, hd w hw, boolBin_true, Bool.xor_false, hv w hw hwY]⟩
+
+lemma forcedGate_eq {b : Fin 64} {S : Finset (Fin 64)} {d g : u64 → Bool}
+    (hd : ∀ w : u64, (∀ x ∈ S, w.getLsbD x.val = true) → d w = false) (isX : Bool)
+    (heq : ∀ w, w.getLsbD b.val = boolBin isX (d w) (g w)) :
+    ∀ w : u64, (∀ x ∈ S, w.getLsbD x.val = true) → w.getLsbD b.val = g w := by
+  cases isX
+  · exfalso
+    have h := heq (pinSeed (insert b S))
+    rw [hd _ fun x hx => pinSeed_mem (Finset.mem_insert_of_mem hx),
+      pinSeed_mem (Finset.mem_insert_self b S), boolBin_false, Bool.false_and] at h
+    exact Bool.noConfusion h
+  · intro w hw
+    rw [heq w, hd w hw, boolBin_true, Bool.false_xor]
+
+lemma pinnedAtom_solve {obs : u64 → u64} (hobs : EvenParityObsProps obs) {T : Finset (Fin 64)}
+    {b b' : Fin 64} (hb5 : 5 ≤ b.val) (hT : ∀ x ∈ T, 5 ≤ x.val) (hTc : T.card ≤ 6)
+    {e y : u64 → Bool} (hy : PinnedAtom obs T b' y) (isX : Bool)
+    (heq : ∀ w : u64, (∀ x ∈ T, w.getLsbD x.val = true) →
+      w.getLsbD b.val = boolBin isX (e w) (y w)) :
+    PinnedAtom obs (insert b T) b' e := by
+  obtain ⟨Y, c, fl, p, hYc, hY, hyv⟩ := hy
+  have hpin : ∀ {w : u64}, (∀ x ∈ insert b T, w.getLsbD x.val = true) →
+      (∀ x ∈ T, w.getLsbD x.val = true) ∧ w.getLsbD b.val = true := fun hw =>
+    ⟨fun x hx => hw x (Finset.mem_insert_of_mem hx), hw b (Finset.mem_insert_self b T)⟩
+  cases isX
+  · by_cases hc : fl = false ∧ c = true
+    · obtain ⟨rfl, rfl⟩ := hc
+      refine ⟨Y, true, false, p, hYc, hY, fun w hw hwY => ?_⟩
+      have h := heq w (hpin hw).1
+      rw [(hpin hw).2, hyv w (hpin hw).1 hwY, boolBin_false, Bool.false_and, Bool.xor_false,
+        Bool.and_true] at h
+      rw [Bool.false_and, Bool.xor_false]
+      exact h.symm
+    ·
+      exfalso
+      have hcard : (insert b (T ∪ Y)).card ≤ 9 :=
+        (Finset.card_insert_le _ _).trans (by have := Finset.card_union_le T Y; omega)
+      have hhigh : ∀ x ∈ insert b (T ∪ Y), 5 ≤ x.val := fun x hx => by
+        simp only [Finset.mem_insert, Finset.mem_union] at hx
+        rcases hx with rfl | hx | hx
+        exacts [hb5, hT x hx, (hY x hx).1]
+      obtain ⟨w, hw, hp⟩ : ∃ w : u64, (∀ x ∈ insert b (T ∪ Y), w.getLsbD x.val = true) ∧
+          (obs w).getLsbD p.val = c := by
+        cases c
+        · exact hobs.highBits_one_obs_false _ p hcard hhigh
+        · exact hobs.highBits_one_obs_true _ p hcard hhigh
+      have hwT : ∀ x ∈ T, w.getLsbD x.val = true := fun x hx => hw x (by simp [hx])
+      have h := heq w hwT
+      rw [hw b (Finset.mem_insert_self _ _), hyv w hwT fun x hx => hw x (by simp [hx]), hp,
+        boolBin_false] at h
+      revert h hc
+      cases fl <;> cases c <;> cases e w <;> decide
+  · refine ⟨Y, !c, fl, p, hYc, hY, fun w hw hwY => ?_⟩
+    have h := heq w (hpin hw).1
+    rw [(hpin hw).2, hyv w (hpin hw).1 hwY, boolBin_true] at h
+    revert h
+    cases e w <;> cases c <;> cases (fl && (obs w).getLsbD p.val) <;> decide
+
 def SmallPinnedAtom (obs : u64 → u64) (b : Fin 64) (f : u64 → Bool) : Prop :=
   ∃ T : Finset (Fin 64), T.card ≤ 2 ∧ (∀ x ∈ T, 5 ≤ x.val ∧ x ≠ b) ∧ PinnedAtom obs T b f
 
-/-- An atom with no pins of its own. -/
 lemma PinnedAtom.small {obs : u64 → u64} {b : Fin 64} {f : u64 → Bool}
     (hf : PinnedAtom obs ∅ b f) : SmallPinnedAtom obs b f :=
   ⟨∅, by simp, by simp, hf⟩
 
-/-- On seeds pinning `T` (at most four high bits, not `b`), `w[b]` is no gate over two pinned
-atoms. Pin `T`, the atoms' extra bits `Y` and `b` (at most nine bits): the gate becomes a function
-of at most two observation bits, and a ones-pinned observation clause makes it `0`. If no
-observation bit is left, the gate is a constant, which fails on the seed that sets `T ∪ Y` but not
-`b`. -/
+lemma pinnedObsFn_ne_highBit {obs : u64 → u64} (hobs : EvenParityObsProps obs)
+    {V : Finset (Fin 64)} {b : Fin 64} (hb5 : 5 ≤ b.val) (hbV : b ∉ V) (hV : ∀ x ∈ V, 5 ≤ x.val)
+    (hVc : V.card ≤ 8) (i j : Fin 64) (G : Bool → Bool → Bool)
+    (heq : ∀ w : u64, (∀ x ∈ V, w.getLsbD x.val = true) →
+      w.getLsbD b.val = G ((obs w).getLsbD i.val) ((obs w).getLsbD j.val)) : False := by
+  have hVc' : (insert b V).card ≤ 9 := (Finset.card_insert_le b V).trans (by omega)
+  have hVh : ∀ x ∈ insert b V, 5 ≤ x.val := fun x hx => by
+    rcases Finset.mem_insert.mp hx with rfl | hx
+    exacts [hb5, hV x hx]
+  have hV' : ∀ {w : u64}, (∀ x ∈ insert b V, w.getLsbD x.val = true) →
+      (∀ x ∈ V, w.getLsbD x.val = true) ∧ w.getLsbD b.val = true := fun hw =>
+    ⟨fun x hx => hw x (Finset.mem_insert_of_mem hx), hw b (Finset.mem_insert_self b V)⟩
+  by_cases hzero : ∃ x y : Bool, (i = j → x = y) ∧ G x y = false
+  · obtain ⟨x, y, hxy, hG⟩ := hzero
+    obtain ⟨w, hw, hi, hj⟩ : ∃ w : u64, (∀ p ∈ insert b V, w.getLsbD p.val = true) ∧
+        (obs w).getLsbD i.val = x ∧ (obs w).getLsbD j.val = y := by
+      by_cases hij : i = j
+      · subst hij
+        obtain rfl := hxy rfl
+        cases x
+        · obtain ⟨w, hw, hi⟩ := hobs.highBits_one_obs_false (insert b V) i hVc' hVh
+          exact ⟨w, hw, hi, hi⟩
+        · obtain ⟨w, hw, hi⟩ := hobs.highBits_one_obs_true (insert b V) i hVc' hVh
+          exact ⟨w, hw, hi, hi⟩
+      · exact hobs.highBits_one_obs_pattern (insert b V) i j x y hVc' hVh hij
+    have h := heq w (hV' hw).1
+    rw [(hV' hw).2, hi, hj, hG] at h
+    exact Bool.noConfusion h
+  · push Not at hzero
+    have h := heq (pinSeed V) fun x hx => pinSeed_mem hx
+    rw [pinSeed_not_mem hbV] at h
+    exact hzero _ _ (fun hij => by rw [hij]) h.symm
+
 lemma pinnedAtom_bin_ne_highBit {obs : u64 → u64} (hobs : EvenParityObsProps obs)
     {T : Finset (Fin 64)} {b : Fin 64} (hb5 : 5 ≤ b.val) (hbT : b ∉ T) (hT : ∀ x ∈ T, 5 ≤ x.val)
     (hTc : T.card ≤ 4) {f g : u64 → Bool} (hf : PinnedAtom obs T b f) (hg : PinnedAtom obs T b g)
@@ -8323,101 +8152,21 @@ lemma pinnedAtom_bin_ne_highBit {obs : u64 → u64} (hobs : EvenParityObsProps o
       w.getLsbD b.val = boolBin isX (f w) (g w)) : False := by
   obtain ⟨Yf, cf, ff, pf, hYfc, hYf, hfv⟩ := hf
   obtain ⟨Yg, cg, fg, pg, hYgc, hYg, hgv⟩ := hg
-  obtain ⟨V, hVdef⟩ : ∃ V : Finset (Fin 64), V = T ∪ Yf ∪ Yg := ⟨_, rfl⟩
-  have hVc : (insert b V).card ≤ 9 := by
-    have := Finset.card_insert_le b V
-    have := Finset.card_union_le (T ∪ Yf) Yg
-    have := Finset.card_union_le T Yf
-    rw [hVdef] at *
-    omega
-  have hVh : ∀ x ∈ insert b V, 5 ≤ x.val := by
-    intro x hx
-    rw [hVdef] at hx
-    simp only [Finset.mem_insert, Finset.mem_union] at hx
-    rcases hx with rfl | (hx | hx) | hx
-    exacts [hb5, hT x hx, (hYf x hx).1, (hYg x hx).1]
-  have hbV : b ∉ V := by
-    rw [hVdef]
-    simp only [Finset.mem_union, not_or]
-    exact ⟨⟨hbT, fun h => (hYf b h).2 rfl⟩, fun h => (hYg b h).2 rfl⟩
-  have hval : ∀ w : u64, (∀ x ∈ V, w.getLsbD x.val = true) → w.getLsbD b.val =
-      boolBin isX (cf ^^ (ff && (obs w).getLsbD pf.val)) (cg ^^ (fg && (obs w).getLsbD pg.val)) := by
-    intro w hw
-    have hT' : ∀ x ∈ T, w.getLsbD x.val = true := fun x hx => hw x (by rw [hVdef]; simp [hx])
-    rw [heq w hT', hfv w hT' fun x hx => hw x (by rw [hVdef]; simp [hx]),
-      hgv w hT' fun x hx => hw x (by rw [hVdef]; simp [hx])]
-  -- Seeds setting `V ∪ {b}` with prescribed observation bits.
-  have hV : ∀ {w : u64}, (∀ x ∈ insert b V, w.getLsbD x.val = true) →
-      (∀ x ∈ V, w.getLsbD x.val = true) ∧ w.getLsbD b.val = true := fun hw =>
-    ⟨fun x hx => hw x (Finset.mem_insert_of_mem hx), hw b (Finset.mem_insert_self b V)⟩
-  have hobs1 : ∀ (i : Fin 64) (v : Bool), ∃ w : u64, (∀ x ∈ V, w.getLsbD x.val = true) ∧
-      w.getLsbD b.val = true ∧ (obs w).getLsbD i.val = v := by
-    intro i v
-    cases v
-    · obtain ⟨w, hw, hi⟩ := hobs.highBits_one_obs_false (insert b V) i hVc hVh
-      exact ⟨w, (hV hw).1, (hV hw).2, hi⟩
-    · obtain ⟨w, hw, hi⟩ := hobs.highBits_one_obs_true (insert b V) i hVc hVh
-      exact ⟨w, (hV hw).1, (hV hw).2, hi⟩
-  have hobs2 : ∀ (i j : Fin 64), i ≠ j → ∀ v : Bool, ∃ w : u64,
-      (∀ x ∈ V, w.getLsbD x.val = true) ∧ w.getLsbD b.val = true ∧
-        ((obs w).getLsbD i.val ^^ (obs w).getLsbD j.val) = v := by
-    intro i j hij v
-    cases v
-    · obtain ⟨w, hw, hi, hj⟩ := hobs.highBits_one_obs_zero_zero (insert b V) i j hVc hVh
-      exact ⟨w, (hV hw).1, (hV hw).2, by rw [hi, hj]; rfl⟩
-    · obtain ⟨w, hw, hne⟩ := hobs.highBits_one_obs_ne (insert b V) i j hVc hVh hij
-      refine ⟨w, (hV hw).1, (hV hw).2, ?_⟩
-      revert hne
-      generalize (obs w).getLsbD i.val = x
-      generalize (obs w).getLsbD j.val = y
-      cases x <;> cases y <;> decide
-  -- A gate that is constant on seeds pinning `V` fails at the two seeds that differ only at `b`.
-  have hconst : ∀ k : Bool, (∀ w : u64, (∀ x ∈ V, w.getLsbD x.val = true) →
-      w.getLsbD b.val = k) → False := fun k hk => by
-    have h1 := hk (pinSeed V) fun x hx => pinSeed_mem hx
-    have h2 := hk (pinSeed (insert b V)) fun x hx => pinSeed_mem (Finset.mem_insert_of_mem hx)
-    rw [pinSeed_not_mem hbV] at h1
-    rw [pinSeed_mem (Finset.mem_insert_self b V)] at h2
-    exact Bool.noConfusion (h2.trans h1.symm)
-  -- With one observation bit `i` left, choose it so that the gate is `0` while `w[b] = 1`.
-  have hone : ∀ (i : Fin 64) (F : Bool → Bool), (∀ w : u64, (∀ x ∈ V, w.getLsbD x.val = true) →
-      w.getLsbD b.val = F ((obs w).getLsbD i.val)) → (F false = false ∨ F true = false) → False := by
-    intro i F hF hzero
-    rcases hzero with h0 | h0
-    · obtain ⟨w, hw, hb, hi⟩ := hobs1 i false
-      have := hF w hw; rw [hb, hi, h0] at this; exact Bool.noConfusion this
-    · obtain ⟨w, hw, hb, hi⟩ := hobs1 i true
-      have := hF w hw; rw [hb, hi, h0] at this; exact Bool.noConfusion this
-  cases ff <;> cases fg
-  · exact hconst (boolBin isX cf cg) fun w hw => by
-      rw [hval w hw, Bool.false_and, Bool.false_and, Bool.xor_false, Bool.xor_false]
-  · exact hone pg (fun x => boolBin isX cf (cg ^^ x)) (fun w hw => by
-      rw [hval w hw, Bool.false_and, Bool.xor_false, Bool.true_and])
-      (by cases isX <;> cases cf <;> cases cg <;> decide)
-  · exact hone pf (fun x => boolBin isX (cf ^^ x) cg) (fun w hw => by
-      rw [hval w hw, Bool.false_and, Bool.xor_false, Bool.true_and])
-      (by cases isX <;> cases cf <;> cases cg <;> decide)
-  · cases isX
-    · obtain ⟨w, hw, hb, hi⟩ := hobs1 pf cf
-      have h := hval w hw
-      rw [hb, Bool.true_and, Bool.true_and, hi, Bool.xor_self, boolBin_false, Bool.false_and] at h
-      exact Bool.noConfusion h
-    · by_cases hpq : pf = pg
-      · subst hpq
-        exact hconst (cf ^^ cg) fun w hw => by
-          rw [hval w hw, boolBin_true]
-          simp only [Bool.true_and]
-          cases cf <;> cases cg <;> cases (obs w).getLsbD pf.val <;> rfl
-      · obtain ⟨w, hw, hb, hv⟩ := hobs2 pf pg hpq (cf ^^ cg)
-        have h := hval w hw
-        rw [hb, Bool.true_and, Bool.true_and, boolBin_true] at h
-        revert h hv
-        generalize (obs w).getLsbD pf.val = x
-        generalize (obs w).getLsbD pg.val = y
-        cases cf <;> cases cg <;> cases x <;> cases y <;> decide
+  have hmem : ∀ {x}, x ∈ T ∪ Yf ∪ Yg → 5 ≤ x.val ∧ x ≠ b := fun {x} hx => by
+    simp only [Finset.mem_union] at hx
+    rcases hx with (hx | hx) | hx
+    exacts [⟨hT x hx, fun h => hbT (h ▸ hx)⟩, hYf x hx, hYg x hx]
+  have hpin : ∀ {w : u64}, (∀ x ∈ T ∪ Yf ∪ Yg, w.getLsbD x.val = true) →
+      (∀ x ∈ T, w.getLsbD x.val = true) ∧ (∀ x ∈ Yf, w.getLsbD x.val = true) ∧
+        ∀ x ∈ Yg, w.getLsbD x.val = true := fun hw =>
+    ⟨fun x hx => hw x (by simp [hx]), fun x hx => hw x (by simp [hx]),
+      fun x hx => hw x (by simp [hx])⟩
+  refine pinnedObsFn_ne_highBit hobs hb5 (fun h => (hmem h).2 rfl) (fun x hx => (hmem hx).1)
+    ((Finset.card_union_le _ _).trans (by have := Finset.card_union_le T Yf; omega)) pf pg
+    (fun x y => boolBin isX (cf ^^ (ff && x)) (cg ^^ (fg && y))) fun w hw => ?_
+  obtain ⟨hwT, hwf, hwg⟩ := hpin hw
+  rw [heq w hwT, hfv w hwT hwf, hgv w hwT hwg]
 
-/-- `w[b]` is no gate over two small pinned atoms: pin the union of their pins (at most four
-bits) and apply `pinnedAtom_bin_ne_highBit`. -/
 lemma pinnedGate_ne_highBit {obs : u64 → u64} (hobs : EvenParityObsProps obs) {b : Fin 64}
     (hb5 : 5 ≤ b.val) {f g : u64 → Bool} (hf : SmallPinnedAtom obs b f)
     (hg : SmallPinnedAtom obs b g) (isX : Bool)
@@ -8431,22 +8180,15 @@ lemma pinnedGate_ne_highBit {obs : u64 → u64} (hobs : EvenParityObsProps obs) 
     ((Finset.card_union_le Tf Tg).trans (by omega)) (hf.mono Finset.subset_union_left)
     (hg.mono Finset.subset_union_right) isX fun w _ => heq w
 
-/-- A digit read by a guess gate: a copy of a high seed bit other than `b`, `w[x] ⊕ obs[i]`, or a
-digit that one high pin forces to `0`. -/
 def DigitKind (obs : u64 → u64) (b x i : Fin 64) (d : u64 → Bool) : Prop :=
   (∃ m : Fin 64, 5 ≤ m.val ∧ m ≠ b ∧ ∀ w, d w = w.getLsbD m.val) ∨
   (∀ w, d w = (w.getLsbD x.val ^^ (obs w).getLsbD i.val)) ∨
   (∃ S : Finset (Fin 64), S.card ≤ 1 ∧ (∀ p ∈ S, 5 ≤ p.val ∧ p ≠ b) ∧
     ∀ w : u64, (∀ p ∈ S, w.getLsbD p.val = true) → d w = false)
 
-/-- A gate over two such digits is a small pinned atom. A forced digit makes an AND vanish and an
-XOR copy the other digit under its pin. Otherwise setting the seed bits involved leaves a constant
-XOR at most one observation bit (`w[x] ⊕ obs[i]` twice gives `0` under XOR and itself under
-AND). -/
 lemma DigitKind.boolBin_small {obs : u64 → u64} {b x i : Fin 64} (hx5 : 5 ≤ x.val) (hxb : x ≠ b)
     {d e : u64 → Bool} (hd : DigitKind obs b x i d) (he : DigitKind obs b x i e) (isX : Bool) :
     SmallPinnedAtom obs b (fun w => boolBin isX (d w) (e w)) := by
-  -- A forced first input.
   have hzero : ∀ {d e : u64 → Bool} (isX : Bool), DigitKind obs b x i e →
       (∃ S : Finset (Fin 64), S.card ≤ 1 ∧ (∀ p ∈ S, 5 ≤ p.val ∧ p ≠ b) ∧
         ∀ w : u64, (∀ p ∈ S, w.getLsbD p.val = true) → d w = false) →
@@ -8496,8 +8238,7 @@ lemma DigitKind.boolBin_small {obs : u64 → u64} {b x i : Fin 64} (hx5 : 5 ≤ 
     · simpa only [boolBin_comm] using hzero isX (Or.inr (Or.inl hxv)) hez
   · exact hzero isX he hdz
 
-/-- `OneSlack` subcase `G_g = 1` (`G_m = 2, O_m = 2, O_o = 5, G_c = G_o = 0`). -/
-lemma oneSlack_guessGate_impossible (I : EvenParityInv) (h : OneSlack I.toInvCircuit)
+lemma oneSlack_guessGate_impossible (I : EvenParityInv) (h : EvenOneSlack I.toInvCircuit)
     (hM57 : (outputsOf I.c .guess).card = 57) (hGg1 : (gatesOf I.c .guess).card = 1) : False := by
   have hprod := h.prod_le
   have hobsSub5 := h.obs_sub
@@ -8522,7 +8263,6 @@ lemma oneSlack_guessGate_impossible (I : EvenParityInv) (h : OneSlack I.toInvCir
   have hneMix : (gatesOf I.c .mix).Nonempty := Finset.card_pos.mp (by omega)
   let r₀ := (gatesOf I.c .mix).min' hneMix
   have hmin := (gatesOf I.c .mix).isLeast_min' hneMix
-  -- Both `.mix` gates are outputs (since `O_m = G_m = 2`)!
   have hmix_onto : ∀ r ∈ gatesOf I.c .mix, ∃ x, I.c.outputs x = .gate r := fun r hr =>
     exists_output_of_mix_gate I.c hinj (by omega) hr
   obtain ⟨a, hoa⟩ := hmix_onto r₀ hmin.1
@@ -8535,7 +8275,6 @@ lemma oneSlack_guessGate_impossible (I : EvenParityInv) (h : OneSlack I.toInvCir
     (Finset.eq_of_subset_of_card_le
       (Finset.insert_subset hmin.1 (Finset.singleton_subset_iff.mpr hr₁M))
       (by rw [Finset.card_pair hne01.symm, hGm2])).symm
-  -- Gate `r_g`: two direct guess-input children `j₁, j₂` (since `G_c = G_o = 0, G_g = 1`)
   obtain ⟨Gg⟩ := binGate_of_nonconst I.c r_g (by simp [mem_gatesOf.mp hr_g])
   have ⟨hglO, hgrO⟩ := Bool.or_eq_false_iff.mp
     ((congrArg WireClass.hasObs Gg.wireClass_eq.symm).trans (by rw [mem_gatesOf.mp hr_g]))
@@ -8555,7 +8294,6 @@ lemma oneSlack_guessGate_impossible (I : EvenParityInv) (h : OneSlack I.toInvCir
       boolBin Gg.isXor (I.digit w j₁) (I.digit w j₂) := fun w => by
     rw [InvCircuit.tr, Gg.trace_eq, hj₁, hj₂, ← InvCircuit.tr, ← InvCircuit.tr,
       I.tr_guess, I.tr_guess]
-  -- Gate `r₀`: `uObs₀` must be a direct obs input `i₀`, `uGuess₀` is either `.input α₀` or `.gate r_g`
   obtain ⟨⟨isXor₀, uObs₀, uGuess₀, _, _, _, htr₀⟩, huObs₀, huGuess₀⟩ :=
     earliestMixGate_inputs I.c hmin
   obtain ⟨i₀, hi₀⟩ : ∃ i₀ : Fin 64, uObs₀ = .input (Fin.castAdd _ i₀) := by
@@ -8575,7 +8313,6 @@ lemma oneSlack_guessGate_impossible (I : EvenParityInv) (h : OneSlack I.toInvCir
     fun w => by
       have hw := hg0 w; rw [boolBin_true] at hw
       rw [hw]; exact (by decide : ∀ x y : Bool, y = ((x ^^ y) ^^ x)) _ _
-  -- Gate `r₁` (`I.c.outputs b = .gate r₁`)
   obtain ⟨G₁⟩ := binGate_of_nonconst I.c r₁ (by simp [mem_gatesOf.mp hr₁M])
   have hg1 : ∀ w : u64, w.getLsbD b.val =
       boolBin G₁.isXor (I.tr w G₁.lhs) (I.tr w G₁.rhs) := fun w =>
@@ -8587,7 +8324,6 @@ lemma oneSlack_guessGate_impossible (I : EvenParityInv) (h : OneSlack I.toInvCir
     exact ⟨m, hmS, hge5 m (by rw [mem_outputsOf.mp hmS]),
       (fun h' => by rw [h', hoa] at hmo; cases hmo),
       (fun h' => by rw [h', hob] at hmo; cases hmo), I.digit_of_output hmo⟩
-  -- Helper: classify wires `< r₁`
   have hwire1 : ∀ u : Wire (64 + digitWidth I.rs) I.c.size, (∀ k, u = .gate k → k < r₁) →
       (∃ p : Fin 64, u = .input (Fin.castAdd _ p)) ∨
       (∃ j : Fin (digitWidth I.rs), u = .input (Fin.natAdd 64 j)) ∨
@@ -8605,9 +8341,8 @@ lemma oneSlack_guessGate_impossible (I : EvenParityInv) (h : OneSlack I.toInvCir
           rcases Finset.mem_insert.mp hqM with rfl | hq1
           · exact Or.inr (Or.inr (Or.inl rfl))
           · exact absurd (Finset.mem_singleton.mp hq1) (hult q rfl).ne
-  -- Case split on whether `r_g` is an output of `I.c`
   by_cases hrg_out : ∃ m_g ∈ outputsOf I.c .guess, I.c.outputs m_g = .gate r_g
-  · -- Subcase 1a: `r_g` IS an output `m_g` (`J.card = 56`, `5 ≤ m_g.val`)
+  ·
     obtain ⟨m_g, hm_gS, hmg⟩ := hrg_out
     have hmg5 : 5 ≤ m_g.val := hge5 m_g (by rw [mem_outputsOf.mp hm_gS])
     have hmga : m_g ≠ a := fun h' => by
@@ -8616,12 +8351,10 @@ lemma oneSlack_guessGate_impossible (I : EvenParityInv) (h : OneSlack I.toInvCir
       have := (mem_outputsOf.mp hm_gS).symm.trans (h' ▸ hob ▸ mem_gatesOf.mp hr₁M); simp at this
     have hmg_eq : ∀ w : u64, w.getLsbD m_g.val = boolBin Gg.isXor (I.digit w j₁) (I.digit w j₂) :=
       fun w => (I.tr_gate_of_output hmg w).symm.trans (hrg_val w)
-    -- A copied digit's output is an input wire, while `m_g` is the output of the gate `r_g`.
     have hJmg : ∀ j ∈ guessInIndices I.c, ∀ m : Fin 64, (∀ w, I.digit w j = w.getLsbD m.val) →
         m ≠ m_g := fun j hj m hm h' => by
       have := I.output_of_digit_eq hj hm
       rw [h', hmg] at this; cases this
-    -- Every guess output except `m_g` copies a guess digit, so `J.card = 56`.
     have hJcard : (guessInIndices I.c).card = 56 := by
       have hfilt : ((outputsOf I.c .guess).filter fun k => ∀ q, I.c.outputs k ≠ .gate q) =
           (outputsOf I.c .guess).erase m_g := by
@@ -8633,7 +8366,6 @@ lemma oneSlack_guessGate_impossible (I : EvenParityInv) (h : OneSlack I.toInvCir
           refine ⟨hk, fun q hq => hkm (hinj ?_)⟩
           rw [hq, hr_g_uniq q (mem_gatesOf.mpr (hq ▸ mem_outputsOf.mp hk)), hmg]
       rw [card_guessInIndices_eq I.c hinj, hfilt, Finset.card_erase_of_mem hm_gS, hM57]
-    -- `uGuess₀` cannot be `.gate r_g` (else `w[a] = obs[i₀] ^^ w[m_g]`), so `uGuess₀ = .input α₀`!
     obtain ⟨α₀, hα₀in⟩ : ∃ α₀ : Fin (digitWidth I.rs), uGuess₀ = .input (Fin.natAdd 64 α₀) := by
       rcases wire_cases uGuess₀ with ⟨p, hp⟩ | ⟨α₀, hα₀⟩ | ⟨q, hq⟩
       · exfalso; have hwc : wireClass I.c uGuess₀ = .guess := huGuess₀
@@ -8650,16 +8382,12 @@ lemma oneSlack_guessGate_impossible (I : EvenParityInv) (h : OneSlack I.toInvCir
       exact I.hobs.obs_bin_seedBit_impossible ha5 hm5 true fun w => by
         have hw := h0 w; rw [hm w] at hw
         rw [boolBin_true, hw]; exact (by decide : ∀ x y : Bool, x = (y ^^ (x ^^ y))) _ _
-    -- Two bits of slack: `rs.prod ≤ 2 ^ 58 = 4 * 2 ^ 56`.
     have hle : I.rs.prod ≤ 4 * 2 ^ (guessInIndices I.c).card := by
       rw [hJcard]; rw [hM57] at hprod; exact hprod.trans (by norm_num)
-    -- Copied digits copy high guess outputs other than `a`, `b` and `m_g`.
     have hcopies : CopiesSeeds I.toInvCircuit (guessInIndices I.c)
         (fun m => 5 ≤ m.val ∧ m ≠ a ∧ m ≠ b ∧ m ≠ m_g) := fun j hj => by
       obtain ⟨m, _, hm5, hma, hmb, hm⟩ := hJw j hj
       exact ⟨m, ⟨hm5, hma, hmb, hJmg j hj m hm⟩, hm⟩
-    -- Triple forcing with `α₀` never forces `α₀ = w[a] ⊕ obs[i₀]`, which is `1` once `a` and the
-    -- pins are set with `obs[i₀] = 0`.
     have hforce3 : ∀ e₁ e₂ : Fin (digitWidth I.rs), e₁ ∉ guessInIndices I.c →
         e₂ ∉ guessInIndices I.c → e₁ ≠ e₂ → e₁ ≠ α₀ → e₂ ≠ α₀ →
         ∃ S : Finset (Fin 64), S.card ≤ 2 ∧ (∀ p ∈ S, 5 ≤ p.val ∧ p ≠ a ∧ p ≠ b ∧ p ≠ m_g) ∧
@@ -8677,15 +8405,11 @@ lemma oneSlack_guessGate_impossible (I : EvenParityInv) (h : OneSlack I.toInvCir
         rw [h0 w, hw a (Finset.mem_insert_self a S), hi] at hd
         exact Bool.noConfusion hd
       · exact ⟨S, hSc, hSP, e, he, hF⟩
-    -- A digit forced to `0` by its own pins is a small pinned atom.
     have hvanish : ∀ (γ : Fin (digitWidth I.rs)) (S : Finset (Fin 64)), S.card ≤ 2 →
         (∀ p ∈ S, 5 ≤ p.val ∧ p ≠ a ∧ p ≠ b ∧ p ≠ m_g) →
         (∀ w : u64, (∀ p ∈ S, w.getLsbD p.val = true) → I.digit w γ = false) →
         SmallPinnedAtom I.obs b (fun w => I.digit w γ) := fun γ S hSc hSP hF =>
       ⟨S, hSc, fun p hp => ⟨(hSP p hp).1, (hSP p hp).2.2.1⟩, PinnedAtom.zero hF⟩
-    -- Gate `r₁` is impossible once every free digit other than `α₀` is a small pinned atom: its
-    -- other inputs are observation bits, copied digits `w[m]`, `α₀ = w[a] ⊕ obs[i₀]`, `w[a]` and
-    -- `w[m_g]`.
     have hr1 : (∀ j ∉ guessInIndices I.c, j ≠ α₀ →
         SmallPinnedAtom I.obs b (fun w => I.digit w j)) → False := by
       intro hcl
@@ -8709,14 +8433,12 @@ lemma oneSlack_guessGate_impossible (I : EvenParityInv) (h : OneSlack I.toInvCir
             rw [I.tr_gate_of_output hmg w, Bool.false_and, Bool.xor_false]).small
       exact pinnedGate_ne_highBit I.hobs hb5 (hin G₁.lhs G₁.lhs_lt) (hin G₁.rhs G₁.rhs_lt)
         G₁.isXor hg1
-    -- Analyze `r_g`: at least one of `j₁, j₂` is `∉ J`!
     have hnotBothJ : j₁ ∉ guessInIndices I.c ∨ j₂ ∉ guessInIndices I.c := by
       by_contra hcon; push Not at hcon
       obtain ⟨m₁, _, _, _, _, hm₁⟩ := hJw j₁ hcon.1
       obtain ⟨m₂, _, _, _, _, hm₂⟩ := hJw j₂ hcon.2
       exact highBit_ne_boolBin_bits (hJmg _ hcon.1 m₁ hm₁) (hJmg _ hcon.2 m₂ hm₂) Gg.isXor fun w => by
         rw [hmg_eq w, hm₁ w, hm₂ w]
-    -- Helper: kill `w[m_g] = boolBin Gg.isXor (digit u) (digit v)` when `u ∉ J`!
     have hkill_rg : ∀ (u v : Fin (digitWidth I.rs)), u ∉ guessInIndices I.c → (u = α₀ ∨ v ≠ α₀) →
         (∀ w, w.getLsbD m_g.val = boolBin Gg.isXor (I.digit w u) (I.digit w v)) → False := by
       intro u v hu hvα huv
@@ -8750,7 +8472,7 @@ lemma oneSlack_guessGate_impossible (I : EvenParityInv) (h : OneSlack I.toInvCir
                 rw [hw, boolBin_true, Bool.xor_comm]
             · exact not_const_highBit m_g false fun w => by
                 simpa [his, boolBin_true, Bool.xor_self] using huv w
-          · -- `v ∉ J, v ≠ α₀`:
+          ·
             cases his : Gg.isXor
             · obtain ⟨w, hhigh, hi₀1⟩ := I.hobs.highBits_one_obs_true {m_g, a} i₀ (Finset.card_le_two.trans (by norm_num))
                 (fun p hp => by rcases Finset.mem_insert.mp hp with rfl | hp
@@ -8761,7 +8483,7 @@ lemma oneSlack_guessGate_impossible (I : EvenParityInv) (h : OneSlack I.toInvCir
                 hhigh a (Finset.mem_insert_of_mem (Finset.mem_singleton_self a)),
                 hi₀1, Bool.xor_self, Bool.false_and] at hw
               exact Bool.noConfusion hw
-            · -- `digit v = w[m_g] ⊕ w[a] ⊕ obs[i₀]`; any other free digit read by `r₁` is forced.
+            ·
               have hv_eq : ∀ w : u64,
                   I.digit w v = (w.getLsbD m_g.val ^^ w.getLsbD a.val ^^ (I.obs w).getLsbD i₀.val) :=
                 fun w => by
@@ -8774,7 +8496,7 @@ lemma oneSlack_guessGate_impossible (I : EvenParityInv) (h : OneSlack I.toInvCir
                   rw [hv_eq w, boolBin_true, Bool.true_and]).small
               obtain ⟨S, hSc, hSP, e, he, hF⟩ := hforce3 v j hvJ hj (Ne.symm hjv) hvu hj0
               rcases he with rfl | rfl
-              · -- `digit v` is `1` with `m_g`, `a` and the pins set and `obs[i₀] = 1`.
+              ·
                 obtain ⟨w, hw, hi⟩ := I.hobs.highBits_one_obs_true (insert m_g (insert a S)) i₀
                   (by have := Finset.card_insert_le m_g (insert a S)
                       have := Finset.card_insert_le a S; omega)
@@ -8784,14 +8506,14 @@ lemma oneSlack_guessGate_impossible (I : EvenParityInv) (h : OneSlack I.toInvCir
                 rw [hv_eq w, hw m_g (by simp), hw a (by simp), hi] at hd
                 exact Bool.noConfusion hd
               · exact hvanish _ S hSc hSP hF
-      · -- `u ∉ J, u ≠ α₀`:
+      ·
         by_cases hvJ : v ∈ guessInIndices I.c
         · obtain ⟨m, _, hm5, hma, hmb, hm⟩ := hJw v hvJ
           have hmmg : m ≠ m_g := hJmg _ hvJ m hm
           cases his : Gg.isXor
           · exact highBit_ne_bit_and hmmg (fun w => I.digit w u) fun w => by
               simpa [his, boolBin_false, hm w, Bool.and_comm] using huv w
-          · -- `digit u = w[m_g] ⊕ w[m]`; any other free digit read by `r₁` is forced.
+          ·
             have hu_eq : ∀ w : u64, I.digit w u = (w.getLsbD m_g.val ^^ w.getLsbD m.val) := fun w => by
               have hw := huv w; rw [his, boolBin_true, hm w] at hw
               rw [hw]; exact (by decide : ∀ x y : Bool, x = ((x ^^ y) ^^ y)) _ _
@@ -8802,7 +8524,7 @@ lemma oneSlack_guessGate_impossible (I : EvenParityInv) (h : OneSlack I.toInvCir
                 rw [hu_eq w, boolBin_true, Bool.false_and, Bool.xor_false]).small
             obtain ⟨S, hSc, hSP, e, he, hF⟩ := hforce3 u j hu hj (Ne.symm hju) hu0 hj0
             rcases he with rfl | rfl
-            · -- `digit u` is `1` at the seed whose set bits are `m` and the pins.
+            ·
               have hd := hF (pinSeed (insert m S)) fun p hp =>
                 pinSeed_mem (Finset.mem_insert_of_mem hp)
               rw [hu_eq, pinSeed_mem (p := m) (Finset.mem_insert_self m S),
@@ -8811,11 +8533,11 @@ lemma oneSlack_guessGate_impossible (I : EvenParityInv) (h : OneSlack I.toInvCir
                   exact ⟨Ne.symm hmmg, fun h => (hSP m_g h).2.2.2 rfl⟩)] at hd
               exact Bool.noConfusion hd
             · exact hvanish _ S hSc hSP hF
-        · -- `u ∉ J, u ≠ α₀, v ∉ J`:
+        ·
           by_cases hvu : v = u
           · subst v
             cases his : Gg.isXor
-            · -- `w[m_g] = digit u`, so `J ∪ {u}` copies seed bits and has one bit of slack.
+            ·
               have hmg_u : ∀ w : u64, I.digit w u = w.getLsbD m_g.val := fun w => by
                 have hw := huv w; rw [his, boolBin_false, Bool.and_self] at hw; exact hw.symm
               have hcopies' : CopiesSeeds I.toInvCircuit (insert u (guessInIndices I.c))
@@ -8848,7 +8570,7 @@ lemma oneSlack_guessGate_impossible (I : EvenParityInv) (h : OneSlack I.toInvCir
           · by_cases hv0 : v = α₀
             · exact hvα.resolve_left hu0 hv0
             cases his : Gg.isXor
-            · -- `w[m_g] = digit u ∧ digit v`, and one of them is forced to `0`.
+            ·
               obtain ⟨S, -, -, e, he, hF⟩ := hforce3 u v hu hvJ (Ne.symm hvu) hu0 hv0
               have hw := huv (pinSeed (insert m_g S))
               have hpins : ∀ p ∈ S, (pinSeed (insert m_g S)).getLsbD p.val = true := fun p hp =>
@@ -8857,10 +8579,7 @@ lemma oneSlack_guessGate_impossible (I : EvenParityInv) (h : OneSlack I.toInvCir
               rcases he with rfl | rfl
               · rw [hF _ hpins, Bool.false_and] at hw; exact Bool.noConfusion hw
               · rw [hF _ hpins, Bool.and_false] at hw; exact Bool.noConfusion hw
-            · -- `w[m_g] = digit u ⊕ digit v`. Triple forcing forces one of them, `e₁`, under pins
-              -- `S₁`; then the other digit `o` equals `w[m_g]` there. A further free digit read by
-              -- `r₁` is forced together with `α₀` and `o`, and `o` itself is never forced: it would
-              -- be `0` and `w[m_g] = 1` at once.
+            ·
               have hfinish : ∀ e₁ o : Fin (digitWidth I.rs), o ∉ guessInIndices I.c → o ≠ α₀ →
                   ∀ S₁ : Finset (Fin 64), S₁.card ≤ 2 →
                   (∀ p ∈ S₁, 5 ≤ p.val ∧ p ≠ a ∧ p ≠ b ∧ p ≠ m_g) →
@@ -8899,21 +8618,18 @@ lemma oneSlack_guessGate_impossible (I : EvenParityInv) (h : OneSlack I.toInvCir
       · rcases hnotBothJ with hj₁' | hj₂'
         · exact hkill_rg j₁ j₂ hj₁' (Or.inr hj₂0) hmg_eq
         · exact hkill_rg j₂ j₁ hj₂' (Or.inr hj₁0) fun w => by rw [hmg_eq w, boolBin_comm]
-  · -- Subcase 1b: `r_g` is NOT an output, so `J.card = 57`!
+  ·
     push Not at hrg_out
     have hJcard : (guessInIndices I.c).card = 57 := by
       rw [card_guessInIndices_eq I.c hinj, Finset.filter_true_of_mem, hM57]
       intro k hk q hq
       exact hrg_out k hk (hr_g_uniq q (mem_gatesOf.mpr (hq ▸ mem_outputsOf.mp hk)) ▸ hq)
-    -- One bit of slack: `rs.prod ≤ 2 ^ 58 = 2 * 2 ^ 57`.
     have hle : I.rs.prod ≤ 2 * 2 ^ (guessInIndices I.c).card := by
       rw [hJcard]; rw [hM57] at hprod; exact hprod.trans (by norm_num)
     have hcopies : CopiesSeeds I.toInvCircuit (guessInIndices I.c)
         (fun m => 5 ≤ m.val ∧ m ≠ a ∧ m ≠ b) := fun j hj => by
       obtain ⟨m, _, hm5, hma, hmb, hm⟩ := hJw j hj
       exact ⟨m, ⟨hm5, hma, hmb⟩, hm⟩
-    -- Pair forcing on two free digits `o, j`: when `o` can never be forced, `j` is forced by one
-    -- pin and so is a small pinned atom.
     have hpair : ∀ o j : Fin (digitWidth I.rs), o ∉ guessInIndices I.c → j ∉ guessInIndices I.c →
         o ≠ j → (∀ S : Finset (Fin 64), S.card ≤ 1 → (∀ p ∈ S, 5 ≤ p.val ∧ p ≠ a ∧ p ≠ b) →
           (∀ w : u64, (∀ p ∈ S, w.getLsbD p.val = true) → I.digit w o = false) → False) →
@@ -8924,8 +8640,6 @@ lemma oneSlack_guessGate_impossible (I : EvenParityInv) (h : OneSlack I.toInvCir
       rcases he with rfl | rfl
       · exact (hno S hSc hSP hF).elim
       · exact ⟨S, hSc, fun p hp => ⟨(hSP p hp).1, (hSP p hp).2.2⟩, hF⟩
-    -- Gate `r₁` is impossible once `r_g` and every free digit are small pinned atoms: its other
-    -- inputs are observation bits, copied digits and `w[a]`.
     have hr1 : SmallPinnedAtom I.obs b (fun w => I.tr w (.gate r_g)) →
         (∀ j ∉ guessInIndices I.c, SmallPinnedAtom I.obs b (fun w => I.digit w j)) → False := by
       intro hrg hcl
@@ -8945,9 +8659,6 @@ lemma oneSlack_guessGate_impossible (I : EvenParityInv) (h : OneSlack I.toInvCir
         · exact hrg
       exact pinnedGate_ne_highBit I.hobs hb5 (hin G₁.lhs G₁.lhs_lt) (hin G₁.rhs G₁.rhs_lt)
         G₁.isXor hg1
-    -- A free digit `α₀ = w[a] ⊕ obs[i₀]` is never forced: it is `1` with `a` and the pin set and
-    -- `obs[i₀] = 0`. So every other free digit is forced, and `r_g`, a gate over two digits, is a
-    -- small pinned atom.
     have hfree_a : ∀ α₀ : Fin (digitWidth I.rs), α₀ ∉ guessInIndices I.c →
         (∀ w, I.digit w α₀ = (w.getLsbD a.val ^^ (I.obs w).getLsbD i₀.val)) → False := by
       intro α₀ hα₀ h0
@@ -8986,7 +8697,6 @@ lemma oneSlack_guessGate_impossible (I : EvenParityInv) (h : OneSlack I.toInvCir
           have hw := h0 w; rw [hm w] at hw
           rw [boolBin_true, hw]; exact (by decide : ∀ x y : Bool, x = (y ^^ (x ^^ y))) _ _
       exact hfree_a α₀ hα₀ h0
-    -- `uGuess₀ = r_g`, so `r_g = w[a] ⊕ obs[i₀]` is itself a pinned atom.
     have hqeq : q = r_g := hr_g_uniq q (mem_gatesOf.mpr (hq ▸ huGuess₀))
     have hrg_a : ∀ w : u64, I.tr w (.gate r_g) = (w.getLsbD a.val ^^ (I.obs w).getLsbD i₀.val) :=
       fun w => by rw [← hqeq, ← hq, huG0_eq w]
@@ -8995,7 +8705,7 @@ lemma oneSlack_guessGate_impossible (I : EvenParityInv) (h : OneSlack I.toInvCir
       rw [← hrg_val w, hrg_a w]
     have hr1' := hr1 (PinnedAtom.seed ha5 hab true i₀ fun w => by rw [hrg_a w, Bool.true_and]).small
     by_cases h1 : j₁ ∈ guessInIndices I.c <;> by_cases h2 : j₂ ∈ guessInIndices I.c
-    · -- A gate over two seed bits is never `w[a] ⊕ obs[i₀]`: clear all three bits, `obs[i₀] = 1`.
+    ·
       obtain ⟨m₁, _, hm₁5, _, _, hm₁⟩ := hJw j₁ h1
       obtain ⟨m₂, _, hm₂5, _, _, hm₂⟩ := hJw j₂ h2
       obtain ⟨w, hlow, hi₀1⟩ := I.hobs.highBits_zero_obs_true {a, m₁, m₂} i₀
@@ -9009,7 +8719,7 @@ lemma oneSlack_guessGate_impossible (I : EvenParityInv) (h : OneSlack I.toInvCir
       have hw := hrg0 w
       rw [hm₁ w, hm₂ w, hlow a (by simp), hlow m₁ (by simp), hlow m₂ (by simp), hi₀1] at hw
       revert hw; cases Gg.isXor <;> decide
-    · -- One copied input `w[m₁]` and one free digit `j₂`.
+    ·
       obtain ⟨m₁, _, hm₁5, _, hm₁b, hm₁⟩ := hJw j₁ h1
       cases his : Gg.isXor
       · obtain ⟨w, hlow, hi₀1⟩ := I.hobs.highBits_zero_obs_true {a, m₁} i₀
@@ -9021,7 +8731,7 @@ lemma oneSlack_guessGate_impossible (I : EvenParityInv) (h : OneSlack I.toInvCir
         rw [his, boolBin_false, hm₁ w, hlow a (by simp), hlow m₁ (by simp), hi₀1,
           Bool.false_and] at hw
         exact Bool.noConfusion hw
-      · -- `digit j₂ = w[m₁] ⊕ w[a] ⊕ obs[i₀]` is never forced, so other free digits are.
+      ·
         have hj₂ : ∀ w : u64, I.digit w j₂ =
             (boolBin true (w.getLsbD m₁.val) (w.getLsbD a.val) ^^ (true && (I.obs w).getLsbD i₀.val)) :=
           fun w => by
@@ -9042,7 +8752,7 @@ lemma oneSlack_guessGate_impossible (I : EvenParityInv) (h : OneSlack I.toInvCir
           rw [hj₂ w, hw m₁ (by simp), hw a (by simp), hi] at hd
           exact Bool.noConfusion hd
         exact ⟨S, hSc.trans (by norm_num), hSP, PinnedAtom.zero hF⟩
-    · -- Symmetric: one free digit `j₁` and one copied input `w[m₂]`.
+    ·
       obtain ⟨m₂, _, hm₂5, _, hm₂b, hm₂⟩ := hJw j₂ h2
       cases his : Gg.isXor
       · obtain ⟨w, hlow, hi₀1⟩ := I.hobs.highBits_zero_obs_true {a, m₂} i₀
@@ -9074,7 +8784,7 @@ lemma oneSlack_guessGate_impossible (I : EvenParityInv) (h : OneSlack I.toInvCir
           rw [hj₁ w, hw m₂ (by simp), hw a (by simp), hi] at hd
           exact Bool.noConfusion hd
         exact ⟨S, hSc.trans (by norm_num), hSP, PinnedAtom.zero hF⟩
-    · -- Both inputs free.
+    ·
       by_cases hj12 : j₁ = j₂
       · subst hj12
         cases his : Gg.isXor
@@ -9086,8 +8796,7 @@ lemma oneSlack_guessGate_impossible (I : EvenParityInv) (h : OneSlack I.toInvCir
             exact (by decide : ∀ x y : Bool, false = (x ^^ y) → x = y) _ _ hw
       obtain ⟨S₁, hS₁c, hS₁P, e₁, he₁, hF₁⟩ := hcopies.pair_forcing hle h1 h2 hj12
       cases his : Gg.isXor
-      · -- `digit j₁ ∧ digit j₂ = w[a] ⊕ obs[i₀]`, but one digit is `0` with `a` and the pin set,
-        -- and `obs[i₀] = 0` makes the right side `1`.
+      ·
         obtain ⟨w, hw, hi⟩ := I.hobs.highBits_one_obs_false (insert a S₁) i₀
           ((Finset.card_insert_le a S₁).trans (by omega))
           ((Finset.forall_mem_insert _ _ _).mpr ⟨ha5, fun p hp => (hS₁P p hp).1⟩)
@@ -9097,10 +8806,7 @@ lemma oneSlack_guessGate_impossible (I : EvenParityInv) (h : OneSlack I.toInvCir
         rcases he₁ with rfl | rfl
         · rw [hd, Bool.false_and] at h; exact Bool.noConfusion h
         · rw [hd, Bool.and_false] at h; exact Bool.noConfusion h
-      · -- `digit j₁ ⊕ digit j₂ = w[a] ⊕ obs[i₀]`. Pair forcing forces one digit `e₁` under a pin
-        -- `S₁`, and the other digit `o` equals `w[a] ⊕ obs[i₀]` there. Any further free digit read
-        -- by `r₁` is forced together with `o`, as `o` is never forced: then both digits and hence
-        -- `w[a] ⊕ obs[i₀]` vanish once `a` is set, yet `obs[i₀] = 0` is reachable.
+      ·
         have hfinish : ∀ e₁ o : Fin (digitWidth I.rs), o ∉ guessInIndices I.c →
             (∀ w : u64, (∀ p ∈ S₁, w.getLsbD p.val = true) → I.digit w e₁ = false) →
             (∀ w : u64, (∀ p ∈ S₁, w.getLsbD p.val = true) →
@@ -9134,13 +8840,6 @@ lemma oneSlack_guessGate_impossible (I : EvenParityInv) (h : OneSlack I.toInvCir
         · exact hfinish _ j₁ h1 hF₁ fun w hw => by
             have h := hrg0 w; rwa [his, boolBin_true, hF₁ w hw, Bool.xor_false] at h
 
-/-! ### Case 2b′: OneSlack with `O_o = 5` and no guess gate
-
-Once an output gate pins the missing digit, every input of the later gates is an observation bit,
-a high seed bit, the pinned digit, or one more gate over those. The lemmas below kill a target bit
-computed from such inputs. -/
-
-/-- Transport a predicate on seed functions along a pointwise equality. -/
 lemma pred_of_pointwise {p : (u64 → Bool) → Prop} {f g : u64 → Bool} (hf : p f)
     (h : ∀ w, g w = f w) : p g := by
   rwa [show g = f from funext h]
@@ -9156,7 +8855,6 @@ lemma highPair_notMem {x y Q : Fin 64} (hxQ : x ≠ Q) (hyQ : y ≠ Q) :
   simp only [Finset.mem_insert, Finset.mem_singleton, not_or]
   exact ⟨hxQ.symm, hyQ.symm⟩
 
-/-- A function that vanishes once two high seed bits `x, y ≠ Q` are cleared is a `LinTerm`. -/
 lemma LinTerm.seedZero₂ {obs : u64 → u64} {Q x y : Fin 64} (hx5 : 5 ≤ x.val) (hy5 : 5 ≤ y.val)
     (hxQ : x ≠ Q) (hyQ : y ≠ Q) {f : u64 → Bool}
     (hf : ∀ w : u64, w.getLsbD x.val = false → w.getLsbD y.val = false → f w = false) :
@@ -9165,12 +8863,10 @@ lemma LinTerm.seedZero₂ {obs : u64 → u64} {Q x y : Fin 64} (hx5 : 5 ≤ x.va
     hf w (hw x (Finset.mem_insert_self x _))
       (hw y (Finset.mem_insert_of_mem (Finset.mem_singleton_self y)))
 
-/-- An observation bit, or a high seed bit other than the target `Q`. -/
 inductive SeedObsAtom (obs : u64 → u64) (Q : Fin 64) (f : u64 → Bool) : Prop
   | obsBit (s : Fin 64) : (∀ w, f w = (obs w).getLsbD s.val) → SeedObsAtom obs Q f
   | seed (m : Fin 64) : 5 ≤ m.val → m ≠ Q → (∀ w, f w = w.getLsbD m.val) → SeedObsAtom obs Q f
 
-/-- A `SeedObsAtom`, or the pinned digit `w[P] ⊕ obs[i]`. -/
 def PinAtom (obs : u64 → u64) (P Q i : Fin 64) (f : u64 → Bool) : Prop :=
   SeedObsAtom obs Q f ∨ ∀ w, f w = (w.getLsbD P.val ^^ (obs w).getLsbD i.val)
 
@@ -9186,8 +8882,6 @@ lemma PinAtom.linTerm {obs : u64 → u64} {P Q i : Fin 64} (hP5 : 5 ≤ P.val) (
     {f : u64 → Bool} (hf : PinAtom obs P Q i f) : LinTerm obs Q f :=
   hf.elim SeedObsAtom.linTerm fun hp => .seed1XorObs P i hP5 hPQ hp
 
-/-- Two seed/observation atoms XOR to a `LinTerm`: two observation bits give `obsXor`, a seed bit
-and an observation bit give `seed1XorObs`, and two seed bits vanish once both are cleared. -/
 lemma SeedObsAtom.xor_linTerm {obs : u64 → u64} {Q : Fin 64} {f g : u64 → Bool}
     (hf : SeedObsAtom obs Q f) (hg : SeedObsAtom obs Q g) :
     LinTerm obs Q (fun w => f w ^^ g w) := by
@@ -9204,8 +8898,6 @@ lemma SeedObsAtom.xor_linTerm {obs : u64 → u64} {Q : Fin 64} {f g : u64 → Bo
       exact LinTerm.seedZero₂ hm5 hm'5 hmQ hm'Q fun w h1 h2 => by
         rw [hm w, hm' w, h1, h2, Bool.xor_false]
 
-/-- `w[Q]` is not the XOR of three atoms. Two of them always combine into a `LinTerm`: either two
-seed/observation atoms, or two copies of the pinned digit, which cancel. -/
 lemma pinAtom_xor3_ne_highBit {obs : u64 → u64} (hobs : EvenParityObsProps obs)
     {P Q i : Fin 64} (hP5 : 5 ≤ P.val) (hQ5 : 5 ≤ Q.val) (hPQ : P ≠ Q) {a b g : u64 → Bool}
     (ha : PinAtom obs P Q i a) (hb : PinAtom obs P Q i b) (hg : PinAtom obs P Q i g)
@@ -9229,17 +8921,11 @@ lemma pinAtom_xor3_ne_highBit {obs : u64 → u64} (hobs : EvenParityObsProps obs
   · exact linTerm_ne_highBit hobs hQ5 (ha.linTerm hP5 hPQ) fun w => by
       rw [heq w, hb w, hg w, Bool.xor_assoc, Bool.xor_self, Bool.xor_false]
 
-/-- `w[Q]` is not a gate over `a ∘ b` and `g`, for atoms `a, b, g`. If the top gate is AND, set
-`g` to `0` while `w[Q] = 1`. XOR over XOR is `pinAtom_xor3_ne_highBit`. XOR over `a ∧ b` splits by
-the factors. A seed-bit factor makes `a ∧ b` vanish together with that bit. Two observation bits
-give an observation AND, and two pinned factors give `α` itself; both are `LinTerm`s. A mixed
-product `obs[s] ∧ α` is killed by an existing observation fact. -/
 lemma pinAtom_depth2_ne_highBit {obs : u64 → u64} (hobs : EvenParityObsProps obs)
     {P Q i : Fin 64} (hP5 : 5 ≤ P.val) (hQ5 : 5 ≤ Q.val) (hPQ : P ≠ Q) (isX₁ isX₂ : Bool)
     {a b g : u64 → Bool}
     (ha : PinAtom obs P Q i a) (hb : PinAtom obs P Q i b) (hg : PinAtom obs P Q i g)
     (heq : ∀ w, w.getLsbD Q.val = boolBin isX₂ (boolBin isX₁ (a w) (b w)) (g w)) : False := by
-  -- On a seed with `w[P] = w[Q] = 1` and `obs[i] = 1`, the pinned digit is `0` but `w[Q] = 1`.
   obtain ⟨w₁, hall₁, hi₁⟩ := hobs.highBits_one_obs_true {P, Q} i
     (Finset.card_le_two.trans (by norm_num)) (by simp [hP5, hQ5])
   have hQ₁ : w₁.getLsbD Q.val = true := hall₁ Q (by simp)
@@ -9260,7 +8946,6 @@ lemma pinAtom_depth2_ne_highBit {obs : u64 → u64} (hobs : EvenParityObsProps o
       rw [heq w, boolBin_true, boolBin_true]
   have heq' : ∀ w, w.getLsbD Q.val = ((a w && b w) ^^ g w) := fun w => by
     rw [heq w, boolBin_true, boolBin_false]
-  -- A seed factor `w[x]` makes `a ∧ b` vanish whenever `w[x] = 0`.
   have hseed : ∀ x : Fin 64, 5 ≤ x.val → x ≠ Q →
       (∀ w : u64, w.getLsbD x.val = false → (a w && b w) = false) → False := by
     intro x hx5 hxQ hZ
@@ -9282,15 +8967,14 @@ lemma pinAtom_depth2_ne_highBit {obs : u64 → u64} (hobs : EvenParityObsProps o
       have hw := heq' w
       rw [hZ w (hlow x (by simp)), hg w, hlow Q (by simp), hlow P (by simp), hi] at hw
       exact Bool.noConfusion hw
-  -- A product `obs[s] ∧ α`.
   have hobsPin : ∀ (s : Fin 64) {y z : u64 → Bool}, (∀ w, y w = (obs w).getLsbD s.val) →
       (∀ w, z w = (w.getLsbD P.val ^^ (obs w).getLsbD i.val)) →
       (∀ w, w.getLsbD Q.val = ((y w && z w) ^^ g w)) → False := by
     intro s y z hy hz hyz
     rcases hg with (⟨r, hr⟩ | ⟨m, hm5, hmQ, hm⟩) | hg
-    · exact obs_xor_and_ne_highBit hobs false r s Q hQ5 z fun w => by
+    · exact obs_xor_and_ne_highBit_even hobs false r s Q hQ5 z fun w => by
         rw [hyz w, hr w, hy w, Bool.xor_false, Bool.xor_comm]
-    · exact obs_and_ne_xor_highBits hobs s Q m hmQ.symm hQ5 hm5 z fun w => by
+    · exact obs_and_ne_xor_highBits_even hobs s Q m hmQ.symm hQ5 hm5 z fun w => by
         rw [hyz w, hm w, hy w, Bool.xor_assoc, Bool.xor_self, Bool.xor_false]
     · have hw := hyz w₁
       rw [hpin₁ hz, Bool.and_false, hpin₁ hg, hQ₁] at hw
@@ -9309,9 +8993,6 @@ lemma pinAtom_depth2_ne_highBit {obs : u64 → u64} (hobs : EvenParityObsProps o
     · exact linTerm_bin_ne_highBit hobs hQ5 true (PinAtom.linTerm hP5 hPQ (Or.inr ha))
         (hg.linTerm hP5 hPQ) fun w => by rw [heq' w, boolBin_true, ha w, hb w, Bool.and_self]
 
-/-- `w[Q]` is not a gate whose inputs are atoms or one fixed gate `a ∘ b` over atoms: two atoms
-are `LinTerm`s, one copy of `a ∘ b` is `pinAtom_depth2_ne_highBit`, and two copies collapse to
-`0` (XOR) or to `a ∘ b` itself (AND). -/
 lemma pinAtom_gate_ne_highBit {obs : u64 → u64} (hobs : EvenParityObsProps obs)
     {P Q i : Fin 64} (hP5 : 5 ≤ P.val) (hQ5 : 5 ≤ Q.val) (hPQ : P ≠ Q) (isX₁ isX₂ : Bool)
     {a b f g : u64 → Bool} (ha : PinAtom obs P Q i a) (hb : PinAtom obs P Q i b)
@@ -9330,8 +9011,6 @@ lemma pinAtom_gate_ne_highBit {obs : u64 → u64} (hobs : EvenParityObsProps obs
     · exact not_const_highBit Q false fun w => by
         rw [heq w, hf w, hg w, boolBin_true, Bool.xor_self]
 
-/-- Inputs that `linTerm_bin_seed2XorObs_ne_highBit` accepts next to `w[a₁] ⊕ w[a₂] ⊕ obs[p]`,
-together with that expression itself. -/
 inductive Seed2Partner (obs : u64 → u64) (Q a₁ a₂ p : Fin 64) (f : u64 → Bool) : Prop
   | obsBit (q : Fin 64) : (∀ w, f w = (obs w).getLsbD q.val) → Seed2Partner obs Q a₁ a₂ p f
   | seedZero (S : Finset (Fin 64)) : S.card ≤ 2 → Q ∉ S → (∀ x ∈ S, 5 ≤ x.val) →
@@ -9341,8 +9020,6 @@ inductive Seed2Partner (obs : u64 → u64) (Q a₁ a₂ p : Fin 64) (f : u64 →
   | self : (∀ w, f w = (w.getLsbD a₁.val ^^ w.getLsbD a₂.val ^^ (obs w).getLsbD p.val)) →
       Seed2Partner obs Q a₁ a₂ p f
 
-/-- `w[Q]` is not a gate over two `Seed2Partner`s. If either input is `w[a₁] ⊕ w[a₂] ⊕ obs[p]`
-this is `linTerm_bin_seed2XorObs_ne_highBit`; otherwise both inputs are `LinTerm`s. -/
 lemma seed2Partner_gate_ne_highBit {obs : u64 → u64} (hobs : EvenParityObsProps obs)
     {Q a₁ a₂ p : Fin 64} (hQ5 : 5 ≤ Q.val) (ha₁5 : 5 ≤ a₁.val) (ha₂5 : 5 ≤ a₂.val)
     (ha₁Q : a₁ ≠ Q) (ha₂Q : a₂ ≠ Q) (isX : Bool) {f g : u64 → Bool}
@@ -9377,12 +9054,6 @@ lemma seed2Partner_gate_ne_highBit {obs : u64 → u64} (hobs : EvenParityObsProp
         fun w => by rw [heq w, hf' w]; exact boolBin_comm _ _ _
     · exact linTerm_bin_ne_highBit hobs hQ5 isX hf' hg' heq
 
-/-- If the first output gate is `w[P] = X ⊕ α` for an observation gate `X = obs[p] ∘ obs[q]`, the
-digit is pinned as `α = w[P] ⊕ X`. A later gate `w[Q] = f ∘ α` is impossible when `f` is `α`,
-`X`, an observation bit, or a high seed bit. Under AND, `f` alone must copy `w[Q]`, except
-`f = α`, where `w[Q] = w[P] ⊕ X`. Under XOR, `f = α` gives `0`, `f = X` gives `w[P]`, a seed bit
-gives `w[Q] ⊕ w[P] ⊕ w[m] = X`, which fails when all high bits are `1` and `X = 0`, and an
-observation bit gives `w[Q] ⊕ w[P] = obs[r] ⊕ X`, which fails on a seed with `w[Q] = w[P] = 0`. -/
 lemma obsGatePin_bin_ne_highBit {obs : u64 → u64} (hobs : EvenParityObsProps obs)
     {P Q p q : Fin 64} (hP5 : 5 ≤ P.val) (hQ5 : 5 ≤ Q.val) (hPQ : P ≠ Q) (isX isX₂ : Bool)
     {f z : u64 → Bool}
@@ -9397,11 +9068,11 @@ lemma obsGatePin_bin_ne_highBit {obs : u64 → u64} (hobs : EvenParityObsProps o
   have hQPhigh := highPair_ge hQ5 hP5
   cases isX₂
   · rcases hf with hf | hf | (⟨r, hr⟩ | ⟨m, _, hmQ, hm⟩)
-    · -- `w[Q] = α = w[P] ⊕ X`
+    ·
       have hQz : ∀ w : u64, w.getLsbD Q.val = z w := fun w => by
         rw [heq w, boolBin_false, hf w, Bool.and_self]
       cases isX
-      · exact obs_and_ne_xor_highBits hobs p Q P hPQ.symm hQ5 hP5
+      · exact obs_and_ne_xor_highBits_even hobs p Q P hPQ.symm hQ5 hP5
           (fun w => (obs w).getLsbD q.val) fun w => by
             rw [hQz w, hz w, boolBin_false]; exact hcancel _ _
       · exact hobs.obs_xor_obs_ne_xor_highSeedBits p q Q P hQ5 hP5 hPQ.symm fun w => by
@@ -9418,7 +9089,7 @@ lemma obsGatePin_bin_ne_highBit {obs : u64 → u64} (hobs : EvenParityObsProps o
     · exact highBit_ne_boolBin_bits hPQ hPQ false fun w => by
         rw [heq w, boolBin_true, hf w, hz w, boolBin_false, Bool.and_self]
         exact (by decide : ∀ x y : Bool, (y ^^ (x ^^ y)) = x) _ _
-    · -- `w[Q] ⊕ w[P] = obs[r] ⊕ X`
+    ·
       have hQP : ∀ w : u64, (w.getLsbD Q.val ^^ w.getLsbD P.val) =
           ((obs w).getLsbD r.val ^^ boolBin isX ((obs w).getLsbD p.val) ((obs w).getLsbD q.val)) :=
         fun w => by
@@ -9426,7 +9097,7 @@ lemma obsGatePin_bin_ne_highBit {obs : u64 → u64} (hobs : EvenParityObsProps o
           exact (by decide : ∀ x y z : Bool, (x ^^ (y ^^ z) ^^ y) = (x ^^ z)) _ _ _
       have hpair : ∀ t : Fin 64,
           (∀ w : u64, (w.getLsbD Q.val ^^ w.getLsbD P.val) = (obs w).getLsbD t.val) → False :=
-        fun t ht => obs_ne_xor_seedBits hobs t Q P hPQ.symm fun w => (ht w).symm
+        fun t ht => obs_ne_xor_seedBits_even hobs t Q P hPQ.symm fun w => (ht w).symm
       have hsame : (∀ w : u64, (w.getLsbD Q.val ^^ w.getLsbD P.val) = false) → False := fun h0 =>
         highBit_ne_boolBin_bits hPQ hPQ false fun w => by
           rw [boolBin_false, Bool.and_self]
@@ -9468,8 +9139,6 @@ lemma obsGatePin_bin_ne_highBit {obs : u64 → u64} (hobs : EvenParityObsProps o
         hq0] at hw
       revert hw; cases isX <;> decide
 
-/-- A gate over two seed/observation atoms is a `LinTerm`: XOR is `SeedObsAtom.xor_linTerm`, and an
-AND vanishes with any seed-bit factor or is an observation AND. -/
 lemma SeedObsAtom.bin_linTerm {obs : u64 → u64} {Q : Fin 64} {f g : u64 → Bool}
     (hf : SeedObsAtom obs Q f) (hg : SeedObsAtom obs Q g) (isX : Bool) :
     LinTerm obs Q (fun w => boolBin isX (f w) (g w)) := by
@@ -9488,7 +9157,6 @@ lemma SeedObsAtom.bin_linTerm {obs : u64 → u64} {Q : Fin 64} {f g : u64 → Bo
     | seed m hm5 hmQ hm => exact hseed m hm5 hmQ fun w hw => by rw [hm w, hw, Bool.and_false]
     | obsBit t ht => exact .obsAnd s t fun w => by rw [boolBin_false, hs w, ht w]
 
-/-- `w[T]` is not `x ∧ y` for a seed/observation atom `x`. -/
 lemma SeedObsAtom.and_ne_highBit {obs : u64 → u64} (hobs : EvenParityObsProps obs) {T : Fin 64}
     (hT5 : 5 ≤ T.val) {x : u64 → Bool} (hx : SeedObsAtom obs T x) (y : u64 → Bool) :
     ¬ ∀ w, w.getLsbD T.val = (x w && y w) := by
@@ -9513,8 +9181,6 @@ lemma Seed2Partner.seedZero₂ {obs : u64 → u64} {Q a₁ a₂ p x y : Fin 64} 
     hf w (hw x (Finset.mem_insert_self x _))
       (hw y (Finset.mem_insert_of_mem (Finset.mem_singleton_self y)))
 
-/-- `obsGatePin_bin_ne_highBit` with the pinned digit `z` as either input, or as neither (then both
-inputs are `LinTerm`s). -/
 lemma obsGatePin_gate_ne_highBit {obs : u64 → u64} (hobs : EvenParityObsProps obs)
     {P Q p q : Fin 64} (hP5 : 5 ≤ P.val) (hQ5 : 5 ≤ Q.val) (hPQ : P ≠ Q) (isX isX₂ : Bool)
     {f g z : u64 → Bool}
@@ -9539,8 +9205,6 @@ lemma obsGatePin_gate_ne_highBit {obs : u64 → u64} (hobs : EvenParityObsProps 
       rw [heq w, hf w, boolBin_comm]
   · exact linTerm_bin_ne_highBit hobs hQ5 isX₂ (hlin hf) (hlin hg) heq
 
-/-- An input of the decoder other than a missing digit: an observation bit, or a guessed high seed
-bit, which is neither of the two target bits `P, Q`. -/
 inductive BaseAtom (obs : u64 → u64) (P Q : Fin 64) (f : u64 → Bool) : Prop
   | obsBit (s : Fin 64) : (∀ w, f w = (obs w).getLsbD s.val) → BaseAtom obs P Q f
   | seed (m : Fin 64) : 5 ≤ m.val → m ≠ P → m ≠ Q → (∀ w, f w = w.getLsbD m.val) →
@@ -9558,9 +9222,14 @@ lemma BaseAtom.atomQ {obs : u64 → u64} {P Q : Fin 64} {f : u64 → Bool}
   | obsBit s hs => exact .obsBit s hs
   | seed m hm5 _ hmQ hm => exact .seed m hm5 hmQ hm
 
-/-- The first mix gate is the output gate `w[P] = L ∘ δ` of `P`, with `L = obs[p] ∘ obs[q]`. An AND
-gate is impossible, and so is a guessed seed bit `δ = w[m]`; so the gate is XOR and `δ` is a
-missing digit. -/
+lemma BaseAtom.pinned {obs : u64 → u64} {P Q b : Fin 64} (hb : b = P ∨ b = Q) {f : u64 → Bool}
+    (hf : BaseAtom obs P Q f) (T : Finset (Fin 64)) : PinnedAtom obs T b f := by
+  cases hf with
+  | obsBit s hs => exact .obsBit s hs
+  | seed m hm5 hmP hmQ hm =>
+    exact .seed hm5 (by rcases hb with rfl | rfl <;> assumption) false 0 fun w => by
+      rw [hm w, Bool.false_and, Bool.xor_false]
+
 lemma outputFirst_pin {obs : u64 → u64} (hobs : EvenParityObsProps obs) {P p q : Fin 64}
     (hP5 : 5 ≤ P.val) (isXL isX₀ : Bool) (D : (u64 → Bool) → Prop) {δ : u64 → Bool}
     (hδ : D δ ∨ ∃ m : Fin 64, 5 ≤ m.val ∧ m ≠ P ∧ ∀ w, δ w = w.getLsbD m.val)
@@ -9579,16 +9248,11 @@ lemma outputFirst_pin {obs : u64 → u64} (hobs : EvenParityObsProps obs) {P p q
   · exact ⟨rfl, hδ⟩
   exfalso
   cases isXL
-  · exact obs_and_ne_xor_highBits hobs p P m hmP.symm hP5 hm5 (fun w => (obs w).getLsbD q.val)
+  · exact obs_and_ne_xor_highBits_even hobs p P m hmP.symm hP5 hm5 (fun w => (obs w).getLsbD q.val)
       fun w => by rw [hPeq w, boolBin_true, boolBin_false, hm w]; exact hxor _ _
   · exact hobs.obs_xor_obs_ne_xor_highSeedBits p q P m hP5 hm5 hmP.symm fun w => by
       rw [hPeq w, boolBin_true, boolBin_true, hm w]; exact hxor _ _
 
-/-- The first mix gate is the output gate of `P` and has pinned the missing digit as
-`α = w[P] ⊕ L`, for `L = obs[p] ∘ obs[q]`. The other inputs of `Q` are atoms, `α`, `w[P]`, and the
-value of the one remaining gate `X`. If `L` is that gate, this is `obsGatePin_gate_ne_highBit`.
-Otherwise `L = obs[p]`, `α` is a pinned atom, and `X` is a constant, an observation gate, or a gate
-over pinned atoms. -/
 lemma outputFirst_narrow_impossible {obs : u64 → u64} (hobs : EvenParityObsProps obs)
     {P Q p q : Fin 64} (hP5 : 5 ≤ P.val) (hQ5 : 5 ≤ Q.val) (hPQ : P ≠ Q) (isXL isX₂ : Bool)
     {α X f g : u64 → Bool}
@@ -9644,14 +9308,6 @@ lemma outputFirst_narrow_impossible {obs : u64 → u64} (hobs : EvenParityObsPro
       (fun x hx => Or.inl (Or.inl hx.atomQ)) (Or.inl hαpin) (Or.inl (Or.inl hPatom)) (Or.inr hXe)
     exact pinAtom_gate_ne_highBit hobs hP5 hQ5 hPQ isXN isX₂ (hatom ha) (hatom hb) hCf hCg hQeq
 
-/-- The first mix gate `N = obs[i] ∘ δ` is not an output, and the guess width is at most `58`, so
-`δ` is the one missing digit `α` or a guessed seed bit. The output gate of `P` reads two inputs among
-atoms, `α`, and `N`; the output gate of `Q` may also read `w[P]`. Every way the gate of `P` can
-produce `w[P]` either fails outright or pins `α` and `N` to forms for which no gate over the inputs
-of `Q` produces `w[Q]`:
-* `α` and `N` both become `LinTerm`s;
-* `α` and `N` become pinned atoms `w[P] ⊕ obs[s]` or one gate over such atoms;
-* or `α` and `N` become partners of a three-term XOR `w[P] ⊕ w[m] ⊕ obs[i]`. -/
 lemma mixFirst_narrow_impossible {obs : u64 → u64} (hobs : EvenParityObsProps obs)
     {P Q i : Fin 64} (hP5 : 5 ≤ P.val) (hQ5 : 5 ≤ Q.val) (hPQ : P ≠ Q) (isX₀ isX₁ isX₂ : Bool)
     {α δ N u v f g : u64 → Bool}
@@ -9669,7 +9325,6 @@ lemma mixFirst_narrow_impossible {obs : u64 → u64} (hobs : EvenParityObsProps 
   have hPatom : SeedObsAtom obs Q (fun w => w.getLsbD P.val) := .seed P hP5 hPQ fun _ => rfl
   have hobsA : ∀ {T : Fin 64} (s : Fin 64), SeedObsAtom obs T (fun w => (obs w).getLsbD s.val) :=
     fun s => .obsBit s fun _ => rfl
-  -- Any class of seed functions holding the atoms, `α` and `N` holds both inputs of `Q`.
   have hcls : ∀ C : (u64 → Bool) → Prop, (∀ x, SeedObsAtom obs Q x → C x) → C α → C N →
       C f ∧ C g := by
     intro C hA hα' hN'
@@ -9700,7 +9355,6 @@ lemma mixFirst_narrow_impossible {obs : u64 → u64} (hobs : EvenParityObsProps 
   have hNlin : SeedObsAtom obs Q δ → LinTerm obs Q N := fun hδA =>
     pred_of_pointwise ((hobsA i).bin_linTerm hδA isX₀) hN
   have hxor_cancel : ∀ x y : Bool, x = ((x ^^ y) ^^ y) := by decide
-  -- `w[P] = α ∘ α`: XOR is constant, and AND makes `α = w[P]` an atom.
   have hαα : (∀ w, w.getLsbD P.val = boolBin isX₁ (α w) (α w)) → False := fun h => by
     cases isX₁
     · have hαA : SeedObsAtom obs Q α :=
@@ -9710,8 +9364,6 @@ lemma mixFirst_narrow_impossible {obs : u64 → u64} (hobs : EvenParityObsProps 
       · exact pred_of_pointwise hαA hδ
       · exact .seed m₀ hm5 hmQ hm
     · exact not_const_highBit P false fun w => by rw [h w, boolBin_true, Bool.xor_self]
-  -- `w[P] = N ∘ N`: only `N = w[P]` survives, so `w[P] = obs[i] ⊕ δ`. A seed bit `δ` is ruled out,
-  -- and `δ = α` pins `α`.
   have hNN : (∀ w, w.getLsbD P.val = boolBin isX₁ (N w) (N w)) → False := fun h => by
     cases isX₁
     swap
@@ -9726,9 +9378,8 @@ lemma mixFirst_narrow_impossible {obs : u64 → u64} (hobs : EvenParityObsProps 
         exact (by decide : ∀ x y : Bool, y = ((x ^^ y) ^^ x)) _ _
       exact finLin (hα.linTerm hP5 hPQ)
         (pred_of_pointwise hPatom.linTerm fun w => by rw [hN w, ← hPN w])
-    · exact obs_ne_xor_seedBits hobs i P m₀ hmP.symm fun w => by
+    · exact obs_ne_xor_seedBits_even hobs i P m₀ hmP.symm fun w => by
         rw [hPN w, boolBin_true, hm w]; exact hxor_cancel _ _
-  -- `w[P] = α ∘ b` for an atom `b`: AND fails, so `α = w[P] ⊕ b`.
   have hαB : ∀ {b : u64 → Bool}, BaseAtom obs P Q b →
       (∀ w, w.getLsbD P.val = boolBin isX₁ (α w) (b w)) → False := fun {b} hb h => by
     cases isX₁
@@ -9738,7 +9389,6 @@ lemma mixFirst_narrow_impossible {obs : u64 → u64} (hobs : EvenParityObsProps 
       rw [h w, boolBin_true]; exact hxor_cancel _ _
     cases hb with
     | obsBit s hs =>
-      -- `α` is pinned with `obs[s]`, and `N` is a gate over pinned atoms.
       have hαs : PinAtom obs P Q s α := Or.inr fun w => by rw [hα w, hs w]
       have hδs : PinAtom obs P Q s δ := by
         rcases hδ with hδ | ⟨m₀, hm5, _, hmQ, hm⟩
@@ -9746,7 +9396,6 @@ lemma mixFirst_narrow_impossible {obs : u64 → u64} (hobs : EvenParityObsProps 
         · exact Or.inl (.seed m₀ hm5 hmQ hm)
       exact finPin s isX₀ (Or.inl (hobsA i)) hδs (Or.inl hαs) (Or.inr hN)
     | seed m hm5 _ hmQ hm =>
-      -- `α = w[P] ⊕ w[m]` vanishes with `w[P], w[m]`.
       have hα0 : ∀ w : u64, w.getLsbD P.val = false → w.getLsbD m.val = false → α w = false :=
         fun w h1 h2 => by rw [hα w, hm w, h1, h2]; rfl
       rcases hδ with hδ | ⟨m₀, hm₀5, _, hm₀Q, hm₀⟩
@@ -9759,8 +9408,6 @@ lemma mixFirst_narrow_impossible {obs : u64 → u64} (hobs : EvenParityObsProps 
               rw [hN w, boolBin_true, hδ w, hα w, hm w]
               exact (by decide : ∀ x y z : Bool, (z ^^ (x ^^ y)) = (x ^^ y ^^ z)) _ _ _)
       · exact finLin (LinTerm.seedZero₂ hP5 hm5 hPQ hmQ hα0) (hNlin (.seed m₀ hm₀5 hm₀Q hm₀))
-  -- `w[P] = N ∘ b` for an atom `b`: AND fails, a seed bit `δ` makes the right side a `LinTerm`,
-  -- `N = obs[i] ∧ α` is ruled out, and `N = obs[i] ⊕ α` pins `α` and `N`.
   have hNB : ∀ {b : u64 → Bool}, BaseAtom obs P Q b →
       (∀ w, w.getLsbD P.val = boolBin isX₁ (N w) (b w)) → False := fun {b} hb h => by
     cases isX₁
@@ -9774,22 +9421,20 @@ lemma mixFirst_narrow_impossible {obs : u64 → u64} (hobs : EvenParityObsProps 
     cases isX₀
     · cases hb with
       | obsBit s hs =>
-        exact obs_xor_and_ne_highBit hobs false s i P hP5 α fun w => by
+        exact obs_xor_and_ne_highBit_even hobs false s i P hP5 α fun w => by
           rw [h w, boolBin_true, hN w, boolBin_false, hδ w, hs w]
           exact (by decide : ∀ x y : Bool, ((x ^^ false) ^^ y) = (y ^^ x)) _ _
       | seed m hm5 hmP _ hm =>
-        exact obs_and_ne_xor_highBits hobs i P m hmP.symm hP5 hm5 α fun w => by
+        exact obs_and_ne_xor_highBits_even hobs i P m hmP.symm hP5 hm5 α fun w => by
           rw [h w, boolBin_true, hN w, boolBin_false, hδ w, hm w]; exact hxor_cancel _ _
     · cases hb with
       | obsBit s hs =>
-        -- `N = w[P] ⊕ obs[s]` is pinned, and `α = obs[i] ⊕ N` is a gate over pinned atoms.
         have hNs : PinAtom obs P Q s N := Or.inr fun w => by
           rw [h w, boolBin_true, hs w]; exact hxor_cancel _ _
         exact finPin s true (Or.inl (hobsA i)) hNs (Or.inr fun w => by
             rw [hN w, boolBin_true, boolBin_true, hδ w]
             exact (by decide : ∀ x y : Bool, y = (x ^^ (x ^^ y))) _ _) (Or.inl hNs)
       | seed m hm5 _ hmQ hm =>
-        -- `N = w[P] ⊕ w[m]` and `α = w[P] ⊕ w[m] ⊕ obs[i]`.
         have hNe : ∀ w, N w = (w.getLsbD P.val ^^ w.getLsbD m.val) := fun w => by
           rw [h w, boolBin_true, hm w]; exact hxor_cancel _ _
         refine finSeed2 m i hm5 hmQ (.self fun w => ?_)
@@ -9797,8 +9442,6 @@ lemma mixFirst_narrow_impossible {obs : u64 → u64} (hobs : EvenParityObsProps 
         have hw := hN w
         rw [boolBin_true, hδ w, hNe w] at hw
         rw [hw]; exact (by decide : ∀ x y : Bool, y = ((x ^^ y) ^^ x)) _ _
-  -- `w[P] = α ∘ N`. With `δ = α` the gate is a fixed function of `α` and `obs[i]`, which two seeds
-  -- with `w[P] = 1` refute. With `δ = w[m₀]`, AND gates fail and XOR gates pin `α` and `N`.
   have hαN : (∀ w, w.getLsbD P.val = boolBin isX₁ (α w) (N w)) → False := fun h => by
     rcases hδ with hδ | ⟨m₀, hm₀5, hm₀P, hm₀Q, hm₀⟩
     · obtain ⟨w₁, hP₁, hi₁⟩ := hobs.highBit_one_obs_true hP5 i
@@ -9842,216 +9485,27 @@ lemma mixFirst_narrow_impossible {obs : u64 → u64} (hobs : EvenParityObsProps 
   · exact hαN fun w => by rw [hPeq w, hu w, hv w, boolBin_comm]
   · exact hNN fun w => by rw [hPeq w, hu w, hv w]
 
-/-- If the digits in `J` are all `1`, `rs.prod ≤ 2 ^ (J.card + 1)`, and there are more than
-`J.card + 1` digits, then every further digit is `0`. If one of them were `1`, the `J.card + 1`
-true digits would not be all the digits, and then the product must exceed `2 ^ (J.card + 1)`. -/
-lemma digitBits_forbid_one_of_card (rs : List ℕ) (J : Finset (Fin (digitWidth rs)))
-    (hle : rs.prod ≤ 2 ^ (J.card + 1)) (hW : J.card + 1 < digitWidth rs)
-    {α : Fin (digitWidth rs)} (hα : α ∉ J) (g : Fin rs.prod)
-    (hg : ∀ j ∈ J, digitBits rs g j = true) : digitBits rs g α = false := by
-  cases h1 : digitBits rs g α
-  · rfl
-  exfalso
-  have hSall : ∀ j ∈ insert α J, digitBits rs g j = true := fun j hj => by
-    rcases Finset.mem_insert.mp hj with rfl | hj
-    · exact h1
-    · exact hg j hj
-  have hgt := (digitBits_allTrue_bound rs _ g hSall).2
-    (by rw [Finset.card_insert_of_notMem hα]; exact hW)
-  rw [Finset.card_insert_of_notMem hα] at hgt
-  omega
-
-/-- The guess width exceeds `58`, so every missing digit (class `D`) is `0` on seeds whose high bits
-are all `1`. A gate `w[T] = x ∘ y` over atoms, missing digits, and `N = obs[i] ∘ δ` (where `δ` is a
-missing digit or a seed bit) must be `d ⊕ w[m]` for a missing digit `d` and a seed bit `m`.
-* There is an all-high-ones seed where `N` and all missing digits vanish, so an AND with such an
-  input fails there, and so does a gate over two of them.
-* A gate over two atoms is a `LinTerm`.
-* A missing digit XOR an observation bit fails on a seed with all high bits `1` and that
-  observation bit `0`. A missing digit XOR a seed bit is the claimed form.
-* `N ⊕ b` for an atom `b` fails. With `δ = w[m₀]` it is a `LinTerm`. With `N = obs[i] ∧ δ` an
-  observation fact rules it out. With `N = obs[i] ⊕ δ`, a seed with all high bits `1` and suitable
-  observation bits rules it out. -/
-lemma wideGate_eq_digit_xor_seed {obs : u64 → u64} (hobs : EvenParityObsProps obs)
-    {T E i : Fin 64} (hT5 : 5 ≤ T.val) (D : (u64 → Bool) → Prop)
-    (hD : ∀ d, D d → ∀ w : u64, (∀ p : Fin 64, 5 ≤ p.val → w.getLsbD p.val = true) → d w = false)
-    (isX₀ isX : Bool) {δ N x y : u64 → Bool}
-    (hδ : D δ ∨ ∃ m₀ : Fin 64, 5 ≤ m₀.val ∧ m₀ ≠ T ∧ ∀ w, δ w = w.getLsbD m₀.val)
-    (hN : ∀ w, N w = boolBin isX₀ ((obs w).getLsbD i.val) (δ w))
-    (hx : BaseAtom obs T E x ∨ D x ∨ ∀ w, x w = N w)
-    (hy : BaseAtom obs T E y ∨ D y ∨ ∀ w, y w = N w)
-    (heq : ∀ w, w.getLsbD T.val = boolBin isX (x w) (y w)) :
-    ∃ d : u64 → Bool, ∃ m : Fin 64, D d ∧ 5 ≤ m.val ∧ m ≠ T ∧ m ≠ E ∧
-      ∀ w, w.getLsbD T.val = (d w ^^ w.getLsbD m.val) := by
-  have hxor_cancel : ∀ x y : Bool, x = ((x ^^ y) ^^ y) := by decide
-  -- A seed with all high bits `1` on which `N` vanishes.
-  obtain ⟨w₀, hall₀, hN₀⟩ : ∃ w₀ : u64, (∀ p : Fin 64, 5 ≤ p.val → w₀.getLsbD p.val = true) ∧
-      N w₀ = false := by
-    rcases hδ with hδ | ⟨m₀, hm₀5, _, hm₀⟩
-    · obtain ⟨w, hall, hi, _⟩ := hobs.highAll_one_obs_zero_zero i i
-      exact ⟨w, hall, by rw [hN w, hi, hD δ hδ w hall]; cases isX₀ <;> rfl⟩
-    · cases isX₀
-      · obtain ⟨w, hall, hi, _⟩ := hobs.highAll_one_obs_zero_zero i i
-        exact ⟨w, hall, by rw [hN w, hi, boolBin_false, Bool.false_and]⟩
-      · obtain ⟨w, hall, hi⟩ := hobs.highAll_one_obs_true i
-        exact ⟨w, hall, by rw [hN w, hi, hm₀ w, hall m₀ hm₀5, boolBin_true, Bool.xor_self]⟩
-  have hsmall0 : ∀ {z : u64 → Bool}, (D z ∨ ∀ w, z w = N w) → z w₀ = false := by
-    intro z hz
-    rcases hz with hz | hz
-    · exact hD z hz w₀ hall₀
-    · rw [hz w₀, hN₀]
-  have hT₀ : w₀.getLsbD T.val = true := hall₀ T hT5
-  -- The core case: a missing digit or `N` on the left, an atom on the right.
-  have hmixed : ∀ {z b : u64 → Bool}, (D z ∨ ∀ w, z w = N w) → BaseAtom obs T E b →
-      (∀ w, w.getLsbD T.val = boolBin isX (z w) (b w)) →
-      ∃ d : u64 → Bool, ∃ m : Fin 64, D d ∧ 5 ≤ m.val ∧ m ≠ T ∧ m ≠ E ∧
-        ∀ w, w.getLsbD T.val = (d w ^^ w.getLsbD m.val) := by
-    intro z b hz hb h
-    cases isX
-    · have hw := h w₀
-      rw [boolBin_false, hsmall0 hz, Bool.false_and, hT₀] at hw
-      exact Bool.noConfusion hw
-    rcases hz with hz | hz
-    · cases hb with
-      | obsBit s hs =>
-        obtain ⟨w, hall, hs0, _⟩ := hobs.highAll_one_obs_zero_zero s s
-        have hw := h w
-        rw [boolBin_true, hD z hz w hall, hs w, hs0, hall T hT5] at hw
-        exact Bool.noConfusion hw
-      | seed m hm5 hmT hmE hm =>
-        exact ⟨z, m, hz, hm5, hmT, hmE, fun w => by rw [h w, boolBin_true, hm w]⟩
-    exfalso
-    rcases hδ with hδ | ⟨m₀, hm₀5, hm₀T, hm₀⟩
-    swap
-    · exact linTerm_bin_ne_highBit hobs hT5 true
-        (pred_of_pointwise (pred_of_pointwise
-          ((SeedObsAtom.obsBit i fun _ => rfl).bin_linTerm (.seed m₀ hm₀5 hm₀T hm₀) isX₀) hN) hz)
-        hb.atomP.linTerm h
-    cases isX₀
-    · cases hb with
-      | obsBit s hs =>
-        exact obs_xor_and_ne_highBit hobs false s i T hT5 δ fun w => by
-          rw [h w, boolBin_true, hz w, hN w, boolBin_false, hs w]
-          exact (by decide : ∀ x y : Bool, ((x ^^ false) ^^ y) = (y ^^ x)) _ _
-      | seed m hm5 hmT _ hm =>
-        exact obs_and_ne_xor_highBits hobs i T m hmT.symm hT5 hm5 δ fun w => by
-          rw [h w, boolBin_true, hz w, hN w, boolBin_false, hm w]; exact hxor_cancel _ _
-    · cases hb with
-      | obsBit s hs =>
-        obtain ⟨w, hall, hi0, hs0⟩ := hobs.highAll_one_obs_zero_zero i s
-        have hw := h w
-        rw [boolBin_true, hz w, hN w, boolBin_true, hi0, hD δ hδ w hall, hs w, hs0,
-          hall T hT5] at hw
-        exact Bool.noConfusion hw
-      | seed m hm5 _ _ hm =>
-        obtain ⟨w, hall, hi1⟩ := hobs.highAll_one_obs_true i
-        have hw := h w
-        rw [boolBin_true, hz w, hN w, boolBin_true, hi1, hD δ hδ w hall, hm w, hall m hm5,
-          hall T hT5] at hw
-        exact Bool.noConfusion hw
-  rcases hx with hx | hx <;> rcases hy with hy | hy
-  · exact (linTerm_ne_highBit hobs hT5 (hx.atomP.bin_linTerm hy.atomP isX) heq).elim
-  · exact hmixed hy hx fun w => by rw [heq w, boolBin_comm]
-  · exact hmixed hx hy heq
-  · have hw := heq w₀
-    rw [hsmall0 hx, hsmall0 hy, hT₀] at hw
-    cases isX <;> exact Bool.noConfusion hw
-
-/-- Both output bits are a missing digit XOR a seed bit: `w[P] = d ⊕ w[m]` and
-`w[Q] = d' ⊕ w[m']`. The same digit cannot appear in both, since only `w[Q]` changes on the seed
-`2^Q`. Of two different digits, pair forcing pins one to `0` under a set `S` of seed bits avoiding
-`P` and `Q`; then `w[P] = w[m]` (or `w[Q] = w[m']`) there, which fails on the seed whose set bits are
-`S` and `m` (or `m'`). -/
-lemma digitXorSeed_pair_impossible {d d' : u64 → Bool} {P Q m m' : Fin 64} (hPQ : P ≠ Q)
-    (hmP : m ≠ P) (hmQ : m ≠ Q) (hm'Q : m' ≠ Q)
-    (hP : ∀ w, w.getLsbD P.val = (d w ^^ w.getLsbD m.val))
-    (hQ : ∀ w, w.getLsbD Q.val = (d' w ^^ w.getLsbD m'.val))
-    (hpair : (∀ w, d w = d' w) ∨ ∃ S : Finset (Fin 64), P ∉ S ∧ Q ∉ S ∧
-      ((∀ w : u64, (∀ p ∈ S, w.getLsbD p.val = true) → d w = false) ∨
-        ∀ w : u64, (∀ p ∈ S, w.getLsbD p.val = true) → d' w = false)) : False := by
-  rcases hpair with hsame | ⟨S, hPS, hQS, hF | hF⟩
-  · have h1 := hP (BitVec.twoPow 64 Q.val)
-    have h2 := hQ (BitVec.twoPow 64 Q.val)
-    rw [twoPow_getLsbD, twoPow_getLsbD, decide_eq_false hPQ, decide_eq_false hmQ,
-      Bool.xor_false] at h1
-    rw [twoPow_getLsbD, twoPow_getLsbD, decide_eq_true rfl, decide_eq_false hm'Q,
-      Bool.xor_false, ← hsame] at h2
-    exact Bool.noConfusion (h1.trans h2.symm)
-  · have h1 := hP (pinSeed (insert m S))
-    rw [hF _ fun p hp => pinSeed_mem (Finset.mem_insert_of_mem hp),
-      pinSeed_mem (Finset.mem_insert_self m S),
-      pinSeed_not_mem (by rw [Finset.mem_insert, not_or]; exact ⟨Ne.symm hmP, hPS⟩)] at h1
-    exact Bool.noConfusion h1
-  · have h2 := hQ (pinSeed (insert m' S))
-    rw [hF _ fun p hp => pinSeed_mem (Finset.mem_insert_of_mem hp),
-      pinSeed_mem (Finset.mem_insert_self m' S),
-      pinSeed_not_mem (by rw [Finset.mem_insert, not_or]; exact ⟨Ne.symm hm'Q, hQS⟩)] at h2
-    exact Bool.noConfusion h2
-
-/-- A guess digit that the circuit never copies to an output: `w ↦ digit j` for some `j ∉ J`. -/
 def missingDigit (I : InvCircuit) (d : u64 → Bool) : Prop :=
   ∃ j ∉ guessInIndices I.c, ∀ w, d w = I.digit w j
 
-/-- With at most `J.card + 1` digits there is at most one missing digit, so all missing digits are
-one function `α` (constant `false` if there is none). -/
-lemma missingDigit_unique (I : InvCircuit) (hW : digitWidth I.rs ≤ (guessInIndices I.c).card + 1) :
-    ∃ α : u64 → Bool, ∀ d, missingDigit I d → ∀ w, d w = α w := by
-  by_cases hex : ∃ j, j ∉ guessInIndices I.c
-  · obtain ⟨α₀, hα₀⟩ := hex
-    refine ⟨fun w => I.digit w α₀, fun d ⟨j, hj, hd⟩ w => ?_⟩
-    have hjα : j = α₀ := Finset.card_le_one.mp
-      (by rw [Finset.card_compl, Fintype.card_fin]; omega) j (Finset.mem_compl.mpr hj) α₀
-      (Finset.mem_compl.mpr hα₀)
-    rw [hd w, hjα]
-  · push Not at hex
-    exact ⟨fun _ => false, fun d ⟨j, hj, _⟩ => absurd (hex j) hj⟩
+def forcedDigit (I : InvCircuit) (d : u64 → Bool) : Prop :=
+  ∃ S ⊆ outputsOf I.c .guess, S.card ≤ 1 ∧
+    ∀ w : u64, (∀ p ∈ S, w.getLsbD p.val = true) → d w = false
 
-/-- With more than `J.card + 1` digits, a missing digit is `0` whenever all digits in `J` are `1`
-(`digitBits_forbid_one_of_card`). -/
-lemma missingDigit_eq_false (I : InvCircuit)
-    (hle : I.rs.prod ≤ 2 ^ ((guessInIndices I.c).card + 1))
-    (hW : (guessInIndices I.c).card + 1 < digitWidth I.rs) {d : u64 → Bool}
-    (hd : missingDigit I d) (w : u64) (hw : ∀ j ∈ guessInIndices I.c, I.digit w j = true) :
-    d w = false := by
-  obtain ⟨j, hj, hdj⟩ := hd
-  rw [hdj w]
-  exact digitBits_forbid_one_of_card I.rs _ hle hW hj (I.guess w) hw
-
-/-- Two missing digits are the same digit, or one guess output pinned to `1` forces one of them to
-`0` (pair forcing, as there is one bit of slack). -/
 lemma missingDigit_pair (I : InvCircuit) (hle : I.rs.prod ≤ 2 ^ ((guessInIndices I.c).card + 1))
     {d d' : u64 → Bool} (hd : missingDigit I d) (hd' : missingDigit I d') :
-    (∀ w, d w = d' w) ∨ ∃ S ⊆ outputsOf I.c .guess,
-      (∀ w : u64, (∀ p ∈ S, w.getLsbD p.val = true) → d w = false) ∨
-        ∀ w : u64, (∀ p ∈ S, w.getLsbD p.val = true) → d' w = false := by
+    (∀ w, d w = d' w) ∨ forcedDigit I d ∨ forcedDigit I d' := by
   obtain ⟨j, hj, hdj⟩ := hd
   obtain ⟨j', hj', hdj'⟩ := hd'
   by_cases hjj : j = j'
   · subst hjj
     exact Or.inl fun w => (hdj w).trans (hdj' w).symm
-  obtain ⟨S, hS, -, e, he, hF⟩ := I.pair_forcing (by rw [← pow_succ']; exact hle) hj hj' hjj
-  refine Or.inr ⟨S, hS, ?_⟩
+  obtain ⟨S, hS, hSc, e, he, hF⟩ := I.pair_forcing (by rw [← pow_succ']; exact hle) hj hj' hjj
   rcases he with rfl | rfl
-  · exact Or.inl fun w hw => (hdj w).trans (hF w hw)
-  · exact Or.inr fun w hw => (hdj' w).trans (hF w hw)
+  · exact Or.inr (Or.inl ⟨S, hS, hSc, fun w hw => (hdj w).trans (hF w hw)⟩)
+  · exact Or.inr (Or.inr ⟨S, hS, hSc, fun w hw => (hdj' w).trans (hF w hw)⟩)
 
-/-- An atom away from `P` and `Q` is in particular an atom away from `Q`. -/
-lemma BaseAtom.retarget {obs : u64 → u64} {P Q : Fin 64} {f : u64 → Bool}
-    (hf : BaseAtom obs P Q f) : BaseAtom obs Q Q f := by
-  cases hf with
-  | obsBit s hs => exact .obsBit s hs
-  | seed m hm5 _ hmQ hm => exact .seed m hm5 hmQ hmQ hm
-
-/-- The OneSlack case with `O_o = 5` and no guess gate, once its two mix outputs `P, Q` are ordered
-so that the gate `rP` of `P` comes before the gate `rQ` of `Q`. The circuit has at most one more gate.
-The earliest mix gate reads an observation value `L` and a guess digit `δ`.
-* If that gate is `rP`, `w[P] = L ⊕ δ` with `δ` a missing digit (`outputFirst_pin`). For guess width
-  above `58` this fails on an all-high-ones seed. Otherwise `δ` is the unique missing digit, and the
-  gate of `Q` fails (`outputFirst_narrow_impossible`).
-* Otherwise it is the extra gate `N`. For guess width at most `58` this is
-  `mixFirst_narrow_impossible`. Above `58`, both outputs are a missing digit XOR a seed bit
-  (`wideGate_eq_digit_xor_seed`), which `digitXorSeed_pair_impossible` refutes. -/
-lemma oneSlack_obs5_ordered_impossible (I : EvenParityInv) (h : OneSlack I.toInvCircuit)
+lemma oneSlack_obs5_ordered_impossible (I : EvenParityInv) (h : EvenOneSlack I.toInvCircuit)
     (hM57 : (outputsOf I.c .guess).card = 57) (hSo5 : (outputsOf I.c .obs).card = 5)
     (hGg0 : (gatesOf I.c .guess).card = 0) {P Q : Fin 64} {rP rQ : Fin I.c.size} (hPQ : P ≠ Q)
     (hoP : I.c.outputs P = .gate rP) (hoQ : I.c.outputs Q = .gate rQ)
@@ -10066,7 +9520,6 @@ lemma oneSlack_obs5_ordered_impossible (I : EvenParityInv) (h : OneSlack I.toInv
     le_of_hasGuess I.c hobsEq5
   have hP5 : 5 ≤ P.val := hge5 P (by rw [hoP, hPmix])
   have hQ5 : 5 ≤ Q.val := hge5 Q (by rw [hoQ, hQmix])
-  -- The guessed digits `J`: each is a high seed bit other than `P, Q`.
   have hJcard : (guessInIndices I.c).card = 57 := by
     rw [card_guessInIndices I.c hinj hGg0, hM57]
   have hle : I.rs.prod ≤ 2 ^ ((guessInIndices I.c).card + 1) := by
@@ -10078,11 +9531,6 @@ lemma oneSlack_obs5_ordered_impossible (I : EvenParityInv) (h : OneSlack I.toInv
     exact ⟨m, hge5 m (by rw [mem_outputsOf.mp hmS]),
       (fun h' => by rw [h', hoP] at hmo; cases hmo),
       (fun h' => by rw [h', hoQ] at hmo; cases hmo), I.digit_of_output hmo⟩
-  have hJhigh : ∀ w : u64, (∀ p : Fin 64, 5 ≤ p.val → w.getLsbD p.val = true) →
-      ∀ j ∈ guessInIndices I.c, I.digit w j = true := fun w hall j hj => by
-    obtain ⟨m, hm5, _, _, hm⟩ := hJw j hj
-    rw [hm w, hall m hm5]
-  -- Every wire is an atom, a missing digit, one of the two output gates, or the extra gate.
   have hwire : ∀ u : Wire (64 + digitWidth I.rs) I.c.size,
       BaseAtom I.obs P Q (fun w => I.tr w u) ∨ missingDigit I.toInvCircuit (fun w => I.tr w u) ∨
         u = .gate rP ∨ u = .gate rQ ∨ ∃ k, k ≠ rP ∧ k ≠ rQ ∧ u = .gate k := fun u => by
@@ -10097,7 +9545,6 @@ lemma oneSlack_obs5_ordered_impossible (I : EvenParityInv) (h : OneSlack I.toInv
       by_cases hkQ : k = rQ
       · exact Or.inr (Or.inr (Or.inr (Or.inl (congrArg Wire.gate hkQ))))
       · exact Or.inr (Or.inr (Or.inr (Or.inr ⟨k, hkP, hkQ, rfl⟩)))
-  -- There is at most one gate besides `rP` and `rQ`.
   have hextra : ∀ k k' : Fin I.c.size, k ≠ rP → k ≠ rQ → k' ≠ rP → k' ≠ rQ → k = k' := by
     intro k k' hkP hkQ hk'P hk'Q
     by_contra hkk
@@ -10113,7 +9560,6 @@ lemma oneSlack_obs5_ordered_impossible (I : EvenParityInv) (h : OneSlack I.toInv
     have := Finset.card_le_univ ({rP, rQ, k, k'} : Finset (Fin I.c.size))
     rw [h4, Fintype.card_fin] at this
     omega
-  -- An observation gate other than `rP, rQ` combines two observation bits.
   have hobsGate : ∀ k : Fin I.c.size, wireClass I.c (.gate k) = .obs →
       ∃ (isX : Bool) (p q : Fin 64), ∀ w, I.tr w (.gate k) =
         boolBin isX ((I.obs w).getLsbD p.val) ((I.obs w).getLsbD q.val) := by
@@ -10140,14 +9586,12 @@ lemma oneSlack_obs5_ordered_impossible (I : EvenParityInv) (h : OneSlack I.toInv
     refine ⟨Gk.isXor, i₁, i₂, fun w => (Gk.trace_eq (I.env w)).trans ?_⟩
     rw [hi₁, hi₂]
     exact congrArg₂ (boolBin Gk.isXor) (I.tr_obs w i₁) (I.tr_obs w i₂)
-  -- The two output gates.
   obtain ⟨GP⟩ := binGate_of_nonconst I.c rP (by simp [hPmix])
   obtain ⟨GQ⟩ := binGate_of_nonconst I.c rQ (by simp [hQmix])
   have hgP : ∀ w : u64, w.getLsbD P.val = boolBin GP.isXor (I.tr w GP.lhs) (I.tr w GP.rhs) :=
     fun w => (I.tr_gate_of_output hoP w).symm.trans (GP.trace_eq (I.env w))
   have hgQ : ∀ w : u64, w.getLsbD Q.val = boolBin GQ.isXor (I.tr w GQ.lhs) (I.tr w GQ.rhs) :=
     fun w => (I.tr_gate_of_output hoQ w).symm.trans (GQ.trace_eq (I.env w))
-  -- The earliest mix gate `r₀ = L ∘ δ₀`.
   obtain ⟨r₀, hmin⟩ : ∃ r₀, IsLeast (↑(gatesOf I.c .mix) : Set (Fin I.c.size)) r₀ :=
     ⟨_, (gatesOf I.c .mix).isLeast_min' ⟨rP, mem_gatesOf.mpr hPmix⟩⟩
   have hr₀P : r₀ ≤ rP := hmin.2 (mem_gatesOf.mpr hPmix)
@@ -10165,9 +9609,47 @@ lemma oneSlack_obs5_ordered_impossible (I : EvenParityInv) (h : OneSlack I.toInv
     by_cases hj : j₀ ∈ guessInIndices I.c
     · exact Or.inr (hJw j₀ hj)
     · exact Or.inl ⟨j₀, hj, fun _ => rfl⟩
+  have hsub : ∀ {S : Finset (Fin 64)}, S ⊆ outputsOf I.c .guess →
+      ∀ x ∈ S, 5 ≤ x.val ∧ x ≠ P ∧ x ≠ Q := fun hS x hx => by
+    have hxg := mem_outputsOf.mp (hS hx)
+    refine ⟨hge5 x (by rw [hxg]), fun h => ?_, fun h => ?_⟩
+    · rw [h, hoP, hPmix] at hxg; cases hxg
+    · rw [h, hoQ, hQmix] at hxg; cases hxg
+  have hpins : ∀ {b c : Fin 64}, (b = P ∧ c = Q ∨ b = Q ∧ c = P) →
+      5 ≤ b.val ∧ ∀ x ∈ insert c (outputsOf I.c .guess), 5 ≤ x.val ∧ x ≠ b := by
+    rintro b c (⟨rfl, rfl⟩ | ⟨rfl, rfl⟩)
+    · refine ⟨hP5, fun x hx => ?_⟩
+      rcases Finset.mem_insert.mp hx with rfl | hx
+      exacts [⟨hQ5, hPQ.symm⟩, ⟨(hsub subset_rfl x hx).1, (hsub subset_rfl x hx).2.1⟩]
+    · refine ⟨hQ5, fun x hx => ?_⟩
+      rcases Finset.mem_insert.mp hx with rfl | hx
+      exacts [⟨hP5, hPQ⟩, ⟨(hsub subset_rfl x hx).1, (hsub subset_rfl x hx).2.2⟩]
+  have hsmall : ∀ {b c : Fin 64} {T : Finset (Fin 64)} {u : u64 → Bool},
+      (b = P ∧ c = Q ∨ b = Q ∧ c = P) → T ⊆ insert c (outputsOf I.c .guess) → T.card ≤ 2 →
+      PinnedAtom I.obs T b u → SmallPinnedAtom I.obs b u := fun hbc hT hTc hu =>
+    ⟨_, hTc, fun x hx => (hpins hbc).2 x (hT hx), hu⟩
+  have hkillObs : ∀ {b c : Fin 64} {T : Finset (Fin 64)}, (b = P ∧ c = Q ∨ b = Q ∧ c = P) →
+      T ⊆ insert c (outputsOf I.c .guess) → T.card ≤ 8 → ∀ (i j : Fin 64) (G : Bool → Bool → Bool),
+      (∀ w : u64, (∀ x ∈ T, w.getLsbD x.val = true) →
+        w.getLsbD b.val = G ((I.obs w).getLsbD i.val) ((I.obs w).getLsbD j.val)) → False :=
+    fun hbc hT hTc i j G heq => pinnedObsFn_ne_highBit hobs (hpins hbc).1
+      (fun h => ((hpins hbc).2 _ (hT h)).2 rfl) (fun x hx => ((hpins hbc).2 x (hT hx)).1) hTc i j G
+      heq
+  have hkillT : ∀ {b c : Fin 64} {T : Finset (Fin 64)}, (b = P ∧ c = Q ∨ b = Q ∧ c = P) →
+      T ⊆ insert c (outputsOf I.c .guess) → T.card ≤ 4 → ∀ {f g : u64 → Bool},
+      PinnedAtom I.obs T b f → PinnedAtom I.obs T b g → ∀ isX : Bool,
+      (∀ w : u64, (∀ x ∈ T, w.getLsbD x.val = true) →
+        w.getLsbD b.val = boolBin isX (f w) (g w)) → False :=
+    fun hbc hT hTc _ _ hf hg isX heq => pinnedAtom_bin_ne_highBit hobs (hpins hbc).1
+      (fun h => ((hpins hbc).2 _ (hT h)).2 rfl) (fun x hx => ((hpins hbc).2 x (hT hx)).1) hTc hf hg
+      isX heq
+  have hforced : ∀ {b c : Fin 64} {d : u64 → Bool}, (b = P ∧ c = Q ∨ b = Q ∧ c = P) →
+      forcedDigit I.toInvCircuit d → PinnedAtom I.obs ∅ b d :=
+    fun hbc ⟨S, hS, hSc, hS0⟩ => ⟨S, false, false, 0, by omega,
+      fun x hx => (hpins hbc).2 x (Finset.mem_insert_of_mem (hS hx)),
+      fun w _ hw => by rw [hS0 w hw]; rfl⟩
   by_cases hr₀ : r₀ = rP
-  · /- Case (i): the earliest mix gate is the output gate of `P`. Its observation input `L` is an
-    observation bit or an observation gate. -/
+  ·
     subst hr₀
     obtain ⟨isXL, p, q, hLe, hLX⟩ : ∃ (isXL : Bool) (p q : Fin 64),
         (∀ w, I.tr w G₀.lhs = boolBin isXL ((I.obs w).getLsbD p.val) ((I.obs w).getLsbD q.val)) ∧
@@ -10185,87 +9667,201 @@ lemma oneSlack_obs5_ordered_impossible (I : EvenParityInv) (h : OneSlack I.toInv
       fun w => by rw [← I.tr_gate_of_output hoP w, hg₀ w, hLe w]
     obtain ⟨hX0, hD0⟩ := outputFirst_pin hobs hP5 isXL G₀.isXor (missingDigit I.toInvCircuit)
       (hδ₀.imp_right fun ⟨m, hm5, hmP, _, hm⟩ => ⟨m, hm5, hmP, hm⟩) hP0
-    by_cases hW : digitWidth I.rs ≤ 58
-    swap
-    · -- Guess width above `58`: the missing digit `δ₀` vanishes on all-high-ones seeds.
-      obtain ⟨w, hall, hp0, hq0⟩ := hobs.highAll_one_obs_zero_zero p q
-      have hw := hP0 w
-      rw [hX0, hp0, hq0, missingDigit_eq_false I.toInvCircuit hle (by omega) hD0 w (hJhigh w hall),
-        hall P hP5] at hw
-      revert hw; cases isXL <;> decide
-    obtain ⟨α, hα⟩ := missingDigit_unique I.toInvCircuit (by omega)
-    have hPeq : ∀ w : u64, w.getLsbD P.val =
-        (boolBin isXL ((I.obs w).getLsbD p.val) ((I.obs w).getLsbD q.val) ^^ α w) := fun w => by
-      rw [hP0 w, hX0, boolBin_true, hα _ hD0 w]
-    -- Inputs of the gate of `Q`: atoms, `α`, `w[P]`, or the extra gate.
-    have hinQ : ∀ u : Wire (64 + digitWidth I.rs) I.c.size, (∀ k, u = .gate k → k < rQ) →
+    by_cases hF0 : forcedDigit I.toInvCircuit (fun w => I.digit w j₀)
+    · obtain ⟨S, hS, hSc, hS0⟩ := hF0
+      exact hkillObs (Or.inl ⟨rfl, rfl⟩) (hS.trans (Finset.subset_insert _ _)) (by omega) p q
+        (boolBin isXL) fun w hw => by
+          rw [hP0 w, hX0, boolBin_true, show I.digit w j₀ = false from hS0 w hw, Bool.xor_false]
+    obtain ⟨α, hαD, hαF, hPeq⟩ : ∃ α : u64 → Bool, missingDigit I.toInvCircuit α ∧
+        ¬forcedDigit I.toInvCircuit α ∧ ∀ w : u64, w.getLsbD P.val =
+          (boolBin isXL ((I.obs w).getLsbD p.val) ((I.obs w).getLsbD q.val) ^^ α w) :=
+      ⟨_, hD0, hF0, fun w => by rw [hP0 w, hX0, boolBin_true]⟩
+    have hmiss : ∀ d, missingDigit I.toInvCircuit d →
+        (∀ w, d w = α w) ∨ forcedDigit I.toInvCircuit d := fun d hd =>
+      (missingDigit_pair I.toInvCircuit hle hd hαD).imp_right fun h' => h'.resolve_right hαF
+    have hcls : ∀ u : Wire (64 + digitWidth I.rs) I.c.size, (∀ k, u = .gate k → k < rQ) →
         BaseAtom I.obs P Q (fun w => I.tr w u) ∨ (∀ w, I.tr w u = α w) ∨
-          (∀ w, I.tr w u = w.getLsbD P.val) ∨ ∃ k, k ≠ r₀ ∧ k ≠ rQ ∧ k < rQ ∧ u = .gate k := by
+          (∀ w, I.tr w u = w.getLsbD P.val) ∨ forcedDigit I.toInvCircuit (fun w => I.tr w u) ∨
+          ∃ k, k ≠ r₀ ∧ k ≠ rQ ∧ k < rQ ∧ u = .gate k := by
       intro u hult
       rcases hwire u with hu | hu | rfl | rfl | ⟨k, hkP, hkQ, rfl⟩
       · exact Or.inl hu
-      · exact Or.inr (Or.inl (hα _ hu))
+      · rcases hmiss _ hu with hu | hu
+        · exact Or.inr (Or.inl hu)
+        · exact Or.inr (Or.inr (Or.inr (Or.inl hu)))
       · exact Or.inr (Or.inr (Or.inl (I.tr_gate_of_output hoP)))
       · exact absurd (hult rQ rfl) (lt_irrefl _)
-      · exact Or.inr (Or.inr (Or.inr ⟨k, hkP, hkQ, hult k rfl, rfl⟩))
-    by_cases hex : ∃ k, k ≠ r₀ ∧ k ≠ rQ ∧ k < rQ
-    swap
-    · -- No extra gate below `rQ`.
-      have hin' : ∀ u : Wire (64 + digitWidth I.rs) I.c.size, (∀ k, u = .gate k → k < rQ) →
+      · exact Or.inr (Or.inr (Or.inr (Or.inr ⟨k, hkP, hkQ, hult k rfl, rfl⟩)))
+    obtain ⟨X, hX, hin⟩ : ∃ X : u64 → Bool,
+        ((∀ w, X w = boolBin isXL ((I.obs w).getLsbD p.val) ((I.obs w).getLsbD q.val)) ∨
+          (p = q ∧ isXL = false ∧ ((∃ c : Bool, ∀ w, X w = c) ∨
+            (∃ (isX : Bool) (p' q' : Fin 64), ∀ w, X w =
+              boolBin isX ((I.obs w).getLsbD p'.val) ((I.obs w).getLsbD q'.val)) ∨
+            ∃ (isXN : Bool) (a b : u64 → Bool),
+              (BaseAtom I.obs P Q a ∨ (∀ w, a w = α w) ∨ (∀ w, a w = w.getLsbD P.val) ∨
+                forcedDigit I.toInvCircuit a) ∧
+              (BaseAtom I.obs P Q b ∨ (∀ w, b w = α w) ∨ (∀ w, b w = w.getLsbD P.val) ∨
+                forcedDigit I.toInvCircuit b) ∧
+              ∀ w, X w = boolBin isXN (a w) (b w)))) ∧
+        ∀ u : Wire (64 + digitWidth I.rs) I.c.size, (∀ k, u = .gate k → k < rQ) →
           BaseAtom I.obs P Q (fun w => I.tr w u) ∨ (∀ w, I.tr w u = α w) ∨
-            (∀ w, I.tr w u = w.getLsbD P.val) ∨ ∀ w, I.tr w u =
-              boolBin isXL ((I.obs w).getLsbD p.val) ((I.obs w).getLsbD q.val) := by
-        intro u hult
-        rcases hinQ u hult with hu | hu | hu | ⟨k, hkP, hkQ, hklt, _⟩
+            (∀ w, I.tr w u = w.getLsbD P.val) ∨ forcedDigit I.toInvCircuit (fun w => I.tr w u) ∨
+            ∀ w, I.tr w u = X w := by
+      by_cases hex : ∃ k, k ≠ r₀ ∧ k ≠ rQ ∧ k < rQ
+      swap
+      · refine ⟨_, Or.inl fun _ => rfl, fun u hult => ?_⟩
+        rcases hcls u hult with hu | hu | hu | hu | ⟨k, hkP, hkQ, hklt, _⟩
         · exact Or.inl hu
         · exact Or.inr (Or.inl hu)
         · exact Or.inr (Or.inr (Or.inl hu))
+        · exact Or.inr (Or.inr (Or.inr (Or.inl hu)))
         · exact absurd ⟨k, hkP, hkQ, hklt⟩ hex
-      exact outputFirst_narrow_impossible hobs hP5 hQ5 hPQ isXL GQ.isXor hPeq
-        (Or.inl fun _ => rfl) (hin' _ GQ.lhs_lt) (hin' _ GQ.rhs_lt) hgQ
-    -- The extra gate `kX` below `rQ`: it is `L` itself, or (when `L` is an observation bit) a
-    -- constant, an observation gate, or a mix gate over atoms, `α`, and `w[P]`.
-    obtain ⟨kX, hkXP, hkXQ, hkXlt⟩ := hex
-    have hin' : ∀ u : Wire (64 + digitWidth I.rs) I.c.size, (∀ k, u = .gate k → k < rQ) →
-        BaseAtom I.obs P Q (fun w => I.tr w u) ∨ (∀ w, I.tr w u = α w) ∨
-          (∀ w, I.tr w u = w.getLsbD P.val) ∨ ∀ w, I.tr w u = I.tr w (.gate kX) := by
-      intro u hult
-      rcases hinQ u hult with hu | hu | hu | ⟨k, hkP, hkQ, _, rfl⟩
-      · exact Or.inl hu
-      · exact Or.inr (Or.inl hu)
-      · exact Or.inr (Or.inr (Or.inl hu))
-      · exact Or.inr (Or.inr (Or.inr fun w => by rw [hextra k kX hkP hkQ hkXP hkXQ]))
-    refine outputFirst_narrow_impossible hobs hP5 hQ5 hPQ isXL GQ.isXor hPeq ?_
-      (hin' _ GQ.lhs_lt) (hin' _ GQ.rhs_lt) hgQ
-    rcases hLX with ⟨rfl, rfl⟩ | ⟨k, hkP, hkQ, hk⟩
-    swap
-    · exact Or.inl fun w => by rw [← hLe w, hk, hextra k kX hkP hkQ hkXP hkXQ]
-    refine Or.inr ⟨rfl, rfl, ?_⟩
-    cases hc : wireClass I.c (.gate kX) with
-    | mk ho hg =>
-      cases ho <;> cases hg
-      · exact Or.inl (.const (I.tr 0#64 (.gate kX)) fun w =>
-          trace_const_of_empty_support I.c _ hc (I.env w) (I.env 0#64))
-      · exact absurd (Finset.card_eq_zero.mp hGg0 ▸ mem_gatesOf.mpr hc) (Finset.notMem_empty kX)
-      · obtain ⟨isX, p', q', hpq⟩ := hobsGate kX hc
-        exact Or.inl (pred_of_pointwise
-          ((SeedObsAtom.obsBit (Q := Q) (f := fun w => (I.obs w).getLsbD p'.val) p' fun _ => rfl).bin_linTerm
-            (.obsBit q' fun _ => rfl) isX) hpq)
-      · have hkXgt : r₀ < kX := lt_of_le_of_ne (hmin.2 (mem_gatesOf.mpr hc)) (Ne.symm hkXP)
-        obtain ⟨GN⟩ := binGate_of_nonconst I.c kX (by rw [hc]; intro h'; cases h')
-        have hinN : ∀ u : Wire (64 + digitWidth I.rs) I.c.size, (∀ k, u = .gate k → k < kX) →
-            BaseAtom I.obs P Q (fun w => I.tr w u) ∨ (∀ w, I.tr w u = α w) ∨
-              ∀ w, I.tr w u = w.getLsbD P.val := by
-          intro u hult
-          rcases hwire u with hu | hu | rfl | rfl | ⟨k, hkP, hkQ, rfl⟩
-          · exact Or.inl hu
-          · exact Or.inr (Or.inl (hα _ hu))
-          · exact Or.inr (Or.inr (I.tr_gate_of_output hoP))
-          · exact absurd (lt_trans (hult rQ rfl) hkXlt) (lt_irrefl _)
-          · exact absurd (hextra k kX hkP hkQ hkXP hkXQ ▸ hult k rfl) (lt_irrefl _)
-        exact Or.inr ⟨GN.isXor, _, _, hinN _ GN.lhs_lt, hinN _ GN.rhs_lt,
-          fun w => GN.trace_eq (I.env w)⟩
-  · /- Case (ii): the earliest mix gate is the extra gate `N = obs[i] ∘ δ₀`, below `rP`. -/
+      obtain ⟨kX, hkXP, hkXQ, hkXlt⟩ := hex
+      refine ⟨fun w => I.tr w (.gate kX), ?_, fun u hult => ?_⟩
+      · rcases hLX with ⟨rfl, rfl⟩ | ⟨k, hkP, hkQ, hk⟩
+        swap
+        · exact Or.inl fun w => by rw [← hLe w, hk, hextra k kX hkP hkQ hkXP hkXQ]
+        refine Or.inr ⟨rfl, rfl, ?_⟩
+        cases hc : wireClass I.c (.gate kX) with
+        | mk ho hg =>
+          cases ho <;> cases hg
+          · exact Or.inl ⟨I.tr 0#64 (.gate kX), fun w =>
+              trace_const_of_empty_support I.c _ hc (I.env w) (I.env 0#64)⟩
+          · exact absurd (Finset.card_eq_zero.mp hGg0 ▸ mem_gatesOf.mpr hc) (Finset.notMem_empty kX)
+          · exact Or.inr (Or.inl (hobsGate kX hc))
+          · obtain ⟨GN⟩ := binGate_of_nonconst I.c kX (by rw [hc]; intro h'; cases h')
+            have hinN : ∀ u : Wire (64 + digitWidth I.rs) I.c.size, (∀ k, u = .gate k → k < kX) →
+                BaseAtom I.obs P Q (fun w => I.tr w u) ∨ (∀ w, I.tr w u = α w) ∨
+                  (∀ w, I.tr w u = w.getLsbD P.val) ∨
+                  forcedDigit I.toInvCircuit (fun w => I.tr w u) := by
+              intro u hult
+              rcases hcls u fun k hk => lt_trans (hult k hk) hkXlt with
+                hu | hu | hu | hu | ⟨k, hkP, hkQ, -, rfl⟩
+              · exact Or.inl hu
+              · exact Or.inr (Or.inl hu)
+              · exact Or.inr (Or.inr (Or.inl hu))
+              · exact Or.inr (Or.inr (Or.inr hu))
+              · exact absurd (hextra k kX hkP hkQ hkXP hkXQ ▸ hult k rfl) (lt_irrefl _)
+            exact Or.inr (Or.inr ⟨GN.isXor, _, _, hinN _ GN.lhs_lt, hinN _ GN.rhs_lt,
+              fun w => GN.trace_eq (I.env w)⟩)
+      · rcases hcls u hult with hu | hu | hu | hu | ⟨k, hkP, hkQ, _, rfl⟩
+        · exact Or.inl hu
+        · exact Or.inr (Or.inl hu)
+        · exact Or.inr (Or.inr (Or.inl hu))
+        · exact Or.inr (Or.inr (Or.inr (Or.inl hu)))
+        · exact Or.inr (Or.inr (Or.inr (Or.inr fun w => by rw [hextra k kX hkP hkQ hkXP hkXQ])))
+    have hunit : p = q → isXL = false → ∀ {a : u64 → Bool},
+        (BaseAtom I.obs P Q a ∨ (∀ w, a w = α w) ∨ (∀ w, a w = w.getLsbD P.val) ∨
+          forcedDigit I.toInvCircuit a) →
+        ∃ T ⊆ outputsOf I.c .guess, T.card ≤ 1 ∧ PinnedAtom I.obs T Q a := by
+      rintro rfl rfl a (ha | ha | ha | ⟨S, hS, hSc, hS0⟩)
+      · exact ⟨∅, Finset.empty_subset _, by simp, ha.pinned (Or.inr rfl) ∅⟩
+      · refine ⟨∅, Finset.empty_subset _, by simp, .seed hP5 hPQ true p fun w => ?_⟩
+        rw [ha w, hPeq w, boolBin_false, Bool.and_self, Bool.true_and]
+        exact (by decide : ∀ x y : Bool, y = ((x ^^ y) ^^ x)) _ _
+      · exact ⟨∅, Finset.empty_subset _, by simp, .seed hP5 hPQ false 0 fun w => by
+          rw [ha w, Bool.false_and, Bool.xor_false]⟩
+      · exact ⟨S, hS, hSc, .zero hS0⟩
+    have hPsmall : SmallPinnedAtom I.obs Q (fun w => w.getLsbD P.val) :=
+      PinnedAtom.small (.seed hP5 hPQ false 0 fun w => by rw [Bool.false_and, Bool.xor_false])
+    have hforcedQ : ∀ {d g : u64 → Bool}, forcedDigit I.toInvCircuit d →
+        (BaseAtom I.obs P Q g ∨ (∀ w, g w = α w) ∨ (∀ w, g w = w.getLsbD P.val) ∨
+          forcedDigit I.toInvCircuit g ∨ ∀ w, g w = X w) → ∀ isX : Bool,
+        (∀ w, w.getLsbD Q.val = boolBin isX (d w) (g w)) → False := by
+      intro d g hd hg isX heq
+      have hdS := (hforced (Or.inr ⟨rfl, rfl⟩) hd).small
+      obtain ⟨S, hS, hSc, hS0⟩ := hd
+      have hS' : S ⊆ insert P (outputsOf I.c .guess) := hS.trans (Finset.subset_insert _ _)
+      have hQg := forcedGate_eq hS0 isX heq
+      rcases hg with hg | hg | hg | hg | hg
+      · exact pinnedGate_ne_highBit hobs hQ5 hdS (hg.pinned (Or.inr rfl) ∅).small isX heq
+      · refine hkillObs (Or.inr ⟨rfl, rfl⟩) (Finset.insert_subset_insert P hS)
+          ((Finset.card_insert_le _ _).trans (by omega)) p q (fun x y => !boolBin isXL x y)
+          fun w hw => ?_
+        have h := hPeq w
+        rw [hw P (Finset.mem_insert_self P S)] at h
+        rw [hQg w fun x hx => hw x (Finset.mem_insert_of_mem hx), hg w]
+        exact (by decide : ∀ a l : Bool, true = (l ^^ a) → a = !l) _ _ h
+      · exact pinnedGate_ne_highBit hobs hQ5 hdS (pred_of_pointwise hPsmall hg) isX heq
+      · exact pinnedGate_ne_highBit hobs hQ5 hdS (hforced (Or.inr ⟨rfl, rfl⟩) hg).small isX heq
+      rcases hX with hXL | ⟨rfl, rfl, ⟨c, hc⟩ | ⟨isX', p', q', hXo⟩ | ⟨isXN, a, b, ha, hb, hXe⟩⟩
+      · exact hkillObs (Or.inr ⟨rfl, rfl⟩) hS' (by omega) p q (boolBin isXL) fun w hw => by
+          rw [hQg w hw, hg w, hXL w]
+      · exact hkillObs (Or.inr ⟨rfl, rfl⟩) hS' (by omega) p p (fun _ _ => c) fun w hw => by
+          rw [hQg w hw, hg w, hc w]
+      · exact hkillObs (Or.inr ⟨rfl, rfl⟩) hS' (by omega) p' q' (boolBin isX') fun w hw => by
+          rw [hQg w hw, hg w, hXo w]
+      · obtain ⟨Ta, hTa, hTac, hua⟩ := hunit rfl rfl ha
+        obtain ⟨Tb, hTb, hTbc, hub⟩ := hunit rfl rfl hb
+        have hsubT : ∀ {x}, x ∈ S ∨ x ∈ Ta ∨ x ∈ Tb → x ∈ S ∪ Ta ∪ Tb := fun {x} hx => by
+          rcases hx with h | h | h
+          · exact Finset.mem_union_left _ (Finset.mem_union_left _ h)
+          · exact Finset.mem_union_left _ (Finset.mem_union_right _ h)
+          · exact Finset.mem_union_right _ h
+        refine hkillT (Or.inr ⟨rfl, rfl⟩)
+          ((Finset.union_subset (Finset.union_subset hS hTa) hTb).trans
+            (Finset.subset_insert _ _))
+          (by
+            have h1 := Finset.card_union_le (S ∪ Ta) Tb
+            have h2 := Finset.card_union_le S Ta
+            omega)
+          (hua.mono fun x hx => hsubT (Or.inr (Or.inl hx)))
+          (hub.mono fun x hx => hsubT (Or.inr (Or.inr hx))) isXN fun w hw => ?_
+        rw [hQg w fun x hx => hw x (hsubT (Or.inl hx)), hg w, hXe w]
+    have hnf : ∀ {u : u64 → Bool}, (BaseAtom I.obs P Q u ∨ (∀ w, u w = α w) ∨
+        (∀ w, u w = w.getLsbD P.val) ∨ forcedDigit I.toInvCircuit u ∨ ∀ w, u w = X w) →
+        ¬forcedDigit I.toInvCircuit u → BaseAtom I.obs P Q u ∨ (∀ w, u w = α w) ∨
+          (∀ w, u w = w.getLsbD P.val) ∨ ∀ w, u w = X w := fun hu hnu => by
+      rcases hu with hu | hu | hu | hu | hu
+      exacts [Or.inl hu, Or.inr (Or.inl hu), Or.inr (Or.inr (Or.inl hu)), absurd hu hnu,
+        Or.inr (Or.inr (Or.inr hu))]
+    have hf := hin _ GQ.lhs_lt
+    have hg := hin _ GQ.rhs_lt
+    by_cases hfF : forcedDigit I.toInvCircuit (fun w => I.tr w GQ.lhs)
+    · exact hforcedQ (g := fun w => I.tr w GQ.rhs) hfF hg GQ.isXor hgQ
+    by_cases hgF : forcedDigit I.toInvCircuit (fun w => I.tr w GQ.rhs)
+    · exact hforcedQ (g := fun w => I.tr w GQ.lhs) hgF hf GQ.isXor fun w => by rw [hgQ w, boolBin_comm]
+    refine outputFirst_narrow_impossible hobs hP5 hQ5 hPQ isXL GQ.isXor hPeq ?_ (hnf hf hfF)
+      (hnf hg hgF) hgQ
+    rcases hX with hXL | ⟨rfl, rfl, ⟨c, hc⟩ | ⟨isX', p', q', hXo⟩ | ⟨isXN, a, b, ha, hb, hXe⟩⟩
+    · exact Or.inl hXL
+    · exact Or.inr ⟨rfl, rfl, Or.inl (.const c hc)⟩
+    · exact Or.inr ⟨rfl, rfl, Or.inl (pred_of_pointwise
+        ((SeedObsAtom.obsBit (Q := Q) (f := fun w => (I.obs w).getLsbD p'.val) p'
+          fun _ => rfl).bin_linTerm (.obsBit q' fun _ => rfl) isX') hXo)⟩
+    have hXkill : ∀ {a' b' : u64 → Bool} (isX' : Bool), forcedDigit I.toInvCircuit a' →
+        (BaseAtom I.obs P Q b' ∨ (∀ w, b' w = α w) ∨ (∀ w, b' w = w.getLsbD P.val) ∨
+          forcedDigit I.toInvCircuit b') → (∀ w, X w = boolBin isX' (b' w) (a' w)) → False := by
+      rintro a' b' isX' ⟨Sa, hSa, hSac, hSa0⟩ hb' hXe'
+      obtain ⟨Tb, hTb, hTbc, hub⟩ := hunit rfl rfl hb'
+      have hXs : SmallPinnedAtom I.obs Q X := hsmall (Or.inr ⟨rfl, rfl⟩)
+        ((Finset.union_subset hSa hTb).trans (Finset.subset_insert _ _))
+        ((Finset.card_union_le _ _).trans (by omega))
+        (.bin_zero (fun w hw => hSa0 w fun x hx => hw x (Finset.subset_union_left hx))
+          (hub.mono Finset.subset_union_right) isX' hXe')
+      have hu : ∀ {u : u64 → Bool}, (BaseAtom I.obs P Q u ∨ (∀ w, u w = α w) ∨
+          (∀ w, u w = w.getLsbD P.val) ∨ ∀ w, u w = X w) → SmallPinnedAtom I.obs Q u := by
+        intro u hu
+        rcases hu with hu | hu | hu | hu
+        · exact (hu.pinned (Or.inr rfl) ∅).small
+        · obtain ⟨T, -, -, hT⟩ := hunit rfl rfl (Or.inr (Or.inl hu))
+          obtain ⟨T', hT', hT'c, hT⟩ := hunit rfl rfl (Or.inr (Or.inl hu))
+          exact hsmall (Or.inr ⟨rfl, rfl⟩) (hT'.trans (Finset.subset_insert _ _)) (by omega) hT
+        · exact pred_of_pointwise hPsmall hu
+        · exact pred_of_pointwise hXs hu
+      exact pinnedGate_ne_highBit hobs hQ5 (hu (hnf hf hfF)) (hu (hnf hg hgF)) GQ.isXor hgQ
+    have hnfN : ∀ {u : u64 → Bool}, (BaseAtom I.obs P Q u ∨ (∀ w, u w = α w) ∨
+        (∀ w, u w = w.getLsbD P.val) ∨ forcedDigit I.toInvCircuit u) →
+        ¬forcedDigit I.toInvCircuit u → BaseAtom I.obs P Q u ∨ (∀ w, u w = α w) ∨
+          ∀ w, u w = w.getLsbD P.val := fun hu hnu => by
+      rcases hu with hu | hu | hu | hu
+      exacts [Or.inl hu, Or.inr (Or.inl hu), Or.inr (Or.inr hu), absurd hu hnu]
+    by_cases haF : forcedDigit I.toInvCircuit a
+    · exact (hXkill isXN haF hb fun w => by rw [hXe w, boolBin_comm]).elim
+    by_cases hbF : forcedDigit I.toInvCircuit b
+    · exact (hXkill isXN hbF ha hXe).elim
+    exact Or.inr ⟨rfl, rfl, Or.inr ⟨isXN, a, b, hnfN ha haF, hnfN hb hbF, hXe⟩⟩
+  ·
     have hr₀lt : r₀ < rP := lt_of_le_of_ne hr₀P hr₀
     have hr₀Q : r₀ ≠ rQ := (lt_trans hr₀lt hrPQ).ne
     have hone : ∀ k, k ≠ rP → k ≠ rQ → k = r₀ := fun k hkP hkQ => hextra k r₀ hkP hkQ hr₀ hr₀Q
@@ -10300,42 +9896,199 @@ lemma oneSlack_obs5_ordered_impossible (I : EvenParityInv) (h : OneSlack I.toInv
       · exact Or.inr (Or.inr (Or.inr (I.tr_gate_of_output hoP)))
       · exact absurd (hult rQ rfl) (lt_irrefl _)
       · exact Or.inr (Or.inr (Or.inl fun w => by rw [hone k hkP hkQ]))
-    by_cases hW : digitWidth I.rs ≤ 58
-    · obtain ⟨α, hα⟩ := missingDigit_unique I.toInvCircuit (by omega)
-      exact mixFirst_narrow_impossible hobs hP5 hQ5 hPQ G₀.isXor GP.isXor GQ.isXor
-        (hδ₀.imp_left (hα _)) hN
-        ((hinP _ GP.lhs_lt).imp_right (Or.imp_left (hα _)))
-        ((hinP _ GP.rhs_lt).imp_right (Or.imp_left (hα _))) hgP
-        ((hinQ _ GQ.lhs_lt).imp_right (Or.imp_left (hα _)))
-        ((hinQ _ GQ.rhs_lt).imp_right (Or.imp_left (hα _))) hgQ
-    · have hD : ∀ d, missingDigit I.toInvCircuit d → ∀ w : u64,
-          (∀ p : Fin 64, 5 ≤ p.val → w.getLsbD p.val = true) → d w = false :=
-        fun d hd w hall => missingDigit_eq_false I.toInvCircuit hle (by omega) hd w (hJhigh w hall)
-      obtain ⟨d, m, hd, -, hmP, hmQ, hPd⟩ := wideGate_eq_digit_xor_seed hobs hP5 (E := Q) _ hD
-        G₀.isXor GP.isXor (hδ₀.imp_right fun ⟨m₀, h5, hP, _, h⟩ => ⟨m₀, h5, hP, h⟩) hN
-        (hinP _ GP.lhs_lt) (hinP _ GP.rhs_lt) hgP
-      -- For the gate of `Q`, the atoms and `w[P]` are atoms away from `Q`.
-      have hretQ : ∀ u : Wire (64 + digitWidth I.rs) I.c.size, (∀ k, u = .gate k → k < rQ) →
-          BaseAtom I.obs Q Q (fun w => I.tr w u) ∨
-            missingDigit I.toInvCircuit (fun w => I.tr w u) ∨
-            ∀ w, I.tr w u = I.tr w (.gate r₀) := fun u hult => by
-        rcases hinQ u hult with hu | hu | hu | hu
-        · exact Or.inl hu.retarget
-        · exact Or.inr (Or.inl hu)
-        · exact Or.inr (Or.inr hu)
-        · exact Or.inl (pred_of_pointwise (BaseAtom.seed P hP5 hPQ hPQ fun _ => rfl) hu)
-      obtain ⟨d', m', hd', -, hm'Q, -, hQd⟩ := wideGate_eq_digit_xor_seed hobs hQ5 (E := Q) _ hD
-        G₀.isXor GQ.isXor (hδ₀.imp_right fun ⟨m₀, h5, _, hQ, h⟩ => ⟨m₀, h5, hQ, h⟩) hN
-        (hretQ _ GQ.lhs_lt) (hretQ _ GQ.rhs_lt) hgQ
-      refine digitXorSeed_pair_impossible hPQ hmP hmQ hm'Q hPd hQd
-        ((missingDigit_pair I.toInvCircuit hle hd hd').imp_right fun ⟨S, hS, hF⟩ =>
-          ⟨S, fun hP => ?_, fun hQ => ?_, hF⟩)
-      · have := mem_outputsOf.mp (hS hP); rw [hoP, hPmix] at this; cases this
-      · have := mem_outputsOf.mp (hS hQ); rw [hoQ, hQmix] at this; cases this
+    obtain ⟨α, hmiss⟩ : ∃ α : u64 → Bool, ∀ d, missingDigit I.toInvCircuit d →
+        (∀ w, d w = α w) ∨ forcedDigit I.toInvCircuit d := by
+      by_cases hε : ∃ ε, missingDigit I.toInvCircuit ε ∧ ¬forcedDigit I.toInvCircuit ε
+      · obtain ⟨ε, hεD, hεF⟩ := hε
+        exact ⟨ε, fun d hd =>
+          (missingDigit_pair I.toInvCircuit hle hd hεD).imp_right fun h => h.resolve_right hεF⟩
+      · push Not at hε
+        exact ⟨fun _ => false, fun d hd => Or.inr (hε d hd)⟩
+    have hinP' : ∀ u : Wire (64 + digitWidth I.rs) I.c.size, (∀ k, u = .gate k → k < rP) →
+        BaseAtom I.obs P Q (fun w => I.tr w u) ∨ (∀ w, I.tr w u = α w) ∨
+          (∀ w, I.tr w u = I.tr w (.gate r₀)) ∨ forcedDigit I.toInvCircuit (fun w => I.tr w u) := by
+      intro u hult
+      rcases hinP u hult with hu | hu | hu
+      · exact Or.inl hu
+      · rcases hmiss _ hu with hu | hu
+        exacts [Or.inr (Or.inl hu), Or.inr (Or.inr (Or.inr hu))]
+      · exact Or.inr (Or.inr (Or.inl hu))
+    have hinQ' : ∀ u : Wire (64 + digitWidth I.rs) I.c.size, (∀ k, u = .gate k → k < rQ) →
+        BaseAtom I.obs P Q (fun w => I.tr w u) ∨ (∀ w, I.tr w u = α w) ∨
+          (∀ w, I.tr w u = I.tr w (.gate r₀)) ∨ forcedDigit I.toInvCircuit (fun w => I.tr w u) ∨
+          ∀ w, I.tr w u = w.getLsbD P.val := by
+      intro u hult
+      rcases hinQ u hult with hu | hu | hu | hu
+      · exact Or.inl hu
+      · rcases hmiss _ hu with hu | hu
+        exacts [Or.inr (Or.inl hu), Or.inr (Or.inr (Or.inr (Or.inl hu)))]
+      · exact Or.inr (Or.inr (Or.inl hu))
+      · exact Or.inr (Or.inr (Or.inr (Or.inr hu)))
+    have hU : ∀ {x : u64 → Bool}, (BaseAtom I.obs P Q x ∨ forcedDigit I.toInvCircuit x) →
+        ∀ {b c : Fin 64}, (b = P ∧ c = Q ∨ b = Q ∧ c = P) → PinnedAtom I.obs ∅ b x := by
+      rintro x (hx | hx) b c hbc
+      · exact hx.pinned (hbc.imp And.left And.left) ∅
+      · exact hforced hbc hx
+    have hclass : ∀ {b c : Fin 64} {T : Finset (Fin 64)} {x : u64 → Bool},
+        (b = P ∧ c = Q ∨ b = Q ∧ c = P) → PinnedAtom I.obs T b α →
+        PinnedAtom I.obs T b (fun w => I.tr w (.gate r₀)) →
+        (BaseAtom I.obs P Q x ∨ (∀ w, x w = α w) ∨ (∀ w, x w = I.tr w (.gate r₀)) ∨
+          forcedDigit I.toInvCircuit x ∨ ∀ w, x w = w.getLsbD c.val) →
+        PinnedAtom I.obs T b x := by
+      rintro b c T x hbc hα hN' (hx | hx | hx | hx | hx)
+      · exact (hU (Or.inl hx) hbc).mono (Finset.empty_subset _)
+      · exact pred_of_pointwise hα hx
+      · exact pred_of_pointwise hN' hx
+      · exact (hU (Or.inr hx) hbc).mono (Finset.empty_subset _)
+      · have hc := (hpins hbc).2 c (Finset.mem_insert_self _ _)
+        exact .seed hc.1 hc.2 false 0 fun w => by rw [hx w, Bool.false_and, Bool.xor_false]
+    have hliftP : ∀ {x : u64 → Bool}, (BaseAtom I.obs P Q x ∨ (∀ w, x w = α w) ∨
+        (∀ w, x w = I.tr w (.gate r₀)) ∨ forcedDigit I.toInvCircuit x) →
+        BaseAtom I.obs P Q x ∨ (∀ w, x w = α w) ∨ (∀ w, x w = I.tr w (.gate r₀)) ∨
+          forcedDigit I.toInvCircuit x ∨ ∀ w, x w = w.getLsbD Q.val :=
+      fun hx => hx.imp_right (Or.imp_right (Or.imp_right Or.inl))
+    by_cases hNα : ∀ w, I.digit w j₀ = α w
+    swap
+    ·
+      have hNU : ∀ {b c : Fin 64}, (b = P ∧ c = Q ∨ b = Q ∧ c = P) →
+          PinnedAtom I.obs ∅ b (fun w => I.tr w (.gate r₀)) := by
+        intro b c hbc
+        rcases hδ₀ with hd | ⟨m₀, hm5, hmP, hmQ, hm⟩
+        · rcases hmiss _ hd with hd | ⟨S, hS, hSc, hS0⟩
+          · exact absurd hd hNα
+          · refine ⟨S, false, G₀.isXor, i, by omega,
+              fun x hx => (hpins hbc).2 x (Finset.mem_insert_of_mem (hS hx)), fun w _ hw => ?_⟩
+            show I.tr w (.gate r₀) = _
+            rw [hN w, show I.digit w j₀ = false from hS0 w hw]
+            cases G₀.isXor <;> cases (I.obs w).getLsbD i.val <;> rfl
+        · refine .obs_bin_seed hm5 ?_ i G₀.isXor fun w => by rw [hN w, hm w]
+          rcases hbc with ⟨h, -⟩ | ⟨h, -⟩ <;> rw [h] <;> assumption
+      have hinPU : ∀ u : Wire (64 + digitWidth I.rs) I.c.size, (∀ k, u = .gate k → k < rP) →
+          (∀ {b c : Fin 64}, (b = P ∧ c = Q ∨ b = Q ∧ c = P) →
+            PinnedAtom I.obs ∅ b (fun w => I.tr w u)) ∨ ∀ w, I.tr w u = α w := by
+        intro u hult
+        rcases hinP' u hult with hu | hu | hu | hu
+        · exact Or.inl fun hbc => hU (Or.inl hu) hbc
+        · exact Or.inr hu
+        · exact Or.inl fun hbc => pred_of_pointwise (hNU hbc) hu
+        · exact Or.inl fun hbc => hU (Or.inr hu) hbc
+      have hαQ : PinnedAtom I.obs (insert P ∅) Q α := by
+        rcases hinPU _ GP.lhs_lt with hu | hu <;> rcases hinPU _ GP.rhs_lt with hv | hv
+        · exact (pinnedGate_ne_highBit hobs hP5 (hu (Or.inl ⟨rfl, rfl⟩)).small
+            (hv (Or.inl ⟨rfl, rfl⟩)).small GP.isXor hgP).elim
+        · exact pinnedAtom_solve hobs hP5 (by simp) (by simp) (hu (Or.inr ⟨rfl, rfl⟩)) GP.isXor
+            fun w _ => by rw [hgP w, hv w, boolBin_comm]
+        · exact pinnedAtom_solve hobs hP5 (by simp) (by simp) (hv (Or.inr ⟨rfl, rfl⟩)) GP.isXor
+            fun w _ => by rw [hgP w, hu w]
+        ·
+          cases hX : GP.isXor
+          · exact .seed hP5 hPQ false 0 fun w => by
+              have h := hgP w
+              rw [hX, hu w, hv w, boolBin_false, Bool.and_self] at h
+              rw [h, Bool.false_and, Bool.xor_false]
+          · exact (not_const_highBit P false fun w => by
+              rw [hgP w, hX, hu w, hv w, boolBin_true, Bool.xor_self]).elim
+      have hQin := fun u (hult : ∀ k, u = .gate k → k < rQ) => hclass (Or.inr ⟨rfl, rfl⟩) hαQ
+        ((hNU (Or.inr ⟨rfl, rfl⟩)).mono (Finset.empty_subset _)) (hinQ' u hult)
+      exact hkillT (Or.inr ⟨rfl, rfl⟩) (Finset.insert_subset_insert P (Finset.empty_subset _))
+        (by simp) (hQin _ GQ.lhs_lt) (hQin _ GQ.rhs_lt) GQ.isXor fun w _ => hgQ w
+    have hNα' : ∀ w, I.tr w (.gate r₀) = boolBin G₀.isXor ((I.obs w).getLsbD i.val) (α w) :=
+      fun w => by rw [hN w, hNα w]
+    have hsolve : ∀ {b c : Fin 64} {S : Finset (Fin 64)} {v : u64 → Bool},
+        (b = P ∧ c = Q ∨ b = Q ∧ c = P) → S ⊆ outputsOf I.c .guess → S.card ≤ 1 →
+        ((∀ w, v w = α w) ∨ ∀ w, v w = I.tr w (.gate r₀)) →
+        (∀ w : u64, (∀ x ∈ S, w.getLsbD x.val = true) → w.getLsbD c.val = v w) →
+        PinnedAtom I.obs (insert c S) b α ∧
+          PinnedAtom I.obs (insert c S) b (fun w => I.tr w (.gate r₀)) := by
+      intro b c S v hbc hS hSc hv hcv
+      have hpin : ∀ {w : u64}, (∀ x ∈ insert c S, w.getLsbD x.val = true) →
+          (∀ x ∈ S, w.getLsbD x.val = true) ∧ w.getLsbD c.val = true := fun hw =>
+        ⟨fun x hx => hw x (Finset.mem_insert_of_mem hx), hw c (Finset.mem_insert_self c S)⟩
+      rcases hv with hv | hv
+      · have hα1 : ∀ w : u64, (∀ x ∈ insert c S, w.getLsbD x.val = true) → α w = true :=
+          fun w hw => by rw [← hv w, ← hcv w (hpin hw).1, (hpin hw).2]
+        exact ⟨.of_fn i (fun _ => true) hα1,
+          .of_fn i (fun x => boolBin G₀.isXor x true) fun w hw => by rw [hNα' w, hα1 w hw]⟩
+      cases hX : G₀.isXor
+      · exfalso
+        obtain ⟨w, hw, hi0⟩ := hobs.highBits_one_obs_false (insert c S) i
+          ((Finset.card_insert_le _ _).trans (by omega))
+          fun x hx => ((hpins hbc).2 x (Finset.insert_subset_insert c hS hx)).1
+        have h := hcv w (hpin hw).1
+        rw [(hpin hw).2, hv w, hNα' w, hX, hi0, boolBin_false, Bool.false_and] at h
+        exact Bool.noConfusion h
+      · have hα : ∀ w : u64, (∀ x ∈ insert c S, w.getLsbD x.val = true) →
+            α w = !(I.obs w).getLsbD i.val := fun w hw => by
+          have h := hcv w (hpin hw).1
+          rw [(hpin hw).2, hv w, hNα' w, hX, boolBin_true] at h
+          exact (by decide : ∀ x a : Bool, true = (x ^^ a) → a = !x) _ _ h
+        exact ⟨.of_fn i (fun x => !x) hα, .of_fn i (fun _ => true) fun w hw => by
+          rw [hNα' w, hX, hα w hw, boolBin_true]
+          exact (by decide : ∀ x : Bool, (x ^^ !x) = true) _⟩
+    have hforcedIn : ∀ {b c : Fin 64} {d e : u64 → Bool}, (b = P ∧ c = Q ∨ b = Q ∧ c = P) →
+        forcedDigit I.toInvCircuit d →
+        (BaseAtom I.obs P Q e ∨ (∀ w, e w = α w) ∨ (∀ w, e w = I.tr w (.gate r₀)) ∨
+          forcedDigit I.toInvCircuit e ∨ ∀ w, e w = w.getLsbD b.val) → ∀ isX : Bool,
+        (∀ w, w.getLsbD c.val = boolBin isX (d w) (e w)) → ∀ {f g : u64 → Bool},
+        (BaseAtom I.obs P Q f ∨ (∀ w, f w = α w) ∨ (∀ w, f w = I.tr w (.gate r₀)) ∨
+          forcedDigit I.toInvCircuit f ∨ ∀ w, f w = w.getLsbD c.val) →
+        (BaseAtom I.obs P Q g ∨ (∀ w, g w = α w) ∨ (∀ w, g w = I.tr w (.gate r₀)) ∨
+          forcedDigit I.toInvCircuit g ∨ ∀ w, g w = w.getLsbD c.val) → ∀ isX' : Bool,
+        (∀ w, w.getLsbD b.val = boolBin isX' (f w) (g w)) → False := by
+      intro b c d e hbc hd he isX heq f g hf hg isX' heq'
+      have hcb : c = P ∧ b = Q ∨ c = Q ∧ b = P :=
+        hbc.elim (fun h => Or.inr ⟨h.2, h.1⟩) (fun h => Or.inl ⟨h.2, h.1⟩)
+      have hdc := (hforced hcb hd).small
+      obtain ⟨S, hS, hSc, hS0⟩ := hd
+      have hce := forcedGate_eq hS0 isX heq
+      have hkill : ∀ {v : u64 → Bool}, ((∀ w, v w = α w) ∨ ∀ w, v w = I.tr w (.gate r₀)) →
+          (∀ w, e w = v w) → False := fun hv hev => by
+        obtain ⟨hα, hN'⟩ := hsolve hbc hS hSc hv fun w hw => (hce w hw).trans (hev w)
+        exact hkillT hbc (Finset.insert_subset_insert c hS)
+          ((Finset.card_insert_le _ _).trans (by omega)) (hclass hbc hα hN' hf)
+          (hclass hbc hα hN' hg) isX' fun w _ => heq' w
+      rcases he with he | he | he | he | he
+      · exact pinnedGate_ne_highBit hobs (hpins hcb).1 hdc (hU (Or.inl he) hcb).small isX heq
+      · exact hkill (v := α) (Or.inl fun _ => rfl) he
+      · exact hkill (v := fun w => I.tr w (.gate r₀)) (Or.inr fun _ => rfl) he
+      · exact pinnedGate_ne_highBit hobs (hpins hcb).1 hdc (hU (Or.inr he) hcb).small isX heq
+      · have hb := (hpins hcb).2 b (Finset.mem_insert_self _ _)
+        exact pinnedGate_ne_highBit hobs (hpins hcb).1 hdc
+          (PinnedAtom.seed hb.1 hb.2 false 0 fun w => by
+            rw [he w, Bool.false_and, Bool.xor_false]).small isX heq
+    have hP1 := hinP' _ GP.lhs_lt
+    have hP2 := hinP' _ GP.rhs_lt
+    have hQ1 := hinQ' _ GQ.lhs_lt
+    have hQ2 := hinQ' _ GQ.rhs_lt
+    by_cases h1 : forcedDigit I.toInvCircuit (fun w => I.tr w GP.lhs)
+    · exact hforcedIn (Or.inr ⟨rfl, rfl⟩) h1 (hliftP hP2) GP.isXor hgP hQ1 hQ2 GQ.isXor hgQ
+    by_cases h2 : forcedDigit I.toInvCircuit (fun w => I.tr w GP.rhs)
+    · exact hforcedIn (Or.inr ⟨rfl, rfl⟩) h2 (hliftP hP1) GP.isXor
+        (fun w => by rw [hgP w, boolBin_comm]) hQ1 hQ2 GQ.isXor hgQ
+    by_cases h3 : forcedDigit I.toInvCircuit (fun w => I.tr w GQ.lhs)
+    · exact hforcedIn (Or.inl ⟨rfl, rfl⟩) h3 hQ2 GQ.isXor hgQ (hliftP hP1) (hliftP hP2) GP.isXor
+        hgP
+    by_cases h4 : forcedDigit I.toInvCircuit (fun w => I.tr w GQ.rhs)
+    · exact hforcedIn (Or.inl ⟨rfl, rfl⟩) h4 hQ1 GQ.isXor (fun w => by rw [hgQ w, boolBin_comm])
+        (hliftP hP1) (hliftP hP2) GP.isXor hgP
+    have hstripP : ∀ {x : u64 → Bool}, (BaseAtom I.obs P Q x ∨ (∀ w, x w = α w) ∨
+        (∀ w, x w = I.tr w (.gate r₀)) ∨ forcedDigit I.toInvCircuit x) →
+        ¬forcedDigit I.toInvCircuit x →
+        BaseAtom I.obs P Q x ∨ (∀ w, x w = α w) ∨ ∀ w, x w = I.tr w (.gate r₀) := fun hx hxF => by
+      rcases hx with hx | hx | hx | hx
+      exacts [Or.inl hx, Or.inr (Or.inl hx), Or.inr (Or.inr hx), absurd hx hxF]
+    have hstripQ : ∀ {x : u64 → Bool}, (BaseAtom I.obs P Q x ∨ (∀ w, x w = α w) ∨
+        (∀ w, x w = I.tr w (.gate r₀)) ∨ forcedDigit I.toInvCircuit x ∨
+          ∀ w, x w = w.getLsbD P.val) → ¬forcedDigit I.toInvCircuit x →
+        BaseAtom I.obs P Q x ∨ (∀ w, x w = α w) ∨ (∀ w, x w = I.tr w (.gate r₀)) ∨
+          ∀ w, x w = w.getLsbD P.val := fun hx hxF => by
+      rcases hx with hx | hx | hx | hx | hx
+      exacts [Or.inl hx, Or.inr (Or.inl hx), Or.inr (Or.inr (Or.inl hx)), absurd hx hxF,
+        Or.inr (Or.inr (Or.inr hx))]
+    exact mixFirst_narrow_impossible hobs hP5 hQ5 hPQ G₀.isXor GP.isXor GQ.isXor (Or.inl hNα) hN
+      (hstripP hP1 h1) (hstripP hP2 h2) hgP (hstripQ hQ1 h3) (hstripQ hQ2 h4) hgQ
 
-/-- The OneSlack case with `O_o = 5` and no guess gate. The two mix outputs are gates. Order them by
-gate index and apply `oneSlack_obs5_ordered_impossible`. -/
-lemma oneSlack_obs5_impossible (I : EvenParityInv) (h : OneSlack I.toInvCircuit)
+lemma oneSlack_obs5_impossible (I : EvenParityInv) (h : EvenOneSlack I.toInvCircuit)
     (hM57 : (outputsOf I.c .guess).card = 57) (hSo5 : (outputsOf I.c .obs).card = 5)
     (hGg0 : (gatesOf I.c .guess).card = 0) : False := by
   have hcount := h.obs_add_mix
@@ -10351,8 +10104,7 @@ lemma oneSlack_obs5_impossible (I : EvenParityInv) (h : OneSlack I.toInvCircuit)
   · exact oneSlack_obs5_ordered_impossible I h hM57 hSo5 hGg0 hPQ.symm hoQ hoP
       (mem_gatesOf.mp hrQ) (mem_gatesOf.mp hrP) hlt
 
-/-- `OneSlack` subcase `O_o = 5`, `G_g = 0` (`O_m = 2`). -/
-lemma oneSlack_impossible (I : EvenParityInv) (h : OneSlack I.toInvCircuit) : False := by
+lemma oneSlack_impossible_even (I : EvenParityInv) (h : EvenOneSlack I.toInvCircuit) : False := by
   have hsize := I.hsize
   have hinj := I.outputs_injective
   have hsum : (outputsOf I.c .obs).card + (outputsOf I.c .guess).card +
@@ -10373,9 +10125,6 @@ lemma oneSlack_impossible (I : EvenParityInv) (h : OneSlack I.toInvCircuit) : Fa
     · exact oneSlack_guessGate_impossible I h hM57 hGg1
     · exact oneSlack_obs5_impossible I h hM57 (by omega) (by omega)
 
-/-- No decoder with at most three gates inverts an observation map with `EvenParityObsProps`
-using at most `2 ^ 58` guesses: every circuit falls into one of the three slack cases, and each is
-impossible. -/
 theorem evenParity_3_2pow58_impossible
     (obs : u64 → u64) (hobs : EvenParityObsProps obs) :
     ¬ DecorationSeedTheoremFor obs 3 (2 ^ 58) := by
@@ -10395,13 +10144,11 @@ theorem evenParity_3_2pow58_impossible
     hsize := hsize
     hle := hrs ▸ hNle
   }
-  rcases classify_circuit I with h | h | h
-  · exact covered_impossible I h
-  · exact oneSlack_impossible I h
+  rcases classify_circuit_even I with h | h | h
+  · exact covered_impossible_even I h
+  · exact oneSlack_impossible_even I h
   · exact twoSlack_impossible I h
 
-end Example_1_1
-
 public theorem example_1_1 : ¬ DecorationSeedTheorem 1 1 3 (2 ^ 58) :=
-  Example_1_1.evenParity_3_2pow58_impossible (decorationObs 1 1)
-    Example_1_1.decorationSeed11_empirical_props
+  evenParity_3_2pow58_impossible (decorationObs 1 1)
+    decorationSeed11_empirical_props
