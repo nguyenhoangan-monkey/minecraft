@@ -9931,8 +9931,7 @@ lemma arxOpsValidFrom_append (p₁ p₂ : List ArxOp) (pos : Nat) :
   induction p₁ generalizing pos with
   | nil => simp [ArxOpsValidFrom]
   | cons op rest ih =>
-    cases op <;> simp [ArxOpsValidFrom, ih, Nat.add_assoc, Nat.add_comm, Nat.add_left_comm,
-      and_assoc]
+    cases op <;> simp [ArxOpsValidFrom, ih, Nat.add_comm, Nat.add_left_comm, and_assoc]
 
 lemma arxOpsValidFrom_snoc (prog : List ArxOp) (op : ArxOp)
     (hprog : ArxOpsValidFrom prog 0)
@@ -10150,7 +10149,7 @@ lemma emitMulConstLoop_spec (c : u64) (x : Nat) (k : Nat) (prog : List ArxOp)
       fun w => by rw [hsuf]; exact evalArxProg_getD_append prog suf w hx
     dsimp only [emitMulConstLoop]
     cases hc : c.getLsbD k
-    · simp only [hc, Bool.false_eq_true, ↓reduceIte]
+    · simp only [Bool.false_eq_true, ↓reduceIte]
       refine ⟨⟨suf, hsuf⟩, hval₁, ?_⟩
       cases hacc : res₁.2 with
       | none =>
@@ -10169,10 +10168,10 @@ lemma emitMulConstLoop_spec (c : u64) (x : Nat) (k : Nat) (prog : List ArxOp)
         · cases k with
           | zero => simp [res₁, emitMulConstLoop] at hacc
           | succ _ => exact hspec₁.2.2 (by omega) nCols
-    · simp only [hc, ↓reduceIte]
+    · simp only [↓reduceIte]
       by_cases hk0 : k = 0
       · subst hk0
-        simp only [↓reduceIte, res₁, emitMulConstLoop]
+        simp only [↓reduceIte, emitMulConstLoop]
         refine ⟨⟨[], by simp⟩, hvalid, hx, fun w => ?_, fun _ nCols => by simp [hc]⟩
         simp [mulByShiftAdd, shlIf, hc]
       · simp only [hk0, ↓reduceIte]
@@ -10561,7 +10560,7 @@ def emitNextLongJ (o1 o2 : Nat) (prog : List ArxOp) : List ArxOp × Nat :=
   emitOp p2 (.add hi32 lo32)
 
 lemma emitNextLongJ_spec (o1 o2 : Nat) (prog : List ArxOp)
-    (ho1 : o1 < prog.length) (ho2 : o2 < prog.length) (hvalid : ArxOpsValidFrom prog 0) :
+    (_ho1 : o1 < prog.length) (ho2 : o2 < prog.length) (hvalid : ArxOpsValidFrom prog 0) :
     let res := emitNextLongJ o1 o2 prog
     (∃ suf, res.1 = prog ++ suf) ∧
     ArxOpsValidFrom res.1 0 ∧
@@ -11365,4 +11364,829 @@ lemma high_obs_output_impossible_decorationSystem11 (I : InvCircuit)
       hobs := hobs ▸ decorationSeed11_empirical_props }
     hk hk5
 
+/-!
+## Step 6: White-box observation refutations for a general chunk
 
+The low observation bits are seed bits, up to the known parity correction at bit 4.
+A high seed bit can therefore be flipped while those low observation bits stay put.
+-/
+
+/-- Flipping a seed bit at position `k ≥ 4` leaves every observation bit below 4 unchanged,
+and those low observation bits equal the corresponding seed bits. -/
+lemma decorationObs_low_twoPow_high (chunkX chunkZ : u64) {k i : Fin 64}
+    (hk : 4 ≤ k.val) (hi : i.val < 4) :
+    (decorationObs chunkX chunkZ (BitVec.twoPow 64 k.val)).getLsbD i.val = false ∧
+      (BitVec.twoPow 64 k.val).getLsbD k.val = true := by
+  refine ⟨?_, twoPow_getLsbD_self k⟩
+  rw [decorationObs_low4 chunkX chunkZ _ _ hi]
+  exact twoPow_getLsbD_ne (fun h => by
+    have : k.val = i.val := congrArg Fin.val h
+    omega)
+
+/-- A high seed bit is not equal to any of the four readable low observation bits. -/
+lemma decorationObs_highBit_ne_lowObs (chunkX chunkZ : u64) {k i : Fin 64}
+    (hk : 4 ≤ k.val) (hi : i.val < 4) :
+    ∃ w : u64, (decorationObs chunkX chunkZ w).getLsbD i.val ≠ w.getLsbD k.val := by
+  refine ⟨BitVec.twoPow 64 k.val, ?_⟩
+  obtain ⟨hobs, hseed⟩ := decorationObs_low_twoPow_high chunkX chunkZ hk hi
+  rw [hobs, hseed]
+  decide
+
+/-- Same-parity chunks also copy seed bit 4, so a still higher seed bit is not that observation bit. -/
+lemma decorationObs_highBit_ne_bit4 (chunkX chunkZ : u64)
+    (hpar : chunkX.getLsbD 0 = chunkZ.getLsbD 0) {k : Fin 64} (hk : 5 ≤ k.val) :
+    ∃ w : u64,
+      (decorationObs chunkX chunkZ w).getLsbD 4 ≠ w.getLsbD k.val := by
+  refine ⟨BitVec.twoPow 64 k.val, ?_⟩
+  have hobs : (decorationObs chunkX chunkZ (BitVec.twoPow 64 k.val)).getLsbD 4 = false := by
+    rw [decorationObs_low5 chunkX chunkZ hpar _ 4 (by decide)]
+    exact twoPow_getLsbD_ne (a := ⟨4, by decide⟩) (k := k) (fun h => by
+      have : k.val = 4 := congrArg Fin.val h
+      omega)
+  rw [hobs, twoPow_getLsbD_self]
+  decide
+
+lemma mul16_getLsbD_add4 (x : u64) (i : Nat) (hi : i < 4) :
+    ((16 : u64) * x).getLsbD i = false := by
+  rw [← BitVec.testBit_toNat]
+  exact testBit_false_of_dvd_pow (sixteen_dvd_mul16 x) hi
+
+lemma mul16_getLsbD_four (x : u64) : ((16 : u64) * x).getLsbD 4 = x.getLsbD 0 := by
+  rw [u64_mul_16, BitVec.getLsbD_shiftLeft]
+  simp
+
+/-- Different-parity chunks set bit 4 of `16 * chunkX + 16 * chunkZ`. -/
+lemma mask_bit4_of_odd_parity (chunkX chunkZ : u64)
+    (hpar : chunkX.getLsbD 0 ≠ chunkZ.getLsbD 0) :
+    ((16 : u64) * chunkX + 16 * chunkZ).getLsbD 4 = true := by
+  have h16 : (16 : u64) * chunkX + (16 : u64) * chunkZ = (chunkX + chunkZ) <<< 4 := by
+    rw [← BitVec.mul_add, u64_mul_16]
+  change ((16 : u64) * chunkX + (16 : u64) * chunkZ).getLsbD 4 = true
+  rw [h16, BitVec.getLsbD_shiftLeft]
+  simp only [show (4 : Nat) < 64 by decide, show ¬ (4 : Nat) < 4 by decide,
+    decide_true, decide_false, Bool.not_false, Bool.true_and, Nat.sub_self,
+    BitVec.getLsbD_add (by decide : 0 < 64), BitVec.carry_zero, Bool.xor_false]
+  cases hx : chunkX.getLsbD 0 <;> cases hz : chunkZ.getLsbD 0 <;> simp_all
+
+/-- Different-parity chunks flip observation bit 4, so that bit is constantly unequal to seed bit 4
+and still independent of every higher seed bit. -/
+lemma decorationObs_bit4_eq_not_seed (chunkX chunkZ : u64)
+    (hpar : chunkX.getLsbD 0 ≠ chunkZ.getLsbD 0) (w : u64) :
+    (decorationObs chunkX chunkZ w).getLsbD 4 = !w.getLsbD 4 := by
+  rw [decorationObs_getLsbD_low chunkX chunkZ w 4 (by decide),
+    mask_bit4_of_odd_parity chunkX chunkZ hpar]
+  cases w.getLsbD 4 <;> rfl
+
+lemma decorationObs_highBit_ne_flipped_bit4 (chunkX chunkZ : u64)
+    (hpar : chunkX.getLsbD 0 ≠ chunkZ.getLsbD 0) {k : Fin 64} (_hk : 5 ≤ k.val) :
+    ∃ w : u64,
+      (decorationObs chunkX chunkZ w).getLsbD 4 ≠ w.getLsbD k.val := by
+  refine ⟨0, ?_⟩
+  rw [decorationObs_bit4_eq_not_seed chunkX chunkZ hpar]
+  simp
+
+/-- On an honest seed, the attached decoder output wire equals the corresponding seed wire. -/
+lemma attached_output_eq_seed_wire (chunkX chunkZ : u64) (I : InvCircuit)
+    (hobs : I.obs = decorationObs chunkX chunkZ) (w : u64) (k : Fin 64) :
+    attachedTrace chunkX chunkZ I w (attachWire chunkX chunkZ I (I.c.outputs k)) =
+      w.getLsbD k.val := by
+  rw [attachedTrace_output_eq_seed chunkX chunkZ I hobs w k, attachedTrace,
+    evalRow_decoration_seed]
+
+/-!
+## General bridge and parametric low-5 / bit-5 white-box refutations
+-/
+
+/-- Same-parity chunks with even observation properties cannot be decoded with 3 gates and `2^58` guesses. -/
+theorem decoration_3_2pow58_impossible_of_even
+    (chunkX chunkZ : u64) (hprops : EvenParityObsProps (decorationObs chunkX chunkZ)) :
+    ¬ DecorationSeedTheorem chunkX chunkZ 3 (2 ^ 58) :=
+  evenParity_3_2pow58_impossible (decorationObs chunkX chunkZ) hprops
+
+/-- Different-parity chunks with odd observation properties cannot be decoded with 3 gates and `2^58` guesses. -/
+theorem decoration_3_2pow58_impossible_of_odd
+    (chunkX chunkZ : u64) (hprops : OddParityObsProps (decorationObs chunkX chunkZ)) :
+    ¬ DecorationSeedTheorem chunkX chunkZ 3 (2 ^ 58) :=
+  oddParity_3_2pow58_impossible (decorationObs chunkX chunkZ) hprops
+
+/-- Bit 4 of `decorationObs` recovered directly from `decorationSystem_bit4_row`:
+it equals seed bit 4 XOR the chunk-coordinate parity bit. -/
+lemma decorationObs_bit4_from_system (chunkX chunkZ w : u64) :
+    (decorationObs chunkX chunkZ w).getLsbD 4 =
+      ((chunkX.getLsbD 0 ^^ chunkZ.getLsbD 0) ^^ w.getLsbD 4) := by
+  have hobs := evalRow_decoration_obs chunkX chunkZ w ⟨4, by decide⟩
+  have hseed := evalRow_decoration_seed chunkX chunkZ w ⟨4, by decide⟩
+  have hrow := decorationSystem_bit4_row chunkX chunkZ
+  have hone := packProgBasis_one (decorationProg chunkX chunkZ) w
+  have hseed' :
+      gf2InnerProduct
+        ((decorationSystem chunkX chunkZ).row (decorationSeedWire chunkX chunkZ ⟨4, by decide⟩))
+        (packDecorationBasis chunkX chunkZ w) = w.getLsbD 4 := by
+    simpa [ArxGf2System.evalRow] using hseed
+  rw [decorationObs, ← hobs, ArxGf2System.evalRow, hrow, gf2Dot_xor, hseed']
+  cases hp : chunkX.getLsbD 0 ^^ chunkZ.getLsbD 0
+  · simp [gf2Dot_zero]
+  · simp [packDecorationBasis, hone]
+
+/-- For every chunk `(chunkX, chunkZ)`, any assignment to seed bits `5..63` and any desired
+5-bit pattern on observation bits `0..4` can be realized simultaneously by an explicit seed. -/
+lemma decorationObs_exists_hiAssign_lowObs (chunkX chunkZ : u64)
+    (hiAssign : Fin 64 → Bool) (pat : Fin 5 → Bool) :
+    ∃ w : u64,
+      (∀ p : Fin 64, 5 ≤ p.val → w.getLsbD p.val = hiAssign p) ∧
+      (∀ i : Fin 5, (decorationObs chunkX chunkZ w).getLsbD i.val = pat i) := by
+  let w : u64 := BitVec.ofFnLE fun i : Fin 64 =>
+    if h4 : i.val < 4 then pat ⟨i.val, by omega⟩
+    else if i.val = 4 then pat ⟨4, by decide⟩ ^^ (chunkX.getLsbD 0 ^^ chunkZ.getLsbD 0)
+    else hiAssign i
+  refine ⟨w, fun p hp => ?_, fun i => ?_⟩
+  · simp only [w, BitVec.getLsbD_ofFnLE, p.isLt, ↓reduceDIte,
+      show ¬ p.val < 4 by omega, show ¬ p.val = 4 by omega, ↓reduceIte]
+  · by_cases h4 : i.val < 4
+    · rw [decorationObs_low4_from_system chunkX chunkZ w ⟨i.val, by omega⟩ h4]
+      simp only [w, BitVec.getLsbD_ofFnLE, show i.val < 64 by omega, ↓reduceDIte, h4]
+    · have hi4 : i.val = 4 := by omega
+      have hi_eq : i = ⟨4, by decide⟩ := Fin.ext hi4
+      subst hi_eq
+      rw [decorationObs_bit4_from_system]
+      simp only [w, BitVec.getLsbD_ofFnLE, show (4 : Nat) < 64 by decide, ↓reduceDIte,
+        show ¬ (4 : Nat) < 4 by decide, ↓reduceIte]
+      exact (by decide : ∀ p b : Bool, (b ^^ (p ^^ b)) = p) _ _
+
+/-- For every chunk `(chunkX, chunkZ)`, no Boolean function of observation bits `0..4` alone
+can equal any high seed bit `k ≥ 5` (regardless of circuit size). -/
+lemma decorationObs_lowFn_ne_highBit (chunkX chunkZ : u64)
+    (f : (Fin 5 → Bool) → Bool) {k : Fin 64} (hk : 5 ≤ k.val) :
+    ∃ w : u64,
+      f (fun i => (decorationObs chunkX chunkZ w).getLsbD i.val) ≠ w.getLsbD k.val := by
+  let pat : Fin 5 → Bool := fun _ => false
+  obtain ⟨w0, hw0_hi, hw0_obs⟩ := decorationObs_exists_hiAssign_lowObs chunkX chunkZ (fun _ => false) pat
+  obtain ⟨w1, hw1_hi, hw1_obs⟩ := decorationObs_exists_hiAssign_lowObs chunkX chunkZ (fun _ => true) pat
+  have hobs_eq : (fun i : Fin 5 => (decorationObs chunkX chunkZ w0).getLsbD i.val) =
+      (fun i : Fin 5 => (decorationObs chunkX chunkZ w1).getLsbD i.val) := by
+    funext i; rw [hw0_obs i, hw1_obs i]
+  by_cases hf : f (fun i => (decorationObs chunkX chunkZ w0).getLsbD i.val) = false
+  · refine ⟨w1, ?_⟩
+    rw [← hobs_eq, hf, hw1_hi k hk]
+    decide
+  · refine ⟨w0, ?_⟩
+    rw [hw0_hi k hk]
+    exact hf
+
+/-- For every chunk `(chunkX, chunkZ)`, no Boolean function of observation bits `0..4` alone
+can equal the XOR of two distinct high seed bits `a, b ≥ 5`. -/
+lemma decorationObs_lowFn_ne_xor_highBits (chunkX chunkZ : u64)
+    (f : (Fin 5 → Bool) → Bool) {a b : Fin 64} (ha : 5 ≤ a.val) (hb : 5 ≤ b.val) (hab : a ≠ b) :
+    ∃ w : u64,
+      f (fun i => (decorationObs chunkX chunkZ w).getLsbD i.val) ≠
+        (w.getLsbD a.val ^^ w.getLsbD b.val) := by
+  let pat : Fin 5 → Bool := fun _ => false
+  obtain ⟨w0, hw0_hi, hw0_obs⟩ := decorationObs_exists_hiAssign_lowObs chunkX chunkZ (fun _ => false) pat
+  obtain ⟨w1, hw1_hi, hw1_obs⟩ :=
+    decorationObs_exists_hiAssign_lowObs chunkX chunkZ (fun p => decide (p = a)) pat
+  have hobs_eq : (fun i : Fin 5 => (decorationObs chunkX chunkZ w0).getLsbD i.val) =
+      (fun i : Fin 5 => (decorationObs chunkX chunkZ w1).getLsbD i.val) := by
+    funext i; rw [hw0_obs i, hw1_obs i]
+  by_cases hf : f (fun i => (decorationObs chunkX chunkZ w0).getLsbD i.val) = false
+  · refine ⟨w1, ?_⟩
+    rw [← hobs_eq, hf, hw1_hi a ha, hw1_hi b hb, decide_eq_true rfl, decide_eq_false hab.symm]
+    decide
+  · refine ⟨w0, ?_⟩
+    rw [hw0_hi a ha, hw0_hi b hb, Bool.xor_false]
+    exact hf
+
+/-- Algebraic bit-1 formula for `X * a + Z * b` when `a` and `b` are odd. -/
+lemma mul_add_mul_getLsbD_one (X Z a b : u64)
+    (ha : a.getLsbD 0 = true) (hb : b.getLsbD 0 = true) :
+    (X * a + Z * b).getLsbD 1 =
+      ((X.getLsbD 1 ^^ Z.getLsbD 1 ^^ (X.getLsbD 0 && Z.getLsbD 0)) ^^
+        ((X.getLsbD 0 && a.getLsbD 1) ^^ (Z.getLsbD 0 && b.getLsbD 1))) := by
+  have hbit0 : ∀ u : u64, u.getLsbD 0 = decide (u.toNat % 4 % 2 = 1) := fun u => by
+    rw [← BitVec.testBit_toNat, Nat.testBit_zero]
+    have : u.toNat % 4 % 2 = u.toNat % 2 := by omega
+    rw [this]
+  have hbit1 : ∀ u : u64, u.getLsbD 1 = decide (u.toNat % 4 / 2 = 1) := fun u => by
+    rw [← BitVec.testBit_toNat, Nat.testBit_eq_decide_div_mod_eq]
+    have : u.toNat / 2 ^ 1 % 2 = u.toNat % 4 / 2 := by omega
+    rw [this]
+  have hmod4 : (X * a + Z * b).toNat % 4 =
+      ((X.toNat % 4) * (a.toNat % 4) + (Z.toNat % 4) * (b.toNat % 4)) % 4 := by
+    simp only [BitVec.toNat_add, BitVec.toNat_mul]
+    have h4 : 4 ∣ 2 ^ 64 := ⟨2 ^ 62, by decide⟩
+    rw [Nat.mod_mod_of_dvd _ h4, Nat.add_mod,
+        Nat.mod_mod_of_dvd _ h4, Nat.mod_mod_of_dvd _ h4,
+        Nat.mul_mod X.toNat a.toNat 4, Nat.mul_mod Z.toNat b.toNat 4,
+        ← Nat.add_mod]
+  rw [hbit1 (X * a + Z * b), hmod4,
+      hbit1 X, hbit1 Z, hbit0 X, hbit0 Z, hbit1 a, hbit1 b]
+  rw [hbit0 a, decide_eq_true_iff] at ha
+  rw [hbit0 b, decide_eq_true_iff] at hb
+  have hfin : ∀ x z u v : Fin 4, u.val % 2 = 1 → v.val % 2 = 1 →
+      decide ((x.val * u.val + z.val * v.val) % 4 / 2 = 1) =
+        ((decide (x.val / 2 = 1) ^^ decide (z.val / 2 = 1) ^^
+          (decide (x.val % 2 = 1) && decide (z.val % 2 = 1))) ^^
+          ((decide (x.val % 2 = 1) && decide (u.val / 2 = 1)) ^^
+            (decide (z.val % 2 = 1) && decide (v.val / 2 = 1)))) := by
+    decide
+  exact hfin ⟨X.toNat % 4, Nat.mod_lt _ (by decide)⟩ ⟨Z.toNat % 4, Nat.mod_lt _ (by decide)⟩
+    ⟨a.toNat % 4, Nat.mod_lt _ (by decide)⟩ ⟨b.toNat % 4, Nat.mod_lt _ (by decide)⟩ ha hb
+
+/-- Exact white-box formula for observation bit 5 of `decorationObs chunkX chunkZ w`:
+it separates into a chunk-only constant, a linear combination of `a(w)[1]` and `b(w)[1]`
+controlled by `(chunkX[0], chunkZ[0])`, and seed bit `w[5]`. -/
+lemma decorationObs_bit5_formula (chunkX chunkZ w : u64) :
+    (decorationObs chunkX chunkZ w).getLsbD 5 =
+      ((chunkX.getLsbD 1 ^^ chunkZ.getLsbD 1 ^^ (chunkX.getLsbD 0 && chunkZ.getLsbD 0)) ^^
+        ((chunkX.getLsbD 0 && (seedMultipliers w).1.getLsbD 1) ^^
+          (chunkZ.getLsbD 0 && (seedMultipliers w).2.getLsbD 1)) ^^
+        w.getLsbD 5) := by
+  rw [decorationObs, decorationSeed_eq_coordMix, coordMix_eq_shl4, BitVec.getLsbD_xor,
+      BitVec.getLsbD_shiftLeft]
+  simp only [show (5 : Nat) < 64 by decide, show ¬ (5 : Nat) < 4 by decide,
+    decide_true, decide_false, Bool.not_false, Bool.true_and, show 5 - 4 = 1 by decide]
+  have ha : (seedMultipliers w).1.getLsbD 0 = true := by
+    simp [seedMultipliers, seedMultipliersOf, or_one_getLsbD]
+  have hb : (seedMultipliers w).2.getLsbD 0 = true := by
+    simp [seedMultipliers, seedMultipliersOf, or_one_getLsbD]
+  rw [mul_add_mul_getLsbD_one chunkX chunkZ _ _ ha hb]
+
+lemma mult_bit1_zero_0 :
+    (seedMultipliers 0#64).1.getLsbD 1 = true ∧ (seedMultipliers 0#64).2.getLsbD 1 = false := by
+  decide +kernel
+
+lemma mult_bit1_zero_3 :
+    (seedMultipliers 3#64).1.getLsbD 1 = false ∧ (seedMultipliers 3#64).2.getLsbD 1 = true := by
+  decide +kernel
+
+lemma mult_bit1_zero_7 :
+    (seedMultipliers 7#64).1.getLsbD 1 = false ∧ (seedMultipliers 7#64).2.getLsbD 1 = false := by
+  decide +kernel
+
+lemma mult_bit1_one_0 :
+    (seedMultipliers (BitVec.allOnes 64 ^^^ 0#64)).1.getLsbD 1 = false ∧
+      (seedMultipliers (BitVec.allOnes 64 ^^^ 0#64)).2.getLsbD 1 = true := by
+  decide +kernel
+
+lemma mult_bit1_one_1 :
+    (seedMultipliers (BitVec.allOnes 64 ^^^ 1#64)).1.getLsbD 1 = false ∧
+      (seedMultipliers (BitVec.allOnes 64 ^^^ 1#64)).2.getLsbD 1 = false := by
+  decide +kernel
+
+lemma mult_bit1_one_2 :
+    (seedMultipliers (BitVec.allOnes 64 ^^^ 2#64)).1.getLsbD 1 = true ∧
+      (seedMultipliers (BitVec.allOnes 64 ^^^ 2#64)).2.getLsbD 1 = false := by
+  decide +kernel
+
+/-- For every chunk `(chunkX, chunkZ)` with at least one odd coordinate, observation bit 5
+takes both `false` and `true` on seeds with all high bits `5..63` equal to `false`. -/
+lemma decorationObs_bit5_highBits_zero_both (chunkX chunkZ : u64)
+    (hodd : NotEvenChunkCoords chunkX chunkZ) (b : Bool) :
+    ∃ w : u64,
+      (∀ p : Fin 64, 5 ≤ p.val → w.getLsbD p.val = false) ∧
+      (decorationObs chunkX chunkZ w).getLsbD 5 = b := by
+  have hlt32 : ∀ (r : Nat), r < 32 → ∀ p : Fin 64, 5 ≤ p.val →
+      (BitVec.ofNat 64 r).getLsbD p.val = false := fun r hr p hp => by
+    rw [BitVec.getLsbD_ofNat, decide_eq_true p.isLt, Bool.true_and]
+    have h32 : 32 ≤ 2 ^ p.val := by
+      have := Nat.pow_le_pow_right (n := 2) (by decide) hp
+      simpa using this
+    exact Nat.testBit_lt_two_pow (lt_of_lt_of_le hr h32)
+  have h7 : ∀ p : Fin 64, 5 ≤ p.val → (7#64).getLsbD p.val = false := hlt32 7 (by decide)
+  have h0 : ∀ p : Fin 64, 5 ≤ p.val → (0#64).getLsbD p.val = false := hlt32 0 (by decide)
+  have h3 : ∀ p : Fin 64, 5 ≤ p.val → (3#64).getLsbD p.val = false := hlt32 3 (by decide)
+  have h7_val : (decorationObs chunkX chunkZ 7#64).getLsbD 5 =
+      (chunkX.getLsbD 1 ^^ chunkZ.getLsbD 1 ^^ (chunkX.getLsbD 0 && chunkZ.getLsbD 0)) := by
+    rw [decorationObs_bit5_formula, mult_bit1_zero_7.1, mult_bit1_zero_7.2, h7 ⟨5, by decide⟩ (by decide)]
+    simp
+  by_cases hb7 : (decorationObs chunkX chunkZ 7#64).getLsbD 5 = b
+  · exact ⟨7#64, h7, hb7⟩
+  · unfold NotEvenChunkCoords at hodd
+    cases hx : chunkX.getLsbD 0
+    · simp only [hx, Bool.false_or] at hodd
+      refine ⟨3#64, h3, ?_⟩
+      have h3_val : (decorationObs chunkX chunkZ 3#64).getLsbD 5 =
+          !(decorationObs chunkX chunkZ 7#64).getLsbD 5 := by
+        rw [decorationObs_bit5_formula, mult_bit1_zero_3.1, mult_bit1_zero_3.2,
+            h3 ⟨5, by decide⟩ (by decide), h7_val, hx, hodd]
+        simp
+      rw [h3_val]
+      cases h : (decorationObs chunkX chunkZ 7#64).getLsbD 5 <;> cases b <;> simp_all
+    · refine ⟨0#64, h0, ?_⟩
+      have h0_val : (decorationObs chunkX chunkZ 0#64).getLsbD 5 =
+          !(decorationObs chunkX chunkZ 7#64).getLsbD 5 := by
+        rw [decorationObs_bit5_formula, mult_bit1_zero_0.1, mult_bit1_zero_0.2,
+            h0 ⟨5, by decide⟩ (by decide), h7_val, hx]
+        simp
+      rw [h0_val]
+      cases h : (decorationObs chunkX chunkZ 7#64).getLsbD 5 <;> cases b <;> simp_all
+
+/-- For every chunk `(chunkX, chunkZ)` with at least one odd coordinate, observation bit 5
+takes both `false` and `true` on seeds with all high bits `5..63` equal to `true`. -/
+lemma decorationObs_bit5_highBits_one_both (chunkX chunkZ : u64)
+    (hodd : NotEvenChunkCoords chunkX chunkZ) (b : Bool) :
+    ∃ w : u64,
+      (∀ p : Fin 64, 5 ≤ p.val → w.getLsbD p.val = true) ∧
+      (decorationObs chunkX chunkZ w).getLsbD 5 = b := by
+  have hge32 : ∀ (r : Nat), r < 32 → ∀ p : Fin 64, 5 ≤ p.val →
+      (BitVec.allOnes 64 ^^^ BitVec.ofNat 64 r).getLsbD p.val = true := fun r hr p hp => by
+    rw [BitVec.getLsbD_xor, BitVec.getLsbD_allOnes, decide_eq_true p.isLt,
+        BitVec.getLsbD_ofNat, decide_eq_true p.isLt, Bool.true_and,
+        Nat.testBit_lt_two_pow (by
+          have h32 : 32 ≤ 2 ^ p.val := by
+            have := Nat.pow_le_pow_right (n := 2) (by decide) hp
+            simpa using this
+          exact lt_of_lt_of_le hr h32)]
+    rfl
+  have h1 := hge32 1 (by decide)
+  have h0 := hge32 0 (by decide)
+  have h2 := hge32 2 (by decide)
+  have h1_val : (decorationObs chunkX chunkZ (BitVec.allOnes 64 ^^^ 1#64)).getLsbD 5 =
+      !(chunkX.getLsbD 1 ^^ chunkZ.getLsbD 1 ^^ (chunkX.getLsbD 0 && chunkZ.getLsbD 0)) := by
+    rw [decorationObs_bit5_formula, mult_bit1_one_1.1, mult_bit1_one_1.2,
+        h1 ⟨5, by decide⟩ (by decide)]
+    simp
+  by_cases hb1 : (decorationObs chunkX chunkZ (BitVec.allOnes 64 ^^^ 1#64)).getLsbD 5 = b
+  · exact ⟨BitVec.allOnes 64 ^^^ 1#64, h1, hb1⟩
+  · unfold NotEvenChunkCoords at hodd
+    cases hx : chunkX.getLsbD 0
+    · simp only [hx, Bool.false_or] at hodd
+      refine ⟨BitVec.allOnes 64 ^^^ 0#64, h0, ?_⟩
+      have h0_val : (decorationObs chunkX chunkZ (BitVec.allOnes 64 ^^^ 0#64)).getLsbD 5 =
+          !(decorationObs chunkX chunkZ (BitVec.allOnes 64 ^^^ 1#64)).getLsbD 5 := by
+        rw [decorationObs_bit5_formula, mult_bit1_one_0.1, mult_bit1_one_0.2,
+            h0 ⟨5, by decide⟩ (by decide), h1_val, hx, hodd]
+        simp
+      rw [h0_val]
+      cases h : (decorationObs chunkX chunkZ (BitVec.allOnes 64 ^^^ 1#64)).getLsbD 5 <;>
+        cases b <;> simp_all
+    · refine ⟨BitVec.allOnes 64 ^^^ 2#64, h2, ?_⟩
+      have h2_val : (decorationObs chunkX chunkZ (BitVec.allOnes 64 ^^^ 2#64)).getLsbD 5 =
+          !(decorationObs chunkX chunkZ (BitVec.allOnes 64 ^^^ 1#64)).getLsbD 5 := by
+        rw [decorationObs_bit5_formula, mult_bit1_one_2.1, mult_bit1_one_2.2,
+            h2 ⟨5, by decide⟩ (by decide), h1_val, hx]
+        simp
+      rw [h2_val]
+      cases h : (decorationObs chunkX chunkZ (BitVec.allOnes 64 ^^^ 1#64)).getLsbD 5 <;>
+        cases b <;> simp_all
+
+/-- For every chunk `(chunkX, chunkZ)` with at least one odd coordinate, no high seed bit
+`k ≥ 5` equals observation bit 5 (with or without negation). -/
+lemma decorationObs_highBit_ne_bit5 (chunkX chunkZ : u64)
+    (hodd : NotEvenChunkCoords chunkX chunkZ) {k : Fin 64} (hk : 5 ≤ k.val) (c : Bool) :
+    ∃ w : u64, ((decorationObs chunkX chunkZ w).getLsbD 5 ^^ c) ≠ w.getLsbD k.val := by
+  obtain ⟨w, hhi, h5⟩ := decorationObs_bit5_highBits_zero_both chunkX chunkZ hodd (!c)
+  refine ⟨w, ?_⟩
+  rw [h5, hhi k hk]
+  cases c <;> decide
+
+/-- For every chunk `(chunkX, chunkZ)` with at least one odd coordinate, no high seed bit
+`k ≥ 5` equals any observation bit `i ≤ 5` (with or without negation). -/
+lemma decorationObs_highBit_ne_obs_le5 (chunkX chunkZ : u64)
+    (hodd : NotEvenChunkCoords chunkX chunkZ) {i k : Fin 64} (hi : i.val ≤ 5) (hk : 5 ≤ k.val)
+    (c : Bool) :
+    ∃ w : u64, ((decorationObs chunkX chunkZ w).getLsbD i.val ^^ c) ≠ w.getLsbD k.val := by
+  by_cases hi5 : i.val < 5
+  · exact decorationObs_lowFn_ne_highBit chunkX chunkZ (fun v => v ⟨i.val, hi5⟩ ^^ c) hk
+  · have hi_eq : i.val = 5 := by omega
+    rw [hi_eq]
+    exact decorationObs_highBit_ne_bit5 chunkX chunkZ hodd hk c
+
+/-- Attached-decoder corollary: for every chunk `(chunkX, chunkZ)` with at least one odd
+coordinate, no attached `InvCircuit` can directly wire an observation bit `i ≤ 5` to a high
+seed output `k ≥ 5`. -/
+lemma attached_direct_obs_le5_ne_highBit (chunkX chunkZ : u64)
+    (hodd : NotEvenChunkCoords chunkX chunkZ) (I : InvCircuit)
+    (hobs : I.obs = decorationObs chunkX chunkZ) {i k : Fin 64} (hi : i.val ≤ 5)
+    (hk : 5 ≤ k.val) :
+    I.c.outputs k ≠ .input (Fin.castAdd (digitWidth I.rs) i) := by
+  intro hout
+  obtain ⟨w, hne⟩ := decorationObs_highBit_ne_obs_le5 chunkX chunkZ hodd hi hk false
+  have heq := attached_output_eq_seed_wire chunkX chunkZ I hobs w k
+  rw [hout] at heq
+  simp only [attachWire, Fin.addCases_left, attachedTrace, evalRow_decoration_obs] at heq
+  rw [Bool.xor_false] at hne
+  exact hne heq
+
+/-!
+## General modular observation bit formula, bits 6–7 refutations, and partial collisions
+-/
+
+/-- Partial multiplier-collision identity: if two world seeds agree on the low `m` bits of
+both `a` and `b` (`m + 4 ≤ 64`), then for *every* chunk `(chunkX, chunkZ)` the low `m + 4`
+bits of `obs(w₁) ^^^ obs(w₂)` equal the low `m + 4` bits of `w₁ ^^^ w₂`. -/
+lemma decorationObs_xor_setWidth_of_mult_mod_eq (w₁ w₂ chunkX chunkZ : u64)
+    {m : Nat} (hm : m + 4 ≤ 64)
+    (ha : (seedMultipliers w₁).1.setWidth m = (seedMultipliers w₂).1.setWidth m)
+    (hb : (seedMultipliers w₁).2.setWidth m = (seedMultipliers w₂).2.setWidth m) :
+    (decorationObs chunkX chunkZ w₁ ^^^ decorationObs chunkX chunkZ w₂).setWidth (m + 4) =
+      (w₁ ^^^ w₂).setWidth (m + 4) := by
+  have hm64 : m ≤ 64 := by omega
+  have hsum_eq :
+      (chunkX * (seedMultipliers w₁).1 + chunkZ * (seedMultipliers w₁).2).setWidth m =
+        (chunkX * (seedMultipliers w₂).1 + chunkZ * (seedMultipliers w₂).2).setWidth m := by
+    rw [BitVec.setWidth_add _ _ hm64, BitVec.setWidth_add _ _ hm64,
+        BitVec.setWidth_mul _ _ hm64, BitVec.setWidth_mul _ _ hm64,
+        BitVec.setWidth_mul _ _ hm64, BitVec.setWidth_mul _ _ hm64, ha, hb]
+  have hshl_eq :
+      ((chunkX * (seedMultipliers w₁).1 + chunkZ * (seedMultipliers w₁).2) <<< 4).setWidth (m + 4) =
+        ((chunkX * (seedMultipliers w₂).1 + chunkZ * (seedMultipliers w₂).2) <<< 4).setWidth (m + 4) := by
+    apply BitVec.eq_of_getLsbD_eq
+    intro i hi
+    simp only [BitVec.getLsbD_setWidth, hi, decide_true, Bool.true_and,
+      BitVec.getLsbD_shiftLeft, show i < 64 by omega]
+    by_cases h4 : i < 4
+    · simp [h4]
+    · simp only [decide_eq_false h4, Bool.not_false, Bool.true_and]
+      have hbit := congrArg (fun v => v.getLsbD (i - 4)) hsum_eq
+      simp only [BitVec.getLsbD_setWidth, show i - 4 < m by omega, decide_true,
+        Bool.true_and] at hbit
+      exact hbit
+  simp only [decorationObs, decorationSeed_eq_coordMix, coordMix_eq_shl4,
+    BitVec.setWidth_xor, hshl_eq]
+  set M := ((chunkX * (seedMultipliers w₂).1 + chunkZ * (seedMultipliers w₂).2) <<< 4).setWidth (m + 4)
+  calc (M ^^^ w₁.setWidth (m + 4)) ^^^ (M ^^^ w₂.setWidth (m + 4))
+      = (M ^^^ M) ^^^ (w₁.setWidth (m + 4) ^^^ w₂.setWidth (m + 4)) := by ac_rfl
+    _ = w₁.setWidth (m + 4) ^^^ w₂.setWidth (m + 4) := by rw [BitVec.xor_self, BitVec.zero_xor]
+
+/-- Observation bit `m + 4` depends on `chunkX, chunkZ, a(w), b(w)` only modulo `2^(m + 1)`. -/
+lemma decorationObs_getLsbD_add4_mod (chunkX chunkZ w : u64) (m : Nat) (hm : m + 4 < 64) :
+    (decorationObs chunkX chunkZ w).getLsbD (m + 4) =
+      ((((chunkX.toNat % 2 ^ (m + 1)) * ((seedMultipliers w).1.toNat % 2 ^ (m + 1)) +
+          (chunkZ.toNat % 2 ^ (m + 1)) * ((seedMultipliers w).2.toNat % 2 ^ (m + 1))) %
+          2 ^ (m + 1)).testBit m ^^ w.getLsbD (m + 4)) := by
+  rw [decorationObs, decorationSeed_eq_coordMix, coordMix_eq_shl4, BitVec.getLsbD_xor,
+      BitVec.getLsbD_shiftLeft]
+  simp only [hm, show ¬ m + 4 < 4 by omega, decide_true, decide_false, Bool.not_false,
+    Bool.true_and, Nat.add_sub_cancel]
+  congr 1
+  rw [← BitVec.testBit_toNat]
+  have htb : ∀ n : Nat, n.testBit m = (n % 2 ^ (m + 1)).testBit m := fun n => by
+    rw [Nat.testBit_mod_two_pow]
+    simp [Nat.lt_succ_self m]
+  rw [htb]
+  have hdvd : 2 ^ (m + 1) ∣ 2 ^ 64 := Nat.pow_dvd_pow 2 (by omega)
+  have hmod :
+      (chunkX * (seedMultipliers w).1 + chunkZ * (seedMultipliers w).2).toNat % 2 ^ (m + 1) =
+        ((chunkX.toNat % 2 ^ (m + 1)) * ((seedMultipliers w).1.toNat % 2 ^ (m + 1)) +
+          (chunkZ.toNat % 2 ^ (m + 1)) * ((seedMultipliers w).2.toNat % 2 ^ (m + 1))) %
+          2 ^ (m + 1) := by
+    simp only [BitVec.toNat_add, BitVec.toNat_mul]
+    rw [Nat.mod_mod_of_dvd _ hdvd, Nat.add_mod,
+        Nat.mod_mod_of_dvd _ hdvd, Nat.mod_mod_of_dvd _ hdvd,
+        Nat.mul_mod chunkX.toNat _ (2 ^ (m + 1)),
+        Nat.mul_mod chunkZ.toNat _ (2 ^ (m + 1)),
+        ← Nat.add_mod]
+  rw [hmod]
+
+/-- Fast Boolean checker for whether three multiplier pairs `(a₁, b₁), (a₂, b₂), (a₃, b₃)`
+hit both `false` and `true` at bit `m` of `x * a + z * b` for all non-even `(x, z) mod 2^(m+1)`. -/
+def tripleCoverBit (m x z a b : Nat) : Bool :=
+  ((x * a + z * b) / 2 ^ m) % 2 == 1
+
+def tripleCoverCheck (m a₁ b₁ a₂ b₂ a₃ b₃ : Nat) : Bool :=
+  (List.range (2 ^ (m + 1))).all fun x =>
+    (List.range (2 ^ (m + 1))).all fun z =>
+      if x % 2 == 1 || z % 2 == 1 then
+        let t1 := tripleCoverBit m x z a₁ b₁
+        let t2 := tripleCoverBit m x z a₂ b₂
+        let t3 := tripleCoverBit m x z a₃ b₃
+        (t1 || t2 || t3) && (!t1 || !t2 || !t3)
+      else true
+
+lemma tripleCoverBit_eq_testBit (m x z a b : Nat) :
+    tripleCoverBit m x z a b = ((x * a + z * b) % 2 ^ (m + 1)).testBit m := by
+  rw [tripleCoverBit, Nat.testBit_mod_two_pow, show decide (m < m + 1) = true by simp,
+      Bool.true_and, Nat.testBit_eq_decide_div_mod_eq]
+  simp
+
+/-- Generic 3-seed modular covering lemma: if three seeds with fixed high bit `hiVal` realize
+multiplier residues `(a₁, b₁), (a₂, b₂), (a₃, b₃) mod 2^(m+1)` that pass `tripleCoverCheck`,
+then observation bit `m + 4` takes both values on that high-bit slice for *every* non-even
+chunk `(chunkX, chunkZ)`. -/
+lemma decorationObs_bit_add4_of_triple_cover {m : Nat} (hm : m + 4 < 64)
+    (hiVal : Bool) (w₁ w₂ w₃ : u64) (a₁ b₁ a₂ b₂ a₃ b₃ : Nat)
+    (hhi₁ : ∀ p : Fin 64, 5 ≤ p.val → w₁.getLsbD p.val = hiVal)
+    (hhi₂ : ∀ p : Fin 64, 5 ≤ p.val → w₂.getLsbD p.val = hiVal)
+    (hhi₃ : ∀ p : Fin 64, 5 ≤ p.val → w₃.getLsbD p.val = hiVal)
+    (hm₁ : (seedMultipliers w₁).1.toNat % 2 ^ (m + 1) = a₁ ∧
+           (seedMultipliers w₁).2.toNat % 2 ^ (m + 1) = b₁)
+    (hm₂ : (seedMultipliers w₂).1.toNat % 2 ^ (m + 1) = a₂ ∧
+           (seedMultipliers w₂).2.toNat % 2 ^ (m + 1) = b₂)
+    (hm₃ : (seedMultipliers w₃).1.toNat % 2 ^ (m + 1) = a₃ ∧
+           (seedMultipliers w₃).2.toNat % 2 ^ (m + 1) = b₃)
+    (hcov : tripleCoverCheck m a₁ b₁ a₂ b₂ a₃ b₃ = true)
+    (hm1 : 1 ≤ m) (chunkX chunkZ : u64) (hodd : NotEvenChunkCoords chunkX chunkZ) (b : Bool) :
+    ∃ w : u64,
+      (∀ p : Fin 64, 5 ≤ p.val → w.getLsbD p.val = hiVal) ∧
+      (decorationObs chunkX chunkZ w).getLsbD (m + 4) = b := by
+  have hoddMod : chunkX.toNat % 2 ^ (m + 1) % 2 = 1 ∨ chunkZ.toNat % 2 ^ (m + 1) % 2 = 1 := by
+    have h2 : 2 ∣ 2 ^ (m + 1) := ⟨2 ^ m, by rw [Nat.pow_succ, Nat.mul_comm]⟩
+    rw [Nat.mod_mod_of_dvd _ h2, Nat.mod_mod_of_dvd _ h2]
+    unfold NotEvenChunkCoords at hodd
+    simp only [Bool.or_eq_true, ← BitVec.testBit_toNat, Nat.testBit_zero, decide_eq_true_eq] at hodd
+    exact hodd
+  have hxlt : chunkX.toNat % 2 ^ (m + 1) < 2 ^ (m + 1) := Nat.mod_lt _ (Nat.two_pow_pos _)
+  have hzlt : chunkZ.toNat % 2 ^ (m + 1) < 2 ^ (m + 1) := Nat.mod_lt _ (Nat.two_pow_pos _)
+  have hchk := (List.all_eq_true.mp hcov) _ (List.mem_range.mpr hxlt)
+  have hchk' := (List.all_eq_true.mp hchk) _ (List.mem_range.mpr hzlt)
+  have hcond : (chunkX.toNat % 2 ^ (m + 1) % 2 == 1 || chunkZ.toNat % 2 ^ (m + 1) % 2 == 1) = true := by
+    simp [hoddMod]
+  simp only [hcond, ↓reduceIte] at hchk'
+  have hhit : ∀ t1 t2 t3 t : Bool,
+      ((t1 || t2 || t3) && (!t1 || !t2 || !t3)) = true → t1 = t ∨ t2 = t ∨ t3 = t := by
+    decide
+  rcases hhit _ _ _ (b ^^ hiVal) hchk' with h1 | h2 | h3
+  · rw [tripleCoverBit_eq_testBit] at h1
+    refine ⟨w₁, hhi₁, ?_⟩
+    rw [decorationObs_getLsbD_add4_mod chunkX chunkZ w₁ m hm, hm₁.1, hm₁.2, h1,
+        hhi₁ ⟨m + 4, hm⟩ (by dsimp only; omega)]
+    exact (by decide : ∀ b h : Bool, ((b ^^ h) ^^ h) = b) b hiVal
+  · rw [tripleCoverBit_eq_testBit] at h2
+    refine ⟨w₂, hhi₂, ?_⟩
+    rw [decorationObs_getLsbD_add4_mod chunkX chunkZ w₂ m hm, hm₂.1, hm₂.2, h2,
+        hhi₂ ⟨m + 4, hm⟩ (by dsimp only; omega)]
+    exact (by decide : ∀ b h : Bool, ((b ^^ h) ^^ h) = b) b hiVal
+  · rw [tripleCoverBit_eq_testBit] at h3
+    refine ⟨w₃, hhi₃, ?_⟩
+    rw [decorationObs_getLsbD_add4_mod chunkX chunkZ w₃ m hm, hm₃.1, hm₃.2, h3,
+        hhi₃ ⟨m + 4, hm⟩ (by dsimp only; omega)]
+    exact (by decide : ∀ b h : Bool, ((b ^^ h) ^^ h) = b) b hiVal
+
+lemma highBits_zero_of_lt32 (r : Nat) (hr : r < 32) :
+    ∀ p : Fin 64, 5 ≤ p.val → (BitVec.ofNat 64 r).getLsbD p.val = false := fun p hp => by
+  rw [BitVec.getLsbD_ofNat, decide_eq_true p.isLt, Bool.true_and]
+  exact Nat.testBit_lt_two_pow (lt_of_lt_of_le hr (Nat.pow_le_pow_right (by decide : 0 < 2) hp))
+
+lemma highBits_one_of_lt32 (r : Nat) (hr : r < 32) :
+    ∀ p : Fin 64, 5 ≤ p.val → (BitVec.allOnes 64 ^^^ BitVec.ofNat 64 r).getLsbD p.val = true :=
+  fun p hp => by
+    rw [BitVec.getLsbD_xor, BitVec.getLsbD_allOnes, decide_eq_true p.isLt,
+        BitVec.getLsbD_ofNat, decide_eq_true p.isLt, Bool.true_and,
+        Nat.testBit_lt_two_pow (lt_of_lt_of_le hr (Nat.pow_le_pow_right (by decide : 0 < 2) hp))]
+    rfl
+
+lemma seedMultipliers_zero_0 :
+    seedMultipliers 0#64 = (0x2a2ca487ccbc22d7#64, 0x404e64b81dfbe5a9#64) := by decide +kernel
+
+lemma seedMultipliers_zero_1 :
+    seedMultipliers 1#64 = (0xf1a7acb25988f203#64, 0xe6b758750c5a3919#64) := by decide +kernel
+
+lemma seedMultipliers_zero_5 :
+    seedMultipliers 5#64 = (0x6052afa155a9af4f#64, 0xd03f42f0da3648a9#64) := by decide +kernel
+
+lemma seedMultipliers_zero_9 :
+    seedMultipliers 9#64 = (0x7ca0a42aec704fc5#64, 0x6f48a28e2ad31aab#64) := by decide +kernel
+
+lemma seedMultipliers_zero_12 :
+    seedMultipliers 12#64 = (0x325fc2626027a909#64, 0x6a315962468aca67#64) := by decide +kernel
+
+lemma seedMultipliers_zero_27 :
+    seedMultipliers 27#64 = (0xdb95b8146f0cc65b#64, 0xa4d57146b44b2ad5#64) := by decide +kernel
+
+lemma seedMultipliers_one_0 :
+    seedMultipliers (BitVec.allOnes 64 ^^^ 0#64) =
+      (0x8796dbdef3f229bd#64, 0xa8215b2de34b3dfb#64) := by decide +kernel
+
+lemma seedMultipliers_one_2 :
+    seedMultipliers (BitVec.allOnes 64 ^^^ 2#64) =
+      (0xfb65aa58049145f3#64, 0x086d3e4f84c95a19#64) := by decide +kernel
+
+lemma seedMultipliers_one_3 :
+    seedMultipliers (BitVec.allOnes 64 ^^^ 3#64) =
+      (0x7d45655cfd6eba55#64, 0xd90618c88401ccc9#64) := by decide +kernel
+
+lemma seedMultipliers_one_10 :
+    seedMultipliers (BitVec.allOnes 64 ^^^ 10#64) =
+      (0xc03520316e7d35b7#64, 0x8526458b3ef33c43#64) := by decide +kernel
+
+lemma seedMultipliers_one_11 :
+    seedMultipliers (BitVec.allOnes 64 ^^^ 11#64) =
+      (0x545f1dcdc233cfc3#64, 0xb71cf2440b3c6355#64) := by decide +kernel
+
+lemma seedMultipliers_one_23 :
+    seedMultipliers (BitVec.allOnes 64 ^^^ 23#64) =
+      (0xc321e310251b57a9#64, 0x1f3d237cb2fe32bd#64) := by decide +kernel
+
+lemma seedMultipliers_one_29 :
+    seedMultipliers (BitVec.allOnes 64 ^^^ 29#64) =
+      (0xd935720e9a8afa33#64, 0x9c67d159915d9e9d#64) := by decide +kernel
+
+/-- For every chunk `(chunkX, chunkZ)` with at least one odd coordinate, observation bit 6
+takes both `false` and `true` on seeds with all high bits `5..63` equal to `false`. -/
+lemma decorationObs_bit6_highBits_zero_both (chunkX chunkZ : u64)
+    (hodd : NotEvenChunkCoords chunkX chunkZ) (b : Bool) :
+    ∃ w : u64,
+      (∀ p : Fin 64, 5 ≤ p.val → w.getLsbD p.val = false) ∧
+      (decorationObs chunkX chunkZ w).getLsbD 6 = b :=
+  decorationObs_bit_add4_of_triple_cover (m := 2) (by decide) false
+    0#64 12#64 1#64 7 1 1 7 3 1
+    (highBits_zero_of_lt32 0 (by decide))
+    (highBits_zero_of_lt32 12 (by decide))
+    (highBits_zero_of_lt32 1 (by decide))
+    (by rw [seedMultipliers_zero_0]; decide)
+    (by rw [seedMultipliers_zero_12]; decide)
+    (by rw [seedMultipliers_zero_1]; decide)
+    (by decide +kernel) (by decide) chunkX chunkZ hodd b
+
+/-- For every chunk `(chunkX, chunkZ)` with at least one odd coordinate, observation bit 6
+takes both `false` and `true` on seeds with all high bits `5..63` equal to `true`. -/
+lemma decorationObs_bit6_highBits_one_both (chunkX chunkZ : u64)
+    (hodd : NotEvenChunkCoords chunkX chunkZ) (b : Bool) :
+    ∃ w : u64,
+      (∀ p : Fin 64, 5 ≤ p.val → w.getLsbD p.val = true) ∧
+      (decorationObs chunkX chunkZ w).getLsbD 6 = b :=
+  decorationObs_bit_add4_of_triple_cover (m := 2) (by decide) true
+    (BitVec.allOnes 64 ^^^ 0#64) (BitVec.allOnes 64 ^^^ 11#64) (BitVec.allOnes 64 ^^^ 2#64)
+    5 3 3 5 3 1
+    (highBits_one_of_lt32 0 (by decide))
+    (highBits_one_of_lt32 11 (by decide))
+    (highBits_one_of_lt32 2 (by decide))
+    (by rw [seedMultipliers_one_0]; decide)
+    (by rw [seedMultipliers_one_11]; decide)
+    (by rw [seedMultipliers_one_2]; decide)
+    (by decide +kernel) (by decide) chunkX chunkZ hodd b
+
+/-- For every chunk `(chunkX, chunkZ)` with at least one odd coordinate, observation bit 7
+takes both `false` and `true` on seeds with all high bits `5..63` equal to `false`. -/
+lemma decorationObs_bit7_highBits_zero_both (chunkX chunkZ : u64)
+    (hodd : NotEvenChunkCoords chunkX chunkZ) (b : Bool) :
+    ∃ w : u64,
+      (∀ p : Fin 64, 5 ≤ p.val → w.getLsbD p.val = false) ∧
+      (decorationObs chunkX chunkZ w).getLsbD 7 = b :=
+  decorationObs_bit_add4_of_triple_cover (m := 3) (by decide) false
+    0#64 12#64 5#64 7 9 9 7 15 9
+    (highBits_zero_of_lt32 0 (by decide))
+    (highBits_zero_of_lt32 12 (by decide))
+    (highBits_zero_of_lt32 5 (by decide))
+    (by rw [seedMultipliers_zero_0]; decide)
+    (by rw [seedMultipliers_zero_12]; decide)
+    (by rw [seedMultipliers_zero_5]; decide)
+    (by decide +kernel) (by decide) chunkX chunkZ hodd b
+
+/-- For every chunk `(chunkX, chunkZ)` with at least one odd coordinate, observation bit 7
+takes both `false` and `true` on seeds with all high bits `5..63` equal to `true`. -/
+lemma decorationObs_bit7_highBits_one_both (chunkX chunkZ : u64)
+    (hodd : NotEvenChunkCoords chunkX chunkZ) (b : Bool) :
+    ∃ w : u64,
+      (∀ p : Fin 64, 5 ≤ p.val → w.getLsbD p.val = true) ∧
+      (decorationObs chunkX chunkZ w).getLsbD 7 = b :=
+  decorationObs_bit_add4_of_triple_cover (m := 3) (by decide) true
+    (BitVec.allOnes 64 ^^^ 0#64) (BitVec.allOnes 64 ^^^ 11#64) (BitVec.allOnes 64 ^^^ 29#64)
+    13 11 3 5 3 13
+    (highBits_one_of_lt32 0 (by decide))
+    (highBits_one_of_lt32 11 (by decide))
+    (highBits_one_of_lt32 29 (by decide))
+    (by rw [seedMultipliers_one_0]; decide)
+    (by rw [seedMultipliers_one_11]; decide)
+    (by rw [seedMultipliers_one_29]; decide)
+    (by decide +kernel) (by decide) chunkX chunkZ hodd b
+
+/-- For every chunk `(chunkX, chunkZ)` with at least one odd coordinate, observation bit 8
+takes both `false` and `true` on seeds with all high bits `5..63` equal to `false`. -/
+lemma decorationObs_bit8_highBits_zero_both (chunkX chunkZ : u64)
+    (hodd : NotEvenChunkCoords chunkX chunkZ) (b : Bool) :
+    ∃ w : u64,
+      (∀ p : Fin 64, 5 ≤ p.val → w.getLsbD p.val = false) ∧
+      (decorationObs chunkX chunkZ w).getLsbD 8 = b :=
+  decorationObs_bit_add4_of_triple_cover (m := 4) (by decide) false
+    0#64 9#64 27#64 23 9 5 11 27 21
+    (highBits_zero_of_lt32 0 (by decide))
+    (highBits_zero_of_lt32 9 (by decide))
+    (highBits_zero_of_lt32 27 (by decide))
+    (by rw [seedMultipliers_zero_0]; decide)
+    (by rw [seedMultipliers_zero_9]; decide)
+    (by rw [seedMultipliers_zero_27]; decide)
+    (by decide +kernel) (by decide) chunkX chunkZ hodd b
+
+/-- For every chunk `(chunkX, chunkZ)` with at least one odd coordinate, observation bit 8
+takes both `false` and `true` on seeds with all high bits `5..63` equal to `true`. -/
+lemma decorationObs_bit8_highBits_one_both (chunkX chunkZ : u64)
+    (hodd : NotEvenChunkCoords chunkX chunkZ) (b : Bool) :
+    ∃ w : u64,
+      (∀ p : Fin 64, 5 ≤ p.val → w.getLsbD p.val = true) ∧
+      (decorationObs chunkX chunkZ w).getLsbD 8 = b :=
+  decorationObs_bit_add4_of_triple_cover (m := 4) (by decide) true
+    (BitVec.allOnes 64 ^^^ 3#64) (BitVec.allOnes 64 ^^^ 10#64) (BitVec.allOnes 64 ^^^ 23#64)
+    21 9 23 3 9 29
+    (highBits_one_of_lt32 3 (by decide))
+    (highBits_one_of_lt32 10 (by decide))
+    (highBits_one_of_lt32 23 (by decide))
+    (by rw [seedMultipliers_one_3]; decide)
+    (by rw [seedMultipliers_one_10]; decide)
+    (by rw [seedMultipliers_one_23]; decide)
+    (by decide +kernel) (by decide) chunkX chunkZ hodd b
+
+/-- For every chunk `(chunkX, chunkZ)` with at least one odd coordinate, no high seed bit
+`k ≥ 5` equals any observation bit `i ≤ 7` (with or without negation). -/
+lemma decorationObs_highBit_ne_obs_le7 (chunkX chunkZ : u64)
+    (hodd : NotEvenChunkCoords chunkX chunkZ) {i k : Fin 64} (hi : i.val ≤ 7) (hk : 5 ≤ k.val)
+    (c : Bool) :
+    ∃ w : u64, ((decorationObs chunkX chunkZ w).getLsbD i.val ^^ c) ≠ w.getLsbD k.val := by
+  by_cases hi5 : i.val ≤ 5
+  · exact decorationObs_highBit_ne_obs_le5 chunkX chunkZ hodd hi5 hk c
+  · by_cases hi6 : i.val = 6
+    · rw [hi6]
+      obtain ⟨w, hhi, h6⟩ := decorationObs_bit6_highBits_zero_both chunkX chunkZ hodd (!c)
+      refine ⟨w, ?_⟩
+      rw [h6, hhi k hk]
+      cases c <;> decide
+    · have hi7 : i.val = 7 := by omega
+      rw [hi7]
+      obtain ⟨w, hhi, h7⟩ := decorationObs_bit7_highBits_zero_both chunkX chunkZ hodd (!c)
+      refine ⟨w, ?_⟩
+      rw [h7, hhi k hk]
+      cases c <;> decide
+
+/-- For every chunk `(chunkX, chunkZ)` with at least one odd coordinate, no high seed bit
+`k ≥ 5` equals any observation bit `i ≤ 8` (with or without negation). -/
+lemma decorationObs_highBit_ne_obs_le8 (chunkX chunkZ : u64)
+    (hodd : NotEvenChunkCoords chunkX chunkZ) {i k : Fin 64} (hi : i.val ≤ 8) (hk : 5 ≤ k.val)
+    (c : Bool) :
+    ∃ w : u64, ((decorationObs chunkX chunkZ w).getLsbD i.val ^^ c) ≠ w.getLsbD k.val := by
+  by_cases hi7 : i.val ≤ 7
+  · exact decorationObs_highBit_ne_obs_le7 chunkX chunkZ hodd hi7 hk c
+  · have hi8 : i.val = 8 := by omega
+    rw [hi8]
+    obtain ⟨w, hhi, h8⟩ := decorationObs_bit8_highBits_zero_both chunkX chunkZ hodd (!c)
+    refine ⟨w, ?_⟩
+    rw [h8, hhi k hk]
+    cases c <;> decide
+
+/-- Attached-decoder corollary: for every chunk `(chunkX, chunkZ)` with at least one odd
+coordinate, no attached `InvCircuit` can directly wire an observation bit `i ≤ 7` to a high
+seed output `k ≥ 5`. -/
+lemma attached_direct_obs_le7_ne_highBit (chunkX chunkZ : u64)
+    (hodd : NotEvenChunkCoords chunkX chunkZ) (I : InvCircuit)
+    (hobs : I.obs = decorationObs chunkX chunkZ) {i k : Fin 64} (hi : i.val ≤ 7)
+    (hk : 5 ≤ k.val) :
+    I.c.outputs k ≠ .input (Fin.castAdd (digitWidth I.rs) i) := by
+  intro hout
+  obtain ⟨w, hne⟩ := decorationObs_highBit_ne_obs_le7 chunkX chunkZ hodd hi hk false
+  have heq := attached_output_eq_seed_wire chunkX chunkZ I hobs w k
+  rw [hout] at heq
+  simp only [attachWire, Fin.addCases_left, attachedTrace, evalRow_decoration_obs] at heq
+  rw [Bool.xor_false] at hne
+  exact hne heq
+
+/-- Attached-decoder corollary: for every chunk `(chunkX, chunkZ)` with at least one odd
+coordinate, no attached `InvCircuit` can directly wire an observation bit `i ≤ 8` to a high
+seed output `k ≥ 5`. -/
+lemma attached_direct_obs_le8_ne_highBit (chunkX chunkZ : u64)
+    (hodd : NotEvenChunkCoords chunkX chunkZ) (I : InvCircuit)
+    (hobs : I.obs = decorationObs chunkX chunkZ) {i k : Fin 64} (hi : i.val ≤ 8)
+    (hk : 5 ≤ k.val) :
+    I.c.outputs k ≠ .input (Fin.castAdd (digitWidth I.rs) i) := by
+  intro hout
+  obtain ⟨w, hne⟩ := decorationObs_highBit_ne_obs_le8 chunkX chunkZ hodd hi hk false
+  have heq := attached_output_eq_seed_wire chunkX chunkZ I hobs w k
+  rw [hout] at heq
+  simp only [attachWire, Fin.addCases_left, attachedTrace, evalRow_decoration_obs] at heq
+  rw [Bool.xor_false] at hne
+  exact hne heq
+
+/-- On either high slice `bits 5..63 = hiVal`, every observation bit `i ≤ 8` takes both
+values, for every chunk with at least one odd coordinate. Bits `0..4` are realized by the
+explicit low-bit seed; bits `5..8` are the modular covering lemmas above. -/
+lemma decorationObs_highSlice_covers_le8 (chunkX chunkZ : u64)
+    (hodd : NotEvenChunkCoords chunkX chunkZ) (hiVal : Bool) {i : Fin 64}
+    (hi : i.val ≤ 8) (b : Bool) :
+    ∃ w : u64,
+      (∀ p : Fin 64, 5 ≤ p.val → w.getLsbD p.val = hiVal) ∧
+      (decorationObs chunkX chunkZ w).getLsbD i.val = b := by
+  by_cases hlow : i.val < 5
+  · obtain ⟨w, hhi, hobs⟩ :=
+      decorationObs_exists_hiAssign_lowObs chunkX chunkZ (fun _ => hiVal)
+        (fun j => if j.val = i.val then b else false)
+    refine ⟨w, hhi, ?_⟩
+    simpa using hobs ⟨i.val, hlow⟩
+  · by_cases hi5 : i.val = 5
+    · rw [hi5]
+      cases hiVal
+      · exact decorationObs_bit5_highBits_zero_both chunkX chunkZ hodd b
+      · exact decorationObs_bit5_highBits_one_both chunkX chunkZ hodd b
+    · by_cases hi6 : i.val = 6
+      · rw [hi6]
+        cases hiVal
+        · exact decorationObs_bit6_highBits_zero_both chunkX chunkZ hodd b
+        · exact decorationObs_bit6_highBits_one_both chunkX chunkZ hodd b
+      · by_cases hi7 : i.val = 7
+        · rw [hi7]
+          cases hiVal
+          · exact decorationObs_bit7_highBits_zero_both chunkX chunkZ hodd b
+          · exact decorationObs_bit7_highBits_one_both chunkX chunkZ hodd b
+        · have hi8 : i.val = 8 := by omega
+          rw [hi8]
+          cases hiVal
+          · exact decorationObs_bit8_highBits_zero_both chunkX chunkZ hodd b
+          · exact decorationObs_bit8_highBits_one_both chunkX chunkZ hodd b
+
+/-- Pinning any set of high seed bits to one value still leaves every observation bit
+`i ≤ 8` free to take either value. The full high slice is a subset of those seeds. -/
+lemma decorationObs_pinned_highBits_obs_le8 (chunkX chunkZ : u64)
+    (hodd : NotEvenChunkCoords chunkX chunkZ) (S : Finset (Fin 64))
+    (hS : ∀ p ∈ S, 5 ≤ p.val) (hiVal : Bool) {i : Fin 64} (hi : i.val ≤ 8) (b : Bool) :
+    ∃ w : u64,
+      (∀ p ∈ S, w.getLsbD p.val = hiVal) ∧
+      (decorationObs chunkX chunkZ w).getLsbD i.val = b := by
+  obtain ⟨w, hhi, hobs⟩ := decorationObs_highSlice_covers_le8 chunkX chunkZ hodd hiVal hi b
+  exact ⟨w, fun p hp => hhi p (hS p hp), hobs⟩
