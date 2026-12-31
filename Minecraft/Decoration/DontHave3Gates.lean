@@ -22,7 +22,7 @@ budget `2 ^ 58`, organized into seven focused layers under `Minecraft/Decoration
 4. `OddParity`: Complete odd-parity (`chunkX + chunkZ` odd) impossibility proof
    (`oddParity_3_2pow58_impossible`, `example_1_0`).
 5. `EvenBarriers`: Unified even-parity (`chunkX, chunkZ` same parity) barrier algebra (`Obs1`,
-   `LinTerm`, `linTerm_bin_ne_highBit`, `ObsDepth2`, `classify_circuit_even`, `PinnedAtom`,
+   `EvenShape`, `evenShape_bin_ne_highBit`, `ObsDepth2`, `classify_circuit_even`, `PinnedAtom`,
    `outputFirst_narrow_impossible`, `mixFirst_narrow_impossible`).
 6. `EvenCovered`: Even-parity 0-slack (`EvenCovered`) impossibility split into four structural
    cases on the earliest mixed gate.

@@ -245,6 +245,15 @@ public lemma InvCircuit.output_of_digit_eq (I : InvCircuit) {j : Fin (digitWidth
       rw [← I.digit_of_output hko w, hm w, boolBin_false, Bool.and_self]
   rwa [← hkm]
 
+public lemma InvCircuit.coveredDigit_copies_seed (I : InvCircuit) {j : Fin (digitWidth I.rs)}
+    (hj : j ∈ guessInIndices I.c) :
+    ∃ m ∈ outputsOf I.c .guess, (∀ {k : Fin 64} {r : Fin I.c.size}, I.c.outputs k = .gate r → m ≠ k) ∧
+      ∀ w, I.digit w j = w.getLsbD m.val := by
+  obtain ⟨m, hmS, hmo⟩ := (Finset.mem_filter.mp hj).2
+  refine ⟨m, hmS, fun {k r} hk h => ?_, I.digit_of_output hmo⟩
+  rw [h, hk] at hmo
+  cases hmo
+
 public lemma InvCircuit.exists_of_decoder {obs : u64 → u64}
     (hdec : DecorationSeedTheoremFor obs 3 (2 ^ 58)) :
     ∃ I : InvCircuit, I.obs = obs ∧ I.c.size ≤ 3 ∧ I.rs.prod ≤ 2 ^ 58 := by
@@ -501,9 +510,9 @@ public lemma CopiesSeeds.mono {I : InvCircuit} {J K : Finset (Fin (digitWidth I.
   fun u hu => hJ u (hKJ hu)
 
 lemma InvCircuit.copiesSeeds_guessIn (I : InvCircuit) :
-    CopiesSeeds I (guessInIndices I.c) (· ∈ outputsOf I.c .guess) := fun u hu => by
-  obtain ⟨m, hmS, hmo⟩ := (Finset.mem_filter.mp hu).2
-  exact ⟨m, hmS, I.digit_of_output hmo⟩
+    CopiesSeeds I (guessInIndices I.c) (· ∈ outputsOf I.c .guess) := fun _ hu => by
+  obtain ⟨m, hmS, -, hm⟩ := I.coveredDigit_copies_seed hu
+  exact ⟨m, hmS, hm⟩
 
 public lemma CopiesSeeds.pair_forcing {I : InvCircuit} {J : Finset (Fin (digitWidth I.rs))}
     {P : Fin 64 → Prop} (hJ : CopiesSeeds I J P) (hle : I.rs.prod ≤ 2 * 2 ^ J.card)

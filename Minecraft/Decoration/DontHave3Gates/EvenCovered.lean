@@ -271,7 +271,7 @@ lemma covered_even_r0_out_obsInput (I : EvenParityInv) (h : EvenCovered I.toInvC
               (notMem_outputsOf_of_mem hb₁S) haO)
           obtain ⟨G₁⟩ := binGate_of_nonconst I.c r₁ (by simp [mem_gatesOf.mp hr₁M])
           have hLin : ∀ u : Wire (64 + digitWidth I.rs) I.c.size,
-              (∀ k, u = .gate k → k < r₁) → LinTerm I.obs b₁ (fun w => I.tr w u) := by
+              (∀ k, u = .gate k → k < r₁) → EvenShape I.obs b₁ (fun w => I.tr w u) := by
             intro u hult
             rcases wire_cases u with ⟨p, rfl⟩ | ⟨j, rfl⟩ | ⟨q, rfl⟩
             · exact .obsBit p fun w => I.tr_obs w p
@@ -302,7 +302,7 @@ lemma covered_even_r0_out_obsInput (I : EvenParityInv) (h : EvenCovered I.toInvC
                     · exact absurd (Finset.mem_singleton.mp hq1) (hult q rfl).ne
                   exact .obsBit a fun w => by
                     rw [hqeq, I.tr_gate_of_output ha w, I.hobs.low_lt5 _ _ (by omega : a.val < 5)]
-          exact linTerm_bin_ne_highBit I.hobs hb₁5 G₁.isXor (hLin G₁.lhs G₁.lhs_lt)
+          exact evenShape_bin_ne_highBit I.hobs hb₁5 G₁.isXor (hLin G₁.lhs G₁.lhs_lt)
             (hLin G₁.rhs G₁.rhs_lt) fun w =>
               (I.tr_gate_of_output hb₁ w).symm.trans (G₁.trace_eq (I.env w))
         · by_cases hi5 : i.val < 5
@@ -351,14 +351,14 @@ lemma covered_even_r0_out_obsInput (I : EvenParityInv) (h : EvenCovered I.toInvC
             ((congrArg WireClass.hasObs Gg.wireClass_eq.symm).trans (by rw [mem_gatesOf.mp hr_g]))
           have hLin : ∀ u : Wire (64 + digitWidth I.rs) I.c.size,
               (∀ q, u = .gate q → q < r_g) → (wireClass I.c u).hasObs = false →
-              LinTerm I.obs m (fun w => I.tr w u) := fun u hult huO => by
+              EvenShape I.obs m (fun w => I.tr w u) := fun u hult huO => by
             rcases wire_cases u with ⟨p, rfl⟩ | ⟨j', rfl⟩ | ⟨q, rfl⟩
             · rw [wireClass_castAdd] at huO; cases huO
             · by_cases hj'J : j' ∈ guessInIndices I.c
               · obtain ⟨m', hm'S, hm'⟩ := (Finset.mem_filter.mp hj'J).2
                 exact .seed (hGuessHigh m' hm'S) (fun h' => by rw [h', hmg] at hm'; cases hm')
                   fun w => by rw [I.tr_guess, I.digit_of_output hm' w]
-              · exact .seed1XorObs a i ha5 ham fun w => by
+              · exact .seedXorObs a i ha5 ham fun w => by
                   have hw := hval w
                   rw [boolBin_true] at hw
                   rw [hJ_compl j' hj'J, hw]
@@ -370,7 +370,7 @@ lemma covered_even_r0_out_obsInput (I : EvenParityInv) (h : EvenCovered I.toInvC
               · have hqeq : q = r_g :=
                   Finset.card_le_one.mp hGg1.le q (mem_gatesOf.mpr (WireClass.ext huO hqg)) r_g hr_g
                 exact absurd (hqeq ▸ hult q rfl) (lt_irrefl _)
-          exact linTerm_bin_ne_highBit I.hobs hm5 Gg.isXor (hLin Gg.lhs Gg.lhs_lt hlO)
+          exact evenShape_bin_ne_highBit I.hobs hm5 Gg.isXor (hLin Gg.lhs Gg.lhs_lt hlO)
             (hLin Gg.rhs Gg.rhs_lt hrO) fun w =>
               (I.tr_gate_of_output hmg w).symm.trans (Gg.trace_eq (I.env w))
       · have hqeq : q = r_g := Finset.card_le_one.mp hGg1.le q (mem_gatesOf.mpr huGuess) r_g hr_g
@@ -490,8 +490,8 @@ lemma covered_even_r0_out_obsGate (I : EvenParityInv) (h : EvenCovered I.toInvCi
     have haNotS : a ∉ S := fun haS => (notMem_outputsOf_of_mem haM : a ∉ outputsOf I.c .guess) (hSsub haS)
     have hShigh : ∀ k ∈ S, 5 ≤ k.val := fun k hk =>
       h5 k (notMem_outputsOf_of_mem (hSsub hk))
-    exact linTerm_bin_ne_highBit I.hobs ha5 isXor (.obs1 (hobs1_of_unique hGo1 hGc0))
-      (.seedZero S hScard haNotS hShigh hZ) hval
+    exact evenShape_bin_ne_highBit I.hobs ha5 isXor (.obs1 (hobs1_of_unique hGo1 hGc0))
+      (.zeroOnFalse S hScard haNotS hShigh hZ) hval
 
 lemma covered_even_3mix_r1_out (I : EvenParityInv) (h : EvenCovered I.toInvCircuit)
     {r₀ r₁ : Fin I.c.size} (hsize3 : I.c.size = 3) (hr₀0 : r₀.val = 0) (hr₁1 : r₁.val = 1)
@@ -667,7 +667,7 @@ lemma covered_even_3mix_r1_out (I : EvenParityInv) (h : EvenCovered I.toInvCircu
               have hm₀b₁ : m₀ ≠ b₁ := fun h' => by rw [h', hb₁] at hm₀o; cases hm₀o
               obtain ⟨G₂⟩ := binGate_of_nonconst I.c r₂ (by simp [mem_gatesOf.mp hr₂M])
               have hLin : ∀ u : Wire (64 + digitWidth I.rs) I.c.size,
-                  (∀ k, u = .gate k → k < r₂) → LinTerm I.obs b₁ (fun w => I.tr w u) := by
+                  (∀ k, u = .gate k → k < r₂) → EvenShape I.obs b₁ (fun w => I.tr w u) := by
                 intro u hult
                 rcases wire_cases u with ⟨p, rfl⟩ | ⟨j₂, rfl⟩ | ⟨q, rfl⟩
                 · exact .obsBit p fun w => I.tr_obs w p
@@ -685,11 +685,11 @@ lemma covered_even_3mix_r1_out (I : EvenParityInv) (h : EvenCovered I.toInvCircu
                   have hqlt : q.val < r₂.val := hult q rfl
                   rcases (show q.val = 0 ∨ q.val = 1 by omega) with h0 | h1'
                   · have hq0 : q = r₀ := Fin.ext (by omega)
-                    exact .seed1XorObs m₀ a hm₀5 hm₀b₁ fun w => by
+                    exact .seedXorObs m₀ a hm₀5 hm₀b₁ fun w => by
                       rw [hq0, hg0, boolBin_true, hm₀, Bool.xor_comm]
                   · have hq1 : q = r₁ := Fin.ext (by omega)
                     exact .obsBit a fun w => by rw [hq1, I.tr_gate_of_output ha w, hwa_obs w]
-              exact linTerm_bin_ne_highBit I.hobs hb₁5 G₂.isXor (hLin G₂.lhs G₂.lhs_lt)
+              exact evenShape_bin_ne_highBit I.hobs hb₁5 G₂.isXor (hLin G₂.lhs G₂.lhs_lt)
                 (hLin G₂.rhs G₂.rhs_lt) fun w =>
                   (I.tr_gate_of_output hb₁ w).symm.trans (G₂.trace_eq (I.env w))
             · by_cases hi₀5 : i₀.val < 5
@@ -735,6 +735,146 @@ lemma covered_even_3mix_r1_out (I : EvenParityInv) (h : EvenCovered I.toInvCircu
         have hw := hval w
         rw [boolBin_true, I.tr_obs, I.tr_guess, I.digit_of_output hm'o] at hw
         rw [hw, Bool.xor_assoc, Bool.xor_self, Bool.xor_false]
+
+lemma highBit_not_zeroPinned (a : Fin 64) (S : Finset (Fin 64)) (haS : a ∉ S)
+    (hZ : ∀ w : u64, (∀ x ∈ S, w.getLsbD x.val = false) → w.getLsbD a.val = false) : False := by
+  have h1 := hZ (BitVec.twoPow 64 a.val) (twoPow_bits_false_of_notMem haS)
+  rw [twoPow_getLsbD, decide_eq_true rfl] at h1
+  exact Bool.noConfusion h1
+
+inductive R1ZeroForm (obs : u64 → u64) (a m₀ : Fin 64) (isXor₀ : Bool) (i₀ : Fin 64)
+    (g0 f : u64 → Bool) : Prop
+  | zero (S₁ : Finset (Fin 64)) : S₁.card ≤ 2 → (insert m₀ S₁).card ≤ 2 → a ∉ S₁ →
+      (∀ x ∈ S₁, 5 ≤ x.val) → (∀ w : u64, (∀ x ∈ S₁, w.getLsbD x.val = false) → f w = false) →
+      R1ZeroForm obs a m₀ isXor₀ i₀ g0 f
+  | obsBit (S₁ : Finset (Fin 64)) (k : Fin 64) : S₁.card ≤ 2 → (insert m₀ S₁).card ≤ 2 →
+      a ∉ S₁ → (∀ x ∈ S₁, 5 ≤ x.val) →
+      (∀ w : u64, (∀ x ∈ S₁, w.getLsbD x.val = false) → f w = (obs w).getLsbD k.val) →
+      R1ZeroForm obs a m₀ isXor₀ i₀ g0 f
+  | andObs (i : Fin 64) : isXor₀ = true → (∀ w : u64, w.getLsbD m₀.val = false →
+      f w = ((obs w).getLsbD i₀.val && (obs w).getLsbD i.val)) →
+      R1ZeroForm obs a m₀ isXor₀ i₀ g0 f
+  | xorObs (i : Fin 64) : isXor₀ = true → (∀ w : u64, f w = (g0 w ^^ (obs w).getLsbD i.val)) →
+      R1ZeroForm obs a m₀ isXor₀ i₀ g0 f
+
+inductive R1Partner (obs : u64 → u64) (a : Fin 64) (g0 u : u64 → Bool) : Prop
+  | obsBit (p : Fin 64) : (∀ w, u w = (obs w).getLsbD p.val) → R1Partner obs a g0 u
+  | seed (m : Fin 64) : 5 ≤ m.val → m ≠ a → (∀ w : u64, u w = w.getLsbD m.val) →
+      R1Partner obs a g0 u
+  | gate0 : (∀ w, u w = g0 w) → R1Partner obs a g0 u
+
+lemma R1ZeroForm.kill {obs : u64 → u64} (hobs : EvenParityObsProps obs) {a m₀ i₀ : Fin 64}
+    {isXor₀ : Bool} {g0 f u : u64 → Bool} (ha5 : 5 ≤ a.val) (hm₀5 : 5 ≤ m₀.val) (hm₀a : m₀ ≠ a)
+    (hg0 : ∀ w, g0 w = boolBin isXor₀ ((obs w).getLsbD i₀.val) (w.getLsbD m₀.val))
+    (hf : R1ZeroForm obs a m₀ isXor₀ i₀ g0 f) (hu : R1Partner obs a g0 u) (isX : Bool)
+    (heq : ∀ w, w.getLsbD a.val = boolBin isX (u w) (f w)) : False := by
+  have hzero_r0 : ∀ w : u64, w.getLsbD m₀.val = false →
+      g0 w = if isXor₀ then (obs w).getLsbD i₀.val else false := fun w hm0 => by
+    rw [hg0, hm0]; cases isXor₀ <;> simp [boolBin]
+  have haS₀ : a ∉ ({m₀} : Finset (Fin 64)) := by simpa using hm₀a.symm
+  cases isX
+  · rcases hu with ⟨p, hu⟩ | ⟨m, -, hma, hu⟩ | hu
+    · exact hobs.obs_and_ne_highBit p a ha5 f fun w => by
+        simpa [boolBin_false, hu w] using (heq w).symm
+    · exact highBit_ne_bit_and hma f fun w => by simpa [boolBin_false, hu w] using heq w
+    · cases isXor₀
+      · exact highBit_ne_bit_and hm₀a (fun w => (obs w).getLsbD i₀.val && f w) fun w => by
+          have hw := heq w; rw [boolBin_false, hu w, hg0, boolBin_false] at hw
+          rw [hw]; exact (by decide : ∀ x y z : Bool, ((x && y) && z) = (y && (x && z))) _ _ _
+      · obtain ⟨w, hhigh, hi₀1⟩ := hobs.highBits_one_obs_true {a, m₀} i₀
+          (Finset.card_le_two.trans (by norm_num)) (highPair_ge ha5 hm₀5)
+        have hw := heq w
+        rw [boolBin_false, hu w, hg0, boolBin_true, hi₀1, hhigh a (by simp),
+          hhigh m₀ (by simp), Bool.xor_self, Bool.false_and] at hw
+        exact Bool.noConfusion hw
+  have heq' : ∀ w, w.getLsbD a.val = (f w ^^ u w) := fun w => by
+    simpa [boolBin_true, Bool.xor_comm] using heq w
+  rcases hu with ⟨p, hu⟩ | ⟨m, hm5, hma, hm⟩ | hu
+  · rcases hf with ⟨S₁, hSc, _, _, hSh, hr1Z⟩ | ⟨S₁, k, hSc, _, haS₁, hSh, hr1B⟩ |
+      ⟨i, rfl, hr1A⟩ | ⟨i, rfl, hr1X⟩
+    · exact zeroPinned_obsBit_ne_highBit hobs ha5 (hSc.trans (by decide)) hSh p fun w hw => by
+        rw [heq' w, hr1Z w hw, hu w, Bool.false_xor]
+    · exact (Obs1.xor2 k p fun _ => rfl).zeroPinned_ne_highBit hobs ha5 hSc haS₁ hSh
+        fun w hw => by rw [heq' w, hr1B w hw, hu w]
+    · by_cases hpi₀ : p = i₀
+      · subst hpi₀
+        by_cases hpi : p = i
+        · subst hpi
+          exact highBit_not_zeroPinned a {m₀} haS₀ fun w hw => by
+            rw [heq' w, hr1A w (hw m₀ (Finset.mem_singleton_self m₀)), hu w,
+              Bool.and_self, Bool.xor_self]
+        · obtain ⟨w, hlow, hp1, hi0⟩ := hobs.highBits_zero_obs_true_false {a, m₀} p i
+            Finset.card_le_two (highPair_ge ha5 hm₀5) hpi
+          have hw := heq' w
+          rw [hr1A w (hlow m₀ (by simp)), hlow a (by simp), hu w, hp1, hi0] at hw
+          exact Bool.noConfusion hw
+      · obtain ⟨w, hlow, hp1, hi₀0⟩ := hobs.highBits_zero_obs_true_false {a, m₀} p i₀
+          Finset.card_le_two (highPair_ge ha5 hm₀5) hpi₀
+        have hw := heq' w
+        rw [hr1A w (hlow m₀ (by simp)), hlow a (by simp), hu w, hp1, hi₀0] at hw
+        exact Bool.noConfusion hw
+    · exact (Obs1.xor2 i p fun _ => rfl).xor_bit_ne_xor_highSeedBits hobs ha5 hm₀5
+        hm₀a.symm i₀ fun w => by
+          have hw := heq' w; rw [hr1X w, hg0 w, boolBin_true, hu w] at hw
+          rw [hw]
+          exact (by decide : ∀ x y z t : Bool, (x ^^ (z ^^ t)) = ((((x ^^ y) ^^ z) ^^ t) ^^ y))
+            _ _ _ _
+  · rcases hf with ⟨S₁, _, _, haS₁, _, hr1Z⟩ | ⟨S₁, k, hSc, _, _, hSh, hr1B⟩ |
+      ⟨i, _, hr1A⟩ | ⟨i, rfl, hr1X⟩
+    · exact highBit_not_zeroPinned a (insert m S₁) (by simp [hma.symm, haS₁]) fun w hw => by
+        rw [heq' w, hr1Z w fun x hx => hw x (by simp [hx]), hm w, hw m (by simp), Bool.xor_false]
+    · exact zeroPinned_obsBit_ne_highBit hobs ha5
+        ((Finset.card_insert_le m S₁).trans (by omega))
+        ((Finset.forall_mem_insert _ _ _).mpr ⟨hm5, hSh⟩) k fun w hw => by
+          rw [heq' w, hr1B w fun x hx => hw x (by simp [hx]), hm w, hw m (by simp),
+            Bool.xor_false]
+    · exact (Obs1.and2 i₀ i fun _ => rfl).zeroPinned_ne_highBit hobs ha5
+        Finset.card_le_two (highPair_notMem hm₀a hma) (highPair_ge hm₀5 hm5) fun w hw => by
+          rw [heq' w, hr1A w (hw m₀ (by simp)), hm w, hw m (by simp), Bool.xor_false]
+    · exact (Obs1.xor2 i₀ i fun _ => rfl).zeroPinned_ne_highBit hobs ha5
+        Finset.card_le_two (highPair_notMem hm₀a hma) (highPair_ge hm₀5 hm5) fun w hw => by
+          rw [heq' w, hr1X w, hzero_r0 w (hw m₀ (by simp)), hm w, hw m (by simp)]
+          simp only [↓reduceIte, Bool.xor_false]
+  · rcases hf with ⟨S₁, _, hS0c, haS₁, hSh, hr1Z⟩ | ⟨S₁, k, _, hS0c, haS₁, hSh, hr1B⟩ |
+      ⟨i, rfl, hr1A⟩ | ⟨i, _, hr1X⟩
+    · cases isXor₀
+      · exact highBit_not_zeroPinned a (insert m₀ S₁) (by simp [hm₀a.symm, haS₁]) fun w hw => by
+          rw [heq' w, hr1Z w fun x hx => hw x (by simp [hx]), hu w, hzero_r0 w (hw m₀ (by simp))]
+          simp only [Bool.false_eq_true, ↓reduceIte, Bool.xor_false]
+      · exact zeroPinned_obsBit_ne_highBit hobs ha5 (hS0c.trans (by decide))
+          ((Finset.forall_mem_insert _ _ _).mpr ⟨hm₀5, hSh⟩) i₀ fun w hw => by
+            rw [heq' w, hr1Z w fun x hx => hw x (by simp [hx]), hu w,
+              hzero_r0 w (hw m₀ (by simp))]
+            simp only [↓reduceIte, Bool.false_xor]
+    · cases isXor₀
+      · exact zeroPinned_obsBit_ne_highBit hobs ha5 (hS0c.trans (by decide))
+          ((Finset.forall_mem_insert _ _ _).mpr ⟨hm₀5, hSh⟩) k fun w hw => by
+            rw [heq' w, hr1B w fun x hx => hw x (by simp [hx]), hu w,
+              hzero_r0 w (hw m₀ (by simp))]
+            simp only [Bool.false_eq_true, ↓reduceIte, Bool.xor_false]
+      · exact (Obs1.xor2 k i₀ fun _ => rfl).zeroPinned_ne_highBit hobs ha5 hS0c
+          (by simp [hm₀a.symm, haS₁])
+          ((Finset.forall_mem_insert _ _ _).mpr ⟨hm₀5, hSh⟩) fun w hw => by
+            rw [heq' w, hr1B w fun x hx => hw x (by simp [hx]), hu w,
+              hzero_r0 w (hw m₀ (by simp))]
+            simp only [↓reduceIte]
+    · by_cases hi : i₀ = i
+      · subst hi
+        exact highBit_not_zeroPinned a {m₀} haS₀ fun w hw => by
+          rw [heq' w, hr1A w (hw m₀ (Finset.mem_singleton_self m₀)), hu w,
+            hzero_r0 w (hw m₀ (Finset.mem_singleton_self m₀))]
+          simp only [↓reduceIte, Bool.and_self, Bool.xor_self]
+      · obtain ⟨w, hlow, hi₀1, hi0⟩ := hobs.highBits_zero_obs_true_false {a, m₀} i₀ i
+          Finset.card_le_two (highPair_ge ha5 hm₀5) hi
+        have hw := heq' w
+        rw [hr1A w (hlow m₀ (by simp)), hu w, hzero_r0 w (hlow m₀ (by simp)),
+          hlow a (by simp)] at hw
+        simp only [↓reduceIte] at hw
+        rw [hi₀1, hi0] at hw
+        exact Bool.noConfusion hw
+    · exact affine1_ne_highBit hobs i a false ha5 fun w => by
+        rw [heq' w, hr1X w, hu w, Bool.xor_false]
+        exact (by decide : ∀ x y : Bool, ((x ^^ y) ^^ x) = y) _ _
 
 lemma covered_even_3mix_r1_internal (I : EvenParityInv) (h : EvenCovered I.toInvCircuit)
     {r₀ r₁ : Fin I.c.size} (hsize3 : I.c.size = 3) (hr₀0 : r₀.val = 0) (hr₁1 : r₁.val = 1)
@@ -786,14 +926,14 @@ lemma covered_even_3mix_r1_internal (I : EvenParityInv) (h : EvenCovered I.toInv
   have hval2 : ∀ w : u64, w.getLsbD a.val =
       boolBin G₂.isXor (I.tr w G₂.lhs) (I.tr w G₂.rhs) := fun w =>
     (I.tr_gate_of_output hra w).symm.trans (G₂.trace_eq (I.env w))
-  have hLin_r0 : LinTerm I.obs a (fun w => I.tr w (.gate r₀)) := by
+  have hLin_r0 : EvenShape I.obs a (fun w => I.tr w (.gate r₀)) := by
     cases isXor₀
-    · exact .seedZero {m₀} hS₀c haS₀ hS₀h fun w hw => by
+    · exact .zeroOnFalse {m₀} hS₀c haS₀ hS₀h fun w hw => by
         rw [hg0, hw m₀ (Finset.mem_singleton_self m₀), boolBin_false, Bool.and_false]
-    · exact .seed1XorObs m₀ i₀ hm₀5 hm₀a fun w => by rw [hg0, boolBin_true, Bool.xor_comm]
+    · exact .seedXorObs m₀ i₀ hm₀5 hm₀a fun w => by rw [hg0, boolBin_true, Bool.xor_comm]
   have hL1 : ∀ u : Wire (64 + digitWidth I.rs) I.c.size,
       (u = .gate r₀ ∨ (∃ p, u = .input (Fin.castAdd _ p)) ∨ ∃ j, u = .input (Fin.natAdd 64 j)) →
-      LinTerm I.obs a (fun w => I.tr w u) := fun u hu => by
+      EvenShape I.obs a (fun w => I.tr w u) := fun u hu => by
     rcases hu with rfl | ⟨p, rfl⟩ | ⟨j, rfl⟩
     · exact hLin_r0
     · exact .obsBit p fun w => I.tr_obs w p
@@ -806,7 +946,7 @@ lemma covered_even_3mix_r1_internal (I : EvenParityInv) (h : EvenCovered I.toInv
       have : q.val ≠ 1 := fun h' => hne1 (congrArg Wire.gate (Fin.ext (by omega)))
       omega)
   have hLin_nonR1 : ∀ u : Wire (64 + digitWidth I.rs) I.c.size,
-      (∀ k, u = .gate k → k < r₂) → u ≠ .gate r₁ → LinTerm I.obs a (fun w => I.tr w u) := by
+      (∀ k, u = .gate k → k < r₂) → u ≠ .gate r₁ → EvenShape I.obs a (fun w => I.tr w u) := by
     intro u hult hne1
     rcases wire_cases u with ⟨p, rfl⟩ | ⟨j, rfl⟩ | ⟨q, rfl⟩
     · exact hL1 _ (.inr (.inl ⟨p, rfl⟩))
@@ -820,191 +960,66 @@ lemma covered_even_3mix_r1_internal (I : EvenParityInv) (h : EvenCovered I.toInv
       | gateObs i => exact ⟨Or.inl rfl, Or.inr (Or.inl ⟨i, rfl⟩)⟩
       | gateGuess j => exact ⟨Or.inl rfl, Or.inr (Or.inr ⟨j, rfl⟩)⟩
       | obsGuess i j => exact ⟨Or.inr (Or.inl ⟨i, rfl⟩), Or.inr (Or.inr ⟨j, rfl⟩)⟩
-    exact linTerm_bin_ne_highBit I.hobs ha5 isXor₁ (hL1 u₁ hsub1.1) (hL1 v₁ hsub1.2) fun w =>
+    exact evenShape_bin_ne_highBit I.hobs ha5 isXor₁ (hL1 u₁ hsub1.1) (hL1 v₁ hsub1.2) fun w =>
       (heq w).trans (hg1 w)
-  have hkill_zero : ∀ (S : Finset (Fin 64)), a ∉ S →
-      (∀ w : u64, (∀ x ∈ S, w.getLsbD x.val = false) → w.getLsbD a.val = false) → False :=
-    fun S haS hZ => by
-      have h1 := hZ (BitVec.twoPow 64 a.val) (twoPow_bits_false_of_notMem haS)
-      rw [twoPow_getLsbD, decide_eq_true rfl] at h1
-      exact Bool.noConfusion h1
-
-  have hr1_forms :
-      (∃ S₁ : Finset (Fin 64), S₁.card ≤ 2 ∧ (insert m₀ S₁).card ≤ 2 ∧ a ∉ S₁ ∧
-        (∀ x ∈ S₁, 5 ≤ x.val) ∧
-        ∀ w : u64, (∀ x ∈ S₁, w.getLsbD x.val = false) → I.tr w (.gate r₁) = false) ∨
-      (∃ (S₁ : Finset (Fin 64)) (k : Fin 64), S₁.card ≤ 2 ∧ (insert m₀ S₁).card ≤ 2 ∧ a ∉ S₁ ∧
-        (∀ x ∈ S₁, 5 ≤ x.val) ∧
-        ∀ w : u64, (∀ x ∈ S₁, w.getLsbD x.val = false) →
-          I.tr w (.gate r₁) = (I.obs w).getLsbD k.val) ∨
-      (isXor₀ = true ∧ ∃ i : Fin 64, ∀ w : u64, w.getLsbD m₀.val = false →
-        I.tr w (.gate r₁) = ((I.obs w).getLsbD i₀.val && (I.obs w).getLsbD i.val)) ∨
-      (isXor₀ = true ∧ ∃ i : Fin 64, ∀ w : u64,
-        I.tr w (.gate r₁) = (I.tr w (.gate r₀) ^^ (I.obs w).getLsbD i.val)) := by
+  have hr1_forms : R1ZeroForm I.obs a m₀ isXor₀ i₀ (fun w => I.tr w (.gate r₀))
+      (fun w => I.tr w (.gate r₁)) := by
     cases hshape₁ with
     | gateGate =>
       cases isXor₁
       · cases isXor₀
-        · exact Or.inl ⟨{m₀}, hS₀c, by simp, haS₀, hS₀h, fun w hw => by
-            rw [hg1, boolBin_false, Bool.and_self, hzero_r0 w (hw m₀ (by simp))]; rfl⟩
-        · exact Or.inr (Or.inl ⟨{m₀}, i₀, hS₀c, by simp, haS₀, hS₀h, fun w hw => by
-            rw [hg1, boolBin_false, Bool.and_self, hzero_r0 w (hw m₀ (by simp))]; rfl⟩)
-      · exact Or.inl ⟨∅, by simp, by simp, by simp, by simp, fun w _ => by
-          rw [hg1, boolBin_true, Bool.xor_self]⟩
+        · exact .zero {m₀} hS₀c (by simp) haS₀ hS₀h fun w hw => by
+            rw [hg1, boolBin_false, Bool.and_self, hzero_r0 w (hw m₀ (by simp))]; rfl
+        · exact .obsBit {m₀} i₀ hS₀c (by simp) haS₀ hS₀h fun w hw => by
+            rw [hg1, boolBin_false, Bool.and_self, hzero_r0 w (hw m₀ (by simp))]; rfl
+      · exact .zero ∅ (by simp) (by simp) (by simp) (by simp) fun w _ => by
+          rw [hg1, boolBin_true, Bool.xor_self]
     | gateObs i =>
       cases isXor₁ <;> cases isXor₀
-      · exact Or.inl ⟨{m₀}, hS₀c, by simp, haS₀, hS₀h, fun w hw => by
-          rw [hg1, boolBin_false, hzero_r0 w (hw m₀ (by simp))]; rfl⟩
-      · exact Or.inr (Or.inr (Or.inl ⟨rfl, i, fun w hm0 => by
-          rw [hg1, boolBin_false, hzero_r0 w hm0, I.tr_obs]; rfl⟩))
-      · exact Or.inr (Or.inl ⟨{m₀}, i, hS₀c, by simp, haS₀, hS₀h, fun w hw => by
+      · exact .zero {m₀} hS₀c (by simp) haS₀ hS₀h fun w hw => by
+          rw [hg1, boolBin_false, hzero_r0 w (hw m₀ (by simp))]; rfl
+      · exact .andObs i rfl fun w hm0 => by
+          rw [hg1, boolBin_false, hzero_r0 w hm0, I.tr_obs]; rfl
+      · exact .obsBit {m₀} i hS₀c (by simp) haS₀ hS₀h fun w hw => by
           rw [hg1, boolBin_true, hzero_r0 w (hw m₀ (by simp)), I.tr_obs]
-          simp only [Bool.false_eq_true, ↓reduceIte, Bool.false_xor]⟩)
-      · exact Or.inr (Or.inr (Or.inr ⟨rfl, i, fun w => by rw [hg1, boolBin_true, I.tr_obs]⟩))
+          simp only [Bool.false_eq_true, ↓reduceIte, Bool.false_xor]
+      · exact .xorObs i rfl fun w => by rw [hg1, boolBin_true, I.tr_obs]
     | gateGuess j' =>
       obtain ⟨m', hm'5, hm'a, hm'⟩ := hU j'
       cases isXor₁
-      · exact Or.inl ⟨{m'}, by simp, Finset.card_le_two, by simpa using hm'a.symm,
-          by simpa using hm'5, fun w hw => by
-            rw [hg1, boolBin_false, I.tr_guess, hm', hw m' (by simp), Bool.and_false]⟩
+      · exact .zero {m'} (by simp) Finset.card_le_two (by simpa using hm'a.symm)
+          (by simpa using hm'5) fun w hw => by
+            rw [hg1, boolBin_false, I.tr_guess, hm', hw m' (by simp), Bool.and_false]
       · cases isXor₀
-        · exact Or.inl ⟨{m₀, m'}, Finset.card_le_two,
-            by simpa using (Finset.card_le_two (a := m₀) (b := m')),
-            highPair_notMem hm₀a hm'a, highPair_ge hm₀5 hm'5, fun w hw => by
+        · exact .zero {m₀, m'} Finset.card_le_two
+            (by simpa using (Finset.card_le_two (a := m₀) (b := m')))
+            (highPair_notMem hm₀a hm'a) (highPair_ge hm₀5 hm'5) fun w hw => by
               rw [hg1, boolBin_true, I.tr_guess, hm', hzero_r0 w (hw m₀ (by simp)), hw m' (by simp)]
-              simp only [Bool.false_eq_true, ↓reduceIte, Bool.xor_false]⟩
-        · exact Or.inr (Or.inl ⟨{m₀, m'}, i₀, Finset.card_le_two,
-            by simpa using (Finset.card_le_two (a := m₀) (b := m')),
-            highPair_notMem hm₀a hm'a, highPair_ge hm₀5 hm'5, fun w hw => by
+              simp only [Bool.false_eq_true, ↓reduceIte, Bool.xor_false]
+        · exact .obsBit {m₀, m'} i₀ Finset.card_le_two
+            (by simpa using (Finset.card_le_two (a := m₀) (b := m')))
+            (highPair_notMem hm₀a hm'a) (highPair_ge hm₀5 hm'5) fun w hw => by
               rw [hg1, boolBin_true, I.tr_guess, hm', hzero_r0 w (hw m₀ (by simp)), hw m' (by simp)]
-              simp only [↓reduceIte, Bool.xor_false]⟩)
+              simp only [↓reduceIte, Bool.xor_false]
     | obsGuess i j' =>
       obtain ⟨m', hm'5, hm'a, hm'⟩ := hU j'
       cases isXor₁
-      · exact Or.inl ⟨{m'}, by simp, Finset.card_le_two, by simpa using hm'a.symm,
-          by simpa using hm'5, fun w hw => by
-            rw [hg1, boolBin_false, I.tr_guess, hm', hw m' (by simp), Bool.and_false]⟩
-      · exact Or.inr (Or.inl ⟨{m'}, i, by simp, Finset.card_le_two, by simpa using hm'a.symm,
-          by simpa using hm'5, fun w hw => by
-            rw [hg1, boolBin_true, I.tr_obs, I.tr_guess, hm', hw m' (by simp), Bool.xor_false]⟩)
+      · exact .zero {m'} (by simp) Finset.card_le_two (by simpa using hm'a.symm)
+          (by simpa using hm'5) fun w hw => by
+            rw [hg1, boolBin_false, I.tr_guess, hm', hw m' (by simp), Bool.and_false]
+      · exact .obsBit {m'} i (by simp) Finset.card_le_two (by simpa using hm'a.symm)
+          (by simpa using hm'5) fun w hw => by
+            rw [hg1, boolBin_true, I.tr_obs, I.tr_guess, hm', hw m' (by simp), Bool.xor_false]
 
-  have hkill_r1_with : ∀ u : Wire (64 + digitWidth I.rs) I.c.size,
-      (∀ k, u = .gate k → k < r₂) → u ≠ .gate r₁ →
-      (∀ w, w.getLsbD a.val = boolBin G₂.isXor (I.tr w u) (I.tr w (.gate r₁))) → False := by
-    intro u hult hne1 heq
-    cases his2 : G₂.isXor
-    · rcases wire_cases u with ⟨p, rfl⟩ | ⟨j, rfl⟩ | ⟨q, rfl⟩
-      · exact I.hobs.obs_and_ne_highBit p a ha5 (fun w => I.tr w (.gate r₁)) fun w => by
-          simpa [his2, boolBin_false, I.tr_obs] using (heq w).symm
-      · obtain ⟨m, _, hma, hm⟩ := hU j
-        exact highBit_ne_bit_and hma (fun w => I.tr w (.gate r₁)) fun w => by
-          simpa [his2, boolBin_false, I.tr_guess, hm] using heq w
-      · obtain rfl := hq_r0 q (hult q rfl) hne1
-        cases isXor₀
-        · exact highBit_ne_bit_and hm₀a
-            (fun w => (I.obs w).getLsbD i₀.val && I.tr w (.gate r₁)) fun w => by
-              have hw := heq w; rw [his2, boolBin_false, hg0, boolBin_false] at hw
-              rw [hw]; exact (by decide : ∀ x y z : Bool, ((x && y) && z) = (y && (x && z))) _ _ _
-        · obtain ⟨w, hhigh, hi₀1⟩ := I.hobs.highBits_one_obs_true {a, m₀} i₀
-            (Finset.card_le_two.trans (by norm_num)) (highPair_ge ha5 hm₀5)
-          have hw := heq w
-          rw [his2, boolBin_false, hg0, boolBin_true, hi₀1, hhigh a (by simp),
-            hhigh m₀ (by simp), Bool.xor_self, Bool.false_and] at hw
-          exact Bool.noConfusion hw
-    · have heq' : ∀ w, w.getLsbD a.val = (I.tr w (.gate r₁) ^^ I.tr w u) := fun w => by
-        simpa [his2, boolBin_true, Bool.xor_comm] using heq w
-      rcases wire_cases u with ⟨p, rfl⟩ | ⟨j, rfl⟩ | ⟨q, rfl⟩
-      ·
-        rcases hr1_forms with
-          ⟨S₁, hSc, _, _, hSh, hr1Z⟩ | ⟨S₁, k, hSc, _, haS₁, hSh, hr1B⟩ |
-          ⟨rfl, i, hr1A⟩ | ⟨rfl, i, hr1X⟩
-        · exact zeroPinned_obsBit_ne_highBit I.hobs ha5 (hSc.trans (by decide)) hSh p fun w hw => by
-            rw [heq' w, hr1Z w hw, I.tr_obs, Bool.false_xor]
-        · exact (Obs1.xor2 k p fun _ => rfl).zeroPinned_ne_highBit I.hobs ha5 hSc haS₁ hSh
-            fun w hw => by rw [heq' w, hr1B w hw, I.tr_obs]
-        · by_cases hpi₀ : p = i₀
-          · subst hpi₀
-            by_cases hpi : p = i
-            · subst hpi
-              exact hkill_zero {m₀} haS₀ fun w hw => by
-                rw [heq' w, hr1A w (hw m₀ (Finset.mem_singleton_self m₀)), I.tr_obs,
-                  Bool.and_self, Bool.xor_self]
-            · obtain ⟨w, hlow, hp1, hi0⟩ := I.hobs.highBits_zero_obs_true_false {a, m₀} p i
-                Finset.card_le_two (highPair_ge ha5 hm₀5) hpi
-              have hw := heq' w
-              rw [hr1A w (hlow m₀ (by simp)), hlow a (by simp), I.tr_obs, hp1, hi0] at hw
-              exact Bool.noConfusion hw
-          · obtain ⟨w, hlow, hp1, hi₀0⟩ := I.hobs.highBits_zero_obs_true_false {a, m₀} p i₀
-              Finset.card_le_two (highPair_ge ha5 hm₀5) hpi₀
-            have hw := heq' w
-            rw [hr1A w (hlow m₀ (by simp)), hlow a (by simp), I.tr_obs, hp1, hi₀0] at hw
-            exact Bool.noConfusion hw
-        · exact (Obs1.xor2 i p fun _ => rfl).xor_bit_ne_xor_highSeedBits I.hobs ha5 hm₀5
-            hm₀a.symm i₀ fun w => by
-              have hw := heq' w; rw [hr1X w, hg0 w, boolBin_true, I.tr_obs] at hw
-              rw [hw]
-              exact (by decide : ∀ x y z t : Bool, (x ^^ (z ^^ t)) = ((((x ^^ y) ^^ z) ^^ t) ^^ y))
-                _ _ _ _
-      ·
-        obtain ⟨m, hm5, hma, hm⟩ := hU j
-        rcases hr1_forms with
-          ⟨S₁, _, _, haS₁, _, hr1Z⟩ | ⟨S₁, k, hSc, _, _, hSh, hr1B⟩ |
-          ⟨_, i, hr1A⟩ | ⟨rfl, i, hr1X⟩
-        · exact hkill_zero (insert m S₁) (by simp [hma.symm, haS₁]) fun w hw => by
-            rw [heq' w, hr1Z w fun x hx => hw x (by simp [hx]), I.tr_guess, hm,
-              hw m (by simp), Bool.xor_false]
-        · exact zeroPinned_obsBit_ne_highBit I.hobs ha5
-            ((Finset.card_insert_le m S₁).trans (by omega))
-            ((Finset.forall_mem_insert _ _ _).mpr ⟨hm5, hSh⟩) k fun w hw => by
-              rw [heq' w, hr1B w fun x hx => hw x (by simp [hx]), I.tr_guess, hm,
-                hw m (by simp), Bool.xor_false]
-        · exact (Obs1.and2 i₀ i fun _ => rfl).zeroPinned_ne_highBit I.hobs ha5
-            Finset.card_le_two (highPair_notMem hm₀a hma) (highPair_ge hm₀5 hm5) fun w hw => by
-              rw [heq' w, hr1A w (hw m₀ (by simp)), I.tr_guess, hm, hw m (by simp), Bool.xor_false]
-        · exact (Obs1.xor2 i₀ i fun _ => rfl).zeroPinned_ne_highBit I.hobs ha5
-            Finset.card_le_two (highPair_notMem hm₀a hma) (highPair_ge hm₀5 hm5) fun w hw => by
-              rw [heq' w, hr1X w, hzero_r0 w (hw m₀ (by simp)), I.tr_guess, hm, hw m (by simp)]
-              simp only [↓reduceIte, Bool.xor_false]
-      ·
-        obtain rfl := hq_r0 q (hult q rfl) hne1
-        rcases hr1_forms with
-          ⟨S₁, _, hS0c, haS₁, hSh, hr1Z⟩ | ⟨S₁, k, _, hS0c, haS₁, hSh, hr1B⟩ |
-          ⟨rfl, i, hr1A⟩ | ⟨_, i, hr1X⟩
-        · cases isXor₀
-          · exact hkill_zero (insert m₀ S₁) (by simp [hm₀a.symm, haS₁]) fun w hw => by
-              rw [heq' w, hr1Z w fun x hx => hw x (by simp [hx]), hzero_r0 w (hw m₀ (by simp))]
-              simp only [Bool.false_eq_true, ↓reduceIte, Bool.xor_false]
-          · exact zeroPinned_obsBit_ne_highBit I.hobs ha5 (hS0c.trans (by decide))
-              ((Finset.forall_mem_insert _ _ _).mpr ⟨hm₀5, hSh⟩) i₀ fun w hw => by
-                rw [heq' w, hr1Z w fun x hx => hw x (by simp [hx]), hzero_r0 w (hw m₀ (by simp))]
-                simp only [↓reduceIte, Bool.false_xor]
-        · cases isXor₀
-          · exact zeroPinned_obsBit_ne_highBit I.hobs ha5 (hS0c.trans (by decide))
-              ((Finset.forall_mem_insert _ _ _).mpr ⟨hm₀5, hSh⟩) k fun w hw => by
-                rw [heq' w, hr1B w fun x hx => hw x (by simp [hx]), hzero_r0 w (hw m₀ (by simp))]
-                simp only [Bool.false_eq_true, ↓reduceIte, Bool.xor_false]
-          · exact (Obs1.xor2 k i₀ fun _ => rfl).zeroPinned_ne_highBit I.hobs ha5 hS0c
-              (by simp [hm₀a.symm, haS₁])
-              ((Finset.forall_mem_insert _ _ _).mpr ⟨hm₀5, hSh⟩) fun w hw => by
-                rw [heq' w, hr1B w fun x hx => hw x (by simp [hx]), hzero_r0 w (hw m₀ (by simp))]
-                simp only [↓reduceIte]
-        · by_cases hi : i₀ = i
-          · subst hi
-            exact hkill_zero {m₀} haS₀ fun w hw => by
-              rw [heq' w, hr1A w (hw m₀ (Finset.mem_singleton_self m₀)),
-                hzero_r0 w (hw m₀ (Finset.mem_singleton_self m₀))]
-              simp only [↓reduceIte, Bool.and_self, Bool.xor_self]
-          · obtain ⟨w, hlow, hi₀1, hi0⟩ := I.hobs.highBits_zero_obs_true_false {a, m₀} i₀ i
-              Finset.card_le_two (highPair_ge ha5 hm₀5) hi
-            have hw := heq' w
-            rw [hr1A w (hlow m₀ (by simp)), hzero_r0 w (hlow m₀ (by simp)),
-              hlow a (by simp)] at hw
-            simp only [↓reduceIte] at hw
-            rw [hi₀1, hi0] at hw
-            exact Bool.noConfusion hw
-        · exact affine1_ne_highBit I.hobs i a false ha5 fun w => by
-            rw [heq' w, hr1X w, Bool.xor_false]
-            exact (by decide : ∀ x y : Bool, ((x ^^ y) ^^ x) = y) _ _
+  have hpartner : ∀ u : Wire (64 + digitWidth I.rs) I.c.size, (∀ k, u = .gate k → k < r₂) →
+      u ≠ .gate r₁ → R1Partner I.obs a (fun w => I.tr w (.gate r₀)) (fun w => I.tr w u) := by
+    intro u hult hne1
+    rcases wire_cases u with ⟨p, rfl⟩ | ⟨j, rfl⟩ | ⟨q, rfl⟩
+    · exact .obsBit p fun w => I.tr_obs w p
+    · obtain ⟨m, hm5, hma, hm⟩ := hU j
+      exact .seed m hm5 hma fun w => by rw [I.tr_guess, hm w]
+    · obtain rfl := hq_r0 q (hult q rfl) hne1
+      exact .gate0 fun _ => rfl
   by_cases hL1 : G₂.lhs = .gate r₁
   · by_cases hR1 : G₂.rhs = .gate r₁
     · cases his2 : G₂.isXor
@@ -1012,10 +1027,12 @@ lemma covered_even_3mix_r1_internal (I : EvenParityInv) (h : EvenCovered I.toInv
           simpa [his2, hL1, hR1, boolBin_false, Bool.and_self] using hval2 w
       · exact not_const_highBit a false fun w => by
           simpa [his2, hL1, hR1, boolBin_true, Bool.xor_self] using hval2 w
-    · exact hkill_r1_with G₂.rhs G₂.rhs_lt hR1 fun w => by rw [hval2 w, hL1, boolBin_comm]
+    · exact hr1_forms.kill I.hobs ha5 hm₀5 hm₀a hg0 (hpartner G₂.rhs G₂.rhs_lt hR1) G₂.isXor
+        fun w => by rw [hval2 w, hL1, boolBin_comm]
   · by_cases hR1 : G₂.rhs = .gate r₁
-    · exact hkill_r1_with G₂.lhs G₂.lhs_lt hL1 fun w => by rw [hval2 w, hR1]
-    · exact linTerm_bin_ne_highBit I.hobs ha5 G₂.isXor
+    · exact hr1_forms.kill I.hobs ha5 hm₀5 hm₀a hg0 (hpartner G₂.lhs G₂.lhs_lt hL1) G₂.isXor
+        fun w => by rw [hval2 w, hR1]
+    · exact evenShape_bin_ne_highBit I.hobs ha5 G₂.isXor
         (hLin_nonR1 G₂.lhs G₂.lhs_lt hL1) (hLin_nonR1 G₂.rhs G₂.rhs_lt hR1) hval2
 
 lemma covered_even_r0_internal_3mix (I : EvenParityInv) (h : EvenCovered I.toInvCircuit)
@@ -1077,17 +1094,17 @@ lemma covered_even_r0_internal_2mix (I : EvenParityInv) (h : EvenCovered I.toInv
       · exact hq0
       · exact absurd (Finset.mem_singleton.mp hq1) hlt.ne
   have hlin_r0 : (∀ u : Wire (64 + digitWidth I.rs) I.c.size,
-        (∀ k, u = .gate k → k < r₁) → u ≠ .gate r₀ → LinTerm I.obs a (fun w => I.tr w u)) →
-      LinTerm I.obs a (fun w => I.tr w (.gate r₀)) → False := fun hLin_nonR0 hr₀ => by
+        (∀ k, u = .gate k → k < r₁) → u ≠ .gate r₀ → EvenShape I.obs a (fun w => I.tr w u)) →
+      EvenShape I.obs a (fun w => I.tr w (.gate r₀)) → False := fun hLin_nonR0 hr₀ => by
     have hLin : ∀ u : Wire (64 + digitWidth I.rs) I.c.size,
-        (∀ k, u = .gate k → k < r₁) → LinTerm I.obs a (fun w => I.tr w u) := fun u hult => by
+        (∀ k, u = .gate k → k < r₁) → EvenShape I.obs a (fun w => I.tr w u) := fun u hult => by
       by_cases h0 : u = .gate r₀
       · subst h0; exact hr₀
       · exact hLin_nonR0 u hult h0
-    exact linTerm_bin_ne_highBit I.hobs ha5 G₁.isXor (hLin G₁.lhs G₁.lhs_lt)
+    exact evenShape_bin_ne_highBit I.hobs ha5 G₁.isXor (hLin G₁.lhs G₁.lhs_lt)
       (hLin G₁.rhs G₁.rhs_lt) hval1
   have hsplit_r0 : (∀ u : Wire (64 + digitWidth I.rs) I.c.size,
-        (∀ k, u = .gate k → k < r₁) → u ≠ .gate r₀ → LinTerm I.obs a (fun w => I.tr w u)) →
+        (∀ k, u = .gate k → k < r₁) → u ≠ .gate r₀ → EvenShape I.obs a (fun w => I.tr w u)) →
       ((∀ w, w.getLsbD a.val = I.tr w (.gate r₀)) → False) →
       (∀ u : Wire (64 + digitWidth I.rs) I.c.size, (∀ k, u = .gate k → k < r₁) → u ≠ .gate r₀ →
         (∀ w, w.getLsbD a.val = boolBin G₁.isXor (I.tr w u) (I.tr w (.gate r₀))) → False) →
@@ -1102,7 +1119,7 @@ lemma covered_even_r0_internal_2mix (I : EvenParityInv) (h : EvenCovered I.toInv
       · exact hkill_with_r0 G₁.rhs G₁.rhs_lt hR0 fun w => by rw [hval1 w, hL0, boolBin_comm]
     · by_cases hR0 : G₁.rhs = .gate r₀
       · exact hkill_with_r0 G₁.lhs G₁.lhs_lt hL0 fun w => by rw [hval1 w, hR0]
-      · exact linTerm_bin_ne_highBit I.hobs ha5 G₁.isXor
+      · exact evenShape_bin_ne_highBit I.hobs ha5 G₁.isXor
           (hLin_nonR0 G₁.lhs G₁.lhs_lt hL0) (hLin_nonR0 G₁.rhs G₁.rhs_lt hR0) hval1
   by_cases hGg : (gatesOf I.c .guess).card = 0
   ·
@@ -1140,14 +1157,14 @@ lemma covered_even_r0_internal_2mix (I : EvenParityInv) (h : EvenCovered I.toInv
         · exact (gatesOf_card_zero_absurd hGg (WireClass.ext hqo hgu)).elim
         · exact absurd (congrArg Wire.gate (hmix_lt q (WireClass.ext hqo hgu) (hult q rfl))) hne0
     have hLin_nonR0 : ∀ u : Wire (64 + digitWidth I.rs) I.c.size,
-        (∀ k, u = .gate k → k < r₁) → u ≠ .gate r₀ → LinTerm I.obs a (fun w => I.tr w u) := by
+        (∀ k, u = .gate k → k < r₁) → u ≠ .gate r₀ → EvenShape I.obs a (fun w => I.tr w u) := by
       intro u hult hne0
       cases hgu : (wireClass I.c u).hasGuess
       · exact .obs1 (hgf_obs1 u hgu)
       · obtain ⟨m, hm5, hma, hm⟩ := hguess_in u hult hne0 hgu
         exact .seed hm5 hma hm
     cases isXor₀
-    · exact hlin_r0 hLin_nonR0 (.seedZero {m₀} (by simp) (by simpa using hm₀a.symm)
+    · exact hlin_r0 hLin_nonR0 (.zeroOnFalse {m₀} (by simp) (by simpa using hm₀a.symm)
         (by simpa using hm₀5) fun w hw => by
           rw [hg0', hw m₀ (Finset.mem_singleton_self m₀), boolBin_false, Bool.and_false])
     ·
@@ -1224,15 +1241,15 @@ lemma covered_even_r0_internal_2mix (I : EvenParityInv) (h : EvenCovered I.toInv
           · exact .inr rfl
           · exact absurd (congrArg Wire.gate (hmix_lt q hcu (hult q rfl))) hne0
     have hLin_nonR0 : ∀ u : Wire (64 + digitWidth I.rs) I.c.size,
-        (∀ k, u = .gate k → k < r₁) → u ≠ .gate r₀ → LinTerm I.obs a (fun w => I.tr w u) := by
+        (∀ k, u = .gate k → k < r₁) → u ≠ .gate r₀ → EvenShape I.obs a (fun w => I.tr w u) := by
       intro u hult hne0
       rcases hcls u hult hne0 with hcu | hcu
       · obtain ⟨S, hSc, haS', hSh, hZ⟩ := hclear u hcu
-        exact .seedZero S hSc haS' hSh hZ
+        exact .zeroOnFalse S hSc haS' hSh hZ
       · obtain ⟨p, hp⟩ := hObs_in u hcu
         exact .obsBit p fun w => by rw [hp, I.tr_obs]
     cases isXor₀
-    · exact hlin_r0 hLin_nonR0 (.seedZero S₀ hS₀c haS₀ hS₀h fun w hw => by
+    · exact hlin_r0 hLin_nonR0 (.zeroOnFalse S₀ hS₀c haS₀ hS₀h fun w hw => by
         rw [hg0', boolBin_false, hZ₀ w hw, Bool.and_false])
     ·
       refine hsplit_r0 hLin_nonR0 (fun heq =>
