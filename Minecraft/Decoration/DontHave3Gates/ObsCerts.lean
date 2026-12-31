@@ -4,7 +4,6 @@ public import Minecraft.Decoration.Definition
 public import Minecraft.Decoration.DontHave3Gates.CircuitModel
 public import Mathlib.Data.Finset.Card
 import Minecraft.Decoration.SeedSpace
-import Minecraft.Reference
 import Minecraft.Computability.CircuitIR
 import Batteries.Data.BitVec.Lemmas
 import Mathlib.Tactic.Lemma
@@ -672,20 +671,12 @@ def evenObsTableCheck (tbl : Vector u64 64) : Bool :=
     (orMaskAux tbl (fun r v => decide (32 ≤ r.val) && (v.getLsbD l.val == x))
       (fun v => if y then v else ~~~v) 64 ||| BitVec.twoPow 64 l.val) == BitVec.allOnes 64)
 
-def orMaskPairRows (rows : List u64) (i : Fin 64) (acc : u64) : Bool :=
-  orMaskRows (fun x => if x.getLsbD i.val then x else ~~~x) rows acc
-
-lemma orMaskPairRows_sound (rows : List u64) (i : Fin 64) (acc : u64)
-    (h : orMaskPairRows rows i acc = true) (j : Fin 64) :
-    acc.getLsbD j.val = true ∨ ∃ x ∈ rows, x.getLsbD i.val = x.getLsbD j.val :=
-  (orMaskRows_sound _ rows acc h j).imp_right fun ⟨x, hx, hcur⟩ =>
-    ⟨x, hx, (getLsbD_eq_of_ite_not hcur).symm⟩
-
 def checkNeObsEq (tbl : Vector u64 64) : Bool :=
   (List.finRange 64).all fun l =>
     let rows := ((List.finRange 64).filter fun r =>
       tbl[r].getLsbD l.val ^^ decide (32 ≤ r.val)).map fun r => tbl[r]
-    (List.finRange 64).all fun i => orMaskPairRows rows i 0#64
+    (List.finRange 64).all fun i =>
+      orMaskRows (fun x => if x.getLsbD i.val then x else ~~~x) rows 0#64
 
 lemma checkNeObsEq_sound {obs : u64 → u64} {tbl : Vector u64 64}
     (heq : ∀ r : Fin 64, obs (seed64 r) = tbl[r])
@@ -694,31 +685,20 @@ lemma checkNeObsEq_sound {obs : u64 → u64} {tbl : Vector u64 64}
       (obs w).getLsbD l.val ≠ w.getLsbD k.val ∧ (obs w).getLsbD i.val = (obs w).getLsbD j.val := by
   intro k l i j hk
   simp only [checkNeObsEq, List.all_eq_true, List.mem_finRange, forall_const] at hchk
-  rcases orMaskPairRows_sound _ i 0#64 (hchk l i) j with h0 | ⟨x, hx, hij⟩
+  rcases orMaskRows_sound _ _ 0#64 (hchk l i) j with h0 | ⟨x, hx, hcur⟩
   · simp at h0
   · obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hx
-    refine ⟨seed64 r, ?_, by rw [heq r]; exact hij⟩
+    refine ⟨seed64 r, ?_, by rw [heq r]; exact (getLsbD_eq_of_ite_not hcur).symm⟩
     rw [heq r, seed64_getLsbD_hi r k hk]
     exact Bool.xor_iff_ne.mp (List.mem_filter.mp hr).2
-
-def orMaskXorZero (rows : List (Bool × u64)) (l p : Fin 64) (acc : u64) : Bool :=
-  orMaskRows (fun q => if (q.2.getLsbD l.val ^^ q.2.getLsbD p.val) ^^ q.1 then ~~~q.2 else 0#64)
-    rows acc
-
-lemma orMaskXorZero_sound (rows : List (Bool × u64)) (l p : Fin 64) (acc : u64)
-    (h : orMaskXorZero rows l p acc = true) (i : Fin 64) :
-    acc.getLsbD i.val = true ∨
-      ∃ q ∈ rows, (q.2.getLsbD l.val ^^ q.2.getLsbD p.val) ≠ q.1 ∧ q.2.getLsbD i.val = false :=
-  (orMaskRows_sound _ rows acc h i).imp_right fun ⟨q, hq, hcur⟩ =>
-    let ⟨hc, hi⟩ := getLsbD_of_ite_not_zero hcur
-    ⟨q, hq, Bool.xor_iff_ne.mp hc, hi⟩
 
 def checkXorZero (tbl : Vector u64 64) : Bool :=
   let rows := (List.finRange 64).map fun r => (decide (32 ≤ r.val), tbl[r])
   (List.finRange 64).all fun l =>
     (List.finRange 64).all fun p =>
       if p.val ≤ l.val then true
-      else orMaskXorZero rows l p 0#64
+      else orMaskRows (fun q => if (q.2.getLsbD l.val ^^ q.2.getLsbD p.val) ^^ q.1 then ~~~q.2 else 0#64)
+        rows 0#64
 
 lemma checkXorZero_sound {obs : u64 → u64} {tbl : Vector u64 64}
     (heq : ∀ r : Fin 64, obs (seed64 r) = tbl[r])
@@ -733,28 +713,18 @@ lemma checkXorZero_sound {obs : u64 → u64} {tbl : Vector u64 64}
     simp only [checkXorZero, List.all_eq_true, List.mem_finRange, forall_const] at hchk
     have hlp' := hchk l p
     simp only [show ¬ p.val ≤ l.val by omega, ↓reduceIte] at hlp'
-    rcases orMaskXorZero_sound _ l p 0#64 hlp' i with h0 | ⟨q, hq, hne, hi0⟩
+    rcases orMaskRows_sound _ _ 0#64 hlp' i with h0 | ⟨q, hq, hcur⟩
     · simp at h0
-    · obtain ⟨r, _, rfl⟩ := List.mem_map.mp hq
+    · obtain ⟨hc, hi0⟩ := getLsbD_of_ite_not_zero hcur
+      obtain ⟨r, _, rfl⟩ := List.mem_map.mp hq
       refine ⟨seed64 r, ?_, by rw [heq r]; exact hi0⟩
       rw [heq r, seed64_getLsbD_hi r k hk]
-      exact hne
+      exact Bool.xor_iff_ne.mp hc
   intro k l p i hk hne
   rcases hne.lt_or_gt with h | h
   · exact hlt k l p i hk h
   · obtain ⟨w, hw, hi0⟩ := hlt k p l i hk h
     exact ⟨w, by rwa [Bool.xor_comm], hi0⟩
-
-def orMaskNeRows (rows : List (u64 × u64)) (a m : Fin 64) (acc : u64) : Bool :=
-  orMaskRows (fun q => if q.1.getLsbD a.val ^^ q.1.getLsbD m.val then ~~~q.2 else 0#64) rows acc
-
-lemma orMaskNeRows_sound (rows : List (u64 × u64)) (a m : Fin 64) (acc : u64)
-    (h : orMaskNeRows rows a m acc = true) (l : Fin 64) :
-    acc.getLsbD l.val = true ∨
-      ∃ p ∈ rows, p.1.getLsbD a.val ≠ p.1.getLsbD m.val ∧ p.2.getLsbD l.val = false :=
-  (orMaskRows_sound _ rows acc h l).imp_right fun ⟨q, hq, hcur⟩ =>
-    let ⟨hc, hl⟩ := getLsbD_of_ite_not_zero hcur
-    ⟨q, hq, Bool.xor_iff_ne.mp hc, hl⟩
 
 def checkNeTable (seeds tbl : Vector u64 48) : Bool :=
   let rows := (List.finRange 48).map fun r => (seeds[r], tbl[r])
@@ -762,7 +732,8 @@ def checkNeTable (seeds tbl : Vector u64 48) : Bool :=
     if a.val < 5 then true
     else (List.finRange 64).all fun m =>
       if m.val ≤ a.val then true
-      else orMaskNeRows rows a m 0#64
+      else orMaskRows (fun q => if q.1.getLsbD a.val ^^ q.1.getLsbD m.val then ~~~q.2 else 0#64)
+        rows 0#64
 
 lemma checkNeTable_sound {obs : u64 → u64} {seeds tbl : Vector u64 48}
     (heq : ∀ r : Fin 48, obs seeds[r] = tbl[r])
@@ -778,10 +749,11 @@ lemma checkNeTable_sound {obs : u64 → u64} {seeds tbl : Vector u64 48}
       forall_const] at ha'
     have ham' := ha' m
     simp only [show ¬ m.val ≤ a.val by omega, ↓reduceIte] at ham'
-    rcases orMaskNeRows_sound _ a m 0#64 ham' l with h0 | ⟨p, hp, hne, hl0⟩
+    rcases orMaskRows_sound _ _ 0#64 ham' l with h0 | ⟨p, hp, hcur⟩
     · simp at h0
-    · obtain ⟨r, _, rfl⟩ := List.mem_map.mp hp
-      exact ⟨seeds[r], hne, by rw [heq r]; exact hl0⟩
+    · obtain ⟨hc, hl0⟩ := getLsbD_of_ite_not_zero hcur
+      obtain ⟨r, _, rfl⟩ := List.mem_map.mp hp
+      exact ⟨seeds[r], Bool.xor_iff_ne.mp hc, by rw [heq r]; exact hl0⟩
   intro a m l ha hm hne
   rcases hne.lt_or_gt with h | h
   · exact hlt a m l ha h

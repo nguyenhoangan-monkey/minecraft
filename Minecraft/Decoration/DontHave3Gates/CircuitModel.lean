@@ -141,17 +141,17 @@ public abbrev WireClass.mix : WireClass := ⟨true, true⟩
 @[expose] public def WireClass.ofSupport {D : ℕ} (s : Finset (Fin (64 + D))) : WireClass :=
   ⟨decide (∃ i ∈ s, i.val < 64), decide (∃ i ∈ s, 64 ≤ i.val)⟩
 
-public lemma WireClass.hasObs_ofSupport {D : ℕ} (s : Finset (Fin (64 + D))) :
+lemma WireClass.hasObs_ofSupport {D : ℕ} (s : Finset (Fin (64 + D))) :
     (ofSupport s).hasObs = true ↔ ∃ i ∈ s, i.val < 64 := decide_eq_true_iff
 
-public lemma WireClass.hasGuess_ofSupport {D : ℕ} (s : Finset (Fin (64 + D))) :
+lemma WireClass.hasGuess_ofSupport {D : ℕ} (s : Finset (Fin (64 + D))) :
     (ofSupport s).hasGuess = true ↔ ∃ i ∈ s, 64 ≤ i.val := decide_eq_true_iff
 
-public lemma WireClass.ofSupport_union {D : ℕ} (s t : Finset (Fin (64 + D))) :
+lemma WireClass.ofSupport_union {D : ℕ} (s t : Finset (Fin (64 + D))) :
     ofSupport (s ∪ t) = (ofSupport s).join (ofSupport t) := by
   ext <;> simp [join, ofSupport, Finset.mem_union, or_and_right, exists_or]
 
-public lemma WireClass.ofSupport_eq_const_iff {D : ℕ} (s : Finset (Fin (64 + D))) :
+lemma WireClass.ofSupport_eq_const_iff {D : ℕ} (s : Finset (Fin (64 + D))) :
     ofSupport s = .const ↔ s = ∅ := by
   simp only [WireClass.ext_iff, ofSupport, decide_eq_false_iff_not, not_exists, not_and, not_lt,
     Finset.eq_empty_iff_forall_notMem]
@@ -327,7 +327,7 @@ public lemma S_mix_output_is_gate {D : ℕ} (c : Gf2Circuit (64 + D) 64) :
   · rw [hj, wireClass_natAdd] at hmem; simp at hmem
   · exact ⟨r, mem_gatesOf.mpr (hr ▸ hmem), hr⟩
 
-public lemma card_wireClass_partition {α : Type*} [Fintype α] (f : α → WireClass) :
+lemma card_wireClass_partition {α : Type*} [Fintype α] (f : α → WireClass) :
     (Finset.univ.filter (f · = .const)).card + (Finset.univ.filter (f · = .obs)).card +
       (Finset.univ.filter (f · = .guess)).card + (Finset.univ.filter (f · = .mix)).card =
       Fintype.card α := by
@@ -470,7 +470,7 @@ public lemma InvCircuit.outputs_injective (I : InvCircuit) : Function.Injective 
   · rw [twoPow_getLsbD k₁ k₂, twoPow_getLsbD k₁ k₁] at h1
     simp [hk] at h1
 
-public lemma InvCircuit.outputsOf_const_empty (I : InvCircuit) : outputsOf I.c .const = ∅ :=
+lemma InvCircuit.outputsOf_const_empty (I : InvCircuit) : outputsOf I.c .const = ∅ :=
   Finset.filter_eq_empty_iff.mpr fun k _ hconst => by
     have htr := trace_const_of_empty_support I.c (I.c.outputs k) hconst
       (I.env 0#64) (I.env (BitVec.allOnes 64))
@@ -502,13 +502,13 @@ public lemma InvCircuit.outputsOf_guess_card_le (I : InvCircuit) (hle : I.rs.pro
     (P : Fin 64 → Prop) : Prop :=
   ∀ u ∈ J, ∃ m : Fin 64, P m ∧ ∀ w, I.digit w u = w.getLsbD m.val
 
-public lemma CopiesSeeds.allTrue {I : InvCircuit} {J : Finset (Fin (digitWidth I.rs))}
+lemma CopiesSeeds.allTrue {I : InvCircuit} {J : Finset (Fin (digitWidth I.rs))}
     {P : Fin 64 → Prop} (hJ : CopiesSeeds I J P) :
     ∀ j ∈ J, digitBits I.rs (I.guess (BitVec.allOnes 64)) j = true := fun j hj => by
   obtain ⟨m, -, hm⟩ := hJ j hj
   rw [← InvCircuit.digit, hm, BitVec.getLsbD_allOnes, decide_eq_true m.isLt]
 
-public lemma CopiesSeeds.seedPins {I : InvCircuit} {K : Finset (Fin (digitWidth I.rs))}
+lemma CopiesSeeds.seedPins {I : InvCircuit} {K : Finset (Fin (digitWidth I.rs))}
     {P : Fin 64 → Prop} (hK : CopiesSeeds I K P) {e : Fin (digitWidth I.rs)}
     (hF : Forces I.rs K e) :
     ∃ S : Finset (Fin 64), S.card ≤ K.card ∧ (∀ p ∈ S, P p) ∧
@@ -526,7 +526,7 @@ public lemma CopiesSeeds.mono {I : InvCircuit} {J K : Finset (Fin (digitWidth I.
     {P : Fin 64 → Prop} (hJ : CopiesSeeds I J P) (hKJ : K ⊆ J) : CopiesSeeds I K P :=
   fun u hu => hJ u (hKJ hu)
 
-public lemma InvCircuit.copiesSeeds_guessIn (I : InvCircuit) :
+lemma InvCircuit.copiesSeeds_guessIn (I : InvCircuit) :
     CopiesSeeds I (guessInIndices I.c) (· ∈ outputsOf I.c .guess) := fun u hu => by
   obtain ⟨m, hmS, hmo⟩ := (Finset.mem_filter.mp hu).2
   exact ⟨m, hmS, I.digit_of_output hmo⟩

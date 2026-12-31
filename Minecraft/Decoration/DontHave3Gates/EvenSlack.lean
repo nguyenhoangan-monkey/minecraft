@@ -318,7 +318,7 @@ lemma twoSlack_impossible (I : EvenParityInv) (h : TwoSlack I.toInvCircuit) : Fa
 
 /-! ### 1-Slack, 4 Observation Outputs -/
 
-private def LateInput (I : InvCircuit) (c : Fin 64) (f : u64 → Bool) : Prop :=
+def LateInput (I : InvCircuit) (c : Fin 64) (f : u64 → Bool) : Prop :=
   (∃ p : Fin 64, ∀ w, f w = (I.obs w).getLsbD p.val) ∨
   (∃ y : Fin 64, 5 ≤ y.val ∧ y ≠ c ∧ y ∉ outputsOf I.c .guess ∧ ∀ w, f w = w.getLsbD y.val) ∨
   (∃ j, ∀ w, f w = I.digit w j)
@@ -583,9 +583,380 @@ lemma oneSlack_obs4_impossible (I : EvenParityInv) (h : EvenOneSlack I.toInvCirc
 
 /-! ### 1-Slack, 1 Guess Gate (`outputsOf .obs = lowBits 5`, 2 Mixed Gates) -/
 
+/-- Shared context for the 1-slack, 1-guess-gate regime (`outputsOf .obs = lowBits 5`, 2 mixed gates). -/
+private structure GuessGateCtx (I : EvenParityInv) where
+  h : EvenOneSlack I.toInvCircuit
+  hM57 : (outputsOf I.c .guess).card = 57
+  r_g : Fin I.c.size
+  hr_g_uniq : ∀ q ∈ gatesOf I.c .guess, q = r_g
+  isXorG : Bool
+  j₁ : Fin (digitWidth I.rs)
+  j₂ : Fin (digitWidth I.rs)
+  hrg_val : ∀ w : u64, I.tr w (.gate r_g) = boolBin isXorG (I.digit w j₁) (I.digit w j₂)
+  a : Fin 64
+  b : Fin 64
+  ha5 : 5 ≤ a.val
+  hb5 : 5 ≤ b.val
+  hab : a ≠ b
+  haM : wireClass I.c (I.c.outputs a) = .mix
+  hbM : wireClass I.c (I.c.outputs b) = .mix
+  i₀ : Fin 64
+  uGuess₀ : Wire (64 + digitWidth I.rs) I.c.size
+  hg0 : ∀ w : u64, w.getLsbD a.val = boolBin true ((I.obs w).getLsbD i₀.val) (I.tr w uGuess₀)
+  huG0_eq : ∀ w : u64, I.tr w uGuess₀ = (w.getLsbD a.val ^^ (I.obs w).getLsbD i₀.val)
+  hge5 : ∀ k : Fin 64, (wireClass I.c (I.c.outputs k)).hasGuess = true → 5 ≤ k.val
+  hJw : ∀ j ∈ guessInIndices I.c, ∃ m ∈ outputsOf I.c .guess,
+    5 ≤ m.val ∧ m ≠ a ∧ m ≠ b ∧ ∀ w : u64, I.digit w j = w.getLsbD m.val
+  hgate1 : SmallPinnedAtom I.obs b (fun w => I.tr w (.gate r_g)) →
+    (∀ j ∉ guessInIndices I.c, SmallPinnedAtom I.obs b (fun w => I.digit w j)) → False
+  huG : (∃ α₀, α₀ ∉ guessInIndices I.c ∧
+      ∀ w : u64, I.digit w α₀ = (w.getLsbD a.val ^^ (I.obs w).getLsbD i₀.val)) ∨
+      uGuess₀ = .gate r_g
+
+/-- Subcase A of `oneSlack_guessGate_impossible`: the unique guess gate `r_g` feeds a guess output `m_g`. -/
+lemma oneSlack_guessGate_out {I : EvenParityInv} (ctx : GuessGateCtx I)
+    {m_g : Fin 64} (hm_gS : m_g ∈ outputsOf I.c .guess) (hmg : I.c.outputs m_g = .gate ctx.r_g) :
+    False := by
+  obtain ⟨h, hM57, r_g, hr_g_uniq, isXorG, j₁, j₂, hrg_val, a, b, ha5, hb5, hab, haM, hbM,
+    i₀, uGuess₀, hg0, _, hge5, hJw, hgate1, huG⟩ := ctx
+  have hprod := h.prod_le
+  have hinj := I.outputs_injective
+  have hmg5 : 5 ≤ m_g.val := hge5 m_g (by rw [mem_outputsOf.mp hm_gS])
+  have hmga : m_g ≠ a := fun h' => by
+    have := (mem_outputsOf.mp hm_gS).symm.trans (h' ▸ haM); simp at this
+  have hmgb : m_g ≠ b := fun h' => by
+    have := (mem_outputsOf.mp hm_gS).symm.trans (h' ▸ hbM); simp at this
+  have hmg_eq : ∀ w : u64, w.getLsbD m_g.val = boolBin isXorG (I.digit w j₁) (I.digit w j₂) :=
+    fun w => (I.tr_gate_of_output hmg w).symm.trans (hrg_val w)
+  have hJmg : ∀ j ∈ guessInIndices I.c, ∀ m : Fin 64, (∀ w, I.digit w j = w.getLsbD m.val) →
+      m ≠ m_g := fun j hj m hm h' => by
+    have := I.output_of_digit_eq hj hm; rw [h', hmg] at this; cases this
+  have hJcard : (guessInIndices I.c).card = 56 := by
+    rw [card_guessInIndices_erase_gate I.c hinj hr_g_uniq hm_gS hmg, hM57]
+  obtain ⟨α₀, hα₀, h0⟩ := huG.resolve_right fun hq =>
+    I.hobs.obs_bin_seedBit_impossible ha5 hmg5 true fun w => by
+      have hw := hg0 w; rwa [hq, I.tr_gate_of_output hmg w] at hw
+  have hle : I.rs.prod ≤ 4 * 2 ^ (guessInIndices I.c).card := by
+    rw [hJcard]; rw [hM57] at hprod; exact hprod.trans (by norm_num)
+  have hcopies : CopiesSeeds I.toInvCircuit (guessInIndices I.c)
+      (fun m => 5 ≤ m.val ∧ m ≠ a ∧ m ≠ b ∧ m ≠ m_g) := fun j hj => by
+    obtain ⟨m, _, hm5, hma, hmb, hm⟩ := hJw j hj
+    exact ⟨m, ⟨hm5, hma, hmb, hJmg j hj m hm⟩, hm⟩
+  have hforce3 : ∀ e₁ e₂ : Fin (digitWidth I.rs), e₁ ∉ guessInIndices I.c →
+      e₂ ∉ guessInIndices I.c → e₁ ≠ e₂ → e₁ ≠ α₀ → e₂ ≠ α₀ →
+      ∃ S : Finset (Fin 64), S.card ≤ 2 ∧ (∀ p ∈ S, 5 ≤ p.val ∧ p ≠ a ∧ p ≠ b ∧ p ≠ m_g) ∧
+        ∃ e, (e = e₁ ∨ e = e₂) ∧
+          ∀ w : u64, (∀ p ∈ S, w.getLsbD p.val = true) → I.digit w e = false := by
+    intro e₁ e₂ h₁ h₂ h12 h₁0 h₂0
+    obtain ⟨S, hSc, hSP, e, he, hF⟩ :=
+      hcopies.three_forcing hle hα₀ h₁ h₂ (Ne.symm h₁0) (Ne.symm h₂0) h12
+    rcases he with rfl | he
+    · exact (I.hobs.xor_obs_not_forced (by omega) (fun p hp => (hSP p hp).1) ha5 h0 hF).elim
+    · exact ⟨S, hSc, hSP, e, he, hF⟩
+  have hvanish : ∀ (γ : Fin (digitWidth I.rs)) (S : Finset (Fin 64)), S.card ≤ 2 →
+      (∀ p ∈ S, 5 ≤ p.val ∧ p ≠ a ∧ p ≠ b ∧ p ≠ m_g) →
+      (∀ w : u64, (∀ p ∈ S, w.getLsbD p.val = true) → I.digit w γ = false) →
+      SmallPinnedAtom I.obs b (fun w => I.digit w γ) := fun γ S hSc hSP hF =>
+    ⟨S, hSc, fun p hp => ⟨(hSP p hp).1, (hSP p hp).2.2.1⟩, PinnedAtom.zero hF⟩
+  have hr1 : (∀ j ∉ guessInIndices I.c, j ≠ α₀ →
+      SmallPinnedAtom I.obs b (fun w => I.digit w j)) → False := fun hcl =>
+    hgate1 (PinnedAtom.seedBit hmg5 hmgb (I.tr_gate_of_output hmg)).small fun j hj => by
+      by_cases hj0 : j = α₀
+      · subst hj0
+        exact (PinnedAtom.seed ha5 hab true i₀ fun w => by rw [h0 w, Bool.true_and]).small
+      · exact hcl j hj hj0
+  have hclass_rest : ∀ (e : Fin (digitWidth I.rs)), e ∉ guessInIndices I.c → e ≠ α₀ →
+      SmallPinnedAtom I.obs b (fun w => I.digit w e) →
+      (∀ S : Finset (Fin 64), S.card ≤ 2 →
+        (∀ p ∈ S, 5 ≤ p.val ∧ p ≠ a ∧ p ≠ b ∧ p ≠ m_g) →
+        (∀ w : u64, (∀ p ∈ S, w.getLsbD p.val = true) → I.digit w e = false) → False) →
+      False := fun e heJ he0 hpin hkill =>
+    hr1 fun j hj hj0 => by
+      by_cases hje : j = e
+      · subst hje; exact hpin
+      obtain ⟨S, hSc, hSP, e', he', hF⟩ := hforce3 e j heJ hj (Ne.symm hje) he0 hj0
+      rcases he' with rfl | rfl
+      · exact (hkill S hSc hSP hF).elim
+      · exact hvanish _ S hSc hSP hF
+  have hnotBothJ : j₁ ∉ guessInIndices I.c ∨ j₂ ∉ guessInIndices I.c := by
+    by_contra hcon; push Not at hcon
+    obtain ⟨m₁, _, _, _, _, hm₁⟩ := hJw j₁ hcon.1
+    obtain ⟨m₂, _, _, _, _, hm₂⟩ := hJw j₂ hcon.2
+    exact highBit_ne_boolBin_bits (hJmg _ hcon.1 m₁ hm₁) (hJmg _ hcon.2 m₂ hm₂) isXorG fun w => by
+      rw [hmg_eq w, hm₁ w, hm₂ w]
+  have hkill_rg : ∀ (u v : Fin (digitWidth I.rs)), u ∉ guessInIndices I.c → (u = α₀ ∨ v ≠ α₀) →
+      (∀ w, w.getLsbD m_g.val = boolBin isXorG (I.digit w u) (I.digit w v)) → False := by
+    intro u v hu hvα huv
+    by_cases hu0 : u = α₀
+    · subst hu0
+      by_cases hvJ : v ∈ guessInIndices I.c
+      · obtain ⟨m, _, hm5, _, _, hm⟩ := hJw v hvJ
+        exact linTerm_bin_ne_highBit I.hobs hmg5 isXorG
+          (.seed1XorObs a i₀ ha5 hmga.symm h0) (.seed hm5 (hJmg _ hvJ m hm) hm) huv
+      · by_cases hvu : v = u
+        · subst v
+          exact linTerm_bin_ne_highBit I.hobs hmg5 isXorG
+            (.seed1XorObs a i₀ ha5 hmga.symm h0) (.seed1XorObs a i₀ ha5 hmga.symm h0) huv
+        · cases his : isXorG
+          · obtain ⟨w, hhigh, hi₀1⟩ := I.hobs.highBits_one_obs_true {m_g, a} i₀
+              (Finset.card_le_two.trans (by norm_num)) (highPair_ge hmg5 ha5)
+            have hw := huv w
+            rw [his, boolBin_false, h0 w, hhigh m_g (Finset.mem_insert_self m_g _),
+              hhigh a (Finset.mem_insert_of_mem (Finset.mem_singleton_self a)),
+              hi₀1, Bool.xor_self, Bool.false_and] at hw
+            exact Bool.noConfusion hw
+          · have hv_eq : ∀ w : u64,
+                I.digit w v = (w.getLsbD m_g.val ^^ w.getLsbD a.val ^^ (I.obs w).getLsbD i₀.val) :=
+              fun w => by
+                have hw := huv w; rw [his, boolBin_true, h0 w] at hw
+                rw [hw]; exact (by decide : ∀ x y z : Bool, z = (((x ^^ y) ^^ z) ^^ x ^^ y)) _ _ _
+            refine hclass_rest v hvJ hvu
+              ((PinnedAtom.seed2 hmg5 hmgb ha5 hab true true i₀ fun w => by
+                rw [hv_eq w, boolBin_true, Bool.true_and]).small) fun S _ hSP hF => ?_
+            obtain ⟨w, hw, hmg1, ha1, hi⟩ := I.hobs.exists_pins_two_obs_true (by omega)
+              (fun p hp => (hSP p hp).1) hmg5 ha5 i₀
+            have hd := hF w hw
+            rw [hv_eq w, hmg1, ha1, hi] at hd
+            exact Bool.noConfusion hd
+    · by_cases hvJ : v ∈ guessInIndices I.c
+      · obtain ⟨m, _, hm5, hma, hmb, hm⟩ := hJw v hvJ
+        have hmmg : m ≠ m_g := hJmg _ hvJ m hm
+        cases his : isXorG
+        · exact highBit_ne_bit_and hmmg (fun w => I.digit w u) fun w => by
+            simpa [his, boolBin_false, hm w, Bool.and_comm] using huv w
+        · have hu_eq : ∀ w : u64, I.digit w u = (w.getLsbD m_g.val ^^ w.getLsbD m.val) := fun w => by
+            have hw := huv w; rw [his, boolBin_true, hm w] at hw
+            rw [hw]; exact bool_xor_solve_left _ _
+          refine hclass_rest u hu hu0
+            ((PinnedAtom.seed2 hmg5 hmgb hm5 hmb true false 0 fun w => by
+              rw [hu_eq w, boolBin_true, Bool.false_and, Bool.xor_false]).small) fun S _ hSP hF => ?_
+          have hd := hF (pinSeed (insert m S)) fun p hp =>
+            pinSeed_mem (Finset.mem_insert_of_mem hp)
+          rw [hu_eq, pinSeed_mem (p := m) (Finset.mem_insert_self m S),
+            pinSeed_not_mem (p := m_g) (by
+              rw [Finset.mem_insert, not_or]
+              exact ⟨Ne.symm hmmg, fun h' => (hSP m_g h').2.2.2 rfl⟩)] at hd
+          exact Bool.noConfusion hd
+      · by_cases hvu : v = u
+        · subst v
+          cases his : isXorG
+          · have hmg_u : ∀ w : u64, I.digit w u = w.getLsbD m_g.val := fun w => by
+              have hw := huv w; rw [his, boolBin_false, Bool.and_self] at hw; exact hw.symm
+            have hcopies' : CopiesSeeds I.toInvCircuit (insert u (guessInIndices I.c))
+                (fun m => 5 ≤ m.val ∧ m ≠ a ∧ m ≠ b) := fun j hj => by
+              rcases Finset.mem_insert.mp hj with rfl | hj
+              · exact ⟨m_g, ⟨hmg5, hmga, hmgb⟩, hmg_u⟩
+              · obtain ⟨m, _, hm5, hma, hmb, hm⟩ := hJw j hj
+                exact ⟨m, ⟨hm5, hma, hmb⟩, hm⟩
+            have hle' : I.rs.prod ≤ 2 * 2 ^ (insert u (guessInIndices I.c)).card := by
+              rw [Finset.card_insert_of_notMem hu, hJcard]; rw [hM57] at hprod
+              exact hprod.trans (by norm_num)
+            refine hr1 fun j hj hj0 => ?_
+            by_cases hju : j = u
+            · subst hju
+              exact (PinnedAtom.seedBit hmg5 hmgb hmg_u).small
+            obtain ⟨S, hSc, hSP, e, he, hF⟩ := hcopies'.pair_forcing hle' (e₀ := α₀) (e₁ := j)
+              (by simp [Ne.symm hu0, hα₀]) (by simp [hju, hj]) (Ne.symm hj0)
+            rcases he with rfl | rfl
+            · exact (I.hobs.xor_obs_not_forced (by omega) (fun p hp => (hSP p hp).1) ha5 h0 hF).elim
+            · exact ⟨S, hSc.trans (by norm_num), fun p hp => ⟨(hSP p hp).1, (hSP p hp).2.2⟩,
+                PinnedAtom.zero hF⟩
+          · exact not_const_highBit m_g false fun w => by
+              simpa [his, boolBin_true, Bool.xor_self] using huv w
+        · by_cases hv0 : v = α₀
+          · exact hvα.resolve_left hu0 hv0
+          cases his : isXorG
+          · obtain ⟨S, -, -, e, he, hF⟩ := hforce3 u v hu hvJ (Ne.symm hvu) hu0 hv0
+            have hw := huv (pinSeed (insert m_g S))
+            have hpins : ∀ p ∈ S, (pinSeed (insert m_g S)).getLsbD p.val = true := fun p hp =>
+              pinSeed_mem (Finset.mem_insert_of_mem hp)
+            rw [his, boolBin_false, pinSeed_mem (p := m_g) (Finset.mem_insert_self m_g S)] at hw
+            rcases he with rfl | rfl
+            · rw [hF _ hpins, Bool.false_and] at hw; exact Bool.noConfusion hw
+            · rw [hF _ hpins, Bool.and_false] at hw; exact Bool.noConfusion hw
+          · have hfinish : ∀ e₁ o : Fin (digitWidth I.rs), o ∉ guessInIndices I.c → o ≠ α₀ →
+                ∀ S₁ : Finset (Fin 64), S₁.card ≤ 2 →
+                (∀ p ∈ S₁, 5 ≤ p.val ∧ p ≠ a ∧ p ≠ b ∧ p ≠ m_g) →
+                (∀ w : u64, (∀ p ∈ S₁, w.getLsbD p.val = true) → I.digit w e₁ = false) →
+                (∀ w : u64, (∀ p ∈ S₁, w.getLsbD p.val = true) →
+                  I.digit w o = w.getLsbD m_g.val) → False := by
+              intro e₁ o ho ho0 S₁ hS₁c hS₁P hF₁ ho_eq
+              have hS₁b : ∀ p ∈ S₁, 5 ≤ p.val ∧ p ≠ b := fun p hp =>
+                ⟨(hS₁P p hp).1, (hS₁P p hp).2.2.1⟩
+              refine hr1 fun j hj hj0 => ?_
+              by_cases hje : j = e₁
+              · subst hje; exact ⟨S₁, hS₁c, hS₁b, PinnedAtom.zero hF₁⟩
+              by_cases hjo : j = o
+              · subst hjo
+                exact ⟨S₁, hS₁c, hS₁b, {m_g}, true, false, 0, by simp, by simpa using ⟨hmg5, hmgb⟩,
+                  fun w hw hY => by
+                    show I.digit w _ = _
+                    rw [ho_eq w hw, hY m_g (Finset.mem_singleton_self m_g)]; rfl⟩
+              obtain ⟨S, hSc, hSP, e, he, hF⟩ := hforce3 o j ho hj (Ne.symm hjo) ho0 hj0
+              rcases he with rfl | rfl
+              · have h1 := ho_eq (pinSeed (insert m_g (S₁ ∪ S))) fun p hp => pinSeed_mem (by simp [hp])
+                rw [hF _ fun p hp => pinSeed_mem (by simp [hp]), pinSeed_mem (p := m_g) (by simp)] at h1
+                exact Bool.noConfusion h1
+              · exact hvanish _ S hSc hSP hF
+            obtain ⟨S₁, hS₁c, hS₁P, e₁, he₁, hF₁⟩ := hforce3 u v hu hvJ (Ne.symm hvu) hu0 hv0
+            rcases he₁ with rfl | rfl
+            · exact hfinish _ v hvJ hv0 S₁ hS₁c hS₁P hF₁ fun w hw => by
+                have h' := huv w; rw [his, boolBin_true, hF₁ w hw, Bool.false_xor] at h'; exact h'.symm
+            · exact hfinish _ u hu hu0 S₁ hS₁c hS₁P hF₁ fun w hw => by
+                have h' := huv w; rw [his, boolBin_true, hF₁ w hw, Bool.xor_false] at h'; exact h'.symm
+  by_cases hj₁0 : j₁ = α₀
+  · exact hkill_rg j₁ j₂ (hj₁0 ▸ hα₀) (Or.inl hj₁0) hmg_eq
+  · by_cases hj₂0 : j₂ = α₀
+    · exact hkill_rg j₂ j₁ (hj₂0 ▸ hα₀) (Or.inl hj₂0) fun w => by rw [hmg_eq w, boolBin_comm]
+    · rcases hnotBothJ with hj₁' | hj₂'
+      · exact hkill_rg j₁ j₂ hj₁' (Or.inr hj₂0) hmg_eq
+      · exact hkill_rg j₂ j₁ hj₂' (Or.inr hj₁0) fun w => by rw [hmg_eq w, boolBin_comm]
+
+/-- Subcase B of `oneSlack_guessGate_impossible`: the unique guess gate `r_g` is internal, so all
+57 guess outputs are bare input wires. -/
+lemma oneSlack_guessGate_internal {I : EvenParityInv} (ctx : GuessGateCtx I)
+    (hrg_out : ∀ m_g ∈ outputsOf I.c .guess, I.c.outputs m_g ≠ .gate ctx.r_g) : False := by
+  obtain ⟨h, hM57, r_g, hr_g_uniq, isXorG, j₁, j₂, hrg_val, a, b, ha5, hb5, hab, _, _,
+    i₀, _, _, huG0_eq, _, hJw, hgate1, huG⟩ := ctx
+  have hprod := h.prod_le
+  have hinj := I.outputs_injective
+  have hJcard : (guessInIndices I.c).card = 57 := by
+    rw [card_guessInIndices_of_no_gate_out I.c hinj hr_g_uniq hrg_out, hM57]
+  have hle : I.rs.prod ≤ 2 * 2 ^ (guessInIndices I.c).card := by
+    rw [hJcard]; rw [hM57] at hprod; exact hprod.trans (by norm_num)
+  have hcopies : CopiesSeeds I.toInvCircuit (guessInIndices I.c)
+      (fun m => 5 ≤ m.val ∧ m ≠ a ∧ m ≠ b) := fun j hj => by
+    obtain ⟨m, _, hm5, hma, hmb, hm⟩ := hJw j hj
+    exact ⟨m, ⟨hm5, hma, hmb⟩, hm⟩
+  have hpair : ∀ o j : Fin (digitWidth I.rs), o ∉ guessInIndices I.c → j ∉ guessInIndices I.c →
+      o ≠ j → (∀ S : Finset (Fin 64), S.card ≤ 1 → (∀ p ∈ S, 5 ≤ p.val ∧ p ≠ a ∧ p ≠ b) →
+        (∀ w : u64, (∀ p ∈ S, w.getLsbD p.val = true) → I.digit w o = false) → False) →
+      ∃ S : Finset (Fin 64), S.card ≤ 1 ∧ (∀ p ∈ S, 5 ≤ p.val ∧ p ≠ b) ∧
+        ∀ w : u64, (∀ p ∈ S, w.getLsbD p.val = true) → I.digit w j = false := by
+    intro o j ho hj hoj hno
+    obtain ⟨S, hSc, hSP, e, he, hF⟩ := hcopies.pair_forcing hle ho hj hoj
+    rcases he with rfl | rfl
+    · exact (hno S hSc hSP hF).elim
+    · exact ⟨S, hSc, fun p hp => ⟨(hSP p hp).1, (hSP p hp).2.2⟩, hF⟩
+  have hfree_a : ∀ α₀ : Fin (digitWidth I.rs), α₀ ∉ guessInIndices I.c →
+      (∀ w, I.digit w α₀ = (w.getLsbD a.val ^^ (I.obs w).getLsbD i₀.val)) → False := by
+    intro α₀ hα₀ h0
+    have hkind : ∀ j, DigitKind I.obs b a i₀ (fun w => I.digit w j) := fun j => by
+      by_cases hj : j ∈ guessInIndices I.c
+      · obtain ⟨m, _, hm5, _, hmb, hm⟩ := hJw j hj
+        exact Or.inl ⟨m, hm5, hmb, hm⟩
+      by_cases hj0 : j = α₀
+      · subst hj0; exact Or.inr (Or.inl h0)
+      exact Or.inr (Or.inr (hpair α₀ j hα₀ hj (Ne.symm hj0) fun S hSc hSP hF =>
+        I.hobs.xor_obs_not_forced (by omega) (fun p hp => (hSP p hp).1) ha5 h0 hF))
+    have hsmall : ∀ j, SmallPinnedAtom I.obs b (fun w => I.digit w j) := fun j => by
+      rcases hkind j with ⟨m, hm5, hmb, hm⟩ | hxv | ⟨S, hSc, hSP, hF⟩
+      · exact (PinnedAtom.seedBit hm5 hmb hm).small
+      · exact (PinnedAtom.seed ha5 hab true i₀ fun w =>
+          (hxv w).trans (by rw [Bool.true_and])).small
+      · exact ⟨S, hSc.trans (by norm_num), hSP, PinnedAtom.zero hF⟩
+    refine hgate1 ?_ fun j _ => hsmall j
+    rw [show (fun w => I.tr w (.gate r_g)) = fun w => boolBin isXorG (I.digit w j₁)
+      (I.digit w j₂) from funext hrg_val]
+    exact DigitKind.boolBin_small ha5 hab (hkind j₁) (hkind j₂) isXorG
+  rcases huG with ⟨α₀, hα₀, h0⟩ | hq
+  · exact hfree_a α₀ hα₀ h0
+  have hrg_a : ∀ w : u64, I.tr w (.gate r_g) = (w.getLsbD a.val ^^ (I.obs w).getLsbD i₀.val) :=
+    fun w => by rw [← hq, huG0_eq w]
+  have hrg0 : ∀ w : u64, boolBin isXorG (I.digit w j₁) (I.digit w j₂) =
+      (w.getLsbD a.val ^^ (I.obs w).getLsbD i₀.val) := fun w => by rw [← hrg_val w, hrg_a w]
+  have hr1' := hgate1 (PinnedAtom.seed ha5 hab true i₀ fun w => by rw [hrg_a w, Bool.true_and]).small
+  -- Symmetric helper for when exactly one input of `r_g` is covered (`u ∈ J`, `v ∉ J`).
+  have hOneInJ : ∀ (u v : Fin (digitWidth I.rs)), u ∈ guessInIndices I.c → v ∉ guessInIndices I.c →
+      (∀ w, boolBin isXorG (I.digit w u) (I.digit w v) =
+        (w.getLsbD a.val ^^ (I.obs w).getLsbD i₀.val)) → False := by
+    intro u v hu hv huv
+    obtain ⟨m, _, hm5, _, hmb, hm⟩ := hJw u hu
+    cases his : isXorG
+    · obtain ⟨w, hlow, hi₀1⟩ := I.hobs.highBits_zero_obs_true {a, m} i₀
+        (Finset.card_le_two.trans (by decide)) (highPair_ge ha5 hm5)
+      have hw := huv w
+      rw [his, boolBin_false, hm w, hlow a (by simp), hlow m (by simp), hi₀1,
+        Bool.false_and] at hw
+      exact Bool.noConfusion hw
+    · have hv_eq : ∀ w : u64, I.digit w v =
+          (boolBin true (w.getLsbD m.val) (w.getLsbD a.val) ^^ (true && (I.obs w).getLsbD i₀.val)) :=
+        fun w => by
+          have hw := huv w; rw [his, boolBin_true, hm w] at hw
+          rw [boolBin_true, Bool.true_and, Bool.xor_assoc, ← hw]
+          exact (bool_xor_cancel_left _ _).symm
+      refine hr1' fun j hj => ?_
+      by_cases hjv : j = v
+      · subst hjv; exact (PinnedAtom.seed2 hm5 hmb ha5 hab true true i₀ hv_eq).small
+      obtain ⟨S, hSc, hSP, hF⟩ := hpair v j hv hj (Ne.symm hjv) fun S hSc hSP hF => by
+        obtain ⟨w, hw, hm1, ha1, hi⟩ := I.hobs.exists_pins_two_obs_true (by omega)
+          (fun p hp => (hSP p hp).1) hm5 ha5 i₀
+        have hd := hF w hw
+        rw [hv_eq w, hm1, ha1, hi] at hd
+        exact Bool.noConfusion hd
+      exact ⟨S, hSc.trans (by norm_num), hSP, PinnedAtom.zero hF⟩
+  by_cases h1 : j₁ ∈ guessInIndices I.c <;> by_cases h2 : j₂ ∈ guessInIndices I.c
+  · obtain ⟨m₁, _, hm₁5, _, _, hm₁⟩ := hJw j₁ h1
+    obtain ⟨m₂, _, hm₂5, _, _, hm₂⟩ := hJw j₂ h2
+    obtain ⟨w, hlow, hi₀1⟩ := I.hobs.highBits_zero_obs_true {a, m₁, m₂} i₀
+      (by have := Finset.card_insert_le a {m₁, m₂}; have := Finset.card_le_two (a := m₁) (b := m₂); omega)
+      ((Finset.forall_mem_insert _ _ _).mpr ⟨ha5, highPair_ge hm₁5 hm₂5⟩)
+    have hw := hrg0 w
+    rw [hm₁ w, hm₂ w, hlow a (by simp), hlow m₁ (by simp), hlow m₂ (by simp), hi₀1] at hw
+    revert hw; cases isXorG <;> decide
+  · exact hOneInJ j₁ j₂ h1 h2 hrg0
+  · exact hOneInJ j₂ j₁ h2 h1 fun w => by rw [boolBin_comm, hrg0 w]
+  · by_cases hj12 : j₁ = j₂
+    · subst hj12
+      cases his : isXorG
+      · exact hfree_a j₁ h1 fun w => by
+          have hw := hrg0 w; rwa [his, boolBin_false, Bool.and_self] at hw
+      · exact affine1_ne_highBit I.hobs i₀ a false ha5 fun w => by
+          have hw := hrg0 w; rw [his, boolBin_true, Bool.xor_self] at hw
+          rw [Bool.xor_false]
+          exact bool_false_eq_xor _ _ hw
+    obtain ⟨S₁, hS₁c, hS₁P, e₁, he₁, hF₁⟩ := hcopies.pair_forcing hle h1 h2 hj12
+    cases his : isXorG
+    · obtain ⟨w, hw, ha1, hi⟩ := I.hobs.exists_pins_one_obs_false (by omega)
+        (fun p hp => (hS₁P p hp).1) ha5 i₀
+      have hd := hF₁ w hw
+      have h' := hrg0 w
+      rw [his, boolBin_false, ha1, hi] at h'
+      rcases he₁ with rfl | rfl
+      · rw [hd, Bool.false_and] at h'; exact Bool.noConfusion h'
+      · rw [hd, Bool.and_false] at h'; exact Bool.noConfusion h'
+    · have hfinish : ∀ e₁ o : Fin (digitWidth I.rs), o ∉ guessInIndices I.c →
+          (∀ w : u64, (∀ p ∈ S₁, w.getLsbD p.val = true) → I.digit w e₁ = false) →
+          (∀ w : u64, (∀ p ∈ S₁, w.getLsbD p.val = true) →
+            I.digit w o = (w.getLsbD a.val ^^ (I.obs w).getLsbD i₀.val)) → False := by
+        intro e₁ o ho hF₁ ho_eq
+        have hS₁b : ∀ p ∈ S₁, 5 ≤ p.val ∧ p ≠ b := fun p hp => ⟨(hS₁P p hp).1, (hS₁P p hp).2.2⟩
+        refine hr1' fun j hj => ?_
+        by_cases hje : j = e₁
+        · subst hje; exact ⟨S₁, hS₁c.trans (by norm_num), hS₁b, PinnedAtom.zero hF₁⟩
+        by_cases hjo : j = o
+        · subst hjo
+          exact ⟨S₁, hS₁c.trans (by norm_num), hS₁b, {a}, true, true, i₀, by simp,
+            by simpa using ⟨ha5, hab⟩, fun w hw hY => by
+              show I.digit w _ = _
+              rw [ho_eq w hw, hY a (Finset.mem_singleton_self a), Bool.true_and]⟩
+        obtain ⟨S, hSc, hSP, hF⟩ := hpair o j ho hj (Ne.symm hjo) fun S hSc hSP hF => by
+          obtain ⟨w, hw, ha1, hi⟩ := I.hobs.exists_pins_one_obs_false (S := S₁ ∪ S)
+            (by have := Finset.card_union_le S₁ S; omega) (fun p hp => by
+              rcases Finset.mem_union.mp hp with hp | hp
+              exacts [(hS₁P p hp).1, (hSP p hp).1]) ha5 i₀
+          have h' := ho_eq w fun p hp => hw p (Finset.mem_union_left _ hp)
+          rw [hF w fun p hp => hw p (Finset.mem_union_right _ hp), ha1, hi] at h'
+          exact Bool.noConfusion h'
+        exact ⟨S, hSc.trans (by norm_num), hSP, PinnedAtom.zero hF⟩
+      rcases he₁ with rfl | rfl
+      · exact hfinish _ j₂ h2 hF₁ fun w hw => by
+          have h' := hrg0 w; rwa [his, boolBin_true, hF₁ w hw, Bool.false_xor] at h'
+      · exact hfinish _ j₁ h1 hF₁ fun w hw => by
+          have h' := hrg0 w; rwa [his, boolBin_true, hF₁ w hw, Bool.xor_false] at h'
+
 lemma oneSlack_guessGate_impossible (I : EvenParityInv) (h : EvenOneSlack I.toInvCircuit)
     (hM57 : (outputsOf I.c .guess).card = 57) (hGg1 : (gatesOf I.c .guess).card = 1) : False := by
-  have hprod := h.prod_le
   have hobsSub5 := h.obs_sub
   have hcount := h.obs_add_mix
   have hsize := I.hsize
@@ -717,342 +1088,22 @@ lemma oneSlack_guessGate_impossible (I : EvenParityInv) (h : EvenOneSlack I.toIn
         have hw := h0 w; rw [hm w] at hw
         rw [boolBin_true, hw]; exact (bool_xor_cancel_right _ _).symm
     · exact Or.inr (hq.trans (congrArg Wire.gate (hr_g_uniq q (mem_gatesOf.mpr (hq ▸ huGuess₀)))))
+  let ctx : GuessGateCtx I :=
+    { h, hM57, r_g, hr_g_uniq, isXorG := Gg.isXor, j₁, j₂, hrg_val, a, b, ha5, hb5, hab,
+      haM := hoa ▸ mem_gatesOf.mp hmin.1, hbM := hob ▸ mem_gatesOf.mp hr₁M,
+      i₀, uGuess₀, hg0, huG0_eq, hge5, hJw, hgate1, huG }
   by_cases hrg_out : ∃ m_g ∈ outputsOf I.c .guess, I.c.outputs m_g = .gate r_g
-  · -- Subcase A: `r_g` is wired to a guess output `m_g`.
-    obtain ⟨m_g, hm_gS, hmg⟩ := hrg_out
-    have hmg5 : 5 ≤ m_g.val := hge5 m_g (by rw [mem_outputsOf.mp hm_gS])
-    have hmga : m_g ≠ a := fun h' => by
-      have := (mem_outputsOf.mp hm_gS).symm.trans (h' ▸ hoa ▸ mem_gatesOf.mp hmin.1); simp at this
-    have hmgb : m_g ≠ b := fun h' => by
-      have := (mem_outputsOf.mp hm_gS).symm.trans (h' ▸ hob ▸ mem_gatesOf.mp hr₁M); simp at this
-    have hmg_eq : ∀ w : u64, w.getLsbD m_g.val = boolBin Gg.isXor (I.digit w j₁) (I.digit w j₂) :=
-      fun w => (I.tr_gate_of_output hmg w).symm.trans (hrg_val w)
-    have hJmg : ∀ j ∈ guessInIndices I.c, ∀ m : Fin 64, (∀ w, I.digit w j = w.getLsbD m.val) →
-        m ≠ m_g := fun j hj m hm h' => by
-      have := I.output_of_digit_eq hj hm; rw [h', hmg] at this; cases this
-    have hJcard : (guessInIndices I.c).card = 56 := by
-      rw [card_guessInIndices_erase_gate I.c hinj hr_g_uniq hm_gS hmg, hM57]
-    obtain ⟨α₀, hα₀, h0⟩ := huG.resolve_right fun hq =>
-      I.hobs.obs_bin_seedBit_impossible ha5 hmg5 true fun w => by
-        have hw := hg0 w; rwa [hq, I.tr_gate_of_output hmg w] at hw
-    have hle : I.rs.prod ≤ 4 * 2 ^ (guessInIndices I.c).card := by
-      rw [hJcard]; rw [hM57] at hprod; exact hprod.trans (by norm_num)
-    have hcopies : CopiesSeeds I.toInvCircuit (guessInIndices I.c)
-        (fun m => 5 ≤ m.val ∧ m ≠ a ∧ m ≠ b ∧ m ≠ m_g) := fun j hj => by
-      obtain ⟨m, _, hm5, hma, hmb, hm⟩ := hJw j hj
-      exact ⟨m, ⟨hm5, hma, hmb, hJmg j hj m hm⟩, hm⟩
-    have hforce3 : ∀ e₁ e₂ : Fin (digitWidth I.rs), e₁ ∉ guessInIndices I.c →
-        e₂ ∉ guessInIndices I.c → e₁ ≠ e₂ → e₁ ≠ α₀ → e₂ ≠ α₀ →
-        ∃ S : Finset (Fin 64), S.card ≤ 2 ∧ (∀ p ∈ S, 5 ≤ p.val ∧ p ≠ a ∧ p ≠ b ∧ p ≠ m_g) ∧
-          ∃ e, (e = e₁ ∨ e = e₂) ∧
-            ∀ w : u64, (∀ p ∈ S, w.getLsbD p.val = true) → I.digit w e = false := by
-      intro e₁ e₂ h₁ h₂ h12 h₁0 h₂0
-      obtain ⟨S, hSc, hSP, e, he, hF⟩ :=
-        hcopies.three_forcing hle hα₀ h₁ h₂ (Ne.symm h₁0) (Ne.symm h₂0) h12
-      rcases he with rfl | he
-      · exact (I.hobs.xor_obs_not_forced (by omega) (fun p hp => (hSP p hp).1) ha5 h0 hF).elim
-      · exact ⟨S, hSc, hSP, e, he, hF⟩
-    have hvanish : ∀ (γ : Fin (digitWidth I.rs)) (S : Finset (Fin 64)), S.card ≤ 2 →
-        (∀ p ∈ S, 5 ≤ p.val ∧ p ≠ a ∧ p ≠ b ∧ p ≠ m_g) →
-        (∀ w : u64, (∀ p ∈ S, w.getLsbD p.val = true) → I.digit w γ = false) →
-        SmallPinnedAtom I.obs b (fun w => I.digit w γ) := fun γ S hSc hSP hF =>
-      ⟨S, hSc, fun p hp => ⟨(hSP p hp).1, (hSP p hp).2.2.1⟩, PinnedAtom.zero hF⟩
-    have hr1 : (∀ j ∉ guessInIndices I.c, j ≠ α₀ →
-        SmallPinnedAtom I.obs b (fun w => I.digit w j)) → False := fun hcl =>
-      hgate1 (PinnedAtom.seedBit hmg5 hmgb (I.tr_gate_of_output hmg)).small fun j hj => by
-        by_cases hj0 : j = α₀
-        · subst hj0
-          exact (PinnedAtom.seed ha5 hab true i₀ fun w => by rw [h0 w, Bool.true_and]).small
-        · exact hcl j hj hj0
-    have hclass_rest : ∀ (e : Fin (digitWidth I.rs)), e ∉ guessInIndices I.c → e ≠ α₀ →
-        SmallPinnedAtom I.obs b (fun w => I.digit w e) →
-        (∀ S : Finset (Fin 64), S.card ≤ 2 →
-          (∀ p ∈ S, 5 ≤ p.val ∧ p ≠ a ∧ p ≠ b ∧ p ≠ m_g) →
-          (∀ w : u64, (∀ p ∈ S, w.getLsbD p.val = true) → I.digit w e = false) → False) →
-        False := fun e heJ he0 hpin hkill =>
-      hr1 fun j hj hj0 => by
-        by_cases hje : j = e
-        · subst hje; exact hpin
-        obtain ⟨S, hSc, hSP, e', he', hF⟩ := hforce3 e j heJ hj (Ne.symm hje) he0 hj0
-        rcases he' with rfl | rfl
-        · exact (hkill S hSc hSP hF).elim
-        · exact hvanish _ S hSc hSP hF
-    have hnotBothJ : j₁ ∉ guessInIndices I.c ∨ j₂ ∉ guessInIndices I.c := by
-      by_contra hcon; push Not at hcon
-      obtain ⟨m₁, _, _, _, _, hm₁⟩ := hJw j₁ hcon.1
-      obtain ⟨m₂, _, _, _, _, hm₂⟩ := hJw j₂ hcon.2
-      exact highBit_ne_boolBin_bits (hJmg _ hcon.1 m₁ hm₁) (hJmg _ hcon.2 m₂ hm₂) Gg.isXor fun w => by
-        rw [hmg_eq w, hm₁ w, hm₂ w]
-    have hkill_rg : ∀ (u v : Fin (digitWidth I.rs)), u ∉ guessInIndices I.c → (u = α₀ ∨ v ≠ α₀) →
-        (∀ w, w.getLsbD m_g.val = boolBin Gg.isXor (I.digit w u) (I.digit w v)) → False := by
-      intro u v hu hvα huv
-      by_cases hu0 : u = α₀
-      · subst hu0
-        by_cases hvJ : v ∈ guessInIndices I.c
-        · obtain ⟨m, _, hm5, _, _, hm⟩ := hJw v hvJ
-          exact linTerm_bin_ne_highBit I.hobs hmg5 Gg.isXor
-            (.seed1XorObs a i₀ ha5 hmga.symm h0) (.seed hm5 (hJmg _ hvJ m hm) hm) huv
-        · by_cases hvu : v = u
-          · subst v
-            exact linTerm_bin_ne_highBit I.hobs hmg5 Gg.isXor
-              (.seed1XorObs a i₀ ha5 hmga.symm h0) (.seed1XorObs a i₀ ha5 hmga.symm h0) huv
-          · cases his : Gg.isXor
-            · obtain ⟨w, hhigh, hi₀1⟩ := I.hobs.highBits_one_obs_true {m_g, a} i₀
-                (Finset.card_le_two.trans (by norm_num)) (highPair_ge hmg5 ha5)
-              have hw := huv w
-              rw [his, boolBin_false, h0 w, hhigh m_g (Finset.mem_insert_self m_g _),
-                hhigh a (Finset.mem_insert_of_mem (Finset.mem_singleton_self a)),
-                hi₀1, Bool.xor_self, Bool.false_and] at hw
-              exact Bool.noConfusion hw
-            · have hv_eq : ∀ w : u64,
-                  I.digit w v = (w.getLsbD m_g.val ^^ w.getLsbD a.val ^^ (I.obs w).getLsbD i₀.val) :=
-                fun w => by
-                  have hw := huv w; rw [his, boolBin_true, h0 w] at hw
-                  rw [hw]; exact (by decide : ∀ x y z : Bool, z = (((x ^^ y) ^^ z) ^^ x ^^ y)) _ _ _
-              refine hclass_rest v hvJ hvu
-                ((PinnedAtom.seed2 hmg5 hmgb ha5 hab true true i₀ fun w => by
-                  rw [hv_eq w, boolBin_true, Bool.true_and]).small) fun S _ hSP hF => ?_
-              obtain ⟨w, hw, hmg1, ha1, hi⟩ := I.hobs.exists_pins_two_obs_true (by omega)
-                (fun p hp => (hSP p hp).1) hmg5 ha5 i₀
-              have hd := hF w hw
-              rw [hv_eq w, hmg1, ha1, hi] at hd
-              exact Bool.noConfusion hd
-      · by_cases hvJ : v ∈ guessInIndices I.c
-        · obtain ⟨m, _, hm5, hma, hmb, hm⟩ := hJw v hvJ
-          have hmmg : m ≠ m_g := hJmg _ hvJ m hm
-          cases his : Gg.isXor
-          · exact highBit_ne_bit_and hmmg (fun w => I.digit w u) fun w => by
-              simpa [his, boolBin_false, hm w, Bool.and_comm] using huv w
-          · have hu_eq : ∀ w : u64, I.digit w u = (w.getLsbD m_g.val ^^ w.getLsbD m.val) := fun w => by
-              have hw := huv w; rw [his, boolBin_true, hm w] at hw
-              rw [hw]; exact bool_xor_solve_left _ _
-            refine hclass_rest u hu hu0
-              ((PinnedAtom.seed2 hmg5 hmgb hm5 hmb true false 0 fun w => by
-                rw [hu_eq w, boolBin_true, Bool.false_and, Bool.xor_false]).small) fun S _ hSP hF => ?_
-            have hd := hF (pinSeed (insert m S)) fun p hp =>
-              pinSeed_mem (Finset.mem_insert_of_mem hp)
-            rw [hu_eq, pinSeed_mem (p := m) (Finset.mem_insert_self m S),
-              pinSeed_not_mem (p := m_g) (by
-                rw [Finset.mem_insert, not_or]
-                exact ⟨Ne.symm hmmg, fun h' => (hSP m_g h').2.2.2 rfl⟩)] at hd
-            exact Bool.noConfusion hd
-        · by_cases hvu : v = u
-          · subst v
-            cases his : Gg.isXor
-            · have hmg_u : ∀ w : u64, I.digit w u = w.getLsbD m_g.val := fun w => by
-                have hw := huv w; rw [his, boolBin_false, Bool.and_self] at hw; exact hw.symm
-              have hcopies' : CopiesSeeds I.toInvCircuit (insert u (guessInIndices I.c))
-                  (fun m => 5 ≤ m.val ∧ m ≠ a ∧ m ≠ b) := fun j hj => by
-                rcases Finset.mem_insert.mp hj with rfl | hj
-                · exact ⟨m_g, ⟨hmg5, hmga, hmgb⟩, hmg_u⟩
-                · obtain ⟨m, _, hm5, hma, hmb, hm⟩ := hJw j hj
-                  exact ⟨m, ⟨hm5, hma, hmb⟩, hm⟩
-              have hle' : I.rs.prod ≤ 2 * 2 ^ (insert u (guessInIndices I.c)).card := by
-                rw [Finset.card_insert_of_notMem hu, hJcard]; rw [hM57] at hprod
-                exact hprod.trans (by norm_num)
-              refine hr1 fun j hj hj0 => ?_
-              by_cases hju : j = u
-              · subst hju
-                exact (PinnedAtom.seedBit hmg5 hmgb hmg_u).small
-              obtain ⟨S, hSc, hSP, e, he, hF⟩ := hcopies'.pair_forcing hle' (e₀ := α₀) (e₁ := j)
-                (by simp [Ne.symm hu0, hα₀]) (by simp [hju, hj]) (Ne.symm hj0)
-              rcases he with rfl | rfl
-              · exact (I.hobs.xor_obs_not_forced (by omega) (fun p hp => (hSP p hp).1) ha5 h0 hF).elim
-              · exact ⟨S, hSc.trans (by norm_num), fun p hp => ⟨(hSP p hp).1, (hSP p hp).2.2⟩,
-                  PinnedAtom.zero hF⟩
-            · exact not_const_highBit m_g false fun w => by
-                simpa [his, boolBin_true, Bool.xor_self] using huv w
-          · by_cases hv0 : v = α₀
-            · exact hvα.resolve_left hu0 hv0
-            cases his : Gg.isXor
-            · obtain ⟨S, -, -, e, he, hF⟩ := hforce3 u v hu hvJ (Ne.symm hvu) hu0 hv0
-              have hw := huv (pinSeed (insert m_g S))
-              have hpins : ∀ p ∈ S, (pinSeed (insert m_g S)).getLsbD p.val = true := fun p hp =>
-                pinSeed_mem (Finset.mem_insert_of_mem hp)
-              rw [his, boolBin_false, pinSeed_mem (p := m_g) (Finset.mem_insert_self m_g S)] at hw
-              rcases he with rfl | rfl
-              · rw [hF _ hpins, Bool.false_and] at hw; exact Bool.noConfusion hw
-              · rw [hF _ hpins, Bool.and_false] at hw; exact Bool.noConfusion hw
-            · have hfinish : ∀ e₁ o : Fin (digitWidth I.rs), o ∉ guessInIndices I.c → o ≠ α₀ →
-                  ∀ S₁ : Finset (Fin 64), S₁.card ≤ 2 →
-                  (∀ p ∈ S₁, 5 ≤ p.val ∧ p ≠ a ∧ p ≠ b ∧ p ≠ m_g) →
-                  (∀ w : u64, (∀ p ∈ S₁, w.getLsbD p.val = true) → I.digit w e₁ = false) →
-                  (∀ w : u64, (∀ p ∈ S₁, w.getLsbD p.val = true) →
-                    I.digit w o = w.getLsbD m_g.val) → False := by
-                intro e₁ o ho ho0 S₁ hS₁c hS₁P hF₁ ho_eq
-                have hS₁b : ∀ p ∈ S₁, 5 ≤ p.val ∧ p ≠ b := fun p hp =>
-                  ⟨(hS₁P p hp).1, (hS₁P p hp).2.2.1⟩
-                refine hr1 fun j hj hj0 => ?_
-                by_cases hje : j = e₁
-                · subst hje; exact ⟨S₁, hS₁c, hS₁b, PinnedAtom.zero hF₁⟩
-                by_cases hjo : j = o
-                · subst hjo
-                  exact ⟨S₁, hS₁c, hS₁b, {m_g}, true, false, 0, by simp, by simpa using ⟨hmg5, hmgb⟩,
-                    fun w hw hY => by
-                      show I.digit w _ = _
-                      rw [ho_eq w hw, hY m_g (Finset.mem_singleton_self m_g)]; rfl⟩
-                obtain ⟨S, hSc, hSP, e, he, hF⟩ := hforce3 o j ho hj (Ne.symm hjo) ho0 hj0
-                rcases he with rfl | rfl
-                · have h1 := ho_eq (pinSeed (insert m_g (S₁ ∪ S))) fun p hp => pinSeed_mem (by simp [hp])
-                  rw [hF _ fun p hp => pinSeed_mem (by simp [hp]), pinSeed_mem (p := m_g) (by simp)] at h1
-                  exact Bool.noConfusion h1
-                · exact hvanish _ S hSc hSP hF
-              obtain ⟨S₁, hS₁c, hS₁P, e₁, he₁, hF₁⟩ := hforce3 u v hu hvJ (Ne.symm hvu) hu0 hv0
-              rcases he₁ with rfl | rfl
-              · exact hfinish _ v hvJ hv0 S₁ hS₁c hS₁P hF₁ fun w hw => by
-                  have h' := huv w; rw [his, boolBin_true, hF₁ w hw, Bool.false_xor] at h'; exact h'.symm
-              · exact hfinish _ u hu hu0 S₁ hS₁c hS₁P hF₁ fun w hw => by
-                  have h' := huv w; rw [his, boolBin_true, hF₁ w hw, Bool.xor_false] at h'; exact h'.symm
-    by_cases hj₁0 : j₁ = α₀
-    · exact hkill_rg j₁ j₂ (hj₁0 ▸ hα₀) (Or.inl hj₁0) hmg_eq
-    · by_cases hj₂0 : j₂ = α₀
-      · exact hkill_rg j₂ j₁ (hj₂0 ▸ hα₀) (Or.inl hj₂0) fun w => by rw [hmg_eq w, boolBin_comm]
-      · rcases hnotBothJ with hj₁' | hj₂'
-        · exact hkill_rg j₁ j₂ hj₁' (Or.inr hj₂0) hmg_eq
-        · exact hkill_rg j₂ j₁ hj₂' (Or.inr hj₁0) fun w => by rw [hmg_eq w, boolBin_comm]
-  · -- Subcase B: `r_g` is internal (all 57 guess outputs are input wires).
-    push Not at hrg_out
-    have hJcard : (guessInIndices I.c).card = 57 := by
-      rw [card_guessInIndices_of_no_gate_out I.c hinj hr_g_uniq hrg_out, hM57]
-    have hle : I.rs.prod ≤ 2 * 2 ^ (guessInIndices I.c).card := by
-      rw [hJcard]; rw [hM57] at hprod; exact hprod.trans (by norm_num)
-    have hcopies : CopiesSeeds I.toInvCircuit (guessInIndices I.c)
-        (fun m => 5 ≤ m.val ∧ m ≠ a ∧ m ≠ b) := fun j hj => by
-      obtain ⟨m, _, hm5, hma, hmb, hm⟩ := hJw j hj
-      exact ⟨m, ⟨hm5, hma, hmb⟩, hm⟩
-    have hpair : ∀ o j : Fin (digitWidth I.rs), o ∉ guessInIndices I.c → j ∉ guessInIndices I.c →
-        o ≠ j → (∀ S : Finset (Fin 64), S.card ≤ 1 → (∀ p ∈ S, 5 ≤ p.val ∧ p ≠ a ∧ p ≠ b) →
-          (∀ w : u64, (∀ p ∈ S, w.getLsbD p.val = true) → I.digit w o = false) → False) →
-        ∃ S : Finset (Fin 64), S.card ≤ 1 ∧ (∀ p ∈ S, 5 ≤ p.val ∧ p ≠ b) ∧
-          ∀ w : u64, (∀ p ∈ S, w.getLsbD p.val = true) → I.digit w j = false := by
-      intro o j ho hj hoj hno
-      obtain ⟨S, hSc, hSP, e, he, hF⟩ := hcopies.pair_forcing hle ho hj hoj
-      rcases he with rfl | rfl
-      · exact (hno S hSc hSP hF).elim
-      · exact ⟨S, hSc, fun p hp => ⟨(hSP p hp).1, (hSP p hp).2.2⟩, hF⟩
-    have hfree_a : ∀ α₀ : Fin (digitWidth I.rs), α₀ ∉ guessInIndices I.c →
-        (∀ w, I.digit w α₀ = (w.getLsbD a.val ^^ (I.obs w).getLsbD i₀.val)) → False := by
-      intro α₀ hα₀ h0
-      have hkind : ∀ j, DigitKind I.obs b a i₀ (fun w => I.digit w j) := fun j => by
-        by_cases hj : j ∈ guessInIndices I.c
-        · obtain ⟨m, _, hm5, _, hmb, hm⟩ := hJw j hj
-          exact Or.inl ⟨m, hm5, hmb, hm⟩
-        by_cases hj0 : j = α₀
-        · subst hj0; exact Or.inr (Or.inl h0)
-        exact Or.inr (Or.inr (hpair α₀ j hα₀ hj (Ne.symm hj0) fun S hSc hSP hF =>
-          I.hobs.xor_obs_not_forced (by omega) (fun p hp => (hSP p hp).1) ha5 h0 hF))
-      have hsmall : ∀ j, SmallPinnedAtom I.obs b (fun w => I.digit w j) := fun j => by
-        rcases hkind j with ⟨m, hm5, hmb, hm⟩ | hxv | ⟨S, hSc, hSP, hF⟩
-        · exact (PinnedAtom.seedBit hm5 hmb hm).small
-        · exact (PinnedAtom.seed ha5 hab true i₀ fun w =>
-            (hxv w).trans (by rw [Bool.true_and])).small
-        · exact ⟨S, hSc.trans (by norm_num), hSP, PinnedAtom.zero hF⟩
-      refine hgate1 ?_ fun j _ => hsmall j
-      rw [show (fun w => I.tr w (.gate r_g)) = fun w => boolBin Gg.isXor (I.digit w j₁)
-        (I.digit w j₂) from funext hrg_val]
-      exact DigitKind.boolBin_small ha5 hab (hkind j₁) (hkind j₂) Gg.isXor
-    rcases huG with ⟨α₀, hα₀, h0⟩ | hq
-    · exact hfree_a α₀ hα₀ h0
-    have hrg_a : ∀ w : u64, I.tr w (.gate r_g) = (w.getLsbD a.val ^^ (I.obs w).getLsbD i₀.val) :=
-      fun w => by rw [← hq, huG0_eq w]
-    have hrg0 : ∀ w : u64, boolBin Gg.isXor (I.digit w j₁) (I.digit w j₂) =
-        (w.getLsbD a.val ^^ (I.obs w).getLsbD i₀.val) := fun w => by rw [← hrg_val w, hrg_a w]
-    have hr1' := hgate1 (PinnedAtom.seed ha5 hab true i₀ fun w => by rw [hrg_a w, Bool.true_and]).small
-    -- Symmetric helper for when exactly one input of `r_g` is covered (`u ∈ J`, `v ∉ J`).
-    have hOneInJ : ∀ (u v : Fin (digitWidth I.rs)), u ∈ guessInIndices I.c → v ∉ guessInIndices I.c →
-        (∀ w, boolBin Gg.isXor (I.digit w u) (I.digit w v) =
-          (w.getLsbD a.val ^^ (I.obs w).getLsbD i₀.val)) → False := by
-      intro u v hu hv huv
-      obtain ⟨m, _, hm5, _, hmb, hm⟩ := hJw u hu
-      cases his : Gg.isXor
-      · obtain ⟨w, hlow, hi₀1⟩ := I.hobs.highBits_zero_obs_true {a, m} i₀
-          (Finset.card_le_two.trans (by decide)) (highPair_ge ha5 hm5)
-        have hw := huv w
-        rw [his, boolBin_false, hm w, hlow a (by simp), hlow m (by simp), hi₀1,
-          Bool.false_and] at hw
-        exact Bool.noConfusion hw
-      · have hv_eq : ∀ w : u64, I.digit w v =
-            (boolBin true (w.getLsbD m.val) (w.getLsbD a.val) ^^ (true && (I.obs w).getLsbD i₀.val)) :=
-          fun w => by
-            have hw := huv w; rw [his, boolBin_true, hm w] at hw
-            rw [boolBin_true, Bool.true_and, Bool.xor_assoc, ← hw]
-            exact (bool_xor_cancel_left _ _).symm
-        refine hr1' fun j hj => ?_
-        by_cases hjv : j = v
-        · subst hjv; exact (PinnedAtom.seed2 hm5 hmb ha5 hab true true i₀ hv_eq).small
-        obtain ⟨S, hSc, hSP, hF⟩ := hpair v j hv hj (Ne.symm hjv) fun S hSc hSP hF => by
-          obtain ⟨w, hw, hm1, ha1, hi⟩ := I.hobs.exists_pins_two_obs_true (by omega)
-            (fun p hp => (hSP p hp).1) hm5 ha5 i₀
-          have hd := hF w hw
-          rw [hv_eq w, hm1, ha1, hi] at hd
-          exact Bool.noConfusion hd
-        exact ⟨S, hSc.trans (by norm_num), hSP, PinnedAtom.zero hF⟩
-    by_cases h1 : j₁ ∈ guessInIndices I.c <;> by_cases h2 : j₂ ∈ guessInIndices I.c
-    · obtain ⟨m₁, _, hm₁5, _, _, hm₁⟩ := hJw j₁ h1
-      obtain ⟨m₂, _, hm₂5, _, _, hm₂⟩ := hJw j₂ h2
-      obtain ⟨w, hlow, hi₀1⟩ := I.hobs.highBits_zero_obs_true {a, m₁, m₂} i₀
-        (by have := Finset.card_insert_le a {m₁, m₂}; have := Finset.card_le_two (a := m₁) (b := m₂); omega)
-        ((Finset.forall_mem_insert _ _ _).mpr ⟨ha5, highPair_ge hm₁5 hm₂5⟩)
-      have hw := hrg0 w
-      rw [hm₁ w, hm₂ w, hlow a (by simp), hlow m₁ (by simp), hlow m₂ (by simp), hi₀1] at hw
-      revert hw; cases Gg.isXor <;> decide
-    · exact hOneInJ j₁ j₂ h1 h2 hrg0
-    · exact hOneInJ j₂ j₁ h2 h1 fun w => by rw [boolBin_comm, hrg0 w]
-    · by_cases hj12 : j₁ = j₂
-      · subst hj12
-        cases his : Gg.isXor
-        · exact hfree_a j₁ h1 fun w => by
-            have hw := hrg0 w; rwa [his, boolBin_false, Bool.and_self] at hw
-        · exact affine1_ne_highBit I.hobs i₀ a false ha5 fun w => by
-            have hw := hrg0 w; rw [his, boolBin_true, Bool.xor_self] at hw
-            rw [Bool.xor_false]
-            exact bool_false_eq_xor _ _ hw
-      obtain ⟨S₁, hS₁c, hS₁P, e₁, he₁, hF₁⟩ := hcopies.pair_forcing hle h1 h2 hj12
-      cases his : Gg.isXor
-      · obtain ⟨w, hw, ha1, hi⟩ := I.hobs.exists_pins_one_obs_false (by omega)
-          (fun p hp => (hS₁P p hp).1) ha5 i₀
-        have hd := hF₁ w hw
-        have h' := hrg0 w
-        rw [his, boolBin_false, ha1, hi] at h'
-        rcases he₁ with rfl | rfl
-        · rw [hd, Bool.false_and] at h'; exact Bool.noConfusion h'
-        · rw [hd, Bool.and_false] at h'; exact Bool.noConfusion h'
-      · have hfinish : ∀ e₁ o : Fin (digitWidth I.rs), o ∉ guessInIndices I.c →
-            (∀ w : u64, (∀ p ∈ S₁, w.getLsbD p.val = true) → I.digit w e₁ = false) →
-            (∀ w : u64, (∀ p ∈ S₁, w.getLsbD p.val = true) →
-              I.digit w o = (w.getLsbD a.val ^^ (I.obs w).getLsbD i₀.val)) → False := by
-          intro e₁ o ho hF₁ ho_eq
-          have hS₁b : ∀ p ∈ S₁, 5 ≤ p.val ∧ p ≠ b := fun p hp => ⟨(hS₁P p hp).1, (hS₁P p hp).2.2⟩
-          refine hr1' fun j hj => ?_
-          by_cases hje : j = e₁
-          · subst hje; exact ⟨S₁, hS₁c.trans (by norm_num), hS₁b, PinnedAtom.zero hF₁⟩
-          by_cases hjo : j = o
-          · subst hjo
-            exact ⟨S₁, hS₁c.trans (by norm_num), hS₁b, {a}, true, true, i₀, by simp,
-              by simpa using ⟨ha5, hab⟩, fun w hw hY => by
-                show I.digit w _ = _
-                rw [ho_eq w hw, hY a (Finset.mem_singleton_self a), Bool.true_and]⟩
-          obtain ⟨S, hSc, hSP, hF⟩ := hpair o j ho hj (Ne.symm hjo) fun S hSc hSP hF => by
-            obtain ⟨w, hw, ha1, hi⟩ := I.hobs.exists_pins_one_obs_false (S := S₁ ∪ S)
-              (by have := Finset.card_union_le S₁ S; omega) (fun p hp => by
-                rcases Finset.mem_union.mp hp with hp | hp
-                exacts [(hS₁P p hp).1, (hSP p hp).1]) ha5 i₀
-            have h' := ho_eq w fun p hp => hw p (Finset.mem_union_left _ hp)
-            rw [hF w fun p hp => hw p (Finset.mem_union_right _ hp), ha1, hi] at h'
-            exact Bool.noConfusion h'
-          exact ⟨S, hSc.trans (by norm_num), hSP, PinnedAtom.zero hF⟩
-        rcases he₁ with rfl | rfl
-        · exact hfinish _ j₂ h2 hF₁ fun w hw => by
-            have h' := hrg0 w; rwa [his, boolBin_true, hF₁ w hw, Bool.false_xor] at h'
-        · exact hfinish _ j₁ h1 hF₁ fun w hw => by
-            have h' := hrg0 w; rwa [his, boolBin_true, hF₁ w hw, Bool.xor_false] at h'
+  · obtain ⟨m_g, hm_gS, hmg⟩ := hrg_out
+    exact oneSlack_guessGate_out ctx hm_gS hmg
+  · push Not at hrg_out
+    exact oneSlack_guessGate_internal ctx hrg_out
 
 /-! ### 1-Slack, 5 Observation Outputs, 0 Guess Gates -/
 
-private def missingDigit (I : InvCircuit) (d : u64 → Bool) : Prop :=
+def missingDigit (I : InvCircuit) (d : u64 → Bool) : Prop :=
   ∃ j ∉ guessInIndices I.c, ∀ w, d w = I.digit w j
 
-private def forcedDigit (I : InvCircuit) (d : u64 → Bool) : Prop :=
+def forcedDigit (I : InvCircuit) (d : u64 → Bool) : Prop :=
   ∃ S ⊆ outputsOf I.c .guess, S.card ≤ 1 ∧
     ∀ w : u64, (∀ p ∈ S, w.getLsbD p.val = true) → d w = false
 
