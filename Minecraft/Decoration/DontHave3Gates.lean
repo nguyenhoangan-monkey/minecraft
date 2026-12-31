@@ -5366,17 +5366,41 @@ lemma covered_r0_out_obsInput_noGuess (I : EvenParityInv) (h : EvenCovered I.toI
       rw [hval w, boolBin_true, hmw w, Bool.xor_assoc, Bool.xor_self, Bool.xor_false]
 
 lemma covered_r0_out_obsInput_guessClear_high (I : EvenParityInv)
-    {a i : Fin 64} (ha5 : 5 ≤ a.val) (isXor : Bool)
-    {uGuess : Wire (64 + digitWidth I.rs) I.c.size}
-    {S : Finset (Fin 64)} {b₀ : Fin 64} (hb₀S : b₀ ∈ S) (hb₀5 : b₀.val < 5)
-    (hSsub : S ⊆ outputsOf I.c .guess) (hScard : S.card ≤ 4)
-    (hZ : ∀ w : u64, (∀ k ∈ S, w.getLsbD k.val = false) → I.tr w uGuess = false)
-    (huniqLow : ∀ x y : Fin 64, x.val < 5 → y.val < 5 →
-      x ∉ outputsOf I.c .obs → y ∉ outputsOf I.c .obs → x = y)
-    (haNotS : a ∉ S)
-    (hrestHigh : ∀ p ∈ insert a (S.erase b₀), 5 ≤ p.val)
+    (h : EvenCovered I.toInvCircuit)
+    {r₀ : Fin I.c.size} (hmin : IsLeast ↑(gatesOf I.c .mix) r₀)
+    {a i : Fin 64} (ha : I.c.outputs a = .gate r₀) (ha5 : 5 ≤ a.val) (isXor : Bool)
+    {uGuess : Wire (64 + digitWidth I.rs) I.c.size} (huGuess : wireClass I.c uGuess = .guess)
+    (hGg : (gatesOf I.c .guess).card ≠ 0) (hGc : (gatesOf I.c .const).card = 0)
     (hval : ∀ w : u64, w.getLsbD a.val = boolBin isXor ((I.obs w).getLsbD i.val) (I.tr w uGuess)) :
     False := by
+  have hsize := I.hsize
+  have hcount := h.obs_add_mix
+  have hinj := I.outputs_injective
+  have hsum := gate_classes_card I.c
+  have hmixle := card_le_of_outputs_are_gates I.c hinj _ _ (S_mix_output_is_gate I.c)
+  have hobsLe5 := covered_card_obs_le5 I h
+  obtain ⟨S, hSsub, hScard, hZ⟩ := S_guess_local_clear_forces_guess_zero I.toInvCircuit
+    h.prod_eq (Finset.card_eq_zero.mp hGc) 2 (by omega) (by omega) uGuess huGuess
+  by_cases hAllHigh : ∀ k ∈ S, 5 ≤ k.val
+  · exact I.hobs.obs_bin_zeroOnLow_ne_highBit ha5 isXor (fun w => I.tr w uGuess)
+      S hScard hAllHigh hZ hval
+  have haM : a ∈ outputsOf I.c .mix := mem_outputsOf_of_gate ha hmin.1
+  have haNotS : a ∉ S := fun haS => (notMem_outputsOf_of_mem haM : a ∉ outputsOf I.c .guess) (hSsub haS)
+  have hobs_lt5 : (outputsOf I.c .obs).card < 5 := by
+    by_contra hge5
+    have h5 := notObs_high_of_obs5 I h (by omega)
+    exact hAllHigh fun k hk => h5 k (notMem_outputsOf_of_mem (hSsub hk))
+  have huniqLow := uniqLow_of_obs4 I h (by omega)
+  obtain ⟨b₀, hb₀S, hb₀5⟩ : ∃ b₀ ∈ S, b₀.val < 5 := by
+    by_contra hno; push Not at hno; exact hAllHigh hno
+  have hrestHigh : ∀ p ∈ insert a (S.erase b₀), 5 ≤ p.val := fun p hp => by
+    rcases Finset.mem_insert.mp hp with rfl | hp
+    · exact ha5
+    · obtain ⟨hpne, hpS⟩ := Finset.mem_erase.mp hp
+      by_contra hlt
+      exact hpne (huniqLow p b₀ (by omega) hb₀5
+        (notMem_outputsOf_of_mem (hSsub hpS))
+        (notMem_outputsOf_of_mem (hSsub hb₀S)))
   cases isXor
   · exact I.hobs.obs_and_ne_highBit i a ha5 (fun w => I.tr w uGuess) fun w => (hval w).symm
   · by_cases hi5 : i.val < 5
@@ -5409,18 +5433,28 @@ lemma covered_r0_out_obsInput_guessClear_low (I : EvenParityInv) (h : EvenCovere
     {r₀ : Fin I.c.size} (hmin : IsLeast ↑(gatesOf I.c .mix) r₀) {a i : Fin 64}
     (ha : I.c.outputs a = .gate r₀) (ha5 : ¬ 5 ≤ a.val) (isXor : Bool)
     {uGuess : Wire (64 + digitWidth I.rs) I.c.size} (huGuess : wireClass I.c uGuess = .guess)
-    {S : Finset (Fin 64)} (hSsub : S ⊆ outputsOf I.c .guess) (hScard : S.card ≤ 4)
-    (hZ : ∀ w : u64, (∀ k ∈ S, w.getLsbD k.val = false) → I.tr w uGuess = false)
-    (hGc : (gatesOf I.c .const).card = 0) (hGg1 : (gatesOf I.c .guess).card = 1)
-    (hGm2 : (gatesOf I.c .mix).card = 2) (hSm2 : (outputsOf I.c .mix).card = 2)
-    (hGo0 : (gatesOf I.c .obs).card = 0)
-    (huniqLow : ∀ x y : Fin 64, x.val < 5 → y.val < 5 →
-      x ∉ outputsOf I.c .obs → y ∉ outputsOf I.c .obs → x = y)
-    (haO : a ∉ outputsOf I.c .obs) (haNotS : a ∉ S)
+    (hGg : (gatesOf I.c .guess).card ≠ 0) (hGc : (gatesOf I.c .const).card = 0)
     (hval : ∀ w : u64, w.getLsbD a.val = boolBin isXor ((I.obs w).getLsbD i.val) (I.tr w uGuess)) :
     False := by
+  have hsize := I.hsize
+  have hcount := h.obs_add_mix
   have hinj := I.outputs_injective
+  have hsum := gate_classes_card I.c
+  have hmixle := card_le_of_outputs_are_gates I.c hinj _ _ (S_mix_output_is_gate I.c)
+  have hobsLe5 := covered_card_obs_le5 I h
+  obtain ⟨S, hSsub, hScard, hZ⟩ := S_guess_local_clear_forces_guess_zero I.toInvCircuit
+    h.prod_eq (Finset.card_eq_zero.mp hGc) 2 (by omega) (by omega) uGuess huGuess
   have haM : a ∈ outputsOf I.c .mix := mem_outputsOf_of_gate ha hmin.1
+  have haO : a ∉ outputsOf I.c .obs := notMem_outputsOf_of_mem haM
+  have haNotS : a ∉ S := fun haS => (notMem_outputsOf_of_mem haM : a ∉ outputsOf I.c .guess) (hSsub haS)
+  have hobs_lt5 : (outputsOf I.c .obs).card < 5 := by
+    by_contra hge5
+    exact ha5 (notObs_high_of_obs5 I h (by omega) a haO)
+  have hGg1 : (gatesOf I.c .guess).card = 1 := by omega
+  have hGm2 : (gatesOf I.c .mix).card = 2 := by omega
+  have hSm2 : (outputsOf I.c .mix).card = 2 := by omega
+  have hGo0 : (gatesOf I.c .obs).card = 0 := by omega
+  have huniqLow := uniqLow_of_obs4 I h (by omega)
   have hShigh : ∀ k ∈ S, 5 ≤ k.val := fun k hk => by
     by_contra hlt
     exact haNotS (huniqLow a k (by omega) (by omega) haO
@@ -5508,44 +5542,9 @@ lemma covered_r0_out_obsInput_guessClear (I : EvenParityInv) (h : EvenCovered I.
     {uGuess : Wire (64 + digitWidth I.rs) I.c.size} (huGuess : wireClass I.c uGuess = .guess)
     (hval : ∀ w : u64, w.getLsbD a.val = boolBin isXor ((I.obs w).getLsbD i.val) (I.tr w uGuess))
     (hGg : (gatesOf I.c .guess).card ≠ 0) (hGc : (gatesOf I.c .const).card = 0) : False := by
-  have hsize := I.hsize
-  have hcount := h.obs_add_mix
-  have hinj := I.outputs_injective
-  have hsum := gate_classes_card I.c
-  have hmixle := card_le_of_outputs_are_gates I.c hinj _ _ (S_mix_output_is_gate I.c)
-  have hobsLe5 := covered_card_obs_le5 I h
-  have haM : a ∈ outputsOf I.c .mix := mem_outputsOf_of_gate ha hmin.1
-  have haO : a ∉ outputsOf I.c .obs := notMem_outputsOf_of_mem haM
-  obtain ⟨S, hSsub, hScard, hZ⟩ := S_guess_local_clear_forces_guess_zero I.toInvCircuit
-    h.prod_eq (Finset.card_eq_zero.mp hGc) 2 (by omega) (by omega) uGuess huGuess
-  by_cases hAllHigh : 5 ≤ a.val ∧ ∀ k ∈ S, 5 ≤ k.val
-  · exact I.hobs.obs_bin_zeroOnLow_ne_highBit hAllHigh.1 isXor (fun w => I.tr w uGuess)
-      S hScard hAllHigh.2 hZ hval
-  have hobs_lt5 : (outputsOf I.c .obs).card < 5 := by
-    by_contra hge5
-    have h5 := notObs_high_of_obs5 I h (by omega)
-    exact hAllHigh ⟨h5 a haO, fun k hk => h5 k (notMem_outputsOf_of_mem (hSsub hk))⟩
-  have hGg1 : (gatesOf I.c .guess).card = 1 := by omega
-  have hGm2 : (gatesOf I.c .mix).card = 2 := by omega
-  have hSm2 : (outputsOf I.c .mix).card = 2 := by omega
-  have hGo0 : (gatesOf I.c .obs).card = 0 := by omega
-  have huniqLow := uniqLow_of_obs4 I h (by omega)
-  have haNotS : a ∉ S := fun haS => (notMem_outputsOf_of_mem haM : a ∉ outputsOf I.c .guess) (hSsub haS)
   by_cases ha5 : 5 ≤ a.val
-  · obtain ⟨b₀, hb₀S, hb₀5⟩ : ∃ b₀ ∈ S, b₀.val < 5 := by
-      by_contra hno; push Not at hno; exact hAllHigh ⟨ha5, hno⟩
-    have hrestHigh : ∀ p ∈ insert a (S.erase b₀), 5 ≤ p.val := fun p hp => by
-      rcases Finset.mem_insert.mp hp with rfl | hp
-      · exact ha5
-      · obtain ⟨hpne, hpS⟩ := Finset.mem_erase.mp hp
-        by_contra hlt
-        exact hpne (huniqLow p b₀ (by omega) hb₀5
-          (notMem_outputsOf_of_mem (hSsub hpS))
-          (notMem_outputsOf_of_mem (hSsub hb₀S)))
-    exact covered_r0_out_obsInput_guessClear_high I ha5 isXor hb₀S hb₀5 hSsub hScard hZ
-      huniqLow haNotS hrestHigh hval
-  · exact covered_r0_out_obsInput_guessClear_low I h hmin ha ha5 isXor huGuess hSsub hScard hZ
-      hGc hGg1 hGm2 hSm2 hGo0 huniqLow haO haNotS hval
+  · exact covered_r0_out_obsInput_guessClear_high I h hmin ha ha5 isXor huGuess hGg hGc hval
+  · exact covered_r0_out_obsInput_guessClear_low I h hmin ha ha5 isXor huGuess hGg hGc hval
 
 lemma covered_r0_out_obsInput_constGuess (I : EvenParityInv) (h : EvenCovered I.toInvCircuit)
     {a i : Fin 64} (haM : a ∈ outputsOf I.c .mix) (haO : a ∉ outputsOf I.c .obs) (isXor : Bool)
@@ -5860,26 +5859,53 @@ lemma covered_3mix_r1_xor_gateObs (I : EvenParityInv)
           rw [Bool.xor_false, I.hobs.low_lt5 _ _ (by omega : a.val < 5), hw]
           exact (by decide : ∀ x y z : Bool, y = (x ^^ z ^^ ((x ^^ y) ^^ z))) _ _ _
 
-lemma covered_3mix_r1_xor_gateGuess (I : EvenParityInv) (h : EvenCovered I.toInvCircuit)
-    {r₀ r₁ : Fin I.c.size} (hsize3 : I.c.size = 3) (hr₀0 : r₀.val = 0) (hr₁1 : r₁.val = 1)
-    (hr₀_notOut : ∀ k, I.c.outputs k ≠ .gate r₀)
-    {a i₀ m₀ : Fin 64} {isXor₀ : Bool} {j₀ j : Fin (digitWidth I.rs)}
-    (hg0 : ∀ w : u64, I.tr w (.gate r₀) =
-      boolBin isXor₀ ((I.obs w).getLsbD i₀.val) (I.digit w j₀))
+structure Covered3MixSnap (I : EvenParityInv) where
+  h : EvenCovered I.toInvCircuit
+  r₀ : Fin I.c.size
+  r₁ : Fin I.c.size
+  hsize3 : I.c.size = 3
+  hr₀0 : r₀.val = 0
+  hr₁1 : r₁.val = 1
+  hr₀_notOut : ∀ k, I.c.outputs k ≠ .gate r₀
+  hGm3 : (gatesOf I.c .mix).card = 3
+  hGguess : (gatesOf I.c .guess).card = 0
+  isXor₀ : Bool
+  i₀ : Fin 64
+  j₀ : Fin (digitWidth I.rs)
+  htr₀ : ∀ x : Fin (64 + digitWidth I.rs) → Bool,
+    I.c.program.trace gf2Interp x (.gate r₀) =
+      boolBin isXor₀ (x (Fin.castAdd _ i₀)) (x (Fin.natAdd 64 j₀))
+  G₁ : BinGate I.c.program r₁
+  hshape₁ : Gate1MixedShape r₀ G₁.lhs G₁.rhs
+
+lemma covered_3mix_r1_xor_gateGuess {I : EvenParityInv} (S : Covered3MixSnap I)
+    {a : Fin 64} (ha : I.c.outputs a = .gate S.r₁)
+    {j : Fin (digitWidth I.rs)}
     (hval : ∀ w : u64, w.getLsbD a.val =
-      boolBin true (I.tr w (.gate r₀)) (I.tr w (.input (Fin.natAdd 64 j))))
-    (ha : I.c.outputs a = .gate r₁)
-    (hcov : ∀ j : Fin (digitWidth I.rs), ∃ m ∈ outputsOf I.c .guess,
-      I.c.outputs m = .input (Fin.natAdd 64 j))
-    (hm₀o : I.c.outputs m₀ = .input (Fin.natAdd 64 j₀))
-    (hm₀a : m₀ ≠ a) (hm₀ : ∀ w : u64, I.digit w j₀ = w.getLsbD m₀.val)
-    (hnotBothLow : ∀ x y : Fin 64, x ≠ y → x ∉ outputsOf I.c .obs → y ∉ outputsOf I.c .obs →
-      5 ≤ x.val ∨ 5 ≤ y.val)
-    (haO : a ∉ outputsOf I.c .obs) (hm₀O : m₀ ∉ outputsOf I.c .obs)
-    (hinj : Function.Injective I.c.outputs) (hmixLe2 : (outputsOf I.c .mix).card ≤ 2) :
+      boolBin true (I.tr w (.gate S.r₀)) (I.tr w (.input (Fin.natAdd 64 j)))) :
     False := by
+    rcases S with ⟨h, r₀, r₁, hsize3, hr₀0, hr₁1, hr₀_notOut, hGm3, hGguess,
+      isXor₀, i₀, j₀, htr₀, _G₁, _hshape₁⟩
+    have hg0 : ∀ w : u64, I.tr w (.gate r₀) =
+        boolBin isXor₀ ((I.obs w).getLsbD i₀.val) (I.digit w j₀) := fun w => by
+      rw [InvCircuit.tr, htr₀, InvCircuit.env, inputWires_obs_bit, inputWires_natAdd]
+    have hcov := covered_guess_surj I h hGguess
+    obtain ⟨m₀, hm₀S, hm₀o⟩ := hcov j₀
+    have hm₀a : m₀ ≠ a := fun h' => by rw [h', ha] at hm₀o; cases hm₀o
+    have hm₀ : ∀ w : u64, I.digit w j₀ = w.getLsbD m₀.val := I.digit_of_output hm₀o
+    have huniv : gatesOf I.c .mix = Finset.univ :=
+      Finset.eq_univ_of_card _ (by rw [hGm3, Fintype.card_fin, hsize3])
+    have hr₁mix : r₁ ∈ gatesOf I.c .mix := by rw [huniv]; exact Finset.mem_univ _
+    have h1 := mix_card_add_one_le_of_unused I.c I.outputs_injective
+      (by rw [huniv]; exact Finset.mem_univ r₀) hr₀_notOut
+    have hmixLe2 : (outputsOf I.c .mix).card ≤ 2 := by omega
     have hcount := h.obs_add_mix
     have hobsLe5 := covered_card_obs_le5 I h
+    have hnotBothLow := notBothLow_of_obs4 I h (by omega)
+    have haO : a ∉ outputsOf I.c .obs :=
+      notMem_outputsOf_of_mem (mem_outputsOf_of_gate ha hr₁mix)
+    have hm₀O : m₀ ∉ outputsOf I.c .obs := notMem_outputsOf_of_mem hm₀S
+    have hinj := I.outputs_injective
     obtain ⟨m', hm'S, hm'o⟩ := hcov j
     have hm'a : m' ≠ a := fun h' => by rw [h', ha] at hm'o; cases hm'o
     have hm' : ∀ w : u64, I.digit w j = w.getLsbD m'.val := I.digit_of_output hm'o
@@ -5972,20 +5998,17 @@ lemma covered_3mix_r1_xor_gateGuess (I : EvenParityInv) (h : EvenCovered I.toInv
             have hm'5 : 5 ≤ m'.val := (hnotBothLow a m' hm'a.symm haO hm'O).resolve_left ha5
             exact hkill_1lo_2hi a m₀ m' (by omega) hm₀5 hm'5 hm₀m' hrew
 
-lemma covered_even_3mix_r1_out (I : EvenParityInv) (h : EvenCovered I.toInvCircuit)
-    {r₀ r₁ : Fin I.c.size} (hsize3 : I.c.size = 3) (hr₀0 : r₀.val = 0) (hr₁1 : r₁.val = 1)
-    (hr₀_notOut : ∀ k, I.c.outputs k ≠ .gate r₀)
-    (hGm3 : (gatesOf I.c .mix).card = 3) (hr₁mix : r₁ ∈ gatesOf I.c .mix)
-    (hGguess : (gatesOf I.c .guess).card = 0)
-    (h1 : (outputsOf I.c .mix).card + 1 ≤ (gatesOf I.c .mix).card)
-    {isXor₀ : Bool} {i₀ : Fin 64} {j₀ : Fin (digitWidth I.rs)}
-    (htr₀ : ∀ x : Fin (64 + digitWidth I.rs) → Bool,
-      I.c.program.trace gf2Interp x (.gate r₀) =
-        boolBin isXor₀ (x (Fin.castAdd _ i₀)) (x (Fin.natAdd 64 j₀)))
-    (G₁ : BinGate I.c.program r₁) (hshape₁ : Gate1MixedShape r₀ G₁.lhs G₁.rhs)
-    {a : Fin 64} (ha : I.c.outputs a = .gate r₁) : False := by
+lemma covered_even_3mix_r1_out {I : EvenParityInv} (S : Covered3MixSnap I)
+    {a : Fin 64} (ha : I.c.outputs a = .gate S.r₁) : False := by
+  let S₀ := S
+  rcases S with ⟨h, r₀, r₁, hsize3, hr₀0, hr₁1, hr₀_notOut, hGm3, hGguess,
+    isXor₀, i₀, j₀, htr₀, G₁, hshape₁⟩
+  have huniv : gatesOf I.c .mix = Finset.univ :=
+    Finset.eq_univ_of_card _ (by rw [hGm3, Fintype.card_fin, hsize3])
+  have hr₁mix : r₁ ∈ gatesOf I.c .mix := by rw [huniv]; exact Finset.mem_univ _
+  have h1 := mix_card_add_one_le_of_unused I.c I.outputs_injective
+    (by rw [huniv]; exact Finset.mem_univ r₀) hr₀_notOut
   have hcount := h.obs_add_mix
-  have hinj := I.outputs_injective
   have hobsLe5 := covered_card_obs_le5 I h
   have hcov := covered_guess_surj I h hGguess
   obtain ⟨isXor₁, u₁, v₁, _, _, _, htr₁⟩ := G₁
@@ -6031,8 +6054,7 @@ lemma covered_even_3mix_r1_out (I : EvenParityInv) (h : EvenCovered I.toInvCircu
     | gateObs i =>
       exact covered_3mix_r1_xor_gateObs I hg0 hval hm₀a hm₀ hnotBothLow haO hm₀O
     | gateGuess j =>
-      exact covered_3mix_r1_xor_gateGuess I h hsize3 hr₀0 hr₁1 hr₀_notOut hg0 hval ha hcov
-        hm₀o hm₀a hm₀ hnotBothLow haO hm₀O hinj (by omega)
+      exact covered_3mix_r1_xor_gateGuess S₀ ha hval
     | obsGuess i j =>
       obtain ⟨m', _, hm'o⟩ := hcov j
       have hm'a : m' ≠ a := fun h' => by rw [h', ha] at hm'o; cases hm'o
@@ -6191,16 +6213,12 @@ lemma R1ZeroForm.kill {obs : u64 → u64} (hobs : EvenParityObsProps obs) {a m�
       rw [heq' w, hr1X w, hu w, Bool.xor_false]
       exact (by decide : ∀ x y : Bool, ((x ^^ y) ^^ x) = y) _ _
 
-lemma covered_even_3mix_r1_internal (I : EvenParityInv) (h : EvenCovered I.toInvCircuit)
-    {r₀ r₁ : Fin I.c.size} (hsize3 : I.c.size = 3) (hr₀0 : r₀.val = 0) (hr₁1 : r₁.val = 1)
-    (hr₀_notOut : ∀ k, I.c.outputs k ≠ .gate r₀) (hr₁_notOut : ∀ k, I.c.outputs k ≠ .gate r₁)
-    (huniv : gatesOf I.c .mix = Finset.univ) (hGm3 : (gatesOf I.c .mix).card = 3)
-    (hGguess : (gatesOf I.c .guess).card = 0)
-    {isXor₀ : Bool} {i₀ : Fin 64} {j₀ : Fin (digitWidth I.rs)}
-    (htr₀ : ∀ x : Fin (64 + digitWidth I.rs) → Bool,
-      I.c.program.trace gf2Interp x (.gate r₀) =
-        boolBin isXor₀ (x (Fin.castAdd _ i₀)) (x (Fin.natAdd 64 j₀)))
-    (G₁ : BinGate I.c.program r₁) (hshape₁ : Gate1MixedShape r₀ G₁.lhs G₁.rhs) : False := by
+lemma covered_even_3mix_r1_internal {I : EvenParityInv} (S : Covered3MixSnap I)
+    (hr₁_notOut : ∀ k, I.c.outputs k ≠ .gate S.r₁) : False := by
+  rcases S with ⟨h, r₀, r₁, hsize3, hr₀0, hr₁1, hr₀_notOut, hGm3, hGguess,
+    isXor₀, i₀, j₀, htr₀, G₁, hshape₁⟩
+  have huniv : gatesOf I.c .mix = Finset.univ :=
+    Finset.eq_univ_of_card _ (by rw [hGm3, Fintype.card_fin, hsize3])
   have hcount := h.obs_add_mix
   have hobsLe5 := covered_card_obs_le5 I h
   have hne01 : r₀ ≠ r₁ := fun h' => by have := congrArg Fin.val h'; omega
@@ -6367,14 +6385,14 @@ lemma covered_even_r0_internal_3mix (I : EvenParityInv) (h : EvenCovered I.toInv
   have hr₁mix : r₁ ∈ gatesOf I.c .mix := by rw [huniv]; exact Finset.mem_univ _
   obtain ⟨isXor₀, i₀, j₀, htr₀⟩ := gate0_mixed_shape I.c hr₀0 hmin.1
   obtain ⟨G₁, hshape₁⟩ := gate1_mixed_decomp I.c (r₀ := r₀) (r₁ := r₁) hr₀0 rfl hr₁mix
-  have h1 := mix_card_add_one_le_of_unused I.c I.outputs_injective hmin.1 hr₀_notOut
+  let S : Covered3MixSnap I :=
+    { h, r₀, r₁, hsize3, hr₀0, hr₁1 := rfl, hr₀_notOut, hGm3, hGguess,
+      isXor₀, i₀, j₀, htr₀, G₁, hshape₁ }
   by_cases hr₁out : ∃ a, I.c.outputs a = .gate r₁
   · obtain ⟨a, ha⟩ := hr₁out
-    exact covered_even_3mix_r1_out I h hsize3 hr₀0 rfl hr₀_notOut hGm3 hr₁mix hGguess h1
-      htr₀ G₁ hshape₁ ha
+    exact covered_even_3mix_r1_out S ha
   · push Not at hr₁out
-    exact covered_even_3mix_r1_internal I h hsize3 hr₀0 rfl hr₀_notOut hr₁out huniv hGm3 hGguess
-      htr₀ G₁ hshape₁
+    exact covered_even_3mix_r1_internal S hr₁out
 
 lemma covered_even_r0_internal_2mix (I : EvenParityInv) (h : EvenCovered I.toInvCircuit)
     {r₀ : Fin I.c.size} (hmin : IsLeast ↑(gatesOf I.c .mix) r₀)
