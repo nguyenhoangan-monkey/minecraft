@@ -92,7 +92,7 @@ lemma card_fin_add_split {a b : ℕ} (J : Finset (Fin (a + b))) :
   simp only [Finset.mem_filter, Finset.mem_univ, true_and]
   exact Fin.sum_univ_add (a := a) (b := b) (fun x => if x ∈ J then 1 else 0)
 
-lemma digitBits_allTrue_bound (rs : List ℕ) (J : Finset (Fin (digitWidth rs)))
+public lemma digitBits_allTrue_bound (rs : List ℕ) (J : Finset (Fin (digitWidth rs)))
     (g : Fin rs.prod) (hg : ∀ j ∈ J, digitBits rs g j = true) :
     2 ^ J.card ≤ rs.prod ∧ (J.card < digitWidth rs → 2 ^ J.card < rs.prod) := by
   induction rs with
