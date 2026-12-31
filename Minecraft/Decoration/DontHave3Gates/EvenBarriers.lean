@@ -9,32 +9,10 @@ import Mathlib.Tactic.Linter.Style
 
 open Cslib.Circuits
 
-/-!
-# Even-Parity Barrier Algebra (`chunkX` and `chunkZ` both odd)
-
-When `chunkX` and `chunkZ` are both odd, all 5 low bits `0..4` of `w` are copied verbatim with
-0 gates, leaving all 3 gates free for high bits. To rule out 3-gate circuits cleanly without
-exploding into ad-hoc case matrices, we organize the barriers into a small hierarchy:
-
-1. **`Obs1`**: functions of `obs` of depth `≤ 1` (`const`, `bit`, `xor2`, `and2`), together with
-   `Obs1.zeroPinned_ne_highBit`, `obs1_bin_ne_highBit`, `Obs1.xor_seed_ne_highBit`, and
-   `Obs1.xor_bit_ne_xor_highBits`.
-2. **`LinTerm`**: 3-constructor closure of `Obs1`, `seedZero` (vanishing when `≤ 2` high seed bits
-   are `0`), and `seed1XorObs` (`w[a] ^^ obs[p]`). Its symmetric binary barrier
-   `linTerm_bin_ne_highBit` handles all 6 unordered pairs in ~60 lines.
-3. **Obs-only gate classification**: `ObsDepth2`, `high_obs_output_impossible`,
-   `classify_circuit_even`, and `obsGate_le2_ne_xor_highSeedBits`.
-4. **True-pinning barriers** (`PinnedAtom`, `SmallPinnedAtom`, `DigitKind`) and **1-slack narrow
-   barriers** (`SeedObsAtom`, `PinAtom`, `Seed2Partner`, `BaseAtom`, `outputFirst_narrow_impossible`,
-   `mixFirst_narrow_impossible`).
--/
-
 public structure EvenParityInv extends InvCircuit where
   hobs : EvenParityObsProps obs
   hsize : c.size ≤ 3
   hle : rs.prod ≤ 2 ^ 58
-
-/-! ### Direct Corollaries of `EvenParityObsProps` -/
 
 lemma EvenParityObsProps.highBit_zero_obs_false {obs : u64 → u64}
     (hobs : EvenParityObsProps obs) {x : Fin 64} (hx : 5 ≤ x.val) (i : Fin 64) :
@@ -237,9 +215,6 @@ lemma twoPow_getLsbD_of_notMem {b : Fin 64} {S : Finset (Fin 64)} (hbS : b ∉ S
     ∀ x ∈ S, (BitVec.twoPow 64 b.val).getLsbD x.val = false := fun x hx => by
   rw [twoPow_getLsbD, decide_eq_false (fun h => by subst h; exact hbS hx)]
 
-/-! ### Layer 1: Unified Depth-1 Observation Expressions (`Obs1`) -/
-
-/-- A function of `obs` computable with at most 1 gate: constant, input bit, XOR-2, or AND-2. -/
 public inductive Obs1 (obs : u64 → u64) (f : u64 → Bool) : Prop
   | const (c : Bool) : (∀ w, f w = c) → Obs1 obs f
   | bit (p : Fin 64) : (∀ w, f w = (obs w).getLsbD p.val) → Obs1 obs f
@@ -254,7 +229,6 @@ public lemma Obs1.of_boolBin {obs : u64 → u64} (isXor : Bool) (p q : Fin 64) :
   · exact .and2 p q fun _ => rfl
   · exact .xor2 p q fun _ => rfl
 
-/-- Zero-pinned `bit` barrier (allows up to 4 pinned high seed bits). -/
 public lemma zeroPinned_obsBit_ne_highBit {obs : u64 → u64} (hobs : EvenParityObsProps obs)
     {b : Fin 64} (hb5 : 5 ≤ b.val) {S : Finset (Fin 64)} (hSc : S.card ≤ 4)
     (hSh : ∀ x ∈ S, 5 ≤ x.val) (p : Fin 64)
@@ -267,8 +241,6 @@ public lemma zeroPinned_obsBit_ne_highBit {obs : u64 → u64} (hobs : EvenParity
   rw [hlow b (Finset.mem_insert_self b _), hp1] at hw
   exact Bool.noConfusion hw
 
-/-- Master zero-pinned `Obs1` barrier: no high seed bit `b ≥ 5` agrees with an `Obs1` expression
-on the subspace where `S` (`|S| ≤ 2`, `b ∉ S`) is `false`. -/
 public lemma Obs1.zeroPinned_ne_highBit {obs : u64 → u64} (hobs : EvenParityObsProps obs)
     {b : Fin 64} (hb5 : 5 ≤ b.val) {S : Finset (Fin 64)} (hSc : S.card ≤ 2) (hbS : b ∉ S)
     (hSh : ∀ x ∈ S, 5 ≤ x.val) {e : u64 → Bool} (he : Obs1 obs e)
@@ -321,7 +293,6 @@ public lemma Obs1.and_eq_highBit_imp_true {obs : u64 → u64} (hobs : EvenParity
     exact (hobs.obs_and_ne_highBit p b hb5 (fun w => (obs w).getLsbD q.val && v w) fun w => by
       rw [h w, hpq w, Bool.and_assoc]).elim
 
-/-- Symmetric binary barrier for any two `Obs1` expressions. -/
 public lemma obs1_bin_ne_highBit {obs : u64 → u64} (hobs : EvenParityObsProps obs)
     {b : Fin 64} (hb5 : 5 ≤ b.val) (isXor : Bool) {f g : u64 → Bool}
     (hf : Obs1 obs f) (hg : Obs1 obs g)
@@ -376,7 +347,6 @@ public lemma obs1_bin_ne_highBit {obs : u64 → u64} (hobs : EvenParityObsProps 
         (fun w => (obs w).getLsbD q.val) (fun w => (obs w).getLsbD s.val) fun w => by
           rw [h w, boolBin_true, hpq w, hrs w]
 
-/-- No `Obs1` equals the XOR of two distinct high seed bits `w[a] ^^ w[m]`. -/
 public lemma Obs1.ne_xor_highSeedBits {obs : u64 → u64} (hobs : EvenParityObsProps obs)
     {a m : Fin 64} (ha : 5 ≤ a.val) (hm : 5 ≤ m.val) (ham : a ≠ m)
     {e : u64 → Bool} (he : Obs1 obs e)
@@ -390,7 +360,6 @@ public lemma Obs1.ne_xor_highSeedBits {obs : u64 → u64} (hobs : EvenParityObsP
     exact obs_and_ne_xor_highBits_even hobs p a m ham ha hm (fun w => (obs w).getLsbD q.val) fun w =>
       (hpq w).symm.trans (h w)
 
-/-- No XOR of an observation bit `obs[p]` with an `Obs1` expression equals `w[a] ^^ w[m]`. -/
 public lemma Obs1.xor_bit_ne_xor_highSeedBits {obs : u64 → u64} (hobs : EvenParityObsProps obs)
     {a m : Fin 64} (ha : 5 ≤ a.val) (hm : 5 ≤ m.val) (ham : a ≠ m) (p : Fin 64)
     {e : u64 → Bool} (he : Obs1 obs e)
@@ -431,7 +400,6 @@ public lemma Obs1.xor_bit_ne_xor_highSeedBits {obs : u64 → u64} (hobs : EvenPa
         Bool.xor_self] at hw
       exact Bool.noConfusion hw
 
-/-- Every guess-free wire with at most 1 strictly earlier `const ∪ obs` gate has an `Obs1` trace. -/
 lemma mem_constObs_iff {D : ℕ} {c : Gf2Circuit (64 + D) 64} {s : Fin c.size} :
     s ∈ gatesOf c .const ∪ gatesOf c .obs ↔ (wireClass c (.gate s)).hasGuess = false := by
   refine ⟨fun hs => ?_, fun h => ?_⟩
@@ -473,14 +441,6 @@ public lemma obs1_of_guessFree_prev_le1 (I : EvenParityInv) {u : Wire (64 + digi
     exact pred_of_pointwise (Obs1.of_boolBin Gs.isXor i j) fun w => by
       rw [I.tr_binGate Gs, hi, hj, I.tr_obs, I.tr_obs]
 
-/-! ### Layer 2: `LinTerm` (3-Constructor Unified Barrier) -/
-
-/--
-A `LinTerm obs b f` is one of three function shapes used throughout the even-parity impossibility proof:
-- `obs1`: a depth-`≤ 1` function of `obs` alone,
-- `seedZero S`: vanishes whenever `≤ 2` high seed bits `S` (`b ∉ S`) are `false`,
-- `seed1XorObs a p`: `w[a] ^^ obs[p]` for a high seed bit `a ≠ b`.
--/
 public inductive LinTerm (obs : u64 → u64) (b : Fin 64) (f : u64 → Bool) : Prop
   | obs1 : Obs1 obs f → LinTerm obs b f
   | seedZero (S : Finset (Fin 64)) :
@@ -533,7 +493,6 @@ public lemma linTerm_ne_highBit {obs : u64 → u64} (hobs : EvenParityObsProps o
     exact hobs.obs_bin_seedBit_impossible hb5 ha5 true fun w => by
       rw [heq w, hap w, boolBin_true, Bool.xor_comm]
 
-/-- Symmetric binary barrier for any two `LinTerm`s: kills all 6 unordered pairs cleanly. -/
 public lemma linTerm_bin_ne_highBit {obs : u64 → u64} (hobs : EvenParityObsProps obs)
     {b : Fin 64} (hb5 : 5 ≤ b.val) (isXor : Bool) {f g : u64 → Bool}
     (hf : LinTerm obs b f) (hg : LinTerm obs b g)
@@ -602,8 +561,6 @@ public lemma linTerm_bin_ne_highBit {obs : u64 → u64} (hobs : EvenParityObsPro
         (highPair_notMem ha₁b ha₂b) (highPair_ge ha₁5 ha₂5) fun w hw => by
         rw [heq w, boolBin_true, ha₁p w, ha₂q w, hw a₁ (by simp), hw a₂ (by simp),
           Bool.false_xor, Bool.false_xor]
-
-/-! ### Layer 3: Obs-Only Gate Elimination and Even-Parity Classification -/
 
 inductive ObsDepth2 (obs : u64 → u64) (f : u64 → Bool) : Prop
   | const (b : Bool) : (∀ w, f w = b) → ObsDepth2 obs f
@@ -706,7 +663,6 @@ lemma obs_gate0_bin_gate1_ne_highBit {obs : u64 → u64} (hobs : EvenParityObsPr
           rw [h w, boolBin_true, hg1E w, boolBin_true, Bool.xor_false]
           exact bool_xor_cancel_right _ _
 
-/-- No high seed bit `k ≥ 5` can be computed by an obs-only subcircuit of at most 3 gates. -/
 lemma high_obs_output_impossible (I : EvenParityInv) {k : Fin 64}
     (hk : k ∈ outputsOf I.c .obs) (hk5 : 5 ≤ k.val) : False := by
   have hGate0 : ∀ {r₀ : Fin I.c.size}, r₀.val = 0 → (wireClass I.c (.gate r₀)).hasGuess = false →
@@ -839,7 +795,6 @@ public lemma classify_circuit_even (I : EvenParityInv) :
       exact Or.inr (Or.inr ⟨by rw [h56]; exact hle,
         Finset.eq_of_subset_of_card_le hobsSub5 (by omega), by omega⟩)
 
-/-- An obs-only gate inside a `const ∪ obs` subcircuit of size `≤ 2` cannot equal `w[a] ^^ w[m]`. -/
 public lemma obsGate_le2_ne_xor_highSeedBits (I : EvenParityInv)
     {r' : Fin I.c.size} (hr'O : r' ∈ gatesOf I.c .obs)
     (hSmall : (gatesOf I.c .const).card + (gatesOf I.c .obs).card ≤ 2)
@@ -888,10 +843,6 @@ public lemma obsGate_le2_ne_xor_highSeedBits (I : EvenParityInv)
   · exact const_ne_xor_bits ham false fun w => by
       simpa [his, hL, hR, boolBin_true, Bool.xor_self] using hbin w
 
-/-! ### Layer 4: True-Pinning Barriers (`PinnedAtom`, `SmallPinnedAtom`, `DigitKind`) -/
-
-/-- Under true-pinning of `T` and up to 2 extra high seed bits `Y` (`b ∉ Y`), `f` reduces to a
-1-bit affine function `c ^^ (fl && obs[p])`. -/
 @[expose] public def PinnedAtom (obs : u64 → u64) (T : Finset (Fin 64)) (b : Fin 64)
     (f : u64 → Bool) : Prop :=
   ∃ (Y : Finset (Fin 64)) (c fl : Bool) (p : Fin 64), Y.card ≤ 2 ∧ (∀ y ∈ Y, 5 ≤ y.val ∧ y ≠ b) ∧
@@ -1126,8 +1077,6 @@ public lemma DigitKind.boolBin_small {obs : u64 → u64} {b x i : Fin 64} (hx5 :
           rw [boolBin_true, hxv w, hxv' w, Bool.xor_self])
     · simpa only [boolBin_comm] using hzero isX (Or.inr (Or.inl hxv)) hez
   · exact hzero isX he hdz
-
-/-! ### Layer 5: 1-Slack Narrow Barriers (`SeedObsAtom`, `PinAtom`, `Seed2Partner`, `BaseAtom`) -/
 
 inductive SeedObsAtom (obs : u64 → u64) (Q : Fin 64) (f : u64 → Bool) : Prop
   | obsBit (s : Fin 64) : (∀ w, f w = (obs w).getLsbD s.val) → SeedObsAtom obs Q f

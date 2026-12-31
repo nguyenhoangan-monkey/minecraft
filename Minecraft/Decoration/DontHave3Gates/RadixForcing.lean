@@ -8,17 +8,6 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
-/-!
-# Mixed-Radix Digit Forcing
-
-Combinatorial bounds on the mixed-radix guess encoding `digitBits rs : Fin rs.prod → Fin (digitWidth rs) → Bool`.
-
-When `rs.prod` lies within a small factor (`≤ 2 * 2^|J|` or `≤ 4 * 2^|J|`) of the capacity `2^|J|`
-already accounted for by a known set `J` of digit bits, any extra missing digits cannot vary freely:
-pinning at most `1` or `2` digits in `J` to `true` forces one of the missing digits to `false`.
--/
-
-/-- If `rs.prod = 2 ^ M`, the mixed-radix bit width `digitWidth rs` equals `M`. -/
 public lemma digitWidth_of_prod_eq_two_pow (rs : List ℕ) (M : ℕ) (h : rs.prod = 2 ^ M) :
     digitWidth rs = M := by
   induction rs generalizing M with
@@ -146,8 +135,6 @@ lemma digitBits_cons_head (r : ℕ) (rs : List ℕ) (J : Finset (Fin (Nat.clog 2
     (digitBits_cons_natAdd r rs g j).symm.trans (hg _ (mem_tailPart.mp hj)),
     pow_card_le_of_testBit _ hd hghead⟩
 
-/-- If some valid guess `g` sets every digit in `J` to `true`, then `2 ^ |J| ≤ rs.prod`,
-with strict inequality whenever `|J| < digitWidth rs`. -/
 lemma digitBits_allTrue_bound (rs : List ℕ) (J : Finset (Fin (digitWidth rs)))
     (g : Fin rs.prod) (hg : ∀ j ∈ J, digitBits rs g j = true) :
     2 ^ J.card ≤ rs.prod ∧ (J.card < digitWidth rs → 2 ^ J.card < rs.prod) := by
@@ -160,7 +147,6 @@ lemma digitBits_allTrue_bound (rs : List ℕ) (J : Finset (Fin (digitWidth rs)))
     obtain ⟨ht1, ht2⟩ := ih (tailPart J) _ hgtail
     exact hJsplit ▸ pow_add_bound hh1 hh2 ht1 ht2
 
-/-- Isolate the single radix factor `r` of `rs` that owns the missing digit position `e ∉ J`. -/
 lemma digitBits_extract_radix (rs : List ℕ) (J : Finset (Fin (digitWidth rs)))
     (g : Fin rs.prod) (hg : ∀ j ∈ J, digitBits rs g j = true)
     (e : Fin (digitWidth rs)) (he : e ∉ J) :
@@ -342,7 +328,6 @@ lemma testBit_two_missing_forcing {r c d₀ : ℕ} (a₀ a₁ : Fin c) (h01 : a�
       sec, hsec, fun d hd hK =>
         Bool.eq_false_iff.mpr fun hbit => hts d hd (hK top (Finset.mem_singleton_self _)) hbit⟩
 
-/-- Setting every digit in `K` to `true` forces digit `e` to `false` across all guesses `g`. -/
 @[expose] public def Forces (rs : List ℕ) (K : Finset (Fin (digitWidth rs)))
     (e : Fin (digitWidth rs)) : Prop :=
   ∀ g : Fin rs.prod, (∀ u ∈ K, digitBits rs g u = true) → digitBits rs g e = false
@@ -429,8 +414,6 @@ lemma head_missing_lt {r P h T m : ℕ} (hm : h + m ≤ Nat.clog 2 r) (hm1 : 1 �
   exact Nat.mul_lt_mul_of_lt_of_le (head_gt_of_missing hm hm1) hT
     (lt_of_lt_of_le (Nat.two_pow_pos T) hT)
 
-/-- With at most 1 bit of slack (`rs.prod ≤ 2 * 2 ^ |J|`), out of any 2 missing digits at least one
-is forced to `false` by pinning at most 1 digit of `J` to `true`. -/
 public lemma digitBits_pair_forcing (rs : List ℕ) (J : Finset (Fin (digitWidth rs)))
     (g₀ : Fin rs.prod) (hg₀ : ∀ j ∈ J, digitBits rs g₀ j = true)
     (E : Finset (Fin (digitWidth rs))) (hE : E.card = 2) (hEJ : ∀ e ∈ E, e ∉ J)
@@ -560,8 +543,6 @@ lemma digitBits_two_forcing (rs : List ℕ) (J : Finset (Fin (digitWidth rs)))
       exact forces_lift_head (fun i hi => hall i (hK₀a i hi).1 (hK₀a i hi).2) hK₀c
         (by rw [ha]; rcases he with rfl | rfl <;> simp) hF
 
-/-- With at most 2 bits of slack (`rs.prod ≤ 4 * 2 ^ |J|`), out of any 3 missing digits at least one
-is forced to `false` by pinning at most 2 digits of `J` to `true`. -/
 public lemma digitBits_three_forcing (rs : List ℕ) (J : Finset (Fin (digitWidth rs)))
     (g₀ : Fin rs.prod) (hg₀ : ∀ j ∈ J, digitBits rs g₀ j = true)
     (E : Finset (Fin (digitWidth rs))) (hE : E.card = 3) (hEJ : ∀ e ∈ E, e ∉ J)

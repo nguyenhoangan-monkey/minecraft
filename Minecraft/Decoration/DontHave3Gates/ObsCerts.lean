@@ -9,18 +9,6 @@ import Batteries.Data.BitVec.Lemmas
 import Mathlib.Tactic.Lemma
 import Mathlib.Tactic.Linter.Style
 
-/-!
-# Observation Obstruction Properties and Empirical Certificates
-
-This module defines the abstract pseudorandomness properties (`HighBitObsProps`,
-`OddParityObsProps`, `EvenParityObsProps`) needed by the 3-gate impossibility proofs, proves the
-exact low-bit copying shells (`decorationObs_low4`, `decorationObs_low5`) for arbitrary chunk
-coordinates, and verifies the concrete empirical tables (`oddObsTable`, `evenObsTable`, `neTable`,
-`dualRows`) certifying `(1, 0)` and `(1, 1)`.
--/
-
-/-! ### Universal Low-Bit Shells -/
-
 lemma decorationObs_getLsbD_low (chunkX chunkZ w : u64) (j : ℕ) (hj : j < 5) :
     (decorationObs chunkX chunkZ w).getLsbD j =
       (w.getLsbD j ^^ (16 * chunkX + 16 * chunkZ).getLsbD j) := by
@@ -40,8 +28,6 @@ lemma decorationObs_getLsbD_of_mod {chunkX chunkZ : u64} {n : ℕ} (hn : n ≤ 5
     simpa [hj] using hbit
   rw [decorationObs_getLsbD_low chunkX chunkZ w j (by omega), h0, Bool.xor_false]
 
-/-- For any chunk coordinates, `16 * chunkX + 16 * chunkZ` is a multiple of 16, so
-`decorationObs chunkX chunkZ w` copies the low 4 bits of `w` verbatim. -/
 public lemma decorationObs_low4 (chunkX chunkZ w : u64) (j : ℕ) (hj : j < 4) :
     (decorationObs chunkX chunkZ w).getLsbD j = w.getLsbD j := by
   refine decorationObs_getLsbD_of_mod (by omega) ?_ w j hj
@@ -49,8 +35,6 @@ public lemma decorationObs_low4 (chunkX chunkZ w : u64) (j : ℕ) (hj : j < 4) :
   simp only [BitVec.toNat_add, BitVec.toNat_mul, h16]
   omega
 
-/-- When `chunkX` and `chunkZ` have the same parity, `16 * chunkX + 16 * chunkZ` is a
-multiple of 32, so `decorationObs chunkX chunkZ w` copies the low 5 bits of `w` verbatim. -/
 public lemma decorationObs_low5 (chunkX chunkZ : u64) (hpar : chunkX.getLsbD 0 = chunkZ.getLsbD 0)
     (w : u64) (j : ℕ) (hj : j < 5) :
     (decorationObs chunkX chunkZ w).getLsbD j = w.getLsbD j := by
@@ -61,8 +45,6 @@ public lemma decorationObs_low5 (chunkX chunkZ : u64) (hpar : chunkX.getLsbD 0 =
   have h16 : (16 : u64).toNat = 16 := rfl
   simp only [BitVec.toNat_add, BitVec.toNat_mul, h16]
   omega
-
-/-! ### Abstract High-Bit Obstruction Interfaces -/
 
 public structure HighBitObsProps (obs : u64 → u64) (t nZero nOne nXor : ℕ) : Prop where
   highBits_zero_obs_true : ∀ (S : Finset (Fin 64)) (i : Fin 64), S.card ≤ nZero + 2 →
@@ -259,19 +241,11 @@ public structure EvenParityObsProps (obs : u64 → u64) : Prop
       (w.getLsbD a.val ^^ w.getLsbD m.val) ≠
         ((obs w).getLsbD i₀.val ^^ (obs w).getLsbD i₁.val ^^ (obs w).getLsbD i₂.val)
 
-/--
-Parity-dispatched obstruction properties for `decorationObs chunkX chunkZ`.
-When `chunkX` and `chunkZ` have opposite parity (`chunkX + chunkZ` odd), bit 4 of
-`16 * chunkX + 16 * chunkZ` is `1` and `OddParityObsProps` applies; when both are odd
-(`chunkX + chunkZ` even), the low 5 bits are copied verbatim and `EvenParityObsProps` applies.
--/
 @[expose] public def DecorationObsProps (chunkX chunkZ : u64) : Prop :=
   if chunkX.getLsbD 0 = chunkZ.getLsbD 0 then
     EvenParityObsProps (decorationObs chunkX chunkZ)
   else
     OddParityObsProps (decorationObs chunkX chunkZ)
-
-/-! ### Empirical Seed Tables and Bitmask Checkers -/
 
 def seed64 (r : Fin 64) : u64 :=
   if r.val < 32 then BitVec.ofNat 64 r.val
@@ -442,8 +416,6 @@ lemma orMaskRows_sound {α : Type} (f : α → u64) (rows : List α) (acc : u64)
         exact hacc.imp id fun hcur => ⟨x, List.mem_cons_self .., hcur⟩
       · exact Or.inr ⟨y, List.mem_cons_of_mem _ hy, hyj⟩
 
-/-! ### Odd-Parity Certificate for `(1, 0)` -/
-
 def oddObsTable : Vector u64 64 := #v[
   0xa2ca487ccbc22d70#64, 0x1a7acb25988f2031#64, 0xb9029ab86e03caf2#64, 0x3244ef938e0877d3#64,
   0xc5cab0f7b09e01d4#64, 0x052afa155a9af4f5#64, 0x79d66ac581442e36#64, 0xa110cf8a48606d57#64,
@@ -548,8 +520,6 @@ lemma oddObsTableCheck_sound {obs : u64 → u64} {tbl : Vector u64 64}
 public lemma decorationSeed_empirical_props : OddParityObsProps (decorationObs 1 0) :=
   oddObsTableCheck_sound (decorationObs_low4 1 0) oddObsTable_eq
     (show oddObsTableCheck oddObsTable = true by decide +kernel)
-
-/-! ### Even-Parity Certificate and GF(2) Dual Certificate for `(1, 1)` -/
 
 def evenObsTable : Vector u64 64 := #v[
   0xa7b093feab808800#64, 0x85f052765e32b1c1#64, 0xff4313730d9dcc62#64, 0x736ccb7d7e8c6843#64,
@@ -859,10 +829,6 @@ lemma obsLin_swap (tbl : Vector u64 64) (f : ObsAffine)
       decide
     exact hstep _ _ _ _ _ _ _ _ (ih (by omega)) (hrow ⟨k, hk'⟩)
 
-/-- A 64×64 GF(2) inverse matrix `rows` for `tbl` whose dual vectors against `allOnes` and
-`obsVHi` (and their XOR) all have Hamming weight `≥ 5`. This certifies that no weight-`≤ 4`
-affine combination of observation bits vanishes on `tbl`, ruling out 3- and 4-bit affine barriers
-in one shot. -/
 structure DualCert (tbl rows : Vector u64 64) (u64c u65c : u64) : Prop where
   rowComb : ∀ j : Fin 64, obsRowCombAux tbl rows[j] 64 = BitVec.twoPow 64 j.val
   dot_allOnes : ∀ j : Fin 64, gf2InnerProduct rows[j] (BitVec.allOnes 64) = u64c.getLsbD j.val

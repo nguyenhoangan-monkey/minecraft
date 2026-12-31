@@ -7,23 +7,6 @@ import Mathlib.Tactic.Linter.Style
 
 open Cslib.Circuits
 
-/-!
-# Even-Parity 1-Slack (`EvenOneSlack`) and 2-Slack (`TwoSlack`) Impossibility
-
-This module completes the even-parity impossibility proof (`evenParity_3_2pow58_impossible` and
-`example_1_1`) by ruling out the two positive-slack regimes:
-
-1. **`TwoSlack`** (`twoSlack_impossible`): 56 guess outputs, `outputsOf .obs = lowBits 5`, and all
-   3 gates are mixed outputs. The first two gates pin two non-covered digits `α₀, α₁`; three-way
-   mixed-radix forcing (`InvCircuit.three_forcing`) forces any third non-covered digit to vanish
-   under `≤ 2` true seed pins, collapsing the third gate to `linTerm_bin_ne_highBit`.
-2. **`EvenOneSlack`** (`oneSlack_impossible_even`): 57 guess outputs and `obs + mix = 7`, split into:
-   - `oneSlack_obs4_impossible`: 4 observation outputs and 3 mixed outputs (`lateGate_one_free_digit_impossible`).
-   - `oneSlack_guessGate_impossible`: 5 observation outputs, 1 guess gate, 2 mixed outputs.
-   - `oneSlack_obs5_impossible`: 5 observation outputs, 0 guess gates, 2 mixed outputs `P < Q`,
-     split cleanly into `oneSlack_obs5_outputFirst` (`r₀ = rP`) and `oneSlack_obs5_mixFirst` (`r₀ < rP`).
--/
-
 lemma EvenParityObsProps.exists_pins_one_obs_false {obs : u64 → u64}
     (hobs : EvenParityObsProps obs) {S : Finset (Fin 64)} (hSc : S.card ≤ 8)
     (hSh : ∀ p ∈ S, 5 ≤ p.val) {x : Fin 64} (hx : 5 ≤ x.val) (i : Fin 64) :
@@ -58,9 +41,6 @@ lemma PinnedAtom.seedBit {obs : u64 → u64} {T : Finset (Fin 64)} {b y : Fin 64
     PinnedAtom obs T b f :=
   .seed hy5 hyb false 0 fun w => by rw [hf w, Bool.false_and, Bool.xor_false]
 
-/-- If a high bit `c` equals `boolBin isX (f, d)` and `d` is forced false under high pins `S`,
-then `f` cannot be an observation bit, an unpinned high seed, a known `w[x] ^^ obs[i]`, another
-forced digit, or the XOR of two unpinned high seeds. -/
 lemma EvenParityInv.kill_forced_partner (I : EvenParityInv) {c : Fin 64} (hc5 : 5 ≤ c.val)
     {S : Finset (Fin 64)} (hS8 : S.card ≤ 8) (hSh : ∀ p ∈ S, 5 ≤ p.val) (hcS : c ∉ S)
     {d f : u64 → Bool} (hF : ∀ w, (∀ p ∈ S, w.getLsbD p.val = true) → d w = false)
@@ -117,8 +97,6 @@ lemma three_mix_outputs (I : EvenParityInv) (hmix : (outputsOf I.c .mix).card = 
   obtain ⟨c, hoc⟩ := honto ⟨2, by omega⟩
   exact ⟨hsize3, by omega, hGmix, a, b, c, hoa, hob, hoc, hne hoa hob (by simp),
     hne hoa hoc (by simp), hne hob hoc (by simp)⟩
-
-/-! ### 2-Slack Regime -/
 
 lemma twoSlack_impossible (I : EvenParityInv) (h : TwoSlack I.toInvCircuit) : False := by
   have hprod := h.prod_le
@@ -316,15 +294,11 @@ lemma twoSlack_impossible (I : EvenParityInv) (h : TwoSlack I.toInvCircuit) : Fa
     exact hkill_fresh G₂.rhs α₂ G₂.rhs_lt hα₂ hα₂₀ hα₂₁ fun w => by
       simpa [hLα₂, I.tr_guess, boolBin_comm] using hval2 w
 
-/-! ### 1-Slack, 4 Observation Outputs -/
-
 def LateInput (I : InvCircuit) (c : Fin 64) (f : u64 → Bool) : Prop :=
   (∃ p : Fin 64, ∀ w, f w = (I.obs w).getLsbD p.val) ∨
   (∃ y : Fin 64, 5 ≤ y.val ∧ y ≠ c ∧ y ∉ outputsOf I.c .guess ∧ ∀ w, f w = w.getLsbD y.val) ∨
   (∃ j, ∀ w, f w = I.digit w j)
 
-/-- In a 1-slack circuit where one non-covered digit `α` already equals `w[x] ^^ obs[i]`,
-any late gate whose inputs come from `LateInput` cannot compute a high output bit `c`. -/
 lemma lateGate_one_free_digit_impossible (I : EvenParityInv)
     (hle : I.rs.prod ≤ 2 * 2 ^ (guessInIndices I.c).card)
     (hGhigh : ∀ m ∈ outputsOf I.c .guess, 5 ≤ m.val)
@@ -581,9 +555,6 @@ lemma oneSlack_obs4_impossible (I : EvenParityInv) (h : EvenOneSlack I.toInvCirc
     exact lateGate_one_free_digit_impossible I hle (hGhigh ha5 haO haG) hc5 hcG hb5 hbc hα₁ h1
       G₂.isXor (hin' G₂.lhs G₂.lhs_lt) (hin' G₂.rhs G₂.rhs_lt) hg2
 
-/-! ### 1-Slack, 1 Guess Gate (`outputsOf .obs = lowBits 5`, 2 Mixed Gates) -/
-
-/-- Shared context for the 1-slack, 1-guess-gate regime (`outputsOf .obs = lowBits 5`, 2 mixed gates). -/
 private structure GuessGateCtx (I : EvenParityInv) where
   h : EvenOneSlack I.toInvCircuit
   hM57 : (outputsOf I.c .guess).card = 57
@@ -613,7 +584,6 @@ private structure GuessGateCtx (I : EvenParityInv) where
       ∀ w : u64, I.digit w α₀ = (w.getLsbD a.val ^^ (I.obs w).getLsbD i₀.val)) ∨
       uGuess₀ = .gate r_g
 
-/-- Subcase A of `oneSlack_guessGate_impossible`: the unique guess gate `r_g` feeds a guess output `m_g`. -/
 lemma oneSlack_guessGate_out {I : EvenParityInv} (ctx : GuessGateCtx I)
     {m_g : Fin 64} (hm_gS : m_g ∈ outputsOf I.c .guess) (hmg : I.c.outputs m_g = .gate ctx.r_g) :
     False := by
@@ -812,8 +782,6 @@ lemma oneSlack_guessGate_out {I : EvenParityInv} (ctx : GuessGateCtx I)
       · exact hkill_rg j₁ j₂ hj₁' (Or.inr hj₂0) hmg_eq
       · exact hkill_rg j₂ j₁ hj₂' (Or.inr hj₁0) fun w => by rw [hmg_eq w, boolBin_comm]
 
-/-- Subcase B of `oneSlack_guessGate_impossible`: the unique guess gate `r_g` is internal, so all
-57 guess outputs are bare input wires. -/
 lemma oneSlack_guessGate_internal {I : EvenParityInv} (ctx : GuessGateCtx I)
     (hrg_out : ∀ m_g ∈ outputsOf I.c .guess, I.c.outputs m_g ≠ .gate ctx.r_g) : False := by
   obtain ⟨h, hM57, r_g, hr_g_uniq, isXorG, j₁, j₂, hrg_val, a, b, ha5, hb5, hab, _, _,
@@ -866,7 +834,7 @@ lemma oneSlack_guessGate_internal {I : EvenParityInv} (ctx : GuessGateCtx I)
   have hrg0 : ∀ w : u64, boolBin isXorG (I.digit w j₁) (I.digit w j₂) =
       (w.getLsbD a.val ^^ (I.obs w).getLsbD i₀.val) := fun w => by rw [← hrg_val w, hrg_a w]
   have hr1' := hgate1 (PinnedAtom.seed ha5 hab true i₀ fun w => by rw [hrg_a w, Bool.true_and]).small
-  -- Symmetric helper for when exactly one input of `r_g` is covered (`u ∈ J`, `v ∉ J`).
+
   have hOneInJ : ∀ (u v : Fin (digitWidth I.rs)), u ∈ guessInIndices I.c → v ∉ guessInIndices I.c →
       (∀ w, boolBin isXorG (I.digit w u) (I.digit w v) =
         (w.getLsbD a.val ^^ (I.obs w).getLsbD i₀.val)) → False := by
@@ -1098,8 +1066,6 @@ lemma oneSlack_guessGate_impossible (I : EvenParityInv) (h : EvenOneSlack I.toIn
   · push Not at hrg_out
     exact oneSlack_guessGate_internal ctx hrg_out
 
-/-! ### 1-Slack, 5 Observation Outputs, 0 Guess Gates -/
-
 def missingDigit (I : InvCircuit) (d : u64 → Bool) : Prop :=
   ∃ j ∉ guessInIndices I.c, ∀ w, d w = I.digit w j
 
@@ -1119,7 +1085,6 @@ lemma missingDigit_pair (I : InvCircuit) (hle : I.rs.prod ≤ 2 ^ ((guessInIndic
   · exact Or.inr (Or.inl ⟨S, hS, hSc, fun w hw => (hdj w).trans (hF w hw)⟩)
   · exact Or.inr (Or.inr ⟨S, hS, hSc, fun w hw => (hdj' w).trans (hF w hw)⟩)
 
-/-- Shared context for the 1-slack, 5-obs, 0-guess-gate regime with two mixed outputs `rP < rQ`. -/
 private structure Obs5Ctx (I : EvenParityInv) where
   h : EvenOneSlack I.toInvCircuit
   hM57 : (outputsOf I.c .guess).card = 57
@@ -1232,7 +1197,6 @@ lemma Obs5Ctx.hforced {I : EvenParityInv} (ctx : Obs5Ctx I)
     fun x hx => (ctx.hpins hbc).2 x (Finset.mem_insert_of_mem (hS hx)),
     fun w _ hw => by rw [hS0 w hw]; rfl⟩
 
-/-- Subcase 1 of `oneSlack_obs5_ordered_impossible`: the earliest mixed gate `r₀` is output `rP`. -/
 lemma oneSlack_obs5_outputFirst {I : EvenParityInv} (ctx : Obs5Ctx I)
     (G₀ : BinGate I.c.program ctx.rP) (hG₀l : wireClass I.c G₀.lhs = .obs)
     {j₀ : Fin (digitWidth I.rs)}
@@ -1463,7 +1427,6 @@ lemma oneSlack_obs5_outputFirst {I : EvenParityInv} (ctx : Obs5Ctx I)
   · exact (hXkill isXN hbF ha hXe).elim
   exact Or.inr ⟨rfl, rfl, Or.inr ⟨isXN, a, b, hnfN ha haF, hnfN hb hbF, hXe⟩⟩
 
-/-- Subcase 2 of `oneSlack_obs5_ordered_impossible`: the earliest mixed gate `r₀ < rP` is internal. -/
 lemma oneSlack_obs5_mixFirst {I : EvenParityInv} (ctx : Obs5Ctx I)
     {r₀ : Fin I.c.size} (hr₀lt : r₀ < ctx.rP)
     (G₀ : BinGate I.c.program r₀) (hG₀l : wireClass I.c G₀.lhs = .obs)
@@ -1750,10 +1713,6 @@ lemma oneSlack_impossible_even (I : EvenParityInv) (h : EvenOneSlack I.toInvCirc
     · exact oneSlack_guessGate_impossible I h hM57 hGg1
     · exact oneSlack_obs5_impossible I h hM57 (by omega) (by omega)
 
-/-! ### Main Even-Parity Theorem -/
-
-/-- No 3-gate GF(2) inverter with at most `2 ^ 58` guesses exists for any observation function
-satisfying `EvenParityObsProps`. -/
 public theorem evenParity_3_2pow58_impossible
     (obs : u64 → u64) (hobs : EvenParityObsProps obs) :
     ¬ DecorationSeedTheoremFor obs 3 (2 ^ 58) := by

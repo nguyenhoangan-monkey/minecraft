@@ -10,22 +10,6 @@ import Mathlib.Tactic.Linter.Style
 
 open Cslib.Circuits
 
-/-!
-# Odd-Parity 3-Gate Impossibility (`chunkX + chunkZ` odd)
-
-When `chunkX + chunkZ` is odd, `decorationObs chunkX chunkZ w` copies bits `0..3` verbatim and
-flips bit `4` (`obs[4] = !w[4]`). Recovering bit `4` without guessing consumes a `const 1` gate
-and an `obs` XOR gate, leaving only one gate for the remaining bits.
-
-Thus any hypothetical 3-gate `2 ^ 58`-guess decoder falls into one of two regimes
-(`classify_circuit_odd`):
-1. `OddCovered`: 58 guess outputs with `rs.prod = 2 ^ 58` (0 slack).
-2. `OddOneSlack`: 57 guess outputs, `outputsOf .obs = lowBits 4`, and 3 mixed outputs (1 slack).
-
-Both regimes contradict `OddParityObsProps`, yielding `oddParity_3_2pow58_impossible` and
-`example_1_0`.
--/
-
 structure OddParityInv extends InvCircuit where
   hobs : OddParityObsProps obs
   hsize : c.size ≤ 3
@@ -60,8 +44,6 @@ lemma InvCircuit.exists_output_of_digit (I : InvCircuit) (hG : (gatesOf I.c .gue
     exact (digitWidth_of_prod_eq_two_pow I.rs _ hprod).symm)
   have hj : j ∈ guessInIndices I.c := huniv ▸ Finset.mem_univ j
   exact (Finset.mem_filter.mp hj).2
-
-/-! ### Odd-Parity Observation Barriers -/
 
 lemma obs_not_ne_hiBit {obs : u64 → u64} (hobs : OddParityObsProps obs)
     (i k : Fin 64) (hk5 : 5 ≤ k.val) :
@@ -115,8 +97,6 @@ lemma obs_xor_and_ne_highBit_odd {obs : u64 → u64} (hobs : OddParityObsProps o
   have hw := h w
   rw [hi, Bool.false_and, Bool.xor_false] at hw
   exact hne hw
-
-/-! ### Obs-Only Output Classification -/
 
 lemma high_obs_output_is_gate (I : OddParityInv) :
     ∀ k ∈ (outputsOf I.c .obs).filter (fun k => 4 ≤ k.val),
@@ -428,8 +408,6 @@ lemma obsGate_size1_ne_xor_highSeedBits (I : OddParityInv)
   · exact hobsConst isXor q b₁ fun w => by
       rw [boolBin_comm]; simpa [hb₁ w, hq w] using hbin w
   · exact hnotConst (boolBin isXor b₁ b₂) fun w => by simpa [hb₁ w, hb₂ w] using hbin w
-
-/-! ### Circuit Classification and Regime Elimination -/
 
 lemma classify_circuit_odd (I : OddParityInv) :
     OddCovered I.toInvCircuit ∨ OddOneSlack I.toInvCircuit := by

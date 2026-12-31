@@ -7,24 +7,6 @@ import Mathlib.Tactic.Linter.Style
 
 open Cslib.Circuits
 
-/-!
-# Even-Parity 0-Slack (`EvenCovered`) Impossibility
-
-A 3-gate inverter in the even-parity 0-slack regime has `rs.prod = 2 ^ 58`, `outputsOf .obs ⊆ lowBits 5`,
-and `(outputsOf .obs).card + (outputsOf .mix).card = 6`.
-
-We analyze the earliest mixed gate `r₀` in topological order by splitting into four structural cases:
-1. `covered_even_r0_out_obsInput`: `r₀` is an output and its observation input is an input bit `obs[i]`.
-2. `covered_even_r0_out_obsGate`: `r₀` is an output and its observation input is an observation gate `r'`.
-3. `covered_even_r0_internal_3mix`: `r₀` is internal and all 3 gates are mixed.
-4. `covered_even_r0_internal_2mix`: `r₀` is internal and there are exactly 2 mixed gates.
-
-Using the unified `Obs1` / `LinTerm` barrier algebra from `EvenBarriers`, each case collapses to a
-short structural reduction without repetitive case matrices.
--/
-
-/-! ### Shared Helpers for 0-Slack Even-Parity Circuits -/
-
 lemma notMem_outputsOf_of_mem {D : ℕ} {c : Gf2Circuit (64 + D) 64} {x y : WireClass}
     {k : Fin 64} (hk : k ∈ outputsOf c x) (hxy : x ≠ y := by simp) : k ∉ outputsOf c y :=
   fun h' => hxy ((mem_outputsOf.mp hk).symm.trans (mem_outputsOf.mp h'))
@@ -120,8 +102,6 @@ lemma uniqLow_of_obs4 (I : EvenParityInv) (h : EvenCovered I.toInvCircuit)
   by_contra hxy
   rcases notBothLow_of_obs4 I h h4 x y hxy hxO hyO with h1 | h2 <;> omega
 
-/-- In a 0-slack circuit, no guess input digit is identically `false`, so an identically `false`
-guess-only wire must come from a gate. -/
 lemma guessWire_constFalse_is_gate (I : EvenParityInv) (h : EvenCovered I.toInvCircuit)
     {u : Wire (64 + digitWidth I.rs) I.c.size} (hu : wireClass I.c u = .guess)
     (h0 : ∀ w : u64, I.tr w u = false) : ∃ r_g, u = .gate r_g := by
@@ -160,8 +140,6 @@ lemma guessWire_constFalse_is_gate (I : EvenParityInv) (h : EvenCovered I.toInvC
     exact Bool.noConfusion h1
   · exact ⟨r_g, rfl⟩
 
-/-- When `gatesOf .guess = 0` in a 0-slack circuit, any guess-only wire copies some guess output bit
-distinct from any mixed output `a`. -/
 lemma guessWire_seed_of_no_guessGates (I : EvenParityInv) (h : EvenCovered I.toInvCircuit)
     (hGg : (gatesOf I.c .guess).card = 0) {r₀ : Fin I.c.size} {a : Fin 64}
     (ha : I.c.outputs a = .gate r₀) {uGuess : Wire (64 + digitWidth I.rs) I.c.size}
@@ -171,8 +149,6 @@ lemma guessWire_seed_of_no_guessGates (I : EvenParityInv) (h : EvenCovered I.toI
   obtain ⟨m, hmS, hm⟩ := covered_guess_surj I h hGg j
   exact ⟨m, hmS, (fun h' => by rw [h', hm] at ha; cases ha),
     fun w => by rw [I.tr_guess, I.digit_of_output hm w]⟩
-
-/-! ### Case 1: Earliest Mix Gate Is an Output with Observation Input `obs[i]` -/
 
 lemma covered_even_r0_out_obsInput (I : EvenParityInv) (h : EvenCovered I.toInvCircuit)
     {r₀ : Fin I.c.size} (hmin : IsLeast ↑(gatesOf I.c .mix) r₀) {a i : Fin 64}
@@ -341,7 +317,7 @@ lemma covered_even_r0_out_obsInput (I : EvenParityInv) (h : EvenCovered I.toInvC
             have hw := hval w
             rw [boolBin_true, hZ w hwhi, hwa, hiT, Bool.xor_false] at hw
             exact Bool.noConfusion hw
-  · -- Remaining subcase: `gatesOf .const = 1, gatesOf .guess = 1, gatesOf .mix = 1, outputsOf .obs = 5`.
+  ·
     have hGc1 : (gatesOf I.c .const).card = 1 := by omega
     have hGg1 : (gatesOf I.c .guess).card = 1 := by omega
     have hSo5 : (outputsOf I.c .obs).card = 5 := by omega
@@ -454,8 +430,6 @@ lemma covered_even_r0_out_obsInput (I : EvenParityInv) (h : EvenCovered I.toInvC
         · obtain ⟨w, hlow, hi⟩ := I.hobs.highBits_zero_obs_false _ i hSc hSh
           exact Bool.noConfusion (hi.symm.trans ((hobs_eq w hlow).trans hb))
 
-/-! ### Case 2: Earliest Mix Gate Is an Output with Observation Gate `r'` -/
-
 lemma covered_even_r0_out_obsGate (I : EvenParityInv) (h : EvenCovered I.toInvCircuit)
     {r₀ r' : Fin I.c.size} (hmin : IsLeast ↑(gatesOf I.c .mix) r₀)
     (hr'O : r' ∈ gatesOf I.c .obs) {a : Fin 64} (ha : I.c.outputs a = .gate r₀) (isXor : Bool)
@@ -518,8 +492,6 @@ lemma covered_even_r0_out_obsGate (I : EvenParityInv) (h : EvenCovered I.toInvCi
       h5 k (notMem_outputsOf_of_mem (hSsub hk))
     exact linTerm_bin_ne_highBit I.hobs ha5 isXor (.obs1 (hobs1_of_unique hGo1 hGc0))
       (.seedZero S hScard haNotS hShigh hZ) hval
-
-/-! ### Case 3: Earliest Mix Gate Is Internal, All 3 Gates Mixed -/
 
 lemma covered_even_3mix_r1_out (I : EvenParityInv) (h : EvenCovered I.toInvCircuit)
     {r₀ r₁ : Fin I.c.size} (hsize3 : I.c.size = 3) (hr₀0 : r₀.val = 0) (hr₁1 : r₁.val = 1)
@@ -764,9 +736,6 @@ lemma covered_even_3mix_r1_out (I : EvenParityInv) (h : EvenCovered I.toInvCircu
         rw [boolBin_true, I.tr_obs, I.tr_guess, I.digit_of_output hm'o] at hw
         rw [hw, Bool.xor_assoc, Bool.xor_self, Bool.xor_false]
 
-/-- Subcase 3b: both `r₀` and `r₁` are internal, so `r₂` is the unique mixed output `a`.
-We classify `r₁` under zero-pinning of at most 2 high seed bits into four normal forms, which
-simultaneously refutes `r₂ = r₁ ^^ u` for every earlier wire `u ∈ {obs[p], w[m], r₀}`. -/
 lemma covered_even_3mix_r1_internal (I : EvenParityInv) (h : EvenCovered I.toInvCircuit)
     {r₀ r₁ : Fin I.c.size} (hsize3 : I.c.size = 3) (hr₀0 : r₀.val = 0) (hr₁1 : r₁.val = 1)
     (hr₀_notOut : ∀ k, I.c.outputs k ≠ .gate r₀) (hr₁_notOut : ∀ k, I.c.outputs k ≠ .gate r₁)
@@ -859,7 +828,7 @@ lemma covered_even_3mix_r1_internal (I : EvenParityInv) (h : EvenCovered I.toInv
       have h1 := hZ (BitVec.twoPow 64 a.val) (twoPow_bits_false_of_notMem haS)
       rw [twoPow_getLsbD, decide_eq_true rfl] at h1
       exact Bool.noConfusion h1
-  -- Normal-form classification of `r₁` under zero-pinning of at most 2 high bits.
+
   have hr1_forms :
       (∃ S₁ : Finset (Fin 64), S₁.card ≤ 2 ∧ (insert m₀ S₁).card ≤ 2 ∧ a ∉ S₁ ∧
         (∀ x ∈ S₁, 5 ≤ x.val) ∧
@@ -918,7 +887,7 @@ lemma covered_even_3mix_r1_internal (I : EvenParityInv) (h : EvenCovered I.toInv
       · exact Or.inr (Or.inl ⟨{m'}, i, by simp, Finset.card_le_two, by simpa using hm'a.symm,
           by simpa using hm'5, fun w hw => by
             rw [hg1, boolBin_true, I.tr_obs, I.tr_guess, hm', hw m' (by simp), Bool.xor_false]⟩)
-  -- Kill `w[a] = boolBin G₂.isXor (I.tr w u) (I.tr w (.gate r₁))` for any `u ≠ .gate r₁`.
+
   have hkill_r1_with : ∀ u : Wire (64 + digitWidth I.rs) I.c.size,
       (∀ k, u = .gate k → k < r₂) → u ≠ .gate r₁ →
       (∀ w, w.getLsbD a.val = boolBin G₂.isXor (I.tr w u) (I.tr w (.gate r₁))) → False := by
@@ -945,7 +914,7 @@ lemma covered_even_3mix_r1_internal (I : EvenParityInv) (h : EvenCovered I.toInv
     · have heq' : ∀ w, w.getLsbD a.val = (I.tr w (.gate r₁) ^^ I.tr w u) := fun w => by
         simpa [his2, boolBin_true, Bool.xor_comm] using heq w
       rcases wire_cases u with ⟨p, rfl⟩ | ⟨j, rfl⟩ | ⟨q, rfl⟩
-      · -- `r₁ ^^ obs[p]`
+      ·
         rcases hr1_forms with
           ⟨S₁, hSc, _, _, hSh, hr1Z⟩ | ⟨S₁, k, hSc, _, haS₁, hSh, hr1B⟩ |
           ⟨rfl, i, hr1A⟩ | ⟨rfl, i, hr1X⟩
@@ -976,7 +945,7 @@ lemma covered_even_3mix_r1_internal (I : EvenParityInv) (h : EvenCovered I.toInv
               rw [hw]
               exact (by decide : ∀ x y z t : Bool, (x ^^ (z ^^ t)) = ((((x ^^ y) ^^ z) ^^ t) ^^ y))
                 _ _ _ _
-      · -- `r₁ ^^ w[m]`
+      ·
         obtain ⟨m, hm5, hma, hm⟩ := hU j
         rcases hr1_forms with
           ⟨S₁, _, _, haS₁, _, hr1Z⟩ | ⟨S₁, k, hSc, _, _, hSh, hr1B⟩ |
@@ -996,7 +965,7 @@ lemma covered_even_3mix_r1_internal (I : EvenParityInv) (h : EvenCovered I.toInv
             Finset.card_le_two (highPair_notMem hm₀a hma) (highPair_ge hm₀5 hm5) fun w hw => by
               rw [heq' w, hr1X w, hzero_r0 w (hw m₀ (by simp)), I.tr_guess, hm, hw m (by simp)]
               simp only [↓reduceIte, Bool.xor_false]
-      · -- `r₁ ^^ r₀`
+      ·
         obtain rfl := hq_r0 q (hult q rfl) hne1
         rcases hr1_forms with
           ⟨S₁, _, hS0c, haS₁, hSh, hr1Z⟩ | ⟨S₁, k, _, hS0c, haS₁, hSh, hr1B⟩ |
@@ -1075,8 +1044,6 @@ lemma covered_even_r0_internal_3mix (I : EvenParityInv) (h : EvenCovered I.toInv
     exact covered_even_3mix_r1_internal I h hsize3 hr₀0 rfl hr₀_notOut hr₁out huniv hGm3 hGguess
       htr₀ G₁ hshape₁
 
-/-! ### Case 4: Earliest Mix Gate Is Internal, Exactly 2 Mixed Gates -/
-
 lemma covered_even_r0_internal_2mix (I : EvenParityInv) (h : EvenCovered I.toInvCircuit)
     {r₀ : Fin I.c.size} (hmin : IsLeast ↑(gatesOf I.c .mix) r₀)
     (hr₀_notOut : ∀ k, I.c.outputs k ≠ .gate r₀)
@@ -1138,7 +1105,7 @@ lemma covered_even_r0_internal_2mix (I : EvenParityInv) (h : EvenCovered I.toInv
       · exact linTerm_bin_ne_highBit I.hobs ha5 G₁.isXor
           (hLin_nonR0 G₁.lhs G₁.lhs_lt hL0) (hLin_nonR0 G₁.rhs G₁.rhs_lt hR0) hval1
   by_cases hGg : (gatesOf I.c .guess).card = 0
-  · -- Subcase 4a: no guess gates, at most 1 `const ∪ obs` gate.
+  ·
     have hU := covered_guess_highSeed I h hGg h5 ha
     obtain ⟨j₀, hj₀⟩ := guessInput_of_no_guessGates hGg (u := uGuess₀) huGuess₀
     obtain ⟨m₀, hm₀5, hm₀a, hm₀⟩ := hU j₀
@@ -1183,7 +1150,7 @@ lemma covered_even_r0_internal_2mix (I : EvenParityInv) (h : EvenCovered I.toInv
     · exact hlin_r0 hLin_nonR0 (.seedZero {m₀} (by simp) (by simpa using hm₀a.symm)
         (by simpa using hm₀5) fun w hw => by
           rw [hg0', hw m₀ (Finset.mem_singleton_self m₀), boolBin_false, Bool.and_false])
-    · -- When `isXor₀ = true`, `r₀` is `uObs₀ ^^ w[m₀]`.
+    ·
       have hkill_eq_r0 : (∀ w, w.getLsbD a.val = I.tr w (.gate r₀)) → False := fun heq =>
         huObs₀_1.ne_xor_highSeedBits I.hobs ha5 hm₀5 hm₀a.symm fun w => by
           have hw := heq w; rw [hg0', boolBin_true] at hw
@@ -1199,7 +1166,7 @@ lemma covered_even_r0_internal_2mix (I : EvenParityInv) (h : EvenCovered I.toInv
           exact highBit_ne_bit_and hma (fun w => I.tr w (.gate r₀)) fun w => by
             simpa [his1, boolBin_false, hm] using heq w
       · cases hgu : (wireClass I.c u).hasGuess
-        · -- `u` is guess-free and `uObs₀` is guess-free, with `≤ 1` `const ∪ obs` gate total.
+        ·
           have hxor : ∀ w, (I.tr w u ^^ I.tr w uObs₀) = (w.getLsbD a.val ^^ w.getLsbD m₀.val) :=
             fun w => by
               have hw := heq w; rw [his1, boolBin_true, hg0', boolBin_true] at hw
@@ -1221,7 +1188,7 @@ lemma covered_even_r0_internal_2mix (I : EvenParityInv) (h : EvenCovered I.toInv
               rw [his1, boolBin_true, hm, hg0', boolBin_true, hw m (by simp), hw m₀ (by simp),
                 Bool.false_xor, Bool.xor_false] at h'
               exact h'
-  · -- Subcase 4b: `gatesOf .guess = 1, gatesOf .const = 0, gatesOf .obs = 0`.
+  ·
     have hGg1 : (gatesOf I.c .guess).card = 1 := by omega
     have hGc0 : (gatesOf I.c .const).card = 0 := by omega
     have hGo0 : (gatesOf I.c .obs).card = 0 := by omega
@@ -1267,7 +1234,7 @@ lemma covered_even_r0_internal_2mix (I : EvenParityInv) (h : EvenCovered I.toInv
     cases isXor₀
     · exact hlin_r0 hLin_nonR0 (.seedZero S₀ hS₀c haS₀ hS₀h fun w hw => by
         rw [hg0', boolBin_false, hZ₀ w hw, Bool.and_false])
-    · -- `isXor₀ = true`: `r₀` is `obs[i₀] ^^ uGuess₀`.
+    ·
       refine hsplit_r0 hLin_nonR0 (fun heq =>
         zeroPinned_obsBit_ne_highBit I.hobs ha5 (by omega) hS₀h i₀ fun w hw => by
           rw [heq w, hg0', boolBin_true, hZ₀ w hw, Bool.xor_false]) ?_
@@ -1299,9 +1266,6 @@ lemma covered_even_r0_internal_2mix (I : EvenParityInv) (h : EvenCovered I.toInv
                 Bool.xor_false] at h'
               exact h'
 
-/-! ### Main 0-Slack Impossibility Theorem -/
-
-/-- No 3-gate even-parity inverter exists in the 0-slack (`EvenCovered`) regime. -/
 public lemma covered_impossible_even (I : EvenParityInv) (h : EvenCovered I.toInvCircuit) :
     False := by
   have hsize := I.hsize

@@ -8,23 +8,6 @@ import Mathlib.Tactic.Linter.Style
 
 open Cslib.Circuits
 
-/-!
-# Structural Theory of 3-Gate GF(2) Inversion Circuits
-
-This module collects the generator-independent machinery shared by both the odd-parity and
-even-parity 3-gate impossibility proofs:
-- Basic Boolean / `BitVec` flip-invariance barriers (`highBit_ne_*`, `pinSeed`).
-- Wire support classification (`WireClass`: `const`, `obs`, `guess`, `mix`) and gate/output
-  counting identities (`InvCircuit`, `BinGate`).
-- Local guess-wire clearing (`S_guess_local_clear_forces_guess_zero`): clearing at most `2g`
-  guess-only outputs forces any guess-only wire to `false` when the guess space has no slack.
-- Normal forms for the earliest mixed gate (`earliestMixGate_inputs`, `gate0_mixed_shape`,
-  `gate1_mixed_decomp`) and the circuit regime classifications (`OddCovered`, `OddOneSlack`,
-  `EvenCovered`, `EvenOneSlack`, `TwoSlack`).
--/
-
-/-! ### Boolean and `BitVec` Helpers -/
-
 @[expose] public def boolBin (isXor x y : Bool) : Bool :=
   if isXor then (x ^^ y) else (x && y)
 
@@ -122,8 +105,6 @@ public lemma forcedDigit_copy {S : Finset (Fin 64)} {c : Fin 64} (isX : Bool) {f
   · intro w hw
     rw [heq w, boolBin_true, hd w hw, Bool.xor_false]
 
-/-! ### Wire Support Classification and Inversion Circuits -/
-
 @[ext]
 public structure WireClass where
   hasObs : Bool
@@ -202,7 +183,6 @@ public lemma mem_outputsOf {D : ℕ} {c : Gf2Circuit (64 + D) 64} {k : WireClass
     i ∈ outputsOf c k ↔ wireClass c (c.outputs i) = k := by
   simp [outputsOf]
 
-/-- Guess-digit input indices that are wired straight through to some output bit. -/
 @[expose] public def guessInIndices {D : ℕ} (c : Gf2Circuit (64 + D) 64) : Finset (Fin D) :=
   Finset.univ.filter (fun j : Fin D =>
     ∃ k ∈ outputsOf c .guess, c.outputs k = .input (Fin.natAdd 64 j))
@@ -410,8 +390,6 @@ public lemma card_guessInIndices {D : ℕ} (c : Gf2Circuit (64 + D) 64)
   rw [Finset.card_eq_zero.mp hG] at this
   exact Finset.notMem_empty q this
 
-/-- When there is a unique guess gate `r_g` and `m_g` is its output, every other guess-only output
-is a direct guess-digit wire, so `|guessInIndices c| = |outputsOf c .guess| - 1`. -/
 public lemma card_guessInIndices_erase_gate {D : ℕ} (c : Gf2Circuit (64 + D) 64)
     (hinj : Function.Injective c.outputs) {r_g : Fin c.size}
     (huniq : ∀ q ∈ gatesOf c .guess, q = r_g)
@@ -428,8 +406,6 @@ public lemma card_guessInIndices_erase_gate {D : ℕ} (c : Gf2Circuit (64 + D) 6
       rw [hq, huniq q (mem_gatesOf.mpr (hq ▸ mem_outputsOf.mp hk)), hmg]
   rw [card_guessInIndices_eq c hinj, hfilt, Finset.card_erase_of_mem hm_g]
 
-/-- When there is a unique guess gate `r_g` and no output wires to it, every guess-only output
-is a direct guess-digit wire. -/
 public lemma card_guessInIndices_of_no_gate_out {D : ℕ} (c : Gf2Circuit (64 + D) 64)
     (hinj : Function.Injective c.outputs) {r_g : Fin c.size}
     (huniq : ∀ q ∈ gatesOf c .guess, q = r_g)
@@ -495,8 +471,6 @@ public lemma InvCircuit.two_pow_outputsOf_guess_le (I : InvCircuit) :
 public lemma InvCircuit.outputsOf_guess_card_le (I : InvCircuit) (hle : I.rs.prod ≤ 2 ^ 58) :
     (outputsOf I.c .guess).card ≤ 58 :=
   (Nat.pow_le_pow_iff_right Nat.one_lt_two).mp (I.two_pow_outputsOf_guess_le.trans hle)
-
-/-! ### Lifting Radix Forcing to Seed-Bit Pins -/
 
 @[expose] public def CopiesSeeds (I : InvCircuit) (J : Finset (Fin (digitWidth I.rs)))
     (P : Fin 64 → Prop) : Prop :=
@@ -569,8 +543,6 @@ public lemma InvCircuit.three_forcing (I : InvCircuit)
       ∀ w : u64, (∀ p ∈ S, w.getLsbD p.val = true) → I.digit w e = false := by
   obtain ⟨S, hSc, hSP, hrest⟩ := I.copiesSeeds_guessIn.three_forcing hle h₀ h₁ h₂ h01 h02 h12
   exact ⟨S, fun p hp => hSP p hp, hSc, hrest⟩
-
-/-! ### Gate Decomposition and Local Clearing -/
 
 lemma castSucc_line_gate_lt {n g : ℕ} (line : Line gf2Sig n g) {bound : Fin (g + 1)}
     (hlt : ∀ a (j : Fin g), line.wires a = Wire.gate j → j.castSucc < bound) :
@@ -710,12 +682,6 @@ lemma trace_guess_eq_false_of_support_zero {D : ℕ} (c : Gf2Circuit (64 + D) 64
         ih r hr _ G.rhs_lt hjoin.2 (fun ι hι => hxw ι (G.supp_eq ▸ Finset.mem_union_right _ hι))]
       cases G.isXor <;> rfl
 
-/--
-When a circuit has no slack (`rs.prod = 2 ^ |outputsOf .guess|`), no constant gates, and at most `g`
-guess-only gates, the guess-only output map is a bijection on `Fin D → Bool` that fixes `0` on the
-support of every guess gate. Clearing at most `2 * g` guess-only output bits therefore forces any
-guess-only wire `v` to `false`.
--/
 public lemma S_guess_local_clear_forces_guess_zero (I : InvCircuit)
     (hprod : I.rs.prod = 2 ^ (outputsOf I.c .guess).card)
     (hconst : gatesOf I.c .const = ∅)
@@ -900,7 +866,6 @@ public lemma S_guess_local_clear_forces_guess_zero (I : InvCircuit)
     rw [InvCircuit.env, inputWires_natAdd]
     exact hS_E_zero w hw j hj
 
-/-- The earliest mixed gate in topological order combines one `obs`-only wire and one `guess`-only wire. -/
 public lemma earliestMixGate_inputs {D : ℕ} (c : Gf2Circuit (64 + D) 64)
     {r₀ : Fin c.size} (hmin : IsLeast ↑(gatesOf c .mix) r₀) :
     ∃ G : BinGate c.program r₀,
@@ -978,34 +943,27 @@ public lemma gate1_mixed_decomp {D : ℕ} (c : Gf2Circuit (64 + D) 64)
     · exact Or.inl (by rw [toR₀ G.lhs_lt hv, toR₀ G.rhs_lt hv']; exact .gateGate)
   exact hShape.elim (⟨G, ·⟩) (⟨G.swap, ·⟩)
 
-/-! ### Circuit Slack Regimes -/
-
-/-- Odd-parity 0-slack regime: `rs.prod = 2 ^ 58` with 58 guess outputs and 6 obs+mix outputs. -/
 public structure OddCovered (I : InvCircuit) : Prop where
   prod_eq : I.rs.prod = 2 ^ (outputsOf I.c .guess).card
   obs_add_mix : (outputsOf I.c .obs).card + (outputsOf I.c .mix).card = 6
   obs_high : ∀ k ∈ outputsOf I.c .obs, 4 ≤ k.val →
     k.val = 4 ∧ 1 ≤ (gatesOf I.c .const).card
 
-/-- Odd-parity 1-slack regime: 57 guess outputs, 4 low obs outputs, and 3 mixed outputs. -/
 public structure OddOneSlack (I : InvCircuit) : Prop where
   prod_le : I.rs.prod ≤ 2 ^ ((outputsOf I.c .guess).card + 1)
   obs_eq : outputsOf I.c .obs = lowBits 4
   mix_card : (outputsOf I.c .mix).card = 3
 
-/-- Even-parity 0-slack regime: 58 guess outputs, `obs ⊆ lowBits 5`, and 6 obs+mix outputs. -/
 public structure EvenCovered (I : InvCircuit) : Prop where
   prod_eq : I.rs.prod = 2 ^ (outputsOf I.c .guess).card
   obs_sub : outputsOf I.c .obs ⊆ lowBits 5
   obs_add_mix : (outputsOf I.c .obs).card + (outputsOf I.c .mix).card = 6
 
-/-- Even-parity 1-slack regime: 57 guess outputs, `obs ⊆ lowBits 5`, and 7 obs+mix outputs. -/
 public structure EvenOneSlack (I : InvCircuit) : Prop where
   prod_le : I.rs.prod ≤ 2 ^ ((outputsOf I.c .guess).card + 1)
   obs_sub : outputsOf I.c .obs ⊆ lowBits 5
   obs_add_mix : (outputsOf I.c .obs).card + (outputsOf I.c .mix).card = 7
 
-/-- Even-parity 2-slack regime: 56 guess outputs, `obs = lowBits 5`, and 3 mixed outputs. -/
 public structure TwoSlack (I : InvCircuit) : Prop where
   prod_le : I.rs.prod ≤ 2 ^ ((outputsOf I.c .guess).card + 2)
   obs_eq : outputsOf I.c .obs = lowBits 5
