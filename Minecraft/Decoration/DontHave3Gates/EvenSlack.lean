@@ -1524,6 +1524,27 @@ lemma oneSlack_obs5_outputFirst {I : EvenParityInv} (ctx : Obs5Snap I)
   · exact (hXkill isXN hbF ha hXe).elim
   exact .mix isXN a b rfl rfl (hnfL ha haF) (hnfL hb hbF) hXe
 
+inductive Obs5MixLeaf (I : EvenParityInv) (P Q : Fin 64) (α N f : u64 → Bool) : Prop
+  | input : MixInput I.obs P Q α N f → Obs5MixLeaf I P Q α N f
+  | forced : forcedDigit I.toInvCircuit f → Obs5MixLeaf I P Q α N f
+
+inductive Obs5MixWire (I : EvenParityInv) (P Q : Fin 64) (α N : u64 → Bool) (s : Fin 64)
+    (f : u64 → Bool) : Prop
+  | leaf : Obs5MixLeaf I P Q α N f → Obs5MixWire I P Q α N s f
+  | seed : (∀ w, f w = w.getLsbD s.val) → Obs5MixWire I P Q α N s f
+
+lemma Obs5MixLeaf.input_of_not_forced {I : EvenParityInv} {P Q : Fin 64} {α N f : u64 → Bool}
+    (hf : Obs5MixLeaf I P Q α N f) (hF : ¬forcedDigit I.toInvCircuit f) :
+    MixInput I.obs P Q α N f := by
+  rcases hf with hf | hf
+  exacts [hf, absurd hf hF]
+
+lemma Obs5MixWire.wire_of_not_forced {I : EvenParityInv} {P Q s : Fin 64} {α N f : u64 → Bool}
+    (hf : Obs5MixWire I P Q α N s f) (hF : ¬forcedDigit I.toInvCircuit f) :
+    MixWire I.obs P Q α N s f := by
+  rcases hf with (hf | hf) | hf
+  exacts [.input hf, absurd hf hF, .seed hf]
+
 lemma oneSlack_obs5_mixFirst {I : EvenParityInv} (ctx : Obs5Snap I)
     {r₀ : Fin I.c.size} (hr₀lt : r₀ < ctx.rP)
     (G₀ : BinGate I.c.program r₀) (hG₀l : wireClass I.c G₀.lhs = .obs)
@@ -1571,51 +1592,35 @@ lemma oneSlack_obs5_mixFirst {I : EvenParityInv} (ctx : Obs5Snap I)
         (missingDigit_pair I.toInvCircuit ctx.hle hd hεD).imp_right fun h' => h'.resolve_right hεF⟩
     · push Not at hε; exact ⟨fun _ => false, fun d hd => Or.inr (hε d hd)⟩
   have hinP' : ∀ u : Wire (64 + digitWidth I.rs) I.c.size, (∀ k, u = .gate k → k < ctx.rP) →
-      BaseAtom I.obs ctx.P ctx.Q (fun w => I.tr w u) ∨ (∀ w, I.tr w u = α w) ∨
-        (∀ w, I.tr w u = I.tr w (.gate r₀)) ∨ forcedDigit I.toInvCircuit (fun w => I.tr w u) := by
+      Obs5MixLeaf I ctx.P ctx.Q α (fun w => I.tr w (.gate r₀)) (fun w => I.tr w u) := by
     intro u hult
     rcases ctx.hwire u with hu | hu | rfl | rfl | ⟨k, hkP, hkQ, rfl⟩
-    · exact Or.inl hu
+    · exact .input (.base hu)
     · rcases hmiss _ hu with hu | hu
-      exacts [Or.inr (Or.inl hu), Or.inr (Or.inr (Or.inr hu))]
+      exacts [.input (.digit hu), .forced hu]
     · exact absurd (hult ctx.rP rfl) (lt_irrefl _)
     · exact absurd (lt_trans (hult ctx.rQ rfl) ctx.hrPQ) (lt_irrefl _)
-    · exact Or.inr (Or.inr (Or.inl fun w => by rw [hone k hkP hkQ]))
+    · exact .input (.gate fun w => by rw [hone k hkP hkQ])
   have hinQ' : ∀ u : Wire (64 + digitWidth I.rs) I.c.size, (∀ k, u = .gate k → k < ctx.rQ) →
-      BaseAtom I.obs ctx.P ctx.Q (fun w => I.tr w u) ∨ (∀ w, I.tr w u = α w) ∨
-        (∀ w, I.tr w u = I.tr w (.gate r₀)) ∨ forcedDigit I.toInvCircuit (fun w => I.tr w u) ∨
-        ∀ w, I.tr w u = w.getLsbD ctx.P.val := by
+      Obs5MixWire I ctx.P ctx.Q α (fun w => I.tr w (.gate r₀)) ctx.P (fun w => I.tr w u) := by
     intro u hult
     rcases ctx.hwire u with hu | hu | rfl | rfl | ⟨k, hkP, hkQ, rfl⟩
-    · exact Or.inl hu
+    · exact .leaf (.input (.base hu))
     · rcases hmiss _ hu with hu | hu
-      exacts [Or.inr (Or.inl hu), Or.inr (Or.inr (Or.inr (Or.inl hu)))]
-    · exact Or.inr (Or.inr (Or.inr (Or.inr (I.tr_gate_of_output ctx.hoP))))
+      exacts [.leaf (.input (.digit hu)), .leaf (.forced hu)]
+    · exact .seed (I.tr_gate_of_output ctx.hoP)
     · exact absurd (hult ctx.rQ rfl) (lt_irrefl _)
-    · exact Or.inr (Or.inr (Or.inl fun w => by rw [hone k hkP hkQ]))
-  have hU : ∀ {x : u64 → Bool}, (BaseAtom I.obs ctx.P ctx.Q x ∨ forcedDigit I.toInvCircuit x) →
-      ∀ {b c : Fin 64}, Obs5Pair ctx b c → PinnedAtom I.obs ∅ b x := by
-    rintro x (hx | hx) b c hbc
-    · exact hx.pinned hbc.left ∅
-    · exact ctx.hforced hbc hx
+    · exact .leaf (.input (.gate fun w => by rw [hone k hkP hkQ]))
   have hclass : ∀ {b c : Fin 64} {T : Finset (Fin 64)} {x : u64 → Bool},
-      Obs5Pair ctx b c → PinnedAtom I.obs T b α →
-      PinnedAtom I.obs T b (fun w => I.tr w (.gate r₀)) →
-      (BaseAtom I.obs ctx.P ctx.Q x ∨ (∀ w, x w = α w) ∨ (∀ w, x w = I.tr w (.gate r₀)) ∨
-        forcedDigit I.toInvCircuit x ∨ ∀ w, x w = w.getLsbD c.val) →
-      PinnedAtom I.obs T b x := by
-    rintro b c T x hbc hα hN' (hx | hx | hx | hx | hx)
-    · exact (hU (Or.inl hx) hbc).mono (Finset.empty_subset _)
+      Obs5Pair ctx b c → PinnedAtom I.obs T b α → PinnedAtom I.obs T b (fun w => I.tr w (.gate r₀)) →
+      Obs5MixWire I ctx.P ctx.Q α (fun w => I.tr w (.gate r₀)) c x → PinnedAtom I.obs T b x := by
+    rintro b c T x hbc hα hN' (((hx | hx | hx) | hx) | hx)
+    · exact (hx.pinned hbc.left ∅).mono (Finset.empty_subset _)
     · exact pred_of_pointwise hα hx
     · exact pred_of_pointwise hN' hx
-    · exact (hU (Or.inr hx) hbc).mono (Finset.empty_subset _)
+    · exact (ctx.hforced hbc hx).mono (Finset.empty_subset _)
     · have hc := (ctx.hpins hbc).2 c (Finset.mem_insert_self _ _)
       exact .seedBit hc.1 hc.2 hx
-  have hliftP : ∀ {x : u64 → Bool}, (BaseAtom I.obs ctx.P ctx.Q x ∨ (∀ w, x w = α w) ∨
-      (∀ w, x w = I.tr w (.gate r₀)) ∨ forcedDigit I.toInvCircuit x) →
-      BaseAtom I.obs ctx.P ctx.Q x ∨ (∀ w, x w = α w) ∨ (∀ w, x w = I.tr w (.gate r₀)) ∨
-        forcedDigit I.toInvCircuit x ∨ ∀ w, x w = w.getLsbD ctx.Q.val :=
-    fun hx => hx.imp_right (Or.imp_right (Or.imp_right Or.inl))
   by_cases hNα : ∀ w, I.digit w j₀ = α w
   swap
   · have hNU : ∀ {b c : Fin 64}, Obs5Pair ctx b c →
@@ -1635,11 +1640,11 @@ lemma oneSlack_obs5_mixFirst {I : EvenParityInv} (ctx : Obs5Snap I)
         (∀ {b c : Fin 64}, Obs5Pair ctx b c →
           PinnedAtom I.obs ∅ b (fun w => I.tr w u)) ∨ ∀ w, I.tr w u = α w := by
       intro u hult
-      rcases hinP' u hult with hu | hu | hu | hu
-      · exact Or.inl fun hbc => hU (Or.inl hu) hbc
+      rcases hinP' u hult with (hu | hu | hu) | hu
+      · exact Or.inl fun hbc => hu.pinned hbc.left ∅
       · exact Or.inr hu
       · exact Or.inl fun hbc => pred_of_pointwise (hNU hbc) hu
-      · exact Or.inl fun hbc => hU (Or.inr hu) hbc
+      · exact Or.inl fun hbc => ctx.hforced hbc hu
     have hαQ : PinnedAtom I.obs (insert ctx.P ∅) ctx.Q α := by
       rcases hinPU _ GP.lhs_lt with hu | hu <;> rcases hinPU _ GP.rhs_lt with hv | hv
       · exact (pinnedGate_ne_highBit hobs ctx.hP5 (hu (.pq)).small
@@ -1693,14 +1698,9 @@ lemma oneSlack_obs5_mixFirst {I : EvenParityInv} (ctx : Obs5Snap I)
         rw [hNα' w, hX, hα w hw, boolBin_true]
         simp⟩
   have hforcedIn : ∀ {b c : Fin 64} {d e : u64 → Bool},
-      Obs5Pair ctx b c → forcedDigit I.toInvCircuit d →
-      (BaseAtom I.obs ctx.P ctx.Q e ∨ (∀ w, e w = α w) ∨ (∀ w, e w = I.tr w (.gate r₀)) ∨
-        forcedDigit I.toInvCircuit e ∨ ∀ w, e w = w.getLsbD b.val) → ∀ isX : Bool,
-      (∀ w, w.getLsbD c.val = boolBin isX (d w) (e w)) → ∀ {f g : u64 → Bool},
-      (BaseAtom I.obs ctx.P ctx.Q f ∨ (∀ w, f w = α w) ∨ (∀ w, f w = I.tr w (.gate r₀)) ∨
-        forcedDigit I.toInvCircuit f ∨ ∀ w, f w = w.getLsbD c.val) →
-      (BaseAtom I.obs ctx.P ctx.Q g ∨ (∀ w, g w = α w) ∨ (∀ w, g w = I.tr w (.gate r₀)) ∨
-        forcedDigit I.toInvCircuit g ∨ ∀ w, g w = w.getLsbD c.val) → ∀ isX' : Bool,
+      Obs5Pair ctx b c → forcedDigit I.toInvCircuit d → Obs5MixWire I ctx.P ctx.Q α (fun w => I.tr w (.gate r₀)) b e →
+      ∀ isX : Bool, (∀ w, w.getLsbD c.val = boolBin isX (d w) (e w)) → ∀ {f g : u64 → Bool},
+      Obs5MixWire I ctx.P ctx.Q α (fun w => I.tr w (.gate r₀)) c f → Obs5MixWire I ctx.P ctx.Q α (fun w => I.tr w (.gate r₀)) c g → ∀ isX' : Bool,
       (∀ w, w.getLsbD b.val = boolBin isX' (f w) (g w)) → False := by
     intro b c d e hbc hd he isX heq f g hf hg isX' heq'
     have hcb := hbc.swap
@@ -1713,11 +1713,11 @@ lemma oneSlack_obs5_mixFirst {I : EvenParityInv} (ctx : Obs5Snap I)
       exact hkillT hbc (Finset.insert_subset_insert c hS)
         ((Finset.card_insert_le _ _).trans (by omega)) (hclass hbc hα hN' hf)
         (hclass hbc hα hN' hg) isX' fun w _ => heq' w
-    rcases he with he | he | he | he | he
-    · exact pinnedGate_ne_highBit hobs (ctx.hpins hcb).1 hdc (hU (Or.inl he) hcb).small isX heq
+    rcases he with ((he | he | he) | he) | he
+    · exact pinnedGate_ne_highBit hobs (ctx.hpins hcb).1 hdc (he.pinned hcb.left ∅).small isX heq
     · exact hkill (v := α) (Or.inl fun _ => rfl) he
     · exact hkill (v := fun w => I.tr w (.gate r₀)) (Or.inr fun _ => rfl) he
-    · exact pinnedGate_ne_highBit hobs (ctx.hpins hcb).1 hdc (hU (Or.inr he) hcb).small isX heq
+    · exact pinnedGate_ne_highBit hobs (ctx.hpins hcb).1 hdc (ctx.hforced hcb he).small isX heq
     · have hb := (ctx.hpins hcb).2 b (Finset.mem_insert_self _ _)
       exact pinnedGate_ne_highBit hobs (ctx.hpins hcb).1 hdc
         (PinnedAtom.seedBit hb.1 hb.2 he).small isX heq
@@ -1726,32 +1726,18 @@ lemma oneSlack_obs5_mixFirst {I : EvenParityInv} (ctx : Obs5Snap I)
   have hQ1 := hinQ' _ GQ.lhs_lt
   have hQ2 := hinQ' _ GQ.rhs_lt
   by_cases h1 : forcedDigit I.toInvCircuit (fun w => I.tr w GP.lhs)
-  · exact hforcedIn (.qp) h1 (hliftP hP2) GP.isXor hgP hQ1 hQ2 GQ.isXor hgQ
+  · exact hforcedIn (.qp) h1 (.leaf hP2) GP.isXor hgP hQ1 hQ2 GQ.isXor hgQ
   by_cases h2 : forcedDigit I.toInvCircuit (fun w => I.tr w GP.rhs)
-  · exact hforcedIn (.qp) h2 (hliftP hP1) GP.isXor
+  · exact hforcedIn (.qp) h2 (.leaf hP1) GP.isXor
       (fun w => by rw [hgP w, boolBin_comm]) hQ1 hQ2 GQ.isXor hgQ
   by_cases h3 : forcedDigit I.toInvCircuit (fun w => I.tr w GQ.lhs)
-  · exact hforcedIn (.pq) h3 hQ2 GQ.isXor hgQ (hliftP hP1) (hliftP hP2) GP.isXor hgP
+  · exact hforcedIn (.pq) h3 hQ2 GQ.isXor hgQ (.leaf hP1) (.leaf hP2) GP.isXor hgP
   by_cases h4 : forcedDigit I.toInvCircuit (fun w => I.tr w GQ.rhs)
   · exact hforcedIn (.pq) h4 hQ1 GQ.isXor (fun w => by rw [hgQ w, boolBin_comm])
-      (hliftP hP1) (hliftP hP2) GP.isXor hgP
-  have hstripP : ∀ {x : u64 → Bool}, (BaseAtom I.obs ctx.P ctx.Q x ∨ (∀ w, x w = α w) ∨
-      (∀ w, x w = I.tr w (.gate r₀)) ∨ forcedDigit I.toInvCircuit x) →
-      ¬forcedDigit I.toInvCircuit x →
-      BaseAtom I.obs ctx.P ctx.Q x ∨ (∀ w, x w = α w) ∨ ∀ w, x w = I.tr w (.gate r₀) :=
-    fun hx hxF => by
-      rcases hx with hx | hx | hx | hx
-      exacts [Or.inl hx, Or.inr (Or.inl hx), Or.inr (Or.inr hx), absurd hx hxF]
-  have hstripQ : ∀ {x : u64 → Bool}, (BaseAtom I.obs ctx.P ctx.Q x ∨ (∀ w, x w = α w) ∨
-      (∀ w, x w = I.tr w (.gate r₀)) ∨ forcedDigit I.toInvCircuit x ∨
-        ∀ w, x w = w.getLsbD ctx.P.val) → ¬forcedDigit I.toInvCircuit x →
-      BaseAtom I.obs ctx.P ctx.Q x ∨ (∀ w, x w = α w) ∨ (∀ w, x w = I.tr w (.gate r₀)) ∨
-        ∀ w, x w = w.getLsbD ctx.P.val := fun hx hxF => by
-    rcases hx with hx | hx | hx | hx | hx
-    exacts [Or.inl hx, Or.inr (Or.inl hx), Or.inr (Or.inr (Or.inl hx)), absurd hx hxF,
-      Or.inr (Or.inr (Or.inr hx))]
-  exact mixFirst_narrow_impossible hobs ctx.hP5 ctx.hQ5 ctx.hPQ G₀.isXor GP.isXor GQ.isXor
-    (Or.inl hNα) hN (hstripP hP1 h1) (hstripP hP2 h2) hgP (hstripQ hQ1 h3) (hstripQ hQ2 h4) hgQ
+      (.leaf hP1) (.leaf hP2) GP.isXor hgP
+  exact mixFirst_narrow_impossible hobs ctx.hP5 ctx.hQ5 ctx.hPQ G₀.isXor GP.isXor GQ.isXor hNα'
+    (hP1.input_of_not_forced h1) (hP2.input_of_not_forced h2) hgP
+    (hQ1.wire_of_not_forced h3) (hQ2.wire_of_not_forced h4) hgQ
 
 lemma oneSlack_obs5_ordered_impossible {I : EvenParityInv} (ctx : Obs5Snap I) : False := by
   obtain ⟨r₀, hmin⟩ : ∃ r₀, IsLeast (↑(gatesOf I.c .mix) : Set (Fin I.c.size)) r₀ :=

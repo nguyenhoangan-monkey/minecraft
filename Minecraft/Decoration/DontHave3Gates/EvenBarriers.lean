@@ -1518,19 +1518,23 @@ public lemma outputFirst_narrow_impossible {obs : u64 → u64} (hobs : EvenParit
       (Or.inr hXe)
     exact pinAtom_gate_ne_highBit hobs hP5 hQ5 hPQ isXN isX₂ (hatom ha) (hatom hb) hCf hCg hQeq
 
+public inductive MixInput (obs : u64 → u64) (P Q : Fin 64) (α N u : u64 → Bool) : Prop
+  | base : BaseAtom obs P Q u → MixInput obs P Q α N u
+  | digit : (∀ w, u w = α w) → MixInput obs P Q α N u
+  | gate : (∀ w, u w = N w) → MixInput obs P Q α N u
+
+public inductive MixWire (obs : u64 → u64) (P Q : Fin 64) (α N : u64 → Bool) (s : Fin 64)
+    (f : u64 → Bool) : Prop
+  | input : MixInput obs P Q α N f → MixWire obs P Q α N s f
+  | seed : (∀ w, f w = w.getLsbD s.val) → MixWire obs P Q α N s f
+
 public lemma mixFirst_narrow_impossible {obs : u64 → u64} (hobs : EvenParityObsProps obs)
     {P Q i : Fin 64} (hP5 : 5 ≤ P.val) (hQ5 : 5 ≤ Q.val) (hPQ : P ≠ Q) (isX₀ isX₁ isX₂ : Bool)
-    {α δ N u v f g : u64 → Bool}
-    (hδ : (∀ w, δ w = α w) ∨
-      ∃ m₀ : Fin 64, 5 ≤ m₀.val ∧ m₀ ≠ P ∧ m₀ ≠ Q ∧ ∀ w, δ w = w.getLsbD m₀.val)
-    (hN : ∀ w, N w = boolBin isX₀ ((obs w).getLsbD i.val) (δ w))
-    (hu : BaseAtom obs P Q u ∨ (∀ w, u w = α w) ∨ ∀ w, u w = N w)
-    (hv : BaseAtom obs P Q v ∨ (∀ w, v w = α w) ∨ ∀ w, v w = N w)
+    {α N u v f g : u64 → Bool}
+    (hN : ∀ w, N w = boolBin isX₀ ((obs w).getLsbD i.val) (α w))
+    (hu : MixInput obs P Q α N u) (hv : MixInput obs P Q α N v)
     (hPeq : ∀ w, w.getLsbD P.val = boolBin isX₁ (u w) (v w))
-    (hf : BaseAtom obs P Q f ∨ (∀ w, f w = α w) ∨ (∀ w, f w = N w) ∨
-      ∀ w, f w = w.getLsbD P.val)
-    (hg : BaseAtom obs P Q g ∨ (∀ w, g w = α w) ∨ (∀ w, g w = N w) ∨
-      ∀ w, g w = w.getLsbD P.val)
+    (hf : MixWire obs P Q α N P f) (hg : MixWire obs P Q α N P g)
     (hQeq : ∀ w, w.getLsbD Q.val = boolBin isX₂ (f w) (g w)) : False := by
   have hPatom : SeedObsAtom obs Q (fun w => w.getLsbD P.val) := .seed P hP5 hPQ fun _ => rfl
   have hobsA : ∀ {T : Fin 64} (s : Fin 64), SeedObsAtom obs T (fun w => (obs w).getLsbD s.val) :=
@@ -1538,9 +1542,8 @@ public lemma mixFirst_narrow_impossible {obs : u64 → u64} (hobs : EvenParityOb
   have hcls : ∀ C : (u64 → Bool) → Prop, (∀ x, SeedObsAtom obs Q x → C x) → C α → C N →
       C f ∧ C g := by
     intro C hA hα' hN'
-    have key : ∀ {x : u64 → Bool}, (BaseAtom obs P Q x ∨ (∀ w, x w = α w) ∨
-        (∀ w, x w = N w) ∨ ∀ w, x w = w.getLsbD P.val) → C x := fun hx => by
-      rcases hx with hx | hx | hx | hx
+    have key : ∀ {x : u64 → Bool}, MixWire obs P Q α N P x → C x := fun hx => by
+      rcases hx with (hx | hx | hx) | hx
       · exact hA _ hx.atomQ
       · exact pred_of_pointwise hα' hx
       · exact pred_of_pointwise hN' hx
@@ -1561,34 +1564,26 @@ public lemma mixFirst_narrow_impossible {obs : u64 → u64} (hobs : EvenParityOb
     intro m p hm5 hmQ hα' hN'
     obtain ⟨hCf, hCg⟩ := hcls (Seed2Partner obs Q P m p) (fun _ hx => hx.seed2Partner) hα' hN'
     exact seed2Partner_gate_ne_highBit hobs hQ5 hP5 hm5 hPQ hmQ isX₂ hCf hCg hQeq
-  have hNlin : SeedObsAtom obs Q δ → EvenShape obs Q N := fun hδA =>
-    pred_of_pointwise ((hobsA i).bin_evenShape hδA isX₀) hN
   have hxor_cancel := bool_xor_solve_left
   have hαα : (∀ w, w.getLsbD P.val = boolBin isX₁ (α w) (α w)) → False := fun h => by
     cases isX₁
     · have hαA : SeedObsAtom obs Q α :=
         pred_of_pointwise hPatom fun w => by rw [h w, boolBin_false, Bool.and_self]
-      refine finLin hαA.evenShape (hNlin ?_)
-      rcases hδ with hδ | ⟨m₀, hm5, _, hmQ, hm⟩
-      · exact pred_of_pointwise hαA hδ
-      · exact .seed m₀ hm5 hmQ hm
+      exact finLin hαA.evenShape (pred_of_pointwise ((hobsA i).bin_evenShape hαA isX₀) hN)
     · exact not_const_highBit P false fun w => by rw [h w, boolBin_true, Bool.xor_self]
   have hNN : (∀ w, w.getLsbD P.val = boolBin isX₁ (N w) (N w)) → False := fun h => by
     cases isX₁
     swap
     · exact not_const_highBit P false fun w => by rw [h w, boolBin_true, Bool.xor_self]
-    have hPN : ∀ w, w.getLsbD P.val = boolBin isX₀ ((obs w).getLsbD i.val) (δ w) := fun w => by
+    have hPN : ∀ w, w.getLsbD P.val = boolBin isX₀ ((obs w).getLsbD i.val) (α w) := fun w => by
       rw [h w, boolBin_false, Bool.and_self, hN w]
     cases isX₀
-    · exact hobs.obs_and_ne_highBit i P hP5 δ fun w => by rw [hPN w, boolBin_false]
-    rcases hδ with hδ | ⟨m₀, _, hmP, _, hm⟩
+    · exact hobs.obs_and_ne_highBit i P hP5 α fun w => by rw [hPN w, boolBin_false]
     · have hα : PinAtom obs P Q i α := .pin fun w => by
-        rw [hPN w, boolBin_true, hδ w]
+        rw [hPN w, boolBin_true]
         exact bool_xor_solve _ _
       exact finLin (hα.evenShape hP5 hPQ)
         (pred_of_pointwise hPatom.evenShape fun w => by rw [hN w, ← hPN w])
-    · exact obs_ne_xor_seedBits_even hobs i P m₀ hmP.symm fun w => by
-        rw [hPN w, boolBin_true, hm w]; exact hxor_cancel _ _
   have hαB : ∀ {b : u64 → Bool}, BaseAtom obs P Q b →
       (∀ w, w.getLsbD P.val = boolBin isX₁ (α w) (b w)) → False := fun {b} hb h => by
     cases isX₁
@@ -1598,48 +1593,37 @@ public lemma mixFirst_narrow_impossible {obs : u64 → u64} (hobs : EvenParityOb
     cases hb with
     | obsBit s hs =>
       have hαs : PinAtom obs P Q s α := .pin fun w => by rw [hα w, hs w]
-      have hδs : PinAtom obs P Q s δ := by
-        rcases hδ with hδ | ⟨m₀, hm5, _, hmQ, hm⟩
-        · exact pred_of_pointwise hαs hδ
-        · exact .atom (.seed m₀ hm5 hmQ hm)
-      exact finPin s isX₀ (.atom (hobsA i)) hδs (Or.inl hαs) (Or.inr hN)
+      exact finPin s isX₀ (.atom (hobsA i)) hαs (Or.inl hαs) (Or.inr hN)
     | seed m hm5 _ hmQ hm =>
       have hα0 : ∀ w : u64, w.getLsbD P.val = false → w.getLsbD m.val = false → α w = false :=
         fun w h1 h2 => by rw [hα w, hm w, h1, h2]; rfl
-      rcases hδ with hδ | ⟨m₀, hm₀5, _, hm₀Q, hm₀⟩
-      · cases isX₀
-        · exact finLin (EvenShape.zeroOnFalse₂ hP5 hm5 hPQ hmQ hα0)
-            (EvenShape.zeroOnFalse₂ hP5 hm5 hPQ hmQ fun w h1 h2 => by
-              rw [hN w, boolBin_false, hδ w, hα0 w h1 h2, Bool.and_false])
-        · exact finSeed2 m i hm5 hmQ (Seed2Partner.zeroOnFalse₂ hP5 hm5 hPQ hmQ hα0)
-            (.self fun w => by
-              rw [hN w, boolBin_true, hδ w, hα w, hm w]
-              simp [Bool.xor_comm])
-      · exact finLin (EvenShape.zeroOnFalse₂ hP5 hm5 hPQ hmQ hα0) (hNlin (.seed m₀ hm₀5 hm₀Q hm₀))
+      cases isX₀
+      · exact finLin (EvenShape.zeroOnFalse₂ hP5 hm5 hPQ hmQ hα0)
+          (EvenShape.zeroOnFalse₂ hP5 hm5 hPQ hmQ fun w h1 h2 => by
+            rw [hN w, boolBin_false, hα0 w h1 h2, Bool.and_false])
+      · exact finSeed2 m i hm5 hmQ (Seed2Partner.zeroOnFalse₂ hP5 hm5 hPQ hmQ hα0)
+          (.self fun w => by
+            rw [hN w, boolBin_true, hα w, hm w]
+            simp [Bool.xor_comm])
   have hNB : ∀ {b : u64 → Bool}, BaseAtom obs P Q b →
       (∀ w, w.getLsbD P.val = boolBin isX₁ (N w) (b w)) → False := fun {b} hb h => by
     cases isX₁
     · exact hb.atomP.and_ne_highBit hobs hP5 N fun w => by rw [h w, boolBin_false, Bool.and_comm]
-    rcases hδ with hδ | ⟨m₀, hm₀5, hm₀P, _, hm₀⟩
-    swap
-    · exact evenShape_bin_ne_highBit hobs hP5 true
-        (pred_of_pointwise ((hobsA i).bin_evenShape (.seed m₀ hm₀5 hm₀P hm₀) isX₀) hN)
-        hb.atomP.evenShape h
     cases isX₀
     · cases hb with
       | obsBit s hs =>
         exact obs_xor_and_ne_highBit_even hobs false s i P hP5 α fun w => by
-          rw [h w, boolBin_true, hN w, boolBin_false, hδ w, hs w]
+          rw [h w, boolBin_true, hN w, boolBin_false, hs w]
           simp [Bool.xor_comm]
       | seed m hm5 hmP _ hm =>
         exact obs_and_ne_xor_highBits_even hobs i P m hmP.symm hP5 hm5 α fun w => by
-          rw [h w, boolBin_true, hN w, boolBin_false, hδ w, hm w]; exact hxor_cancel _ _
+          rw [h w, boolBin_true, hN w, boolBin_false, hm w]; exact hxor_cancel _ _
     · cases hb with
       | obsBit s hs =>
         have hNs : PinAtom obs P Q s N := .pin fun w => by
           rw [h w, boolBin_true, hs w]; exact hxor_cancel _ _
         exact finPin s true (.atom (hobsA i)) hNs (Or.inr fun w => by
-            rw [hN w, boolBin_true, boolBin_true, hδ w]
+            rw [hN w, boolBin_true, boolBin_true]
             exact (bool_xor_cancel_left _ _).symm) (Or.inl hNs)
       | seed m hm5 _ hmQ hm =>
         have hNe : ∀ w, N w = (w.getLsbD P.val ^^ w.getLsbD m.val) := fun w => by
@@ -1647,38 +1631,16 @@ public lemma mixFirst_narrow_impossible {obs : u64 → u64} (hobs : EvenParityOb
         refine finSeed2 m i hm5 hmQ (.self fun w => ?_)
           (Seed2Partner.zeroOnFalse₂ hP5 hm5 hPQ hmQ fun w h1 h2 => by rw [hNe w, h1, h2]; rfl)
         have hw := hN w
-        rw [boolBin_true, hδ w, hNe w] at hw
+        rw [boolBin_true, hNe w] at hw
         rw [hw]; exact bool_xor_solve _ _
   have hαN : (∀ w, w.getLsbD P.val = boolBin isX₁ (α w) (N w)) → False := fun h => by
-    rcases hδ with hδ | ⟨m₀, hm₀5, hm₀P, hm₀Q, hm₀⟩
-    · obtain ⟨w₁, hP₁, hi₁⟩ := hobs.highBit_one_obs_true hP5 i
-      obtain ⟨w₂, hP₂, hi₂⟩ := hobs.highBits_one_obs_false {P} i (by simp) (by simpa using hP5)
-      have h1 := h w₁; have h2 := h w₂
-      rw [hN w₁, hδ w₁, hP₁, hi₁] at h1
-      rw [hN w₂, hδ w₂, hP₂ P (Finset.mem_singleton_self P), hi₂] at h2
-      exact (by decide : ∀ x₀ x₁ a b : Bool, true = boolBin x₁ a (boolBin x₀ true a) →
-        true = boolBin x₁ b (boolBin x₀ false b) → False) isX₀ isX₁ _ _ h1 h2
-    cases isX₁ <;> cases isX₀
-    · exact highBit_ne_bit_and hm₀P (fun w => α w && (obs w).getLsbD i.val) fun w => by
-        rw [h w, hN w, hm₀ w, boolBin_false, boolBin_false]
-        simp [Bool.and_comm, Bool.and_left_comm]
-    · obtain ⟨w, hw, hi⟩ := hobs.highBits_one_obs_true {P, m₀} i (Finset.card_le_two.trans (by norm_num))
-        (highPair_ge hP5 hm₀5)
-      have h1 := h w
-      rw [hN w, hm₀ w, boolBin_false, boolBin_true, hw P (by simp), hw m₀ (by simp), hi,
-        Bool.xor_self, Bool.and_false] at h1
-      exact Bool.noConfusion h1
-    · exact finLin (EvenShape.zeroOnFalse₂ hP5 hm₀5 hPQ hm₀Q fun w h1 h2 => by
-          have hw := h w
-          rw [boolBin_true, hN w, boolBin_false, hm₀ w, h1, h2, Bool.and_false,
-            Bool.xor_false] at hw
-          exact hw.symm)
-        (hNlin (.seed m₀ hm₀5 hm₀Q hm₀))
-    · exact finSeed2 m₀ i hm₀5 hm₀Q
-        (.self fun w => by
-          rw [h w, hN w, boolBin_true, boolBin_true, hm₀ w]
-          simp)
-        (.seedXorObs m₀ hm₀5 hm₀Q fun w => by rw [hN w, boolBin_true, hm₀ w, Bool.xor_comm])
+    obtain ⟨w₁, hP₁, hi₁⟩ := hobs.highBit_one_obs_true hP5 i
+    obtain ⟨w₂, hP₂, hi₂⟩ := hobs.highBits_one_obs_false {P} i (by simp) (by simpa using hP5)
+    have h1 := h w₁; have h2 := h w₂
+    rw [hN w₁, hP₁, hi₁] at h1
+    rw [hN w₂, hP₂ P (Finset.mem_singleton_self P), hi₂] at h2
+    exact (by decide : ∀ x₀ x₁ a b : Bool, true = boolBin x₁ a (boolBin x₀ true a) →
+      true = boolBin x₁ b (boolBin x₀ false b) → False) isX₀ isX₁ _ _ h1 h2
   rcases hu with hu | hu | hu <;> rcases hv with hv | hv | hv
   · exact evenShape_ne_highBit hobs hP5 (hu.atomP.bin_evenShape hv.atomP isX₁) hPeq
   · exact hαB hu fun w => by rw [hPeq w, hv w, boolBin_comm]
