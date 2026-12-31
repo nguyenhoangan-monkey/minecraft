@@ -3,7 +3,7 @@ module
 public import Minecraft.Decoration.Definition
 import Minecraft.Decoration.SeedSpace
 import Minecraft.Computability.CircuitIR
-import all Minecraft.Xoroshiro.Definition
+import Minecraft.Xoroshiro.Definition
 import Mathlib.Data.Finset.Card
 import Batteries.Data.BitVec.Lemmas
 import Mathlib.Tactic.Lemma
@@ -1640,6 +1640,165 @@ lemma decorationObs_low5 (chunkX chunkZ : u64) (hpar : chunkX.getLsbD 0 = chunkZ
   simp only [BitVec.toNat_add, BitVec.toNat_mul, h16]
   omega
 
+/-!
+## Unfolding `mix64`
+
+`mix64` is three xorshifts and two multiplies by odd constants. The lemmas below
+open `mix64` into those stages and write each multiply as schoolbook shift-add,
+which is how the ARX compiler later emits a multiply by a constant.
+
+Closed evaluation should not go through the shift-add form: a closed `BitVec`
+multiply is a single `Nat` multiplication, which the kernel does with GMP, while
+`mulByShiftAdd` makes the kernel unfold 64 nested recursive steps per multiply.
+-/
+
+def xorshiftRight (s : ℕ) (x : u64) : u64 :=
+  x ^^^ (x >>> s)
+
+lemma xorshiftRight_getLsbD (s : ℕ) (x : u64) (i : ℕ) :
+    (xorshiftRight s x).getLsbD i = (x.getLsbD i ^^ x.getLsbD (s + i)) := by
+  simp [xorshiftRight, BitVec.getLsbD_xor, BitVec.getLsbD_ushiftRight]
+
+def shlIf (bit : Bool) (x : u64) (k : Nat) : u64 :=
+  if bit then x <<< k else 0
+
+/-- Schoolbook multiply: add `x <<< k` for each set bit `k` of `c`. -/
+def mulByShiftAdd (c x : u64) : Nat → u64
+  | 0 => 0
+  | k + 1 => mulByShiftAdd c x k + shlIf (c.getLsbD k) x k
+
+lemma shlIf_toNat (bit : Bool) (x : u64) (k : Nat) :
+    (shlIf bit x k).toNat = if bit then (x.toNat <<< k) % 2 ^ 64 else 0 := by
+  cases bit <;> simp [shlIf, BitVec.toNat_shiftLeft]
+
+lemma div_mod_two_of_testBit (n k : Nat) :
+    n / 2 ^ k % 2 = if n.testBit k then 1 else 0 := by
+  rw [Nat.testBit_eq_decide_div_mod_eq]
+  split_ifs with h
+  · exact of_decide_eq_true h
+  · have : n / 2 ^ k % 2 < 2 := Nat.mod_lt _ (by decide)
+    have hne : n / 2 ^ k % 2 ≠ 1 := fun heq => h (decide_eq_true heq)
+    omega
+
+lemma mulByShiftAdd_toNat (c x : u64) (k : Nat) (hk : k ≤ 64) :
+    (mulByShiftAdd c x k).toNat = (c.toNat % 2 ^ k * x.toNat) % 2 ^ 64 := by
+  induction k with
+  | zero =>
+    simp [mulByShiftAdd, Nat.mod_one]
+  | succ k ih =>
+    have hk' : k ≤ 64 := by omega
+    rw [mulByShiftAdd, BitVec.toNat_add, ih hk', shlIf_toNat]
+    have hbit : c.getLsbD k = c.toNat.testBit k := (BitVec.testBit_toNat c).symm
+    rw [hbit]
+    have hsplit : c.toNat % 2 ^ (k + 1) =
+        c.toNat % 2 ^ k + 2 ^ k * (if c.toNat.testBit k then 1 else 0) := by
+      rw [Nat.mod_pow_succ, div_mod_two_of_testBit]
+    cases hb : c.toNat.testBit k
+    · simp [hb] at hsplit ⊢
+      rw [hsplit]
+    · simp [hb, Nat.shiftLeft_eq] at hsplit ⊢
+      rw [hsplit, Nat.add_mul, Nat.mul_comm (BitVec.toNat x)]
+
+lemma mulByShiftAdd_eq (c x : u64) : mulByShiftAdd c x 64 = c * x := by
+  apply BitVec.eq_of_toNat_eq
+  rw [mulByShiftAdd_toNat c x 64 le_rfl, BitVec.toNat_mul]
+  rw [Nat.mod_eq_of_lt c.isLt]
+
+lemma mul_eq_shiftAdd (x c : u64) : x * c = mulByShiftAdd c x 64 := by
+  rw [mulByShiftAdd_eq, BitVec.mul_comm]
+
+/-- `mix64` with each multiply unfolded to shift-add. -/
+def mix64Shift (x : u64) : u64 :=
+  let x := mulByShiftAdd kMix1 (xorshiftRight 30 x) 64
+  let x := mulByShiftAdd kMix2 (xorshiftRight 27 x) 64
+  xorshiftRight 31 x
+
+lemma mix64_eq_stages (x : u64) :
+    mix64 x =
+      xorshiftRight 31
+        (xorshiftRight 27 (xorshiftRight 30 x * kMix1) * kMix2) := by
+  simp [mix64, xorshiftRight]
+
+lemma mix64_eq_shift (x : u64) : mix64 x = mix64Shift x := by
+  rw [mix64_eq_stages]
+  simp only [mix64Shift]
+  rw [mul_eq_shiftAdd (xorshiftRight 30 x) kMix1,
+    mul_eq_shiftAdd (xorshiftRight 27 (mulByShiftAdd kMix1 (xorshiftRight 30 x) 64)) kMix2]
+
+lemma mix64Shift_getLsbD (x : u64) (i : ℕ) :
+    (mix64Shift x).getLsbD i =
+      ((mulByShiftAdd kMix2
+          (xorshiftRight 27 (mulByShiftAdd kMix1 (xorshiftRight 30 x) 64)) 64).getLsbD i ^^
+        (mulByShiftAdd kMix2
+          (xorshiftRight 27 (mulByShiftAdd kMix1 (xorshiftRight 30 x) 64)) 64).getLsbD (31 + i)) := by
+  simp [mix64Shift, xorshiftRight_getLsbD]
+
+def xSetSeedShift (s : u64) : u64 × u64 :=
+  let s := s ^^^ kSilver
+  (mix64Shift s, mix64Shift (s + kGolden))
+
+lemma xSetSeed_eq_shift (s : u64) : xSetSeed s = xSetSeedShift s := by
+  simp [xSetSeed, xSetSeedShift, mix64_eq_shift]
+
+def next64Shift (s : u64 × u64) : u64 × (u64 × u64) :=
+  let (lo, hi) := s
+  let result := rotl (lo + hi) 17 + lo
+  let h := hi ^^^ lo
+  (result, (rotl lo 49 ^^^ h ^^^ (h <<< 21), rotl h 28))
+
+def nextLongJShift (s : u64 × u64) : u64 × (u64 × u64) :=
+  let (o1, s1) := next64Shift s
+  let (o2, s2) := next64Shift s1
+  let hi32 := (o1 >>> 32).truncate 32
+  let lo32 := (o2 >>> 32).truncate 32
+  ((hi32.signExtend 64 <<< 32) + lo32.signExtend 64, s2)
+
+lemma next64_run_eq_shift (s : u64 × u64) : next64.run s = next64Shift s := by
+  cases s
+  simp [next64, next64Shift, StateT.run]
+  rfl
+
+lemma nextLongJ_run_eq_shift (s : u64 × u64) : nextLongJ.run s = nextLongJShift s := by
+  cases s
+  simp [nextLongJ, next64, next64Shift, nextLongJShift, StateT.run]
+  rfl
+
+def seedMultipliersShift (w : u64) : u64 × u64 :=
+  let s0 := xSetSeedShift w
+  let a := (nextLongJShift s0).1 ||| 1
+  let b := (nextLongJShift (nextLongJShift s0).2).1 ||| 1
+  (a, b)
+
+lemma twoNextLongJ_run'_shift (s : u64 × u64) :
+    (do
+      let a := (← nextLongJ) ||| 1
+      let b := (← nextLongJ) ||| 1
+      return (a, b)
+    ).run' s =
+      ((nextLongJShift s).1 ||| 1,
+        (nextLongJShift (nextLongJShift s).2).1 ||| 1) := by
+  simp only [StateT.run']
+  change ((nextLongJ >>= fun o1 =>
+      nextLongJ >>= fun o2 => pure (o1 ||| 1, o2 ||| 1)).run s).1 = _
+  rw [StateT.run_bind, nextLongJ_run_eq_shift]
+  simp only [bind, pure]
+  erw [StateT.run_bind, nextLongJ_run_eq_shift]
+  simp [StateT.pure, StateT.run, bind, pure]
+
+lemma decorationSeed_eq_shift (w chunkX chunkZ : u64) :
+    decorationSeed w chunkX chunkZ =
+      (16 * chunkX * (seedMultipliersShift w).1 +
+        16 * chunkZ * (seedMultipliersShift w).2) ^^^ w := by
+  unfold decorationSeed
+  rw [xSetSeed_eq_shift, twoNextLongJ_run'_shift]
+  simp [seedMultipliersShift]
+
+lemma decorationObs_eq_shift (chunkX chunkZ w : u64) :
+    decorationObs chunkX chunkZ w =
+      (16 * chunkX * (seedMultipliersShift w).1 +
+        16 * chunkZ * (seedMultipliersShift w).2) ^^^ w :=
+  decorationSeed_eq_shift w chunkX chunkZ
+
 structure HighBitObsProps (obs : u64 → u64) (t nZero nOne nXor : ℕ) : Prop where
   highBits_zero_obs_true : ∀ (S : Finset (Fin 64)) (i : Fin 64), S.card ≤ nZero + 2 →
     (∀ p ∈ S, t ≤ p.val) → ∃ w : u64,
@@ -1913,14 +2072,17 @@ lemma seed64_table_eq (f : u64 → u64) (tbl : Vector u64 64)
   · obtain ⟨s, rfl⟩ := exists_batchIdx_eq 32 (by decide) r (by omega) h48; exact h₂ s
   obtain ⟨s, rfl⟩ := exists_batchIdx_eq 48 (by decide) r (by omega) (by omega); exact h₃ s
 
-def orMaskAux (tbl : Vector u64 64) (p : Fin 64 → u64 → Bool) (f : u64 → u64) : ℕ → u64
+def orMaskAux (tbl : Vector u64 64) (p : Nat → u64 → Bool) (f : u64 → u64) : ℕ → u64
   | 0 => 0#64
   | k + 1 => orMaskAux tbl p f k |||
-      if h : k < 64 then (if p ⟨k, h⟩ tbl[k] then f tbl[k] else 0#64) else 0#64
+      if h : k < 64 then
+        let x := tbl[k]
+        if p k x then f x else 0#64
+      else 0#64
 
-lemma exists_of_orMask_getLsbD (tbl : Vector u64 64) (p : Fin 64 → u64 → Bool)
+lemma exists_of_orMask_getLsbD (tbl : Vector u64 64) (p : Nat → u64 → Bool)
     (f : u64 → u64) (i : Fin 64) {k : ℕ} (hk : (orMaskAux tbl p f k).getLsbD i.val = true) :
-    ∃ r : Fin 64, p r tbl[r] = true ∧ (f tbl[r]).getLsbD i.val = true := by
+    ∃ r : Fin 64, p r.val tbl[r] = true ∧ (f tbl[r]).getLsbD i.val = true := by
   induction k with
   | zero => simp [orMaskAux] at hk
   | succ k ih =>
@@ -1954,15 +2116,15 @@ lemma getLsbD_of_ite_not_zero {c : Bool} {v : u64} {i : Fin 64}
   · simp at h
   · exact ⟨rfl, getLsbD_false_of_not h⟩
 
-lemma exists_of_orMask_eq_allOnes (tbl : Vector u64 64) (p : Fin 64 → u64 → Bool)
+lemma exists_of_orMask_eq_allOnes (tbl : Vector u64 64) (p : Nat → u64 → Bool)
     (f : u64 → u64) (h : orMaskAux tbl p f 64 = BitVec.allOnes 64) (i : Fin 64) :
-    ∃ r : Fin 64, p r tbl[r] = true ∧ (f tbl[r]).getLsbD i.val = true :=
+    ∃ r : Fin 64, p r.val tbl[r] = true ∧ (f tbl[r]).getLsbD i.val = true :=
   exists_of_orMask_getLsbD tbl p f i (by rw [h, BitVec.getLsbD_allOnes]; simp [i.isLt])
 
-lemma exists_of_orMask_or_twoPow (tbl : Vector u64 64) (p : Fin 64 → u64 → Bool)
+lemma exists_of_orMask_or_twoPow (tbl : Vector u64 64) (p : Nat → u64 → Bool)
     (f : u64 → u64) {i j : Fin 64} (hij : i ≠ j)
     (h : (orMaskAux tbl p f 64 ||| BitVec.twoPow 64 i.val) = BitVec.allOnes 64) :
-    ∃ r : Fin 64, p r tbl[r] = true ∧ (f tbl[r]).getLsbD j.val = true := by
+    ∃ r : Fin 64, p r.val tbl[r] = true ∧ (f tbl[r]).getLsbD j.val = true := by
   have hbit := congrArg (fun v : u64 => v.getLsbD j.val) h
   simp only [BitVec.getLsbD_or, BitVec.getLsbD_allOnes, j.isLt, decide_true,
     twoPow_getLsbD, decide_eq_false hij.symm, Bool.or_false] at hbit
@@ -1973,15 +2135,15 @@ def obsHiMask : u64 := 0xffffffffffffffe0#64
 lemma obsHiMask_getLsbD : ∀ i : Fin 64, obsHiMask.getLsbD i.val = decide (5 ≤ i.val) := by
   decide +kernel
 
-lemma exists_of_orMask_and_hiMask (tbl : Vector u64 64) (p : Fin 64 → u64 → Bool)
+lemma exists_of_orMask_and_hiMask (tbl : Vector u64 64) (p : Nat → u64 → Bool)
     (f : u64 → u64) {i : Fin 64} (hi : 5 ≤ i.val)
     (h : (orMaskAux tbl p f 64 &&& obsHiMask) = obsHiMask) :
-    ∃ r : Fin 64, p r tbl[r] = true ∧ (f tbl[r]).getLsbD i.val = true := by
+    ∃ r : Fin 64, p r.val tbl[r] = true ∧ (f tbl[r]).getLsbD i.val = true := by
   have hbit := congrArg (fun v : u64 => v.getLsbD i.val) h
   simp only [BitVec.getLsbD_and, obsHiMask_getLsbD, decide_eq_true hi, Bool.and_true] at hbit
   exact exists_of_orMask_getLsbD tbl p f i hbit
 
-def obsCovers (tbl : Vector u64 64) (p : Fin 64 → u64 → Bool) (f : u64 → u64) : Bool :=
+def obsCovers (tbl : Vector u64 64) (p : Nat → u64 → Bool) (f : u64 → u64) : Bool :=
   orMaskAux tbl p f 64 == BitVec.allOnes 64
 
 def orMaskRows {α : Type} (f : α → u64) (rows : List α) (acc : u64) : Bool :=
@@ -2049,15 +2211,15 @@ lemma oddObsTable_eq : ∀ r : Fin 64, decorationObs 1 0 (seed64 r) = oddObsTabl
   seed64_table_eq _ _ oddObsTable_eq_00_16 oddObsTable_eq_16_32 oddObsTable_eq_32_48 oddObsTable_eq_48_64
 
 def oddObsTableCheck (tbl : Vector u64 64) : Bool :=
-  obsCovers tbl (fun r _ => decide (r.val < 16)) (fun x => x) &&
-  obsCovers tbl (fun r _ => decide (32 ≤ r.val ∧ r.val < 48)) (fun x => ~~~x) &&
-  obsCovers tbl (fun r _ => decide (16 ≤ r.val ∧ r.val < 32)) (fun x => ~~~x) &&
-  (List.finRange 64).all (fun l =>
-    obsCovers tbl (fun r x => x.getLsbD l.val ^^ decide (32 ≤ r.val)) (fun x => ~~~x) &&
-    obsCovers tbl (fun r x => x.getLsbD l.val ^^ decide (16 ≤ r.val ∧ r.val < 48)) (fun x => ~~~x) &&
-    obsCovers tbl (fun r x => decide (r.val < 32) && x.getLsbD l.val) (fun x => x) &&
-    ((orMaskAux tbl (fun r _ => decide (r.val < 16))
-      (fun x => if x.getLsbD l.val then ~~~x else x) 64 ||| BitVec.twoPow 64 l.val) ==
+  obsCovers tbl (fun r _ => decide (r < 16)) (fun x => x) &&
+  obsCovers tbl (fun r _ => decide (32 ≤ r ∧ r < 48)) (fun x => ~~~x) &&
+  obsCovers tbl (fun r _ => decide (16 ≤ r ∧ r < 32)) (fun x => ~~~x) &&
+  (List.range 64).all (fun l =>
+    obsCovers tbl (fun r x => x.getLsbD l ^^ decide (32 ≤ r)) (fun x => ~~~x) &&
+    obsCovers tbl (fun r x => x.getLsbD l ^^ decide (16 ≤ r ∧ r < 48)) (fun x => ~~~x) &&
+    obsCovers tbl (fun r x => decide (r < 32) && x.getLsbD l) (fun x => x) &&
+    ((orMaskAux tbl (fun r _ => decide (r < 16))
+      (fun x => if x.getLsbD l then ~~~x else x) 64 ||| BitVec.twoPow 64 l) ==
       BitVec.allOnes 64))
 
 lemma oddObsTableCheck_sound {obs : u64 → u64} {tbl : Vector u64 64}
@@ -2066,8 +2228,9 @@ lemma oddObsTableCheck_sound {obs : u64 → u64} {tbl : Vector u64 64}
     (hcov : oddObsTableCheck tbl = true) :
     OddParityObsProps obs := by
   simp only [oddObsTableCheck, obsCovers, Bool.and_eq_true, beq_iff_eq, List.all_eq_true,
-    List.mem_finRange, forall_const] at hcov
+    List.mem_range] at hcov
   obtain ⟨⟨⟨hB0, hB1⟩, hB0hi⟩, hpair⟩ := hcov
+  have hpair (i : Fin 64) := hpair i.val i.isLt
   have hConstFlip : ∀ (b : Bool) (i : Fin 64), ∃ w : u64,
       (∀ p : Fin 64, 4 ≤ p.val → w.getLsbD p.val = b) ∧ (obs w).getLsbD i.val = !b := by
     intro b i
@@ -2208,39 +2371,39 @@ lemma neTable_eq : ∀ r : Fin 48, decorationObs 1 1 neSeeds[r] = neTable[r] := 
   exact neTable_eq_32_48 s
 
 def evenObsTableCheck (tbl : Vector u64 64) : Bool :=
-  obsCovers tbl (fun r _ => decide (r.val < 32)) (fun x => x) &&
-  obsCovers tbl (fun r _ => decide (r.val < 32)) (fun x => ~~~x) &&
-  obsCovers tbl (fun r _ => decide (32 ≤ r.val)) (fun x => ~~~x) &&
-  obsCovers tbl (fun r _ => decide (32 ≤ r.val)) (fun x => x) &&
-  (List.finRange 5).all (fun b₀ =>
-    ((orMaskAux tbl (fun r _ => decide (r.val < 32) && !r.val.testBit b₀.val) (fun x => x) 64 &&&
+  obsCovers tbl (fun r _ => decide (r < 32)) (fun x => x) &&
+  obsCovers tbl (fun r _ => decide (r < 32)) (fun x => ~~~x) &&
+  obsCovers tbl (fun r _ => decide (32 ≤ r)) (fun x => ~~~x) &&
+  obsCovers tbl (fun r _ => decide (32 ≤ r)) (fun x => x) &&
+  (List.range 5).all (fun b₀ =>
+    ((orMaskAux tbl (fun r _ => decide (r < 32) && !r.testBit b₀) (fun x => x) 64 &&&
       obsHiMask) == obsHiMask) &&
-    ((orMaskAux tbl (fun r _ => decide (r.val < 32) && r.val.testBit b₀.val) (fun x => ~~~x) 64 &&&
+    ((orMaskAux tbl (fun r _ => decide (r < 32) && r.testBit b₀) (fun x => ~~~x) 64 &&&
       obsHiMask) == obsHiMask) &&
-    ((orMaskAux tbl (fun r _ => decide (32 ≤ r.val) && !(r.val - 32).testBit b₀.val) (fun x => ~~~x) 64 &&&
+    ((orMaskAux tbl (fun r _ => decide (32 ≤ r) && !(r - 32).testBit b₀) (fun x => ~~~x) 64 &&&
       obsHiMask) == obsHiMask)) &&
-  (List.finRange 64).all (fun l =>
-    obsCovers tbl (fun r x => decide (32 ≤ r.val) && !x.getLsbD l.val) (fun x => ~~~x) &&
-    obsCovers tbl (fun r _ => decide (r.val < 32)) (fun x => if x.getLsbD l.val then x else ~~~x) &&
-    obsCovers tbl (fun r _ => decide (32 ≤ r.val)) (fun x => if x.getLsbD l.val then x else ~~~x) &&
-    obsCovers tbl (fun r x => x.getLsbD l.val ^^ decide (32 ≤ r.val)) (fun x => ~~~x) &&
-    obsCovers tbl (fun r x => !(x.getLsbD l.val ^^ decide (32 ≤ r.val))) (fun x => ~~~x) &&
-    ((orMaskAux tbl (fun r _ => decide (r.val < 32))
-      (fun x => if x.getLsbD l.val then ~~~x else x) 64 ||| BitVec.twoPow 64 l.val) ==
+  (List.range 64).all (fun l =>
+    obsCovers tbl (fun r x => decide (32 ≤ r) && !x.getLsbD l) (fun x => ~~~x) &&
+    obsCovers tbl (fun r _ => decide (r < 32)) (fun x => if x.getLsbD l then x else ~~~x) &&
+    obsCovers tbl (fun r _ => decide (32 ≤ r)) (fun x => if x.getLsbD l then x else ~~~x) &&
+    obsCovers tbl (fun r x => x.getLsbD l ^^ decide (32 ≤ r)) (fun x => ~~~x) &&
+    obsCovers tbl (fun r x => !(x.getLsbD l ^^ decide (32 ≤ r))) (fun x => ~~~x) &&
+    ((orMaskAux tbl (fun r _ => decide (r < 32))
+      (fun x => if x.getLsbD l then ~~~x else x) 64 ||| BitVec.twoPow 64 l) ==
       BitVec.allOnes 64) &&
-    ((orMaskAux tbl (fun r x => decide (r.val < 32) && x.getLsbD l.val)
-      (fun x => ~~~x) 64 ||| BitVec.twoPow 64 l.val) == BitVec.allOnes 64) &&
-    obsCovers tbl (fun r x => decide (r.val < 32) && x.getLsbD l.val) (fun x => x)) &&
-  (List.finRange 64).all (fun l => [false, true].all fun x => [false, true].all fun y =>
-    (orMaskAux tbl (fun r v => decide (32 ≤ r.val) && (v.getLsbD l.val == x))
-      (fun v => if y then v else ~~~v) 64 ||| BitVec.twoPow 64 l.val) == BitVec.allOnes 64)
+    ((orMaskAux tbl (fun r x => decide (r < 32) && x.getLsbD l)
+      (fun x => ~~~x) 64 ||| BitVec.twoPow 64 l) == BitVec.allOnes 64) &&
+    obsCovers tbl (fun r x => decide (r < 32) && x.getLsbD l) (fun x => x)) &&
+  (List.range 64).all (fun l => [false, true].all fun x => [false, true].all fun y =>
+    (orMaskAux tbl (fun r v => decide (32 ≤ r) && (v.getLsbD l == x))
+      (fun v => if y then v else ~~~v) 64 ||| BitVec.twoPow 64 l) == BitVec.allOnes 64)
 
 def checkNeObsEq (tbl : Vector u64 64) : Bool :=
-  (List.finRange 64).all fun l =>
-    let rows := ((List.finRange 64).filter fun r =>
-      tbl[r].getLsbD l.val ^^ decide (32 ≤ r.val)).map fun r => tbl[r]
-    (List.finRange 64).all fun i =>
-      orMaskRows (fun x => if x.getLsbD i.val then x else ~~~x) rows 0#64
+  (List.range 64).all fun l =>
+    let rows := ((List.range 64).filter fun r =>
+      tbl[r]!.getLsbD l ^^ decide (32 ≤ r)).map fun r => tbl[r]!
+    (List.range 64).all fun i =>
+      orMaskRows (fun x => if x.getLsbD i then x else ~~~x) rows 0#64
 
 lemma checkNeObsEq_sound {obs : u64 → u64} {tbl : Vector u64 64}
     (heq : ∀ r : Fin 64, obs (seed64 r) = tbl[r])
@@ -2248,20 +2411,26 @@ lemma checkNeObsEq_sound {obs : u64 → u64} {tbl : Vector u64 64}
     ∀ (k l i j : Fin 64), 5 ≤ k.val → ∃ w : u64,
       (obs w).getLsbD l.val ≠ w.getLsbD k.val ∧ (obs w).getLsbD i.val = (obs w).getLsbD j.val := by
   intro k l i j hk
-  simp only [checkNeObsEq, List.all_eq_true, List.mem_finRange, forall_const] at hchk
-  rcases orMaskRows_sound _ _ 0#64 (hchk l i) j with h0 | ⟨x, hx, hcur⟩
+  simp only [checkNeObsEq, List.all_eq_true, List.mem_range] at hchk
+  have hli := hchk l.val l.isLt i.val i.isLt
+  rcases orMaskRows_sound _ _ 0#64 hli j with h0 | ⟨x, hx, hcur⟩
   · simp at h0
   · obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hx
-    refine ⟨seed64 r, ?_, by rw [heq r]; exact (getLsbD_eq_of_ite_not hcur).symm⟩
-    rw [heq r, seed64_getLsbD_hi r k hk]
-    exact Bool.xor_iff_ne.mp (List.mem_filter.mp hr).2
+    have hr64 : r < 64 := List.mem_range.mp (List.mem_filter.mp hr).1
+    let rf : Fin 64 := ⟨r, hr64⟩
+    refine ⟨seed64 rf, ?_, ?_⟩
+    · rw [heq rf, seed64_getLsbD_hi rf k hk]
+      have := (List.mem_filter.mp hr).2
+      simpa [rf, hr64] using Bool.xor_iff_ne.mp this
+    · rw [heq rf]
+      simpa [rf, hr64] using (getLsbD_eq_of_ite_not hcur).symm
 
 def checkXorZero (tbl : Vector u64 64) : Bool :=
-  let rows := (List.finRange 64).map fun r => (decide (32 ≤ r.val), tbl[r])
-  (List.finRange 64).all fun l =>
-    (List.finRange 64).all fun p =>
-      if p.val ≤ l.val then true
-      else orMaskRows (fun q => if (q.2.getLsbD l.val ^^ q.2.getLsbD p.val) ^^ q.1 then ~~~q.2 else 0#64)
+  let rows := (List.range 64).map fun r => (decide (32 ≤ r), tbl[r]!)
+  (List.range 64).all fun l =>
+    (List.range 64).all fun p =>
+      if p ≤ l then true
+      else orMaskRows (fun q => if (q.2.getLsbD l ^^ q.2.getLsbD p) ^^ q.1 then ~~~q.2 else 0#64)
         rows 0#64
 
 lemma checkXorZero_sound {obs : u64 → u64} {tbl : Vector u64 64}
@@ -2274,16 +2443,20 @@ lemma checkXorZero_sound {obs : u64 → u64} {tbl : Vector u64 64}
       ((obs w).getLsbD l.val ^^ (obs w).getLsbD p.val) ≠ w.getLsbD k.val ∧
         (obs w).getLsbD i.val = false := by
     intro k l p i hk hlp
-    simp only [checkXorZero, List.all_eq_true, List.mem_finRange, forall_const] at hchk
-    have hlp' := hchk l p
+    simp only [checkXorZero, List.all_eq_true, List.mem_range] at hchk
+    have hlp' := hchk l.val l.isLt p.val p.isLt
     simp only [show ¬ p.val ≤ l.val by omega, ↓reduceIte] at hlp'
     rcases orMaskRows_sound _ _ 0#64 hlp' i with h0 | ⟨q, hq, hcur⟩
     · simp at h0
     · obtain ⟨hc, hi0⟩ := getLsbD_of_ite_not_zero hcur
-      obtain ⟨r, _, rfl⟩ := List.mem_map.mp hq
-      refine ⟨seed64 r, ?_, by rw [heq r]; exact hi0⟩
-      rw [heq r, seed64_getLsbD_hi r k hk]
-      exact Bool.xor_iff_ne.mp hc
+      obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hq
+      have hr64 : r < 64 := List.mem_range.mp hr
+      let rf : Fin 64 := ⟨r, hr64⟩
+      refine ⟨seed64 rf, ?_, ?_⟩
+      · rw [heq rf, seed64_getLsbD_hi rf k hk]
+        simpa [rf, hr64] using Bool.xor_iff_ne.mp hc
+      · rw [heq rf]
+        simpa [rf, hr64] using hi0
   intro k l p i hk hne
   rcases hne.lt_or_gt with h | h
   · exact hlt k l p i hk h
@@ -2291,12 +2464,12 @@ lemma checkXorZero_sound {obs : u64 → u64} {tbl : Vector u64 64}
     exact ⟨w, by rwa [Bool.xor_comm], hi0⟩
 
 def checkNeTable (seeds tbl : Vector u64 48) : Bool :=
-  let rows := (List.finRange 48).map fun r => (seeds[r], tbl[r])
-  (List.finRange 64).all fun a =>
-    if a.val < 5 then true
-    else (List.finRange 64).all fun m =>
-      if m.val ≤ a.val then true
-      else orMaskRows (fun q => if q.1.getLsbD a.val ^^ q.1.getLsbD m.val then ~~~q.2 else 0#64)
+  let rows := (List.range 48).map fun r => (seeds[r]!, tbl[r]!)
+  (List.range 64).all fun a =>
+    if a < 5 then true
+    else (List.range 64).all fun m =>
+      if m ≤ a then true
+      else orMaskRows (fun q => if q.1.getLsbD a ^^ q.1.getLsbD m then ~~~q.2 else 0#64)
         rows 0#64
 
 lemma checkNeTable_sound {obs : u64 → u64} {seeds tbl : Vector u64 48}
@@ -2307,17 +2480,21 @@ lemma checkNeTable_sound {obs : u64 → u64} {seeds tbl : Vector u64 48}
   have hlt : ∀ (a m l : Fin 64), 5 ≤ a.val → a.val < m.val → ∃ w : u64,
       w.getLsbD a.val ≠ w.getLsbD m.val ∧ (obs w).getLsbD l.val = false := by
     intro a m l ha ham
-    simp only [checkNeTable, List.all_eq_true, List.mem_finRange, forall_const] at hchk
-    have ha' := hchk a
-    simp only [show ¬ a.val < 5 by omega, ↓reduceIte, List.all_eq_true, List.mem_finRange,
-      forall_const] at ha'
-    have ham' := ha' m
+    simp only [checkNeTable, List.all_eq_true, List.mem_range] at hchk
+    have ha' := hchk a.val a.isLt
+    simp only [show ¬ a.val < 5 by omega, ↓reduceIte, List.all_eq_true, List.mem_range] at ha'
+    have ham' := ha' m.val m.isLt
     simp only [show ¬ m.val ≤ a.val by omega, ↓reduceIte] at ham'
     rcases orMaskRows_sound _ _ 0#64 ham' l with h0 | ⟨p, hp, hcur⟩
     · simp at h0
     · obtain ⟨hc, hl0⟩ := getLsbD_of_ite_not_zero hcur
-      obtain ⟨r, _, rfl⟩ := List.mem_map.mp hp
-      exact ⟨seeds[r], Bool.xor_iff_ne.mp hc, by rw [heq r]; exact hl0⟩
+      obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hp
+      have hr48 : r < 48 := List.mem_range.mp hr
+      let rf : Fin 48 := ⟨r, hr48⟩
+      refine ⟨seeds[rf], ?_, ?_⟩
+      · simpa [rf, hr48] using Bool.xor_iff_ne.mp hc
+      · rw [heq rf]
+        simpa [rf, hr48] using hl0
   intro a m l ha hm hne
   rcases hne.lt_or_gt with h | h
   · exact hlt a m l ha h
@@ -2432,20 +2609,23 @@ structure DualCert (tbl rows : Vector u64 64) (u64c u65c : u64) : Prop where
   weight_xor : 5 ≤ bitWeight (u64c ^^^ u65c)
 
 def checkDualCert (tbl rows : Vector u64 64) (u64c u65c : u64) : Bool :=
-  (List.finRange 64).all (fun j =>
-    obsRowCombAux tbl rows[j] 64 == BitVec.twoPow 64 j.val &&
-      gf2InnerProduct rows[j] (BitVec.allOnes 64) == u64c.getLsbD j.val &&
-      gf2InnerProduct rows[j] obsVHi == u65c.getLsbD j.val) &&
+  (List.range 64).all (fun j =>
+    obsRowCombAux tbl rows[j]! 64 == BitVec.twoPow 64 j &&
+      gf2InnerProduct rows[j]! (BitVec.allOnes 64) == u64c.getLsbD j &&
+      gf2InnerProduct rows[j]! obsVHi == u65c.getLsbD j) &&
   decide (5 ≤ bitWeight u64c) &&
   decide (5 ≤ bitWeight u65c) &&
   decide (5 ≤ bitWeight (u64c ^^^ u65c))
 
 lemma checkDualCert_sound {tbl rows : Vector u64 64} {u64c u65c : u64}
     (h : checkDualCert tbl rows u64c u65c = true) : DualCert tbl rows u64c u65c := by
-  simp only [checkDualCert, Bool.and_eq_true, List.all_eq_true, List.mem_finRange,
-    forall_const, beq_iff_eq, decide_eq_true_eq] at h
+  simp only [checkDualCert, Bool.and_eq_true, List.all_eq_true, List.mem_range,
+    beq_iff_eq, decide_eq_true_eq] at h
   obtain ⟨⟨⟨hj, h64⟩, h65⟩, hx⟩ := h
-  exact ⟨fun j => (hj j).1.1, fun j => (hj j).1.2, fun j => (hj j).2, h64, h65, hx⟩
+  refine ⟨fun j => ?_, fun j => ?_, fun j => ?_, h64, h65, hx⟩
+  · simpa using (hj j.val j.isLt).1.1
+  · simpa using (hj j.val j.isLt).1.2
+  · simpa using (hj j.val j.isLt).2
 
 lemma DualCert.lin_indep {tbl rows : Vector u64 64} {u64c u65c : u64}
     (hc : DualCert tbl rows u64c u65c) (f : ObsAffine) (hcard : bitWeight f.mask ≤ 4)
@@ -2502,8 +2682,11 @@ lemma evenObsTableCheck_sound {obs : u64 → u64} {tbl rows : Vector u64 64} {u6
     EvenParityObsProps obs := by
   have hdual' := checkDualCert_sound hdual
   simp only [evenObsTableCheck, obsCovers, Bool.and_eq_true, beq_iff_eq, List.all_eq_true,
-    List.mem_finRange, forall_const] at hcov
+    List.mem_range] at hcov
   obtain ⟨⟨⟨⟨⟨⟨hLo1, hLo0⟩, hHi0⟩, hHi1⟩, hLow5⟩, hPair⟩, hNe⟩ := hcov
+  have hLow5 (b₀ : Fin 5) := hLow5 b₀.val b₀.isLt
+  have hPair (i : Fin 64) := hPair i.val i.isLt
+  have hNe (i : Fin 64) := hNe i.val i.isLt
   refine ⟨⟨fun S i _ hS => ?_, fun S i _ hS => ?_, fun S i j _ hS hij => ?_⟩, hlow,
     fun S i _ hS => ?_, fun S i _ hS => ?_,
     fun b₀ i S hb₀ hi _ hS => ?_, fun b₀ m i hb₀ hm hi => ?_,
@@ -8455,17 +8638,10 @@ witnesses. The lemmas below open the reference pipeline so those witnesses can
 be replaced by algebraic facts about `mix64`, xoroshiro, and the coordinate mix.
 -/
 
-def xorshiftRight (s : ℕ) (x : u64) : u64 :=
-  x ^^^ (x >>> s)
-
 /-- For a shift in `[22, 32)`, two doubling stages invert `x ^^^ (x >>> s)`. -/
 def unxorshiftRight (s : ℕ) (y : u64) : u64 :=
   let y := y ^^^ (y >>> s)
   y ^^^ (y >>> (2 * s))
-
-lemma xorshiftRight_getLsbD (s : ℕ) (x : u64) (i : ℕ) :
-    (xorshiftRight s x).getLsbD i = (x.getLsbD i ^^ x.getLsbD (s + i)) := by
-  simp [xorshiftRight, BitVec.getLsbD_xor, BitVec.getLsbD_ushiftRight]
 
 lemma unxorshiftRight_xorshiftRight {s : ℕ} (hs : 22 ≤ s) (hs' : s < 32) (x : u64) :
     unxorshiftRight s (xorshiftRight s x) = x := by
@@ -8564,12 +8740,6 @@ def unmix64 (x : u64) : u64 :=
   let x := x * kMix1Inv
   unxorshiftRight 30 x
 
-lemma mix64_eq_stages (x : u64) :
-    mix64 x =
-      xorshiftRight 31
-        (xorshiftRight 27 (xorshiftRight 30 x * kMix1) * kMix2) := by
-  simp [mix64, xorshiftRight]
-
 lemma unmix64_mix64 (x : u64) : unmix64 (mix64 x) = x := by
   rw [mix64_eq_stages]
   simp only [unmix64]
@@ -8619,7 +8789,6 @@ lemma xSetSeed_hi_eq_of_lo {s : u64} :
 
 /-! Pipeline identities connecting `next64`, `nextLongJ`, and `decorationSeed`. -/
 
-set_option maxRecDepth 10000
 
 def next64Out (s : u64 × u64) : u64 :=
   rotl (s.1 + s.2) 17 + s.1
@@ -8693,6 +8862,11 @@ lemma seedMultipliers_eq_reference (w : u64) :
         return (a, b)
       ).run' (xSetSeed w) :=
   (twoNextLongJ_run' (xSetSeed w)).symm
+
+lemma seedMultipliers_eq_shift (w : u64) :
+    seedMultipliers w = seedMultipliersShift w := by
+  rw [seedMultipliers_eq_reference, xSetSeed_eq_shift, twoNextLongJ_run'_shift]
+  simp [seedMultipliersShift]
 
 lemma decorationSeed_eq_multipliers (w chunkX chunkZ : u64) :
     decorationSeed w chunkX chunkZ =
@@ -8771,6 +8945,39 @@ def xoroStepSystem : ArxGf2System 576 256 where
       (XoroStepReg.wire .lo)
   obs := xoroStepIndices .o1
   targets := xoroStepIndices .L ++ xoroStepIndices .H
+
+/-- Successor carry bits are the majority of the two addend bits and the previous carry. -/
+lemma carrySucc_eq_carry3 (x y : BitVec 64) (i : Nat) :
+    BitVec.carry (i + 1) x y false =
+      majCarry (x.getLsbD i) (y.getLsbD i) (BitVec.carry i x y false) := by
+  simp only [BitVec.carry_succ, Bool.atLeastTwo, majCarry]
+  cases x.getLsbD i <;> cases y.getLsbD i <;> cases BitVec.carry i x y false <;> rfl
+
+lemma getLsbD_carry (x y : BitVec 64) (i : Nat) (hi : i < 64) :
+    (carry x y).getLsbD i = BitVec.carry (i + 1) x y false := by
+  simp only [carry, BitVec.getLsbD_or, BitVec.getLsbD_and, BitVec.getLsbD_xor,
+             BitVec.getLsbD_not, hi, decide_true, Bool.true_and,
+             BitVec.getLsbD_add hi, carrySucc_eq_carry3, majCarry]
+  cases x.getLsbD i <;> cases y.getLsbD i <;> cases BitVec.carry i x y false <;> rfl
+
+lemma getLsbD_carry_zero (x y : BitVec 64) :
+    (carry x y).getLsbD 0 = (x.getLsbD 0 && y.getLsbD 0) := by
+  rw [getLsbD_carry x y 0 (by decide), carrySucc_eq_carry3, BitVec.carry_zero]
+  simp [majCarry]
+
+lemma getLsbD_carry_succ (x y : BitVec 64) (k : Nat) (hk : k + 1 < 64) :
+    (carry x y).getLsbD (k + 1) =
+      majCarry (x.getLsbD (k + 1)) (y.getLsbD (k + 1)) ((carry x y).getLsbD k) := by
+  rw [getLsbD_carry x y (k + 1) hk, getLsbD_carry x y k (by omega), carrySucc_eq_carry3]
+
+lemma getLsbD_rotl (x : BitVec 64) (k i : Nat) (hi : i < 64) (hk : k < 64 := by decide) :
+    (rotl x k).getLsbD i = x.getLsbD ((i + (64 - k)) % 64) := by
+  have hrot : rotl x k = x.rotateLeft k := by
+    rw [BitVec.rotateLeft_def, Nat.mod_eq_of_lt hk]; rfl
+  rw [hrot, BitVec.getLsbD_rotateLeft_of_le hk]
+  by_cases hlt : i < k
+  · simp [hlt, show (i + (64 - k)) % 64 = 64 - k + i by omega]
+  · simp [hlt, hi, show (i + (64 - k)) % 64 = i - k by omega]
 
 def RepresentsN {n : Nat} (B : BitVec n) (f : Nat → BitVec n) (x : u64) : Prop :=
   ∀ i < 64, gf2InnerProduct (f i) B = x.getLsbD i
@@ -9360,51 +9567,6 @@ lemma low4_mul16 (c a : u64) (i : Nat) (hi : i < 4) :
   have hmul : (16 : u64) * c * a = 16 * (c * a) := BitVec.mul_assoc _ _ _
   rw [hmul, ← BitVec.testBit_toNat]
   exact testBit_false_of_dvd_pow (sixteen_dvd_mul16 (c * a)) hi
-
-def shlIf (bit : Bool) (x : u64) (k : Nat) : u64 :=
-  if bit then x <<< k else 0
-
-/-- Schoolbook multiply: add `x <<< k` for each set bit `k` of `c`. -/
-def mulByShiftAdd (c x : u64) : Nat → u64
-  | 0 => 0
-  | k + 1 => mulByShiftAdd c x k + shlIf (c.getLsbD k) x k
-
-lemma shlIf_toNat (bit : Bool) (x : u64) (k : Nat) :
-    (shlIf bit x k).toNat = if bit then (x.toNat <<< k) % 2 ^ 64 else 0 := by
-  cases bit <;> simp [shlIf, BitVec.toNat_shiftLeft]
-
-lemma div_mod_two_of_testBit (n k : Nat) :
-    n / 2 ^ k % 2 = if n.testBit k then 1 else 0 := by
-  rw [Nat.testBit_eq_decide_div_mod_eq]
-  split_ifs with h
-  · exact of_decide_eq_true h
-  · have : n / 2 ^ k % 2 < 2 := Nat.mod_lt _ (by decide)
-    have hne : n / 2 ^ k % 2 ≠ 1 := fun heq => h (decide_eq_true heq)
-    omega
-
-lemma mulByShiftAdd_toNat (c x : u64) (k : Nat) (hk : k ≤ 64) :
-    (mulByShiftAdd c x k).toNat = (c.toNat % 2 ^ k * x.toNat) % 2 ^ 64 := by
-  induction k with
-  | zero =>
-    simp [mulByShiftAdd, Nat.mod_one]
-  | succ k ih =>
-    have hk' : k ≤ 64 := by omega
-    rw [mulByShiftAdd, BitVec.toNat_add, ih hk', shlIf_toNat]
-    have hbit : c.getLsbD k = c.toNat.testBit k := (BitVec.testBit_toNat c).symm
-    rw [hbit]
-    have hsplit : c.toNat % 2 ^ (k + 1) =
-        c.toNat % 2 ^ k + 2 ^ k * (if c.toNat.testBit k then 1 else 0) := by
-      rw [Nat.mod_pow_succ, div_mod_two_of_testBit]
-    cases hb : c.toNat.testBit k
-    · simp [hb] at hsplit ⊢
-      rw [hsplit]
-    · simp [hb, Nat.shiftLeft_eq] at hsplit ⊢
-      rw [hsplit, Nat.add_mul, Nat.mul_comm (BitVec.toNat x)]
-
-lemma mulByShiftAdd_eq (c x : u64) : mulByShiftAdd c x 64 = c * x := by
-  apply BitVec.eq_of_toNat_eq
-  rw [mulByShiftAdd_toNat c x 64 le_rfl, BitVec.toNat_mul]
-  rw [Nat.mod_eq_of_lt c.isLt]
 
 def coordMix (chunkX chunkZ a b w : u64) : u64 :=
   (16 * chunkX * a + 16 * chunkZ * b) ^^^ w
@@ -10268,7 +10430,6 @@ def emitMix64 (x : Nat) (prog : List ArxOp) : List ArxOp × Nat :=
   let (p7, s31) := emitOp p6 (.shr m2 31)
   emitOp p7 (.xor m2 s31)
 
-set_option maxHeartbeats 800000
 
 lemma emitMix64_spec (x : Nat) (prog : List ArxOp)
     (hx : x < prog.length) (hvalid : ArxOpsValidFrom prog 0) :
@@ -11818,18 +11979,20 @@ lemma decorationObs_getLsbD_add4_mod (chunkX chunkZ w : u64) (m : Nat) (hm : m +
       BitVec.getLsbD_shiftLeft]
   simp only [hm, show ¬ m + 4 < 4 by omega, decide_true, decide_false, Bool.not_false,
     Bool.true_and, Nat.add_sub_cancel]
-  congr 1
+  refine congrArg (· ^^ w.getLsbD (m + 4)) ?_
   rw [← BitVec.testBit_toNat]
   have htb : ∀ n : Nat, n.testBit m = (n % 2 ^ (m + 1)).testBit m := fun n => by
     rw [Nat.testBit_mod_two_pow]
     simp [Nat.lt_succ_self m]
   rw [htb]
   have hdvd : 2 ^ (m + 1) ∣ 2 ^ 64 := Nat.pow_dvd_pow 2 (by omega)
-  have hmod :
-      (chunkX * (seedMultipliers w).1 + chunkZ * (seedMultipliers w).2).toNat % 2 ^ (m + 1) =
-        ((chunkX.toNat % 2 ^ (m + 1)) * ((seedMultipliers w).1.toNat % 2 ^ (m + 1)) +
-          (chunkZ.toNat % 2 ^ (m + 1)) * ((seedMultipliers w).2.toNat % 2 ^ (m + 1))) %
-          2 ^ (m + 1) := by
+  -- Stated for arbitrary multipliers `a, b`: with `seedMultipliers w` in the goal, `simp`
+  -- reduces its projections and unfolds the whole symbolic PRNG.
+  have hmod : ∀ a b : u64,
+      (chunkX * a + chunkZ * b).toNat % 2 ^ (m + 1) =
+        ((chunkX.toNat % 2 ^ (m + 1)) * (a.toNat % 2 ^ (m + 1)) +
+          (chunkZ.toNat % 2 ^ (m + 1)) * (b.toNat % 2 ^ (m + 1))) %
+          2 ^ (m + 1) := fun a b => by
     simp only [BitVec.toNat_add, BitVec.toNat_mul]
     rw [Nat.mod_mod_of_dvd _ hdvd, Nat.add_mod,
         Nat.mod_mod_of_dvd _ hdvd, Nat.mod_mod_of_dvd _ hdvd,
@@ -11857,7 +12020,7 @@ lemma tripleCoverBit_eq_testBit (m x z a b : Nat) :
     tripleCoverBit m x z a b = ((x * a + z * b) % 2 ^ (m + 1)).testBit m := by
   rw [tripleCoverBit, Nat.testBit_mod_two_pow, show decide (m < m + 1) = true by simp,
       Bool.true_and, Nat.testBit_eq_decide_div_mod_eq]
-  simp
+  by_cases h : (x * a + z * b) / 2 ^ m % 2 = 1 <;> simp [h]
 
 /-- Generic 3-seed modular covering lemma: if three seeds with fixed high bit `hiVal` realize
 multiplier residues `(a₁, b₁), (a₂, b₂), (a₃, b₃) mod 2^(m+1)` that pass `tripleCoverCheck`,
@@ -11890,7 +12053,8 @@ lemma decorationObs_bit_add4_of_triple_cover {m : Nat} (hm : m + 4 < 64)
   have hchk := (List.all_eq_true.mp hcov) _ (List.mem_range.mpr hxlt)
   have hchk' := (List.all_eq_true.mp hchk) _ (List.mem_range.mpr hzlt)
   have hcond : (chunkX.toNat % 2 ^ (m + 1) % 2 == 1 || chunkZ.toNat % 2 ^ (m + 1) % 2 == 1) = true := by
-    simp [hoddMod]
+    simp only [Bool.or_eq_true, beq_iff_eq]
+    exact hoddMod
   simp only [hcond, ↓reduceIte] at hchk'
   have hhit : ∀ t1 t2 t3 t : Bool,
       ((t1 || t2 || t3) && (!t1 || !t2 || !t3)) = true → t1 = t ∨ t2 = t ∨ t3 = t := by
@@ -11926,50 +12090,63 @@ lemma highBits_one_of_lt32 (r : Nat) (hr : r < 32) :
     rfl
 
 lemma seedMultipliers_zero_0 :
-    seedMultipliers 0#64 = (0x2a2ca487ccbc22d7#64, 0x404e64b81dfbe5a9#64) := by decide +kernel
+    seedMultipliers 0#64 = (0x2a2ca487ccbc22d7#64, 0x404e64b81dfbe5a9#64) := by
+  decide +kernel
 
 lemma seedMultipliers_zero_1 :
-    seedMultipliers 1#64 = (0xf1a7acb25988f203#64, 0xe6b758750c5a3919#64) := by decide +kernel
+    seedMultipliers 1#64 = (0xf1a7acb25988f203#64, 0xe6b758750c5a3919#64) := by
+  decide +kernel
 
 lemma seedMultipliers_zero_5 :
-    seedMultipliers 5#64 = (0x6052afa155a9af4f#64, 0xd03f42f0da3648a9#64) := by decide +kernel
+    seedMultipliers 5#64 = (0x6052afa155a9af4f#64, 0xd03f42f0da3648a9#64) := by
+  decide +kernel
 
 lemma seedMultipliers_zero_9 :
-    seedMultipliers 9#64 = (0x7ca0a42aec704fc5#64, 0x6f48a28e2ad31aab#64) := by decide +kernel
+    seedMultipliers 9#64 = (0x7ca0a42aec704fc5#64, 0x6f48a28e2ad31aab#64) := by
+  decide +kernel
 
 lemma seedMultipliers_zero_12 :
-    seedMultipliers 12#64 = (0x325fc2626027a909#64, 0x6a315962468aca67#64) := by decide +kernel
+    seedMultipliers 12#64 = (0x325fc2626027a909#64, 0x6a315962468aca67#64) := by
+  decide +kernel
 
 lemma seedMultipliers_zero_27 :
-    seedMultipliers 27#64 = (0xdb95b8146f0cc65b#64, 0xa4d57146b44b2ad5#64) := by decide +kernel
+    seedMultipliers 27#64 = (0xdb95b8146f0cc65b#64, 0xa4d57146b44b2ad5#64) := by
+  decide +kernel
 
 lemma seedMultipliers_one_0 :
     seedMultipliers (BitVec.allOnes 64 ^^^ 0#64) =
-      (0x8796dbdef3f229bd#64, 0xa8215b2de34b3dfb#64) := by decide +kernel
+      (0x8796dbdef3f229bd#64, 0xa8215b2de34b3dfb#64) := by
+  decide +kernel
 
 lemma seedMultipliers_one_2 :
     seedMultipliers (BitVec.allOnes 64 ^^^ 2#64) =
-      (0xfb65aa58049145f3#64, 0x086d3e4f84c95a19#64) := by decide +kernel
+      (0xfb65aa58049145f3#64, 0x086d3e4f84c95a19#64) := by
+  decide +kernel
 
 lemma seedMultipliers_one_3 :
     seedMultipliers (BitVec.allOnes 64 ^^^ 3#64) =
-      (0x7d45655cfd6eba55#64, 0xd90618c88401ccc9#64) := by decide +kernel
+      (0x7d45655cfd6eba55#64, 0xd90618c88401ccc9#64) := by
+  decide +kernel
 
 lemma seedMultipliers_one_10 :
     seedMultipliers (BitVec.allOnes 64 ^^^ 10#64) =
-      (0xc03520316e7d35b7#64, 0x8526458b3ef33c43#64) := by decide +kernel
+      (0xc03520316e7d35b7#64, 0x8526458b3ef33c43#64) := by
+  decide +kernel
 
 lemma seedMultipliers_one_11 :
     seedMultipliers (BitVec.allOnes 64 ^^^ 11#64) =
-      (0x545f1dcdc233cfc3#64, 0xb71cf2440b3c6355#64) := by decide +kernel
+      (0x545f1dcdc233cfc3#64, 0xb71cf2440b3c6355#64) := by
+  decide +kernel
 
 lemma seedMultipliers_one_23 :
     seedMultipliers (BitVec.allOnes 64 ^^^ 23#64) =
-      (0xc321e310251b57a9#64, 0x1f3d237cb2fe32bd#64) := by decide +kernel
+      (0xc321e310251b57a9#64, 0x1f3d237cb2fe32bd#64) := by
+  decide +kernel
 
 lemma seedMultipliers_one_29 :
     seedMultipliers (BitVec.allOnes 64 ^^^ 29#64) =
-      (0xd935720e9a8afa33#64, 0x9c67d159915d9e9d#64) := by decide +kernel
+      (0xd935720e9a8afa33#64, 0x9c67d159915d9e9d#64) := by
+  decide +kernel
 
 /-- For every chunk `(chunkX, chunkZ)` with at least one odd coordinate, observation bit 6
 takes both `false` and `true` on seeds with all high bits `5..63` equal to `false`. -/
