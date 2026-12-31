@@ -37,6 +37,10 @@ public lemma digitWidth_of_prod_eq_two_pow (rs : List ℕ) (M : ℕ) (h : rs.pro
     show Nat.clog 2 (2 ^ a) + digitWidth rs = M
     rw [Nat.clog_pow 2 a Nat.one_lt_two, ih b hP, hab]
 
+lemma two_pow_sub_one_mul {c t : ℕ} (ht : t ≤ c) :
+    (2 ^ t - 1) * 2 ^ (c - t) = 2 ^ c - 2 ^ (c - t) := by
+  rw [Nat.sub_mul, one_mul, ← pow_add, Nat.add_sub_cancel' ht]
+
 lemma testBit_top_ge {c t d : ℕ} (ht : t ≤ c)
     (h : ∀ i : Fin c, c - t ≤ i.val → d.testBit i.val = true) :
     2 ^ c - 2 ^ (c - t) ≤ d := by
@@ -52,20 +56,8 @@ lemma testBit_top_ge {c t d : ℕ} (ht : t ≤ c)
   have hnat := congrArg BitVec.toNat hall
   rw [BitVec.toNat_ofNat, BitVec.toNat_allOnes] at hnat
   have hq : 2 ^ t - 1 ≤ q := hnat ▸ Nat.mod_le q (2 ^ t)
-  have hmul : (2 ^ t - 1) * 2 ^ (c - t) ≤ q * 2 ^ (c - t) := Nat.mul_le_mul_right _ hq
-  have hpow : (2 ^ t - 1) * 2 ^ (c - t) = 2 ^ c - 2 ^ (c - t) := by
-    rw [Nat.sub_mul, one_mul, ← pow_add, show t + (c - t) = c by omega]
-  rw [hpow] at hmul
-  exact hmul.trans (Nat.div_mul_le_self d (2 ^ (c - t)))
-
-lemma card_fin_add_split {a b : ℕ} (J : Finset (Fin (a + b))) :
-    J.card = (Finset.univ.filter fun i : Fin a => Fin.castAdd b i ∈ J).card +
-      (Finset.univ.filter fun j : Fin b => Fin.natAdd a j ∈ J).card := by
-  have hcard_eq : ∀ {n : ℕ} (S : Finset (Fin n)), S.card = ∑ x : Fin n, if x ∈ S then 1 else 0 :=
-    fun S => by rw [Finset.sum_boole, Finset.filter_mem_eq_inter, Finset.univ_inter, Nat.cast_id]
-  rw [hcard_eq J, hcard_eq, hcard_eq]
-  simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-  exact Fin.sum_univ_add (a := a) (b := b) (fun x => if x ∈ J then 1 else 0)
+  rw [← two_pow_sub_one_mul ht]
+  exact (Nat.mul_le_mul_right _ hq).trans (Nat.div_mul_le_self d (2 ^ (c - t)))
 
 def headPart {c W : ℕ} (J : Finset (Fin (c + W))) : Finset (Fin c) :=
   Finset.univ.filter fun i => Fin.castAdd W i ∈ J
@@ -78,6 +70,12 @@ lemma mem_headPart {c W : ℕ} {J : Finset (Fin (c + W))} {i : Fin c} :
 
 lemma mem_tailPart {c W : ℕ} {J : Finset (Fin (c + W))} {j : Fin W} :
     j ∈ tailPart J ↔ Fin.natAdd c j ∈ J := by simp [tailPart]
+
+lemma card_fin_add_split {a b : ℕ} (J : Finset (Fin (a + b))) :
+    J.card = (headPart J).card + (tailPart J).card := by
+  rw [headPart, tailPart, Finset.card_filter, Finset.card_filter,
+    ← Fin.sum_univ_add (fun x => if x ∈ J then 1 else 0), ← Finset.card_filter,
+    Finset.filter_mem_eq_inter, Finset.univ_inter]
 
 lemma headPart_free {c W : ℕ} {J E : Finset (Fin (c + W))} (hEJ : ∀ e ∈ E, e ∉ J) :
     ∀ i ∈ headPart E, i ∉ headPart J := fun _ hi hiJ =>
@@ -107,6 +105,47 @@ lemma mem_of_card_add_card_eq {c : ℕ} (A B : Finset (Fin c)) (h : ∀ i ∈ B,
   rw [Finset.card_insert_of_notMem hiA] at this
   omega
 
+lemma head_digit_lt (r : ℕ) (rs : List ℕ) (g : Fin (r :: rs).prod) :
+    0 < rs.prod ∧ g.val / rs.prod < r := by
+  have hg : g.val < r * rs.prod := by simpa [List.prod_cons] using g.isLt
+  have hP : 0 < rs.prod := Nat.pos_of_ne_zero fun h => by simp [h] at hg
+  exact ⟨hP, (Nat.div_lt_iff_lt_mul hP).mpr hg⟩
+
+lemma pow_card_le_of_testBit {r d : ℕ} (H : Finset (Fin (Nat.clog 2 r))) (hd : d < r)
+    (hH : ∀ i ∈ H, d.testBit i.val = true) :
+    2 ^ H.card ≤ r ∧ (H.card < Nat.clog 2 r → 2 ^ H.card < r) := by
+  have hlt : H.card < Nat.clog 2 r → 2 ^ H.card < r := (Nat.lt_clog_iff_pow_lt Nat.one_lt_two).mp
+  refine ⟨?_, hlt⟩
+  rcases (Finset.card_le_univ H).lt_or_eq with h | h
+  · exact (hlt (by simpa using h)).le
+  · rw [Fintype.card_fin] at h
+    have htop := testBit_top_ge le_rfl fun i _ =>
+      hH i (Finset.eq_univ_of_card H (by rw [h, Fintype.card_fin]) ▸ Finset.mem_univ i)
+    rw [Nat.sub_self, pow_zero] at htop
+    rw [h]; omega
+
+lemma pow_add_bound {r P h M c W : ℕ} (hh1 : 2 ^ h ≤ r) (hh2 : h < c → 2 ^ h < r)
+    (ht1 : 2 ^ M ≤ P) (ht2 : M < W → 2 ^ M < P) :
+    2 ^ (h + M) ≤ r * P ∧ (h + M < c + W → 2 ^ (h + M) < r * P) := by
+  rw [pow_add]
+  refine ⟨Nat.mul_le_mul hh1 ht1, fun hlt => ?_⟩
+  rcases Nat.lt_or_ge h c with hc | hc
+  · exact Nat.mul_lt_mul_of_lt_of_le (hh2 hc) ht1 (lt_of_lt_of_le (Nat.two_pow_pos M) ht1)
+  · exact Nat.mul_lt_mul_of_le_of_lt hh1 (ht2 (by omega)) (lt_of_lt_of_le (Nat.two_pow_pos h) hh1)
+
+lemma digitBits_cons_head (r : ℕ) (rs : List ℕ) (J : Finset (Fin (Nat.clog 2 r + digitWidth rs)))
+    (g : Fin (r :: rs).prod) (hg : ∀ j ∈ J, digitBits (r :: rs) g j = true) :
+    0 < rs.prod ∧ g.val / rs.prod < r ∧ J.card = (headPart J).card + (tailPart J).card ∧
+    (∀ i ∈ headPart J, (g.val / rs.prod).testBit i.val = true) ∧
+    (∀ j ∈ tailPart J, digitBits rs (Fin.modNat (m := r) g) j = true) ∧
+    2 ^ (headPart J).card ≤ r ∧ ((headPart J).card < Nat.clog 2 r → 2 ^ (headPart J).card < r) := by
+  obtain ⟨hP, hd⟩ := head_digit_lt r rs g
+  have hghead : ∀ i ∈ headPart J, (g.val / rs.prod).testBit i.val = true := fun i hi =>
+    (digitBits_cons_castAdd r rs g i).symm.trans (hg _ (mem_headPart.mp hi))
+  exact ⟨hP, hd, card_fin_add_split J, hghead, fun j hj =>
+    (digitBits_cons_natAdd r rs g j).symm.trans (hg _ (mem_tailPart.mp hj)),
+    pow_card_le_of_testBit _ hd hghead⟩
+
 /-- If some valid guess `g` sets every digit in `J` to `true`, then `2 ^ |J| ≤ rs.prod`,
 with strict inequality whenever `|J| < digitWidth rs`. -/
 lemma digitBits_allTrue_bound (rs : List ℕ) (J : Finset (Fin (digitWidth rs)))
@@ -117,70 +156,9 @@ lemma digitBits_allTrue_bound (rs : List ℕ) (J : Finset (Fin (digitWidth rs)))
     rw [card_digitBits_nil J]
     exact ⟨by simp, fun h => absurd h (Nat.lt_irrefl 0)⟩
   | cons r rs ih =>
-    have hg_lt : g.val < r * rs.prod := by simpa [List.prod_cons] using g.isLt
-    have hP : 0 < rs.prod := Nat.pos_of_ne_zero fun h => by rw [h] at hg_lt; simp at hg_lt
-    have hd : g.val / rs.prod < r := (Nat.div_lt_iff_lt_mul hP).mpr hg_lt
-    have hr : 0 < r := Nat.lt_of_le_of_lt (Nat.zero_le _) hd
-    let c := Nat.clog 2 r
-    have hJsplit : J.card = (headPart (c := c) J).card + (tailPart (c := c) J).card :=
-      card_fin_add_split J
-    have hh2 : (headPart (c := c) J).card < c → 2 ^ (headPart (c := c) J).card < r :=
-      (Nat.lt_clog_iff_pow_lt Nat.one_lt_two).mp
-    have hh1 : 2 ^ (headPart (c := c) J).card ≤ r := by
-      by_cases hlt : (headPart (c := c) J).card < c
-      · exact (hh2 hlt).le
-      · have hle : (headPart (c := c) J).card ≤ c := by
-          simpa [Fintype.card_fin] using Finset.card_le_univ (headPart (c := c) J)
-        have heq : (headPart (c := c) J).card = c := by omega
-        have huniv : headPart (c := c) J = Finset.univ :=
-          Finset.eq_univ_of_card _ (by rw [Fintype.card_fin]; exact heq)
-        have htop := testBit_top_ge (c := c) (t := c) (d := g.val / rs.prod) le_rfl fun i _ => by
-          have hi : i ∈ headPart (c := c) J := huniv ▸ Finset.mem_univ i
-          exact (digitBits_cons_castAdd r rs g i).symm.trans (hg _ (mem_headPart.mp hi))
-        simp only [Nat.sub_self, pow_zero] at htop
-        rw [heq]; omega
-    obtain ⟨ht1, ht2⟩ := ih (tailPart (c := c) J) (Fin.modNat (m := r) g) fun j hj =>
-      (digitBits_cons_natAdd r rs g j).symm.trans (hg _ (mem_tailPart.mp hj))
-    have hW : digitWidth (r :: rs) = c + digitWidth rs := rfl
-    have hprod : (r :: rs).prod = r * rs.prod := List.prod_cons
-    rw [hJsplit, pow_add]
-    refine ⟨(Nat.mul_le_mul hh1 ht1).trans_eq hprod.symm, fun hlt => ?_⟩
-    refine lt_of_lt_of_eq ?_ hprod.symm
-    rcases Nat.lt_or_ge (headPart (c := c) J).card c with h | h
-    · exact Nat.mul_lt_mul_of_lt_of_le (hh2 h) ht1 hP
-    · exact Nat.mul_lt_mul_of_le_of_lt hh1 (ht2 (by rw [hW] at hlt; omega)) hr
-
-lemma digitBits_cons_facts (r : ℕ) (rs : List ℕ) (J : Finset (Fin (Nat.clog 2 r + digitWidth rs)))
-    (g₀ : Fin (r :: rs).prod) (hg₀ : ∀ j ∈ J, digitBits (r :: rs) g₀ j = true) :
-    0 < rs.prod ∧ g₀.val / rs.prod < r ∧ J.card = (headPart J).card + (tailPart J).card ∧
-    (∀ i ∈ headPart J, (g₀.val / rs.prod).testBit i.val = true) ∧
-    (∀ j ∈ tailPart J, digitBits rs (Fin.modNat (m := r) g₀) j = true) ∧
-    2 ^ (headPart J).card ≤ r ∧ ((headPart J).card < Nat.clog 2 r → 2 ^ (headPart J).card < r) ∧
-    2 ^ (tailPart J).card ≤ rs.prod ∧
-    ((tailPart J).card < digitWidth rs → 2 ^ (tailPart J).card < rs.prod) := by
-  have hg_lt : g₀.val < r * rs.prod := by simpa [List.prod_cons] using g₀.isLt
-  have hP : 0 < rs.prod := Nat.pos_of_ne_zero fun h => by rw [h] at hg_lt; simp at hg_lt
-  have hd₀ : g₀.val / rs.prod < r := (Nat.div_lt_iff_lt_mul hP).mpr hg_lt
-  have hghead : ∀ i ∈ headPart J, (g₀.val / rs.prod).testBit i.val = true := fun i hi =>
-    (digitBits_cons_castAdd r rs g₀ i).symm.trans (hg₀ _ (mem_headPart.mp hi))
-  have hgtail : ∀ j ∈ tailPart J, digitBits rs (Fin.modNat (m := r) g₀) j = true := fun j hj =>
-    (digitBits_cons_natAdd r rs g₀ j).symm.trans (hg₀ _ (mem_tailPart.mp hj))
-  have hh2 : (headPart J).card < Nat.clog 2 r → 2 ^ (headPart J).card < r :=
-    (Nat.lt_clog_iff_pow_lt Nat.one_lt_two).mp
-  have hhead_le : 2 ^ (headPart J).card ≤ r := by
-    by_cases hlt : (headPart J).card < Nat.clog 2 r
-    · exact (hh2 hlt).le
-    · have hle' : (headPart J).card ≤ Nat.clog 2 r := by
-        simpa [Fintype.card_fin] using Finset.card_le_univ (headPart J)
-      have heq : (headPart J).card = Nat.clog 2 r := by omega
-      have huniv : headPart J = Finset.univ :=
-        Finset.eq_univ_of_card _ (by rw [Fintype.card_fin]; exact heq)
-      have htop := testBit_top_ge (c := Nat.clog 2 r) (t := Nat.clog 2 r) (d := g₀.val / rs.prod)
-        le_rfl fun i _ => hghead i (huniv ▸ Finset.mem_univ i)
-      simp only [Nat.sub_self, pow_zero] at htop
-      rw [heq]; omega
-  obtain ⟨ht1, ht2⟩ := digitBits_allTrue_bound rs (tailPart J) _ hgtail
-  exact ⟨hP, hd₀, card_fin_add_split J, hghead, hgtail, hhead_le, hh2, ht1, ht2⟩
+    obtain ⟨-, -, hJsplit, -, hgtail, hh1, hh2⟩ := digitBits_cons_head r rs J g hg
+    obtain ⟨ht1, ht2⟩ := ih (tailPart J) _ hgtail
+    exact hJsplit ▸ pow_add_bound hh1 hh2 ht1 ht2
 
 /-- Isolate the single radix factor `r` of `rs` that owns the missing digit position `e ∉ J`. -/
 lemma digitBits_extract_radix (rs : List ℕ) (J : Finset (Fin (digitWidth rs)))
@@ -202,64 +180,53 @@ lemma digitBits_extract_radix (rs : List ℕ) (J : Finset (Fin (digitWidth rs)))
   | cons r rs ih =>
     let c := Nat.clog 2 r
     let J' : Finset (Fin (c + digitWidth rs)) := J
-    obtain ⟨hP, hd₀, hJsplit, -, hgtail, hh1, hh2, ht1, ht2⟩ :=
-      digitBits_cons_facts r rs J' g hg
+    obtain ⟨-, -, hJsplit, -, hgtail, hh1, hh2⟩ := digitBits_cons_head r rs J' g hg
     revert he
     refine Fin.addCases (fun a₀ ha₀ => ?_) (fun e' he' => ?_) e
-    · refine ⟨r, a₀, headPart J', ⟨Fin.castAdd (digitWidth rs), Fin.castAdd_injective _ _⟩,
+    · obtain ⟨ht1, ht2⟩ := digitBits_allTrue_bound rs (tailPart J') _ hgtail
+      exact ⟨r, a₀, headPart J', ⟨Fin.castAdd (digitWidth rs), Fin.castAdd_injective _ _⟩,
         rs.prod, (tailPart J').card, digitWidth rs,
         fun h => ha₀ (mem_headPart.mp h), List.prod_cons, rfl, hJsplit,
-        fun _ => mem_headPart.symm, rfl, fun g' => ?_, ht1, ht2⟩
-      have hg' : g'.val < r * rs.prod := by simpa [List.prod_cons] using g'.isLt
-      exact ⟨g'.val / rs.prod, (Nat.div_lt_iff_lt_mul hP).mpr hg', digitBits_cons_castAdd r rs g'⟩
-    · have he'J : e' ∉ tailPart J' := fun h => he' (mem_tailPart.mp h)
-      obtain ⟨r₁, a₀, J₁, emb', P'', M'', W'', ha₀, hprod', hW', hJ', hembJ, hemba, hdig',
-        hP''1, hP''2⟩ := ih (tailPart J') (Fin.modNat (m := r) g) hgtail e' he'J
-      have hr_pos : 0 < r := Nat.lt_of_le_of_lt (Nat.zero_le _) hd₀
-      have hP''_pos : 0 < P'' := Nat.pos_of_ne_zero fun h => by rw [h, mul_zero] at hprod'; omega
-      let natEmb : Fin (digitWidth rs) ↪ Fin (digitWidth (r :: rs)) :=
-        ⟨Fin.natAdd c, Fin.natAdd_injective _ _⟩
-      refine ⟨r₁, a₀, J₁, emb'.trans natEmb, r * P'', (headPart J').card + M'', c + W'',
+        fun _ => mem_headPart.symm, rfl,
+        fun g' => ⟨_, (head_digit_lt r rs g').2, digitBits_cons_castAdd r rs g'⟩, ht1, ht2⟩
+    · obtain ⟨r₁, a₀, J₁, emb', P'', M'', W'', ha₀, hprod', hW', hJ', hembJ, hemba, hdig',
+        hP''1, hP''2⟩ := ih (tailPart J') (Fin.modNat (m := r) g) hgtail e'
+          fun h => he' (mem_tailPart.mp h)
+      obtain ⟨hpow1, hpow2⟩ := pow_add_bound hh1 hh2 hP''1 hP''2
+      refine ⟨r₁, a₀, J₁, emb'.trans ⟨Fin.natAdd c, Fin.natAdd_injective _ _⟩, r * P'',
+        (headPart J').card + M'', c + W'',
         ha₀, by rw [List.prod_cons, hprod']; ring,
         by show c + digitWidth rs = _; rw [hW']; omega,
         by change J'.card = _; omega, fun i => by
           change Fin.natAdd c (emb' i) ∈ J' ↔ i ∈ J₁
           rw [← mem_tailPart, hembJ i],
         by change Fin.natAdd c (emb' a₀) = _; rw [hemba],
-        fun g' => ?_, ?_, ?_⟩
-      · obtain ⟨d, hd, hdig⟩ := hdig' (Fin.modNat (m := r) g')
-        exact ⟨d, hd, fun i => (digitBits_cons_natAdd r rs g' (emb' i)).trans (hdig i)⟩
-      · rw [pow_add]
-        exact Nat.mul_le_mul hh1 hP''1
-      · intro hlt
-        rw [pow_add]
-        rcases Nat.lt_or_ge (headPart J').card c with h | h
-        · exact Nat.mul_lt_mul_of_lt_of_le (hh2 h) hP''1 hP''_pos
-        · exact Nat.mul_lt_mul_of_le_of_lt hh1 (hP''2 (by omega)) hr_pos
+        fun g' => ?_, hpow1, hpow2⟩
+      obtain ⟨d, hd, hdig⟩ := hdig' (Fin.modNat (m := r) g')
+      exact ⟨d, hd, fun i => (digitBits_cons_natAdd r rs g' (emb' i)).trans (hdig i)⟩
 
 lemma two_pow_add_mod_le {d i : ℕ} (hi : d.testBit i = true) : 2 ^ i + d % 2 ^ i ≤ d := by
-  have hdiv := Nat.div_add_mod d (2 ^ i)
-  rw [Nat.testBit_eq_decide_div_mod_eq, decide_eq_true_iff] at hi
-  generalize d / 2 ^ i = q at hi hdiv
-  have hq : 1 ≤ q := by by_contra h; obtain rfl : q = 0 := by omega
-                        simp at hi
+  have hq : 0 < d / 2 ^ i := Nat.div_pos (Nat.ge_two_pow_of_testBit hi) (Nat.two_pow_pos i)
   have := Nat.le_mul_of_pos_right (2 ^ i) hq
+  have := Nat.div_add_mod d (2 ^ i)
   omega
+
+lemma testBit_mod_two_pow_of_lt {d i j : ℕ} (hji : j < i) (hj : d.testBit j = true) :
+    (d % 2 ^ i).testBit j = true := by
+  rw [Nat.testBit_mod_two_pow, decide_eq_true hji, Bool.true_and, hj]
 
 lemma two_pow_add_two_pow_le {d i j : ℕ} (hji : j < i) (hi : d.testBit i = true)
     (hj : d.testBit j = true) : 2 ^ i + 2 ^ j ≤ d := by
   have h1 := two_pow_add_mod_le hi
-  have h2 : 2 ^ j ≤ d % 2 ^ i := Nat.ge_two_pow_of_testBit (by
-    rw [Nat.testBit_mod_two_pow, decide_eq_true hji, Bool.true_and, hj])
+  have h2 := Nat.ge_two_pow_of_testBit (testBit_mod_two_pow_of_lt hji hj)
   omega
 
 lemma two_pow_add_two_pow_add_two_pow_le {d i j k : ℕ} (hji : j < i) (hkj : k < j)
     (hi : d.testBit i = true) (hj : d.testBit j = true) (hk : d.testBit k = true) :
     2 ^ i + 2 ^ j + 2 ^ k ≤ d := by
   have h1 := two_pow_add_mod_le hi
-  have h2 := two_pow_add_two_pow_le (d := d % 2 ^ i) hkj
-    (by rw [Nat.testBit_mod_two_pow, decide_eq_true hji, Bool.true_and, hj])
-    (by rw [Nat.testBit_mod_two_pow, decide_eq_true (hkj.trans hji), Bool.true_and, hk])
+  have h2 := two_pow_add_two_pow_le hkj (testBit_mod_two_pow_of_lt hji hj)
+    (testBit_mod_two_pow_of_lt (hkj.trans hji) hk)
   omega
 
 lemma testBit_top_forcing {r c t d₀ : ℕ} (a₀ : Fin c) (ht : t ≤ c)
@@ -283,15 +250,13 @@ lemma testBit_top_forcing {r c t d₀ : ℕ} (a₀ : Fin c) (ht : t ≤ c)
     omega
   have ha₀Top : a₀ ∈ Top := Finset.mem_filter.mpr ⟨Finset.mem_univ _, ha₀_top⟩
   refine ⟨Top.erase a₀, Finset.notMem_erase a₀ Top,
-    by rw [Finset.card_erase_of_mem ha₀Top, hTop_card], fun d hd hK => ?_⟩
-  cases hbit : d.testBit a₀.val
-  · rfl
-  · exfalso
-    have hge := testBit_top_ge ht fun i hi => by
-      by_cases hia : i = a₀
-      · subst hia; exact hbit
-      · exact hK i (Finset.mem_erase.mpr ⟨hia, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hi⟩⟩)
-    omega
+    by rw [Finset.card_erase_of_mem ha₀Top, hTop_card],
+    fun d hd hK => Bool.eq_false_iff.mpr fun hbit => ?_⟩
+  have hge := testBit_top_ge ht fun i hi => by
+    by_cases hia : i = a₀
+    · subst hia; exact hbit
+    · exact hK i (Finset.mem_erase.mpr ⟨hia, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hi⟩⟩)
+  omega
 
 lemma testBit_single_forcing {r c t d₀ : ℕ} (a₀ : Fin c) (ht : 1 ≤ t)
     (hb : r * 2 ^ (t - 1) ≤ (2 ^ t - 1) * 2 ^ (c - 1)) (hd₀ : d₀ < r)
@@ -299,33 +264,21 @@ lemma testBit_single_forcing {r c t d₀ : ℕ} (a₀ : Fin c) (ht : 1 ≤ t)
     ∃ K : Finset (Fin c), a₀ ∉ K ∧ K.card ≤ t - 1 ∧
       ∀ d < r, (∀ i ∈ K, d.testBit i.val = true) → d.testBit a₀.val = false := by
   have hc1 : 1 ≤ c := Nat.lt_of_le_of_lt (Nat.zero_le _) a₀.isLt
-  obtain ⟨T, hT⟩ : ∃ T, T = 2 ^ (t - 1) := ⟨_, rfl⟩
-  obtain ⟨C, hC⟩ : ∃ C, C = 2 ^ (c - 1) := ⟨_, rfl⟩
-  have hTpos : 0 < T := hT ▸ Nat.two_pow_pos _
-  have hCpos : 0 < C := hC ▸ Nat.two_pow_pos _
-  have h2t : 2 ^ t = 2 * T := by rw [hT, ← pow_succ']; congr 1; omega
-  have h2c : 2 ^ c = 2 * C := by rw [hC, ← pow_succ']; congr 1; omega
-  rw [← hT, ← hC, h2t] at hb
   by_cases htc : t ≤ c
   · refine testBit_top_forcing a₀ htc ?_ hd₀ hd₀J
-    obtain ⟨U, hU⟩ : ∃ U, U = 2 ^ (c - t) := ⟨_, rfl⟩
-    have hCU : C = U * T := by rw [hC, hU, hT, ← pow_add]; congr 1; omega
-    rw [← hU, h2c]
-    have hb' : r * T ≤ ((2 * T - 1) * U) * T := by rw [mul_assoc, ← hCU]; exact hb
-    have hr := Nat.le_of_mul_le_mul_right hb' hTpos
-    have hexp : (2 * T - 1) * U = 2 * C - U := by
-      rw [Nat.sub_mul, one_mul, hCU, show 2 * T * U = 2 * (U * T) by ring]
-    omega
+    rw [← two_pow_sub_one_mul htc]
+    refine Nat.le_of_mul_le_mul_right (c := 2 ^ (t - 1)) ?_ (Nat.two_pow_pos _)
+    calc r * 2 ^ (t - 1) ≤ (2 ^ t - 1) * 2 ^ (c - 1) := hb
+      _ = (2 ^ t - 1) * 2 ^ (c - t) * 2 ^ (t - 1) := by
+        rw [mul_assoc, ← pow_add]; congr 2; omega
   · have hrc : r ≤ 2 ^ c - 2 ^ (c - c) := by
-      rw [Nat.sub_self, pow_zero, h2c]
-      have h1 : (2 * T - 1) * C < 2 * C * T := by
-        rw [Nat.sub_mul, one_mul]
-        have : 2 * T * C = 2 * C * T := by ring
-        have : 0 < 2 * T * C := by positivity
-        omega
-      have h2 : r * T < 2 * C * T := lt_of_le_of_lt hb h1
-      have := Nat.lt_of_mul_lt_mul_right h2
-      omega
+      rw [Nat.sub_self, pow_zero]
+      refine Nat.le_sub_one_of_lt (Nat.lt_of_mul_lt_mul_right (a := 2 ^ (t - 1)) ?_)
+      calc r * 2 ^ (t - 1) ≤ (2 ^ t - 1) * 2 ^ (c - 1) := hb
+        _ < 2 ^ t * 2 ^ (c - 1) :=
+          Nat.mul_lt_mul_of_pos_right (Nat.sub_lt (Nat.two_pow_pos t) Nat.one_pos)
+            (Nat.two_pow_pos _)
+        _ = 2 ^ c * 2 ^ (t - 1) := by rw [← pow_add, ← pow_add]; congr 1; omega
     obtain ⟨K, hK, hKc, hF⟩ := testBit_top_forcing a₀ le_rfl hrc hd₀ hd₀J
     exact ⟨K, hK, by omega, hF⟩
 
@@ -370,56 +323,49 @@ lemma testBit_two_missing_forcing {r c d₀ : ℕ} (a₀ a₁ : Fin c) (h01 : a�
         omega
       have hlow : ∀ i : Fin c, i.val < c - 2 → i ≠ a₀ ∧ i ≠ a₁ := fun i hi =>
         ⟨fun e => by rw [e] at hi; omega, fun e => by rw [e] at hi; omega⟩
-      refine ⟨{thr, fou}, Finset.card_le_two, fun i hi => ?_, top, htop, fun d hd hK => ?_⟩
-      · rcases Finset.mem_insert.mp hi with rfl | hi
-        · exact hlow thr (by simp only [thr]; omega)
-        · rw [Finset.mem_singleton.mp hi]; exact hlow fou (by simp only [fou]; omega)
-      · cases hbit : d.testBit top.val
-        · rfl
-        · exact (htf d hd hbit (hK thr (Finset.mem_insert_self _ _))
-            (hK fou (Finset.mem_insert_of_mem (Finset.mem_singleton_self _)))).elim
+      refine ⟨{thr, fou}, Finset.card_le_two, fun i hi => ?_, top, htop, fun d hd hK =>
+        Bool.eq_false_iff.mpr fun hbit => htf d hd hbit (hK thr (Finset.mem_insert_self _ _))
+          (hK fou (Finset.mem_insert_of_mem (Finset.mem_singleton_self _)))⟩
+      rcases Finset.mem_insert.mp hi with rfl | hi
+      · exact hlow thr (by simp only [thr]; omega)
+      · rw [Finset.mem_singleton.mp hi]; exact hlow fou (by simp only [fou]; omega)
     · push Not at hsec
-      refine ⟨{sec}, by simp, fun i hi => by rw [Finset.mem_singleton.mp hi]; exact hsec,
-        top, htop, fun d hd hK => ?_⟩
-      cases hbit : d.testBit top.val
-      · rfl
-      · exact (hts d hd hbit (hK sec (Finset.mem_singleton_self _))).elim
+      exact ⟨{sec}, by simp, fun i hi => by rw [Finset.mem_singleton.mp hi]; exact hsec,
+        top, htop, fun d hd hK =>
+          Bool.eq_false_iff.mpr fun hbit => hts d hd hbit (hK sec (Finset.mem_singleton_self _))⟩
   · push Not at htop
     have hsec : sec = a₀ ∨ sec = a₁ := by
       by_contra hs
       push Not at hs
       exact hts d₀ hd₀ (hd₀J top htop.1 htop.2) (hd₀J sec hs.1 hs.2)
-    refine ⟨{top}, by simp, fun i hi => by rw [Finset.mem_singleton.mp hi]; exact htop,
-      sec, hsec, fun d hd hK => ?_⟩
-    cases hbit : d.testBit sec.val
-    · rfl
-    · exact (hts d hd (hK top (Finset.mem_singleton_self _)) hbit).elim
+    exact ⟨{top}, by simp, fun i hi => by rw [Finset.mem_singleton.mp hi]; exact htop,
+      sec, hsec, fun d hd hK =>
+        Bool.eq_false_iff.mpr fun hbit => hts d hd (hK top (Finset.mem_singleton_self _)) hbit⟩
 
 /-- Setting every digit in `K` to `true` forces digit `e` to `false` across all guesses `g`. -/
 @[expose] public def Forces (rs : List ℕ) (K : Finset (Fin (digitWidth rs)))
     (e : Fin (digitWidth rs)) : Prop :=
   ∀ g : Fin rs.prod, (∀ u ∈ K, digitBits rs g u = true) → digitBits rs g e = false
 
-lemma forces_lift_head (r : ℕ) (rs : List ℕ) (J : Finset (Fin (Nat.clog 2 r + digitWidth rs)))
-    (K₀ : Finset (Fin (Nat.clog 2 r))) (e : Fin (Nat.clog 2 r)) (hK : K₀ ⊆ headPart J)
+lemma forces_lift_head {r : ℕ} {rs : List ℕ} {J E : Finset (Fin (Nat.clog 2 r + digitWidth rs))}
+    {k : ℕ} {K₀ : Finset (Fin (Nat.clog 2 r))} {e : Fin (Nat.clog 2 r)} (hK : K₀ ⊆ headPart J)
+    (hKc : K₀.card ≤ k) (he : e ∈ headPart E)
     (hF : ∀ d < r, (∀ i ∈ K₀, d.testBit i.val = true) → d.testBit e.val = false) :
-    ∃ K ⊆ J, K.card = K₀.card ∧ Forces (r :: rs) K (Fin.castAdd (digitWidth rs) e) := by
+    ∃ K ⊆ J, K.card ≤ k ∧ ∃ e ∈ E, Forces (r :: rs) K e := by
   refine ⟨K₀.map ⟨Fin.castAdd (digitWidth rs), Fin.castAdd_injective _ _⟩, fun u hu => ?_,
-    Finset.card_map _, fun g hg => ?_⟩
+    (Finset.card_map _).trans_le hKc, _, mem_headPart.mp he, fun g hg => ?_⟩
   · obtain ⟨i, hi, rfl⟩ := Finset.mem_map.mp hu
     exact mem_headPart.mp (hK hi)
-  · have hg_lt : g.val < r * rs.prod := by simpa [List.prod_cons] using g.isLt
-    have hP : 0 < rs.prod := Nat.pos_of_ne_zero fun h => by rw [h] at hg_lt; simp at hg_lt
-    rw [digitBits_cons_castAdd]
-    exact hF _ ((Nat.div_lt_iff_lt_mul hP).mpr hg_lt) fun i hi =>
+  · rw [digitBits_cons_castAdd]
+    exact hF _ (head_digit_lt r rs g).2 fun i hi =>
       (digitBits_cons_castAdd r rs g i).symm.trans (hg _ (Finset.mem_map_of_mem _ hi))
 
-lemma forces_lift_tail (r : ℕ) (rs : List ℕ) (J : Finset (Fin (Nat.clog 2 r + digitWidth rs)))
-    (K₀ : Finset (Fin (digitWidth rs))) (e : Fin (digitWidth rs)) (hK : K₀ ⊆ tailPart J)
-    (hF : Forces rs K₀ e) :
-    ∃ K ⊆ J, K.card = K₀.card ∧ Forces (r :: rs) K (Fin.natAdd (Nat.clog 2 r) e) := by
+lemma forces_lift_tail {r : ℕ} {rs : List ℕ} {J E : Finset (Fin (Nat.clog 2 r + digitWidth rs))}
+    {k : ℕ} {K₀ : Finset (Fin (digitWidth rs))} {e : Fin (digitWidth rs)} (hK : K₀ ⊆ tailPart J)
+    (hKc : K₀.card ≤ k) (he : e ∈ tailPart E) (hF : Forces rs K₀ e) :
+    ∃ K ⊆ J, K.card ≤ k ∧ ∃ e ∈ E, Forces (r :: rs) K e := by
   refine ⟨K₀.map ⟨Fin.natAdd (Nat.clog 2 r), Fin.natAdd_injective _ _⟩, fun u hu => ?_,
-    Finset.card_map _, fun g hg => ?_⟩
+    (Finset.card_map _).trans_le hKc, _, mem_tailPart.mp he, fun g hg => ?_⟩
   · obtain ⟨j, hj, rfl⟩ := Finset.mem_map.mp hu
     exact mem_tailPart.mp (hK hj)
   · rw [digitBits_cons_natAdd]
@@ -436,49 +382,32 @@ lemma digitBits_single_forcing (rs : List ℕ) (J : Finset (Fin (digitWidth rs))
   let c := Nat.clog 2 r
   have hc1 : 1 ≤ c := Nat.lt_of_le_of_lt (Nat.zero_le _) a₀.isLt
   have hr : 2 ^ (c - 1) < r := (Nat.lt_clog_iff_pow_lt Nat.one_lt_two).mp (by omega)
-  obtain ⟨T, hT⟩ : ∃ T, T = 2 ^ (t - 1) := ⟨_, rfl⟩
-  obtain ⟨D, hD⟩ : ∃ D, D = 2 ^ t - 1 := ⟨_, rfl⟩
-  have hTpos : 0 < T := hT ▸ Nat.two_pow_pos _
-  have hDT : D + 1 = 2 * T := by
-    have : 2 ^ t = 2 * T := by rw [hT, ← pow_succ']; congr 1; omega
-    have := Nat.two_pow_pos t
-    omega
-  rw [← hT, ← hD, hprod, hJcard, pow_add] at hle
-  have key : r * T ≤ D * 2 ^ J₁.card := by
-    have h1 : r * T * 2 ^ M' ≤ D * 2 ^ J₁.card * 2 ^ M' :=
-      calc r * T * 2 ^ M' ≤ r * T * P' := Nat.mul_le_mul_left _ hP'1
-        _ = r * P' * T := by ring
-        _ ≤ D * (2 ^ J₁.card * 2 ^ M') := hle
-        _ = D * 2 ^ J₁.card * 2 ^ M' := by ring
-    exact Nat.le_of_mul_le_mul_right h1 (Nat.two_pow_pos _)
-  have hJ₁_le : J₁.card ≤ c - 1 := by
-    have hsub : J₁ ⊆ Finset.univ.erase a₀ := fun i hi =>
-      Finset.mem_erase.mpr ⟨fun h => ha₀ (h ▸ hi), Finset.mem_univ i⟩
-    have := Finset.card_le_card hsub
-    rwa [Finset.card_erase_of_mem (Finset.mem_univ a₀), Finset.card_univ, Fintype.card_fin] at this
+  have key : r * 2 ^ (t - 1) ≤ (2 ^ t - 1) * 2 ^ J₁.card := by
+    refine Nat.le_of_mul_le_mul_right (c := 2 ^ M') ?_ (Nat.two_pow_pos _)
+    calc r * 2 ^ (t - 1) * 2 ^ M' ≤ r * 2 ^ (t - 1) * P' := Nat.mul_le_mul_left _ hP'1
+      _ = rs.prod * 2 ^ (t - 1) := by rw [hprod]; ring
+      _ ≤ (2 ^ t - 1) * 2 ^ J.card := hle
+      _ = (2 ^ t - 1) * 2 ^ J₁.card * 2 ^ M' := by rw [hJcard, pow_add, mul_assoc]
+  have hsub : J₁ ⊆ Finset.univ.erase a₀ := fun i hi =>
+    Finset.mem_erase.mpr ⟨fun h => ha₀ (h ▸ hi), Finset.mem_univ i⟩
+  have herase : (Finset.univ.erase a₀).card = c - 1 := by
+    rw [Finset.card_erase_of_mem (Finset.mem_univ a₀), Finset.card_univ, Fintype.card_fin]
   have hJ₁_eq : J₁.card = c - 1 := by
-    by_contra hne
+    refine le_antisymm (herase ▸ Finset.card_le_card hsub) (Nat.not_lt.mp fun hlt => ?_)
     have h1 : 2 * 2 ^ J₁.card ≤ 2 ^ (c - 1) := by
-      rw [← pow_succ']; exact Nat.pow_le_pow_right Nat.zero_lt_two (by omega)
-    have h2 : D * 2 ^ J₁.card < 2 * T * 2 ^ J₁.card := by
-      rw [← hDT, add_mul, one_mul]; have := Nat.two_pow_pos J₁.card; omega
-    have h3 : 2 * T * 2 ^ J₁.card ≤ T * 2 ^ (c - 1) := by
-      calc 2 * T * 2 ^ J₁.card = T * (2 * 2 ^ J₁.card) := by ring
-        _ ≤ T * 2 ^ (c - 1) := Nat.mul_le_mul_left _ h1
-    have h4 : T * 2 ^ (c - 1) < T * r := Nat.mul_lt_mul_of_pos_left hr hTpos
-    have h5 : r * T = T * r := mul_comm _ _
-    omega
-  have hJ₁_all : ∀ i : Fin c, i ≠ a₀ → i ∈ J₁ := by
-    have hJ₁_eq_erase : J₁ = Finset.univ.erase a₀ := by
-      refine Finset.eq_of_subset_of_card_le
-        (fun i hi => Finset.mem_erase.mpr ⟨fun h => ha₀ (h ▸ hi), Finset.mem_univ i⟩) ?_
-      rw [Finset.card_erase_of_mem (Finset.mem_univ a₀), Finset.card_univ, Fintype.card_fin]
+      rw [← pow_succ']; exact Nat.pow_le_pow_right Nat.zero_lt_two hlt
+    have h2 : 2 ^ t - 1 < 2 * 2 ^ (t - 1) := by
+      have : 2 ^ t = 2 * 2 ^ (t - 1) := by rw [← pow_succ']; congr 1; omega
+      have := Nat.two_pow_pos t
       omega
-    exact fun i hi => hJ₁_eq_erase ▸ Finset.mem_erase.mpr ⟨hi, Finset.mem_univ i⟩
-  have hb : r * 2 ^ (t - 1) ≤ (2 ^ t - 1) * 2 ^ (c - 1) := by
-    rw [← hT, ← hD, ← hJ₁_eq]; exact key
+    have := Nat.mul_lt_mul_of_pos_right h2 (Nat.two_pow_pos J₁.card)
+    have := Nat.mul_le_mul_left (2 ^ (t - 1)) h1
+    have := Nat.mul_lt_mul_of_pos_left hr (Nat.two_pow_pos (t - 1))
+    linarith
+  have hJ₁_all : ∀ i : Fin c, i ≠ a₀ → i ∈ J₁ := fun i hi =>
+    Finset.eq_of_subset_of_card_le hsub (by omega) ▸ Finset.mem_erase.mpr ⟨hi, Finset.mem_univ i⟩
   obtain ⟨d₀, hd₀, hd₀g⟩ := hdig g₀
-  obtain ⟨K₀, ha₀K, hK₀c, hF⟩ := testBit_single_forcing a₀ ht hb hd₀ fun i hi => by
+  obtain ⟨K₀, ha₀K, hK₀c, hF⟩ := testBit_single_forcing a₀ ht (hJ₁_eq ▸ key) hd₀ fun i hi => by
     rw [← hd₀g i]; exact hg₀ _ ((hembJ i).mpr (hJ₁_all i hi))
   refine ⟨K₀.map emb, fun u hu => ?_, by rw [Finset.card_map]; exact hK₀c, fun g hg => ?_⟩
   · obtain ⟨i, hi, rfl⟩ := Finset.mem_map.mp hu
@@ -494,6 +423,12 @@ lemma head_gt_of_missing {r h m : ℕ} (hm : h + m ≤ Nat.clog 2 r) (hm1 : 1 �
     _ ≤ 2 ^ (Nat.clog 2 r - 1) := Nat.pow_le_pow_right Nat.zero_lt_two (by omega)
     _ < r := hr
 
+lemma head_missing_lt {r P h T m : ℕ} (hm : h + m ≤ Nat.clog 2 r) (hm1 : 1 ≤ m)
+    (hT : 2 ^ T ≤ P) : 2 ^ (m - 1) * (2 ^ h * 2 ^ T) < r * P := by
+  rw [← mul_assoc]
+  exact Nat.mul_lt_mul_of_lt_of_le (head_gt_of_missing hm hm1) hT
+    (lt_of_lt_of_le (Nat.two_pow_pos T) hT)
+
 /-- With at most 1 bit of slack (`rs.prod ≤ 2 * 2 ^ |J|`), out of any 2 missing digits at least one
 is forced to `false` by pinning at most 1 digit of `J` to `true`. -/
 public lemma digitBits_pair_forcing (rs : List ℕ) (J : Finset (Fin (digitWidth rs)))
@@ -508,10 +443,9 @@ public lemma digitBits_pair_forcing (rs : List ℕ) (J : Finset (Fin (digitWidth
     change Finset.card (α := Fin (Nat.clog 2 r + digitWidth rs)) E = 2 at hE
     change ∃ K : Finset (Fin (Nat.clog 2 r + digitWidth rs)), K ⊆ J ∧ K.card ≤ 1 ∧
       ∃ e ∈ E, Forces (r :: rs) K e
-    obtain ⟨hP, hd₀, hJsplit, hghead, hgtail, hhead_le, -, htail1, -⟩ :=
-      digitBits_cons_facts r rs J g₀ hg₀
-    have hEsplit : Finset.card (α := Fin (Nat.clog 2 r + digitWidth rs)) E =
-        (headPart E).card + (tailPart E).card := card_fin_add_split E
+    obtain ⟨hP, hd₀, hJsplit, hghead, hgtail, hhead_le, -⟩ := digitBits_cons_head r rs J g₀ hg₀
+    have htail1 := (digitBits_allTrue_bound rs _ _ hgtail).1
+    have hEsplit := card_fin_add_split E
     have hmiss := card_add_card_le_of_disjoint _ _ (headPart_free hEJ)
     rw [List.prod_cons, hJsplit, pow_add] at hle
     rcases (show (headPart E).card = 0 ∨ (headPart E).card = 1 ∨ (headPart E).card = 2 by omega)
@@ -521,39 +455,32 @@ public lemma digitBits_pair_forcing (rs : List ℕ) (J : Finset (Fin (digitWidth
         nlinarith [Nat.mul_le_mul_right rs.prod hhead_le]
       obtain ⟨K₀, hK₀, hK₀c, e, he, hF⟩ :=
         ih (tailPart J) _ hgtail (tailPart E) (by omega) (tailPart_free hEJ) hle'
-      obtain ⟨K, hK, hKc, hF'⟩ := forces_lift_tail r rs J K₀ e hK₀ hF
-      exact ⟨K, hK, by omega, _, mem_tailPart.mp he, hF'⟩
+      exact forces_lift_tail hK₀ hK₀c he hF
     · obtain ⟨a, ha⟩ := Finset.card_eq_one.mp h1
       obtain ⟨t, ht⟩ := Finset.card_eq_one.mp (show (tailPart E).card = 1 by omega)
       have haE : a ∈ headPart E := ha ▸ Finset.mem_singleton_self a
       have htE : t ∈ tailPart E := ht ▸ Finset.mem_singleton_self t
       have hJh : (headPart J).card = Nat.clog 2 r - 1 := by
         by_contra hne
-        have h2r := head_gt_of_missing (m := 2) (h := (headPart J).card) (r := r) (by omega) (by omega)
-        norm_num at h2r
-        have := Nat.mul_lt_mul_of_lt_of_le h2r htail1 hP
-        nlinarith
+        have := head_missing_lt (m := 2) (h := (headPart J).card) (r := r) (by omega) (by omega)
+          htail1
+        omega
       have hall : ∀ i, i ≠ a → i ∈ headPart J := fun i hi =>
         mem_of_card_add_card_eq _ _ (headPart_free hEJ) (by omega) i (by rw [ha]; simpa using hi)
       by_cases h4 : r * 2 ≤ 3 * 2 ^ (Nat.clog 2 r - 1)
       · obtain ⟨K₀, haK, hK₀c, hF⟩ := testBit_single_forcing (t := 2) a (by norm_num)
           (by norm_num; omega) hd₀ fun i hi => hghead i (hall i hi)
-        obtain ⟨K, hK, hKc, hF'⟩ := forces_lift_head r rs J K₀ a
-          (fun i hi => hall i fun h => haK (h ▸ hi)) hF
-        exact ⟨K, hK, by omega, _, mem_headPart.mp haE, hF'⟩
+        exact forces_lift_head (fun i hi => hall i fun h => haK (h ▸ hi)) hK₀c haE hF
       · have h3 : 3 * rs.prod < 4 * 2 ^ (tailPart J).card := by
           rw [hJh] at hle
           refine Nat.lt_of_mul_lt_mul_left (a := 2 ^ (Nat.clog 2 r - 1)) ?_
           nlinarith [Nat.mul_lt_mul_of_pos_right (show 3 * 2 ^ (Nat.clog 2 r - 1) < 2 * r by omega) hP]
         obtain ⟨K₀, hK₀, hK₀c, hF⟩ := digitBits_single_forcing rs (tailPart J) _ hgtail 2
           (by norm_num) (by norm_num; omega) t (tailPart_free hEJ t htE)
-        obtain ⟨K, hK, hKc, hF'⟩ := forces_lift_tail r rs J K₀ t hK₀ hF
-        exact ⟨K, hK, by omega, _, mem_tailPart.mp htE, hF'⟩
-    · exfalso
-      have h2r := head_gt_of_missing (m := 2) (h := (headPart J).card) (r := r) (by omega) (by omega)
-      norm_num at h2r
-      have := Nat.mul_lt_mul_of_lt_of_le h2r htail1 hP
-      nlinarith
+        exact forces_lift_tail hK₀ hK₀c htE hF
+    · have := head_missing_lt (m := 2) (h := (headPart J).card) (r := r) (by omega) (by omega)
+        htail1
+      omega
 
 lemma digitBits_two_forcing (rs : List ℕ) (J : Finset (Fin (digitWidth rs)))
     (g₀ : Fin rs.prod) (hg₀ : ∀ j ∈ J, digitBits rs g₀ j = true)
@@ -567,10 +494,9 @@ lemma digitBits_two_forcing (rs : List ℕ) (J : Finset (Fin (digitWidth rs)))
     change Finset.card (α := Fin (Nat.clog 2 r + digitWidth rs)) E = 2 at hE
     change ∃ K : Finset (Fin (Nat.clog 2 r + digitWidth rs)), K ⊆ J ∧ K.card ≤ 2 ∧
       ∃ e ∈ E, Forces (r :: rs) K e
-    obtain ⟨hP, hd₀, hJsplit, hghead, hgtail, hhead_le, -, htail1, -⟩ :=
-      digitBits_cons_facts r rs J g₀ hg₀
-    have hEsplit : Finset.card (α := Fin (Nat.clog 2 r + digitWidth rs)) E =
-        (headPart E).card + (tailPart E).card := card_fin_add_split E
+    obtain ⟨hP, hd₀, hJsplit, hghead, hgtail, hhead_le, -⟩ := digitBits_cons_head r rs J g₀ hg₀
+    have htail1 := (digitBits_allTrue_bound rs _ _ hgtail).1
+    have hEsplit := card_fin_add_split E
     have hmiss := card_add_card_le_of_disjoint _ _ (headPart_free hEJ)
     rw [List.prod_cons, hJsplit, pow_add] at hle
     have hTpos := Nat.two_pow_pos (tailPart J).card
@@ -581,8 +507,7 @@ lemma digitBits_two_forcing (rs : List ℕ) (J : Finset (Fin (digitWidth rs)))
         nlinarith [Nat.mul_le_mul_right rs.prod hhead_le]
       obtain ⟨K₀, hK₀, hK₀c, e, he, hF⟩ :=
         ih (tailPart J) _ hgtail (tailPart E) (by omega) (tailPart_free hEJ) hle'
-      obtain ⟨K, hK, hKc, hF'⟩ := forces_lift_tail r rs J K₀ e hK₀ hF
-      exact ⟨K, hK, by omega, _, mem_tailPart.mp he, hF'⟩
+      exact forces_lift_tail hK₀ hK₀c he hF
     · obtain ⟨a, ha⟩ := Finset.card_eq_one.mp h1
       obtain ⟨t, ht⟩ := Finset.card_eq_one.mp (show (tailPart E).card = 1 by omega)
       have haE : a ∈ headPart E := ha ▸ Finset.mem_singleton_self a
@@ -594,9 +519,7 @@ lemma digitBits_two_forcing (rs : List ℕ) (J : Finset (Fin (digitWidth rs)))
         by_cases hR1 : r * 4 ≤ 7 * 2 ^ (Nat.clog 2 r - 1)
         · obtain ⟨K₀, haK, hK₀c, hF⟩ := testBit_single_forcing (t := 3) a (by norm_num)
             (by norm_num; omega) hd₀ fun i hi => hghead i (hall i hi)
-          obtain ⟨K, hK, hKc, hF'⟩ := forces_lift_head r rs J K₀ a
-            (fun i hi => hall i fun h => haK (h ▸ hi)) hF
-          exact ⟨K, hK, by omega, _, mem_headPart.mp haE, hF'⟩
+          exact forces_lift_head (fun i hi => hall i fun h => haK (h ▸ hi)) (by omega) haE hF
         · have h4 : rs.prod * 4 ≤ 7 * 2 ^ (tailPart J).card := by
             rw [hJh] at hle
             by_contra hcon
@@ -605,8 +528,7 @@ lemma digitBits_two_forcing (rs : List ℕ) (J : Finset (Fin (digitWidth rs)))
             nlinarith [Nat.mul_pos (Nat.two_pow_pos (Nat.clog 2 r - 1)) hTpos]
           obtain ⟨K₀, hK₀, hK₀c, hF⟩ := digitBits_single_forcing rs (tailPart J) _ hgtail 3
             (by norm_num) (by norm_num; omega) t hfree
-          obtain ⟨K, hK, hKc, hF'⟩ := forces_lift_tail r rs J K₀ t hK₀ hF
-          exact ⟨K, hK, by omega, _, mem_tailPart.mp htE, hF'⟩
+          exact forces_lift_tail hK₀ hK₀c htE hF
       · have h2r := head_gt_of_missing (m := 2) (h := (headPart J).card) (r := r) (by omega) (by omega)
         norm_num at h2r
         have h4 : rs.prod * 4 ≤ 7 * 2 ^ (tailPart J).card := by
@@ -616,16 +538,13 @@ lemma digitBits_two_forcing (rs : List ℕ) (J : Finset (Fin (digitWidth rs)))
           omega
         obtain ⟨K₀, hK₀, hK₀c, hF⟩ := digitBits_single_forcing rs (tailPart J) _ hgtail 3
           (by norm_num) (by norm_num; omega) t hfree
-        obtain ⟨K, hK, hKc, hF'⟩ := forces_lift_tail r rs J K₀ t hK₀ hF
-        exact ⟨K, hK, by omega, _, mem_tailPart.mp htE, hF'⟩
+        exact forces_lift_tail hK₀ hK₀c htE hF
     · obtain ⟨a₀, a₁, h01, ha⟩ := Finset.card_eq_two.mp h2
       have hJh : (headPart J).card = Nat.clog 2 r - 2 := by
         by_contra hne
-        have h4r := head_gt_of_missing (m := 3) (h := (headPart J).card) (r := r) (by omega) (by omega)
-        norm_num at h4r
-        have := Nat.mul_lt_mul_of_lt_of_le h4r htail1 hP
-        nlinarith
-      have hc2 : 2 ≤ Nat.clog 2 r := by omega
+        have := head_missing_lt (m := 3) (h := (headPart J).card) (r := r) (by omega) (by omega)
+          htail1
+        omega
       have hr : 2 ^ (Nat.clog 2 r - 1) < r := (Nat.lt_clog_iff_pow_lt Nat.one_lt_two).mp (by omega)
       have h2c : 2 ^ Nat.clog 2 r = 4 * 2 ^ (Nat.clog 2 r - 2) := by
         rw [show (4 : ℕ) = 2 ^ 2 from rfl, ← pow_add]; congr 1; omega
@@ -638,10 +557,8 @@ lemma digitBits_two_forcing (rs : List ℕ) (J : Finset (Fin (digitWidth rs)))
           (by rw [ha]; simp [h0', h1'])
       obtain ⟨K₀, hK₀c, hK₀a, e, he, hF⟩ := testBit_two_missing_forcing a₀ a₁ h01 hr hb hd₀
         fun i h0' h1' => hghead i (hall i h0' h1')
-      obtain ⟨K, hK, hKc, hF'⟩ := forces_lift_head r rs J K₀ e
-        (fun i hi => hall i (hK₀a i hi).1 (hK₀a i hi).2) hF
-      refine ⟨K, hK, by omega, _, mem_headPart.mp ?_, hF'⟩
-      rw [ha]; rcases he with rfl | rfl <;> simp
+      exact forces_lift_head (fun i hi => hall i (hK₀a i hi).1 (hK₀a i hi).2) hK₀c
+        (by rw [ha]; rcases he with rfl | rfl <;> simp) hF
 
 /-- With at most 2 bits of slack (`rs.prod ≤ 4 * 2 ^ |J|`), out of any 3 missing digits at least one
 is forced to `false` by pinning at most 2 digits of `J` to `true`. -/
@@ -657,10 +574,9 @@ public lemma digitBits_three_forcing (rs : List ℕ) (J : Finset (Fin (digitWidt
     change Finset.card (α := Fin (Nat.clog 2 r + digitWidth rs)) E = 3 at hE
     change ∃ K : Finset (Fin (Nat.clog 2 r + digitWidth rs)), K ⊆ J ∧ K.card ≤ 2 ∧
       ∃ e ∈ E, Forces (r :: rs) K e
-    obtain ⟨hP, hd₀, hJsplit, hghead, hgtail, hhead_le, -, htail1, -⟩ :=
-      digitBits_cons_facts r rs J g₀ hg₀
-    have hEsplit : Finset.card (α := Fin (Nat.clog 2 r + digitWidth rs)) E =
-        (headPart E).card + (tailPart E).card := card_fin_add_split E
+    obtain ⟨hP, hd₀, hJsplit, hghead, hgtail, hhead_le, -⟩ := digitBits_cons_head r rs J g₀ hg₀
+    have htail1 := (digitBits_allTrue_bound rs _ _ hgtail).1
+    have hEsplit := card_fin_add_split E
     have hmiss := card_add_card_le_of_disjoint _ _ (headPart_free hEJ)
     rw [List.prod_cons, hJsplit, pow_add] at hle
     have hHpos := Nat.two_pow_pos (headPart J).card
@@ -671,8 +587,7 @@ public lemma digitBits_three_forcing (rs : List ℕ) (J : Finset (Fin (digitWidt
         nlinarith [Nat.mul_le_mul_right rs.prod hhead_le]
       obtain ⟨K₀, hK₀, hK₀c, e, he, hF⟩ :=
         ih (tailPart J) _ hgtail (tailPart E) (by omega) (tailPart_free hEJ) hle'
-      obtain ⟨K, hK, hKc, hF'⟩ := forces_lift_tail r rs J K₀ e hK₀ hF
-      exact ⟨K, hK, by omega, _, mem_tailPart.mp he, hF'⟩
+      exact forces_lift_tail hK₀ hK₀c he hF
     · obtain ⟨a, ha⟩ := Finset.card_eq_one.mp h1
       have haE : a ∈ headPart E := ha ▸ Finset.mem_singleton_self a
       have hEt : (tailPart E).card = 2 := by omega
@@ -682,9 +597,7 @@ public lemma digitBits_three_forcing (rs : List ℕ) (J : Finset (Fin (digitWidt
         by_cases hR1 : r * 4 ≤ 7 * 2 ^ (Nat.clog 2 r - 1)
         · obtain ⟨K₀, haK, hK₀c, hF⟩ := testBit_single_forcing (t := 3) a (by norm_num)
             (by norm_num; omega) hd₀ fun i hi => hghead i (hall i hi)
-          obtain ⟨K, hK, hKc, hF'⟩ := forces_lift_head r rs J K₀ a
-            (fun i hi => hall i fun h => haK (h ▸ hi)) hF
-          exact ⟨K, hK, by omega, _, mem_headPart.mp haE, hF'⟩
+          exact forces_lift_head (fun i hi => hall i fun h => haK (h ▸ hi)) (by omega) haE hF
         · have h7 : 7 * rs.prod < 16 * 2 ^ (tailPart J).card := by
             rw [hJh] at hle
             refine Nat.lt_of_mul_lt_mul_left (a := 2 ^ (Nat.clog 2 r - 1)) ?_
@@ -692,8 +605,7 @@ public lemma digitBits_three_forcing (rs : List ℕ) (J : Finset (Fin (digitWidt
               (show 7 * 2 ^ (Nat.clog 2 r - 1) < 4 * r by omega) hP]
           obtain ⟨K₀, hK₀, hK₀c, e, he, hF⟩ := digitBits_two_forcing rs (tailPart J) _ hgtail
             (tailPart E) hEt (tailPart_free hEJ) h7
-          obtain ⟨K, hK, hKc, hF'⟩ := forces_lift_tail r rs J K₀ e hK₀ hF
-          exact ⟨K, hK, by omega, _, mem_tailPart.mp he, hF'⟩
+          exact forces_lift_tail hK₀ hK₀c he hF
       · have h2r := head_gt_of_missing (m := 2) (h := (headPart J).card) (r := r) (by omega) (by omega)
         norm_num at h2r
         have h7 : 7 * rs.prod < 16 * 2 ^ (tailPart J).card := by
@@ -703,18 +615,15 @@ public lemma digitBits_three_forcing (rs : List ℕ) (J : Finset (Fin (digitWidt
           omega
         obtain ⟨K₀, hK₀, hK₀c, e, he, hF⟩ := digitBits_two_forcing rs (tailPart J) _ hgtail
           (tailPart E) hEt (tailPart_free hEJ) h7
-        obtain ⟨K, hK, hKc, hF'⟩ := forces_lift_tail r rs J K₀ e hK₀ hF
-        exact ⟨K, hK, by omega, _, mem_tailPart.mp he, hF'⟩
+        exact forces_lift_tail hK₀ hK₀c he hF
     · obtain ⟨a₀, a₁, h01, ha⟩ := Finset.card_eq_two.mp h2
       obtain ⟨t, ht⟩ := Finset.card_eq_one.mp (show (tailPart E).card = 1 by omega)
       have htE : t ∈ tailPart E := ht ▸ Finset.mem_singleton_self t
       have hJh : (headPart J).card = Nat.clog 2 r - 2 := by
         by_contra hne
-        have h4r := head_gt_of_missing (m := 3) (h := (headPart J).card) (r := r) (by omega) (by omega)
-        norm_num at h4r
-        have := Nat.mul_lt_mul_of_lt_of_le h4r htail1 hP
-        nlinarith
-      have hc2 : 2 ≤ Nat.clog 2 r := by omega
+        have := head_missing_lt (m := 3) (h := (headPart J).card) (r := r) (by omega) (by omega)
+          htail1
+        omega
       have hr : 2 ^ (Nat.clog 2 r - 1) < r := (Nat.lt_clog_iff_pow_lt Nat.one_lt_two).mp (by omega)
       have h2c : 2 ^ Nat.clog 2 r = 4 * 2 ^ (Nat.clog 2 r - 2) := by
         rw [show (4 : ℕ) = 2 ^ 2 from rfl, ← pow_add]; congr 1; omega
@@ -724,20 +633,15 @@ public lemma digitBits_three_forcing (rs : List ℕ) (J : Finset (Fin (digitWidt
       by_cases hb : 7 * r < 4 * 2 ^ Nat.clog 2 r
       · obtain ⟨K₀, hK₀c, hK₀a, e, he, hF⟩ := testBit_two_missing_forcing a₀ a₁ h01 hr hb hd₀
           fun i h0' h1' => hghead i (hall i h0' h1')
-        obtain ⟨K, hK, hKc, hF'⟩ := forces_lift_head r rs J K₀ e
-          (fun i hi => hall i (hK₀a i hi).1 (hK₀a i hi).2) hF
-        refine ⟨K, hK, by omega, _, mem_headPart.mp ?_, hF'⟩
-        rw [ha]; rcases he with rfl | rfl <;> simp
+        exact forces_lift_head (fun i hi => hall i (hK₀a i hi).1 (hK₀a i hi).2) hK₀c
+          (by rw [ha]; rcases he with rfl | rfl <;> simp) hF
       · have h4 : rs.prod * 4 ≤ 7 * 2 ^ (tailPart J).card := by
           rw [hJh] at hle
           refine Nat.le_of_mul_le_mul_left (c := 4 * 2 ^ (Nat.clog 2 r - 2)) ?_ (by positivity)
           nlinarith [Nat.mul_le_mul_right rs.prod (show 4 * 2 ^ Nat.clog 2 r ≤ 7 * r by omega)]
         obtain ⟨K₀, hK₀, hK₀c, hF⟩ := digitBits_single_forcing rs (tailPart J) _ hgtail 3
           (by norm_num) (by norm_num; omega) t (tailPart_free hEJ t htE)
-        obtain ⟨K, hK, hKc, hF'⟩ := forces_lift_tail r rs J K₀ t hK₀ hF
-        exact ⟨K, hK, by omega, _, mem_tailPart.mp htE, hF'⟩
-    · exfalso
-      have h4r := head_gt_of_missing (m := 3) (h := (headPart J).card) (r := r) (by omega) (by omega)
-      norm_num at h4r
-      have := Nat.mul_lt_mul_of_lt_of_le h4r htail1 hP
-      nlinarith
+        exact forces_lift_tail hK₀ (by omega) htE hF
+    · have := head_missing_lt (m := 3) (h := (headPart J).card) (r := r) (by omega) (by omega)
+        htail1
+      omega
