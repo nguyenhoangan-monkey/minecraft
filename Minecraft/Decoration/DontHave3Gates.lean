@@ -9326,5 +9326,2043 @@ lemma nextLongJ_carries_ok (o1 o2 : u64) {rel : CarryRel 256}
   · intro i; exact evalRow_nextLongJ o1 o2 1 i
   · intro i; exact evalRow_nextLongJ o1 o2 2 i
 
+/-! Coordinate mix: `|1`, multiply by `16 * chunk`, add, XOR the world seed. -/
+
+lemma or_one_getLsbD (x : u64) (i : Nat) :
+    (x ||| 1).getLsbD i = (x.getLsbD i || decide (i = 0)) := by
+  simp [BitVec.getLsbD_or]
+
+lemma u64_mul_16 (x : u64) : (16 : u64) * x = x <<< 4 := by
+  apply BitVec.eq_of_toNat_eq
+  simp [BitVec.toNat_mul, BitVec.toNat_shiftLeft]
+  omega
+
+lemma sixteen_dvd_mul16 (x : u64) : 16 ∣ ((16 : u64) * x).toNat := by
+  rw [BitVec.toNat_mul]
+  have h16 : (16 : u64).toNat = 16 := rfl
+  rw [h16]
+  have hmod : 16 ∣ 2 ^ 64 := ⟨2 ^ 60, by decide⟩
+  exact (Nat.dvd_mod_iff hmod).2 (Nat.dvd_mul_right 16 x.toNat)
+
+lemma testBit_false_of_dvd_pow {n k i : Nat} (h : 2 ^ k ∣ n) (hi : i < k) :
+    n.testBit i = false := by
+  rw [Nat.testBit_eq_decide_div_mod_eq]
+  have hdvd : 2 ^ (i + 1) ∣ n := Nat.dvd_trans (Nat.pow_dvd_pow 2 (by omega)) h
+  have hmod : n % 2 ^ (i + 1) = 0 := Nat.mod_eq_zero_of_dvd hdvd
+  have hdiv : n / 2 ^ i % 2 = 0 := by
+    rw [pow_succ] at hmod
+    rw [← Nat.mod_mul_right_div_self, hmod]
+    simp
+  simp [hdiv]
+
+lemma low4_mul16 (c a : u64) (i : Nat) (hi : i < 4) :
+    ((16 : u64) * c * a).getLsbD i = false := by
+  have hmul : (16 : u64) * c * a = 16 * (c * a) := BitVec.mul_assoc _ _ _
+  rw [hmul, ← BitVec.testBit_toNat]
+  exact testBit_false_of_dvd_pow (sixteen_dvd_mul16 (c * a)) hi
+
+def shlIf (bit : Bool) (x : u64) (k : Nat) : u64 :=
+  if bit then x <<< k else 0
+
+/-- Schoolbook multiply: add `x <<< k` for each set bit `k` of `c`. -/
+def mulByShiftAdd (c x : u64) : Nat → u64
+  | 0 => 0
+  | k + 1 => mulByShiftAdd c x k + shlIf (c.getLsbD k) x k
+
+lemma shlIf_toNat (bit : Bool) (x : u64) (k : Nat) :
+    (shlIf bit x k).toNat = if bit then (x.toNat <<< k) % 2 ^ 64 else 0 := by
+  cases bit <;> simp [shlIf, BitVec.toNat_shiftLeft]
+
+lemma div_mod_two_of_testBit (n k : Nat) :
+    n / 2 ^ k % 2 = if n.testBit k then 1 else 0 := by
+  rw [Nat.testBit_eq_decide_div_mod_eq]
+  split_ifs with h
+  · exact of_decide_eq_true h
+  · have : n / 2 ^ k % 2 < 2 := Nat.mod_lt _ (by decide)
+    have hne : n / 2 ^ k % 2 ≠ 1 := fun heq => h (decide_eq_true heq)
+    omega
+
+lemma mulByShiftAdd_toNat (c x : u64) (k : Nat) (hk : k ≤ 64) :
+    (mulByShiftAdd c x k).toNat = (c.toNat % 2 ^ k * x.toNat) % 2 ^ 64 := by
+  induction k with
+  | zero =>
+    simp [mulByShiftAdd, Nat.mod_one]
+  | succ k ih =>
+    have hk' : k ≤ 64 := by omega
+    rw [mulByShiftAdd, BitVec.toNat_add, ih hk', shlIf_toNat]
+    have hbit : c.getLsbD k = c.toNat.testBit k := (BitVec.testBit_toNat c).symm
+    rw [hbit]
+    have hsplit : c.toNat % 2 ^ (k + 1) =
+        c.toNat % 2 ^ k + 2 ^ k * (if c.toNat.testBit k then 1 else 0) := by
+      rw [Nat.mod_pow_succ, div_mod_two_of_testBit]
+    cases hb : c.toNat.testBit k
+    · simp [hb] at hsplit ⊢
+      rw [hsplit]
+    · simp [hb, Nat.shiftLeft_eq] at hsplit ⊢
+      rw [hsplit, Nat.add_mul, Nat.mul_comm (BitVec.toNat x)]
+
+lemma mulByShiftAdd_eq (c x : u64) : mulByShiftAdd c x 64 = c * x := by
+  apply BitVec.eq_of_toNat_eq
+  rw [mulByShiftAdd_toNat c x 64 le_rfl, BitVec.toNat_mul]
+  rw [Nat.mod_eq_of_lt c.isLt]
+
+def coordMix (chunkX chunkZ a b w : u64) : u64 :=
+  (16 * chunkX * a + 16 * chunkZ * b) ^^^ w
+
+lemma coordMix_eq_shiftAdd (chunkX chunkZ a b w : u64) :
+    coordMix chunkX chunkZ a b w =
+      (mulByShiftAdd (16 * chunkX) a 64 + mulByShiftAdd (16 * chunkZ) b 64) ^^^ w := by
+  simp [coordMix, mulByShiftAdd_eq]
+
+lemma decorationSeed_eq_coordMix (w chunkX chunkZ : u64) :
+    decorationSeed w chunkX chunkZ =
+      coordMix chunkX chunkZ (seedMultipliers w).1 (seedMultipliers w).2 w := by
+  simp [coordMix, decorationSeed_eq_multipliers]
+
+lemma coordMix_low4 (chunkX chunkZ a b w : u64) (i : Nat) (hi : i < 4) :
+    (coordMix chunkX chunkZ a b w).getLsbD i = w.getLsbD i := by
+  have hx := sixteen_dvd_mul16 (chunkX * a)
+  have hz := sixteen_dvd_mul16 (chunkZ * b)
+  have hx' : (16 * chunkX * a).toNat = ((16 : u64) * (chunkX * a)).toNat := by
+    rw [BitVec.mul_assoc]
+  have hz' : (16 * chunkZ * b).toNat = ((16 : u64) * (chunkZ * b)).toNat := by
+    rw [BitVec.mul_assoc]
+  have hsum : 16 ∣ (16 * chunkX * a + 16 * chunkZ * b).toNat := by
+    rw [BitVec.toNat_add, hx', hz']
+    have h16 : 16 ∣ 2 ^ 64 := ⟨2 ^ 60, by decide⟩
+    exact (Nat.dvd_mod_iff h16).2 (Nat.dvd_add hx hz)
+  simp only [coordMix, BitVec.getLsbD_xor]
+  have h0 : (16 * chunkX * a + 16 * chunkZ * b).getLsbD i = false := by
+    rw [← BitVec.testBit_toNat]
+    exact testBit_false_of_dvd_pow hsum hi
+  rw [h0, Bool.false_xor]
+
+/-!
+## Generic word-level ARX program compiler
+
+Instead of manually indexing 140+ basis words and carry chains for `decorationSeed`,
+we represent an ARX computation as a straight-line list of 64-bit word operations
+(`ArxOp`) where `.add` is the sole nonlinear operation allocating a 64-bit carry
+basis word. Basis word `0` is `1#64` (providing bit `0` as a constant-1 column),
+basis word `1` is the world seed `w`, and basis words `2 + c` are the carries.
+-/
+
+def packWords {m : Nat} (words : Fin m → u64) : BitVec (m * 64) :=
+  BitVec.ofFnLE fun idx =>
+    (words ⟨idx.val / 64, by have := idx.isLt; omega⟩).getLsbD (idx.val % 64)
+
+lemma packWords_getLsbD {m : Nat} (words : Fin m → u64) (b : Fin m) (j : Nat) (hj : j < 64) :
+    (packWords words).getLsbD (b.val * 64 + j) = (words b).getLsbD j := by
+  have hlt : b.val * 64 + j < m * 64 := by have := b.isLt; omega
+  rw [packWords, BitVec.getLsbD_ofFnLE]
+  simp only [hlt, ↓reduceDIte]
+  have hdiv : (b.val * 64 + j) / 64 = b.val := by omega
+  have hmod : (b.val * 64 + j) % 64 = j := by omega
+  simp [hdiv, hmod]
+
+lemma represents_basisWord {m : Nat} (words : Fin m → u64) (b : Fin m) :
+    RepresentsN (packWords words) (basisRow (n := m * 64) b.val) (words b) := by
+  intro j hj
+  rw [basisRow]
+  change gf2InnerProduct (BitVec.twoPow (m * 64) (b.val * 64 + j)) _ = _
+  rw [gf2Dot_unit _ ⟨b.val * 64 + j, by have := b.isLt; omega⟩]
+  exact packWords_getLsbD words b j hj
+
+def constRow {n : Nat} (c : u64) (i : Nat) : BitVec n :=
+  if c.getLsbD i then basisRow 0 0 else 0#n
+
+def shrRow {n : Nat} (f : Nat → BitVec n) (k i : Nat) : BitVec n :=
+  if i + k < 64 then f (i + k) else 0#n
+
+def or1Row {n : Nat} (f : Nat → BitVec n) (i : Nat) : BitVec n :=
+  if i == 0 then basisRow 0 0 else f i
+
+def signExt32Shl32Row {n : Nat} (f : Nat → BitVec n) (i : Nat) : BitVec n :=
+  if i < 32 then 0#n else f i
+
+def signExt32Row {n : Nat} (f : Nat → BitVec n) (i : Nat) : BitVec n :=
+  f (32 + min i 31)
+
+lemma RepresentsN.const {n : Nat} {B : BitVec n}
+    (h1 : gf2InnerProduct (basisRow (n := n) 0 0) B = true) (c : u64) :
+    RepresentsN B (constRow c) c := fun i _ => by
+  unfold constRow
+  cases c.getLsbD i <;> simp [h1, gf2Dot_zero]
+
+lemma RepresentsN.shr {n : Nat} {B : BitVec n} {f : Nat → BitVec n} {x : u64}
+    (hf : RepresentsN B f x) (k : Nat) :
+    RepresentsN B (shrRow f k) (x >>> k) := fun i hi => by
+  simp only [shrRow, BitVec.getLsbD_ushiftRight]
+  split
+  · next h =>
+    rw [hf (i + k) h, Nat.add_comm]
+  · next h =>
+    rw [gf2Dot_zero, BitVec.getLsbD_of_ge x (k + i) (by omega)]
+
+lemma RepresentsN.or1 {n : Nat} {B : BitVec n} {f : Nat → BitVec n} {x : u64}
+    (h1 : gf2InnerProduct (basisRow (n := n) 0 0) B = true)
+    (hf : RepresentsN B f x) :
+    RepresentsN B (or1Row f) (x ||| 1) := fun i hi => by
+  rw [or1Row, or_one_getLsbD]
+  cases i with
+  | zero => simp [h1]
+  | succ k => simp [hf (k + 1) hi]
+
+lemma RepresentsN.signExt32Shl32 {n : Nat} {B : BitVec n} {f : Nat → BitVec n} {x : u64}
+    (hf : RepresentsN B f x) :
+    RepresentsN B (signExt32Shl32Row f)
+      ((((x >>> 32).truncate 32).signExtend 64) <<< 32) := fun i hi => by
+  rw [signExt32Shl32Row, signExtend32_shift32_getLsbD x i hi]
+  by_cases h : i < 32
+  · simp [h, gf2Dot_zero]
+  · simp [h, hf i hi]
+
+lemma RepresentsN.signExt32 {n : Nat} {B : BitVec n} {f : Nat → BitVec n} {x : u64}
+    (hf : RepresentsN B f x) :
+    RepresentsN B (signExt32Row f)
+      (((x >>> 32).truncate 32).signExtend 64) := fun i hi => by
+  rw [signExt32Row, signExtend32_getLsbD x i hi]
+  exact hf (32 + min i 31) (by omega)
+
+inductive ArxOp where
+  | const (c : u64)
+  | seed
+  | xor (a b : Nat)
+  | rotl (a k : Nat) (hk : k < 64)
+  | shl (a k : Nat)
+  | shr (a k : Nat)
+  | or1 (a : Nat)
+  | signExt32Shl32 (a : Nat)
+  | signExt32 (a : Nat)
+  | add (a b : Nat)
+
+def ArxOp.isAdd : ArxOp → Bool
+  | .add _ _ => true
+  | _ => false
+
+def countAdds : List ArxOp → Nat
+  | [] => 0
+  | .add _ _ :: rest => countAdds rest + 1
+  | _ :: rest => countAdds rest
+
+lemma countAdds_append (p₁ p₂ : List ArxOp) :
+    countAdds (p₁ ++ p₂) = countAdds p₁ + countAdds p₂ := by
+  induction p₁ with
+  | nil => simp [countAdds]
+  | cons op rest ih =>
+    cases op <;> simp [countAdds, ih]
+    omega
+
+lemma countAdds_snoc (prog : List ArxOp) (op : ArxOp) :
+    countAdds (prog ++ [op]) = countAdds prog + if op.isAdd then 1 else 0 := by
+  rw [countAdds_append]
+  cases op <;> simp [countAdds, ArxOp.isAdd]
+
+def evalArxOp (vals : List u64) (w : u64) : ArxOp → u64
+  | .const c => c
+  | .seed => w
+  | .xor a b => vals.getD a 0 ^^^ vals.getD b 0
+  | .rotl a k _ => rotl (vals.getD a 0) k
+  | .shl a k => vals.getD a 0 <<< k
+  | .shr a k => vals.getD a 0 >>> k
+  | .or1 a => vals.getD a 0 ||| 1
+  | .signExt32Shl32 a => (((vals.getD a 0 >>> 32).truncate 32).signExtend 64) <<< 32
+  | .signExt32 a => ((vals.getD a 0 >>> 32).truncate 32).signExtend 64
+  | .add a b => vals.getD a 0 + vals.getD b 0
+
+def evalArxStep (w : u64) (st : List u64 × List u64) (op : ArxOp) : List u64 × List u64 :=
+  let v := evalArxOp st.1 w op
+  let cs := match op with
+    | .add a b => st.2 ++ [carry (st.1.getD a 0) (st.1.getD b 0)]
+    | _ => st.2
+  (st.1 ++ [v], cs)
+
+def evalArxProg (prog : List ArxOp) (w : u64) : List u64 × List u64 :=
+  prog.foldl (evalArxStep w) ([], [])
+
+lemma evalArxProg_snoc (prog : List ArxOp) (op : ArxOp) (w : u64) :
+    evalArxProg (prog ++ [op]) w = evalArxStep w (evalArxProg prog w) op := by
+  simp [evalArxProg, List.foldl_append]
+
+lemma evalArxProg_length (prog : List ArxOp) (w : u64) :
+    (evalArxProg prog w).1.length = prog.length ∧
+      (evalArxProg prog w).2.length = countAdds prog := by
+  induction prog using List.reverseRecOn with
+  | nil => simp [evalArxProg, countAdds]
+  | append_singleton prog op ih =>
+    rw [evalArxProg_snoc, countAdds_snoc]
+    cases op <;> simp [evalArxStep, ArxOp.isAdd, ih.1, ih.2]
+
+lemma evalArxProg_append_vals (p₁ p₂ : List ArxOp) (w : u64) :
+    ∃ suf, (evalArxProg (p₁ ++ p₂) w).1 = (evalArxProg p₁ w).1 ++ suf := by
+  induction p₂ using List.reverseRecOn with
+  | nil => exact ⟨[], by simp⟩
+  | append_singleton p₂ op ih =>
+    obtain ⟨suf, hsuf⟩ := ih
+    rw [← List.append_assoc, evalArxProg_snoc]
+    refine ⟨suf ++ [evalArxOp (evalArxProg (p₁ ++ p₂) w).1 w op], ?_⟩
+    simp [evalArxStep, hsuf, List.append_assoc]
+
+lemma evalArxProg_append_carries (p₁ p₂ : List ArxOp) (w : u64) :
+    ∃ suf, (evalArxProg (p₁ ++ p₂) w).2 = (evalArxProg p₁ w).2 ++ suf := by
+  induction p₂ using List.reverseRecOn with
+  | nil => exact ⟨[], by simp⟩
+  | append_singleton p₂ op ih =>
+    obtain ⟨suf, hsuf⟩ := ih
+    rw [← List.append_assoc, evalArxProg_snoc]
+    cases op with
+    | add a b =>
+      refine ⟨suf ++ [carry ((evalArxProg (p₁ ++ p₂) w).1.getD a 0)
+        ((evalArxProg (p₁ ++ p₂) w).1.getD b 0)], ?_⟩
+      simp [evalArxStep, hsuf, List.append_assoc]
+    | _ => exact ⟨suf, by simp [evalArxStep, hsuf]⟩
+
+lemma list_getD_append_left {α : Type*} (l₁ l₂ : List α) (d : α) {i : Nat} (hi : i < l₁.length) :
+    (l₁ ++ l₂).getD i d = l₁.getD i d := by
+  simp [List.getD_eq_getElem?_getD, List.getElem?_append_left hi]
+
+lemma list_getD_snoc_last {α : Type*} (l : List α) (x d : α) :
+    (l ++ [x]).getD l.length d = x := by
+  simp [List.getD_eq_getElem?_getD]
+
+lemma evalArxProg_getD_snoc (prog : List ArxOp) (op : ArxOp) (w : u64) :
+    (evalArxProg (prog ++ [op]) w).1.getD prog.length 0 =
+      evalArxOp (evalArxProg prog w).1 w op := by
+  rw [evalArxProg_snoc]
+  simp only [evalArxStep]
+  rw [← (evalArxProg_length prog w).1, list_getD_snoc_last]
+
+lemma evalArxProg_getD_append (p₁ p₂ : List ArxOp) (w : u64) {r : Nat} (hr : r < p₁.length) :
+    (evalArxProg (p₁ ++ p₂) w).1.getD r 0 = (evalArxProg p₁ w).1.getD r 0 := by
+  obtain ⟨suf, hsuf⟩ := evalArxProg_append_vals p₁ p₂ w
+  rw [hsuf, list_getD_append_left _ _ _ ((evalArxProg_length p₁ w).1.symm ▸ hr)]
+
+lemma evalArxProg_carry_append (p₁ p₂ : List ArxOp) (w : u64) {c : Nat} (hc : c < countAdds p₁) :
+    (evalArxProg (p₁ ++ p₂) w).2.getD c 0 = (evalArxProg p₁ w).2.getD c 0 := by
+  obtain ⟨suf, hsuf⟩ := evalArxProg_append_carries p₁ p₂ w
+  rw [hsuf, list_getD_append_left _ _ _ ((evalArxProg_length p₁ w).2.symm ▸ hc)]
+
+def compileArxOp {nCols : Nat} (rows : List (Nat → BitVec nCols)) (carryIdx : Nat) :
+    ArxOp → (Nat → BitVec nCols)
+  | .const c => constRow c
+  | .seed => basisRow 1
+  | .xor a b => xorRow (rows.getD a (fun _ => 0)) (rows.getD b (fun _ => 0))
+  | .rotl a k _ => rotlRow (rows.getD a (fun _ => 0)) k
+  | .shl a k => shlRow (rows.getD a (fun _ => 0)) k
+  | .shr a k => shrRow (rows.getD a (fun _ => 0)) k
+  | .or1 a => or1Row (rows.getD a (fun _ => 0))
+  | .signExt32Shl32 a => signExt32Shl32Row (rows.getD a (fun _ => 0))
+  | .signExt32 a => signExt32Row (rows.getD a (fun _ => 0))
+  | .add a b =>
+      addRow (rows.getD a (fun _ => 0)) (rows.getD b (fun _ => 0)) (basisRow (2 + carryIdx))
+
+def compileArxStep {nCols : Nat}
+    (st : List (Nat → BitVec nCols) × Nat) (op : ArxOp) :
+    List (Nat → BitVec nCols) × Nat :=
+  let r := compileArxOp st.1 st.2 op
+  (st.1 ++ [r], if op.isAdd then st.2 + 1 else st.2)
+
+def compileArxAux (nCols : Nat) (prog : List ArxOp) : List (Nat → BitVec nCols) × Nat :=
+  prog.foldl compileArxStep ([], 0)
+
+def compileArxRows (nCols : Nat) (prog : List ArxOp) : List (Nat → BitVec nCols) :=
+  (compileArxAux nCols prog).1
+
+lemma compileArxAux_snoc (nCols : Nat) (prog : List ArxOp) (op : ArxOp) :
+    compileArxAux nCols (prog ++ [op]) = compileArxStep (compileArxAux nCols prog) op := by
+  simp [compileArxAux, List.foldl_append]
+
+lemma compileArxAux_length (nCols : Nat) (prog : List ArxOp) :
+    (compileArxAux nCols prog).1.length = prog.length ∧
+      (compileArxAux nCols prog).2 = countAdds prog := by
+  induction prog using List.reverseRecOn with
+  | nil => simp [compileArxAux, countAdds]
+  | append_singleton prog op ih =>
+    rw [compileArxAux_snoc, countAdds_snoc]
+    cases op <;> simp [compileArxStep, ArxOp.isAdd, ih.1, ih.2]
+
+lemma compileArxRows_append (nCols : Nat) (p₁ p₂ : List ArxOp) :
+    ∃ suf, compileArxRows nCols (p₁ ++ p₂) = compileArxRows nCols p₁ ++ suf := by
+  induction p₂ using List.reverseRecOn with
+  | nil => exact ⟨[], by simp⟩
+  | append_singleton p₂ op ih =>
+    obtain ⟨suf, hsuf⟩ := ih
+    rw [← List.append_assoc, compileArxRows, compileArxAux_snoc]
+    refine ⟨suf ++ [compileArxOp (compileArxAux nCols (p₁ ++ p₂)).1
+      (compileArxAux nCols (p₁ ++ p₂)).2 op], ?_⟩
+    simp only [compileArxStep, compileArxRows] at hsuf ⊢
+    rw [hsuf, List.append_assoc]
+
+lemma compileArxRows_getD_append (nCols : Nat) (p₁ p₂ : List ArxOp) {r : Nat} (hr : r < p₁.length) :
+    (compileArxRows nCols (p₁ ++ p₂)).getD r (fun _ => 0) =
+      (compileArxRows nCols p₁).getD r (fun _ => 0) := by
+  obtain ⟨suf, hsuf⟩ := compileArxRows_append nCols p₁ p₂
+  rw [hsuf, list_getD_append_left _ _ _ ((compileArxAux_length nCols p₁).1.symm ▸ hr)]
+
+lemma represents_zero_default {n : Nat} (B : BitVec n) :
+    RepresentsN B (fun _ => 0) 0 := fun i _ => by
+  simp [gf2Dot_zero]
+
+lemma compileArxRows_snoc_last (nCols : Nat) (prog : List ArxOp) (op : ArxOp) :
+    (compileArxRows nCols (prog ++ [op])).getD prog.length (fun _ => 0) =
+      compileArxOp (compileArxRows nCols prog) (countAdds prog) op := by
+  rw [compileArxRows, compileArxAux_snoc]
+  simp only [compileArxStep]
+  rw [← (compileArxAux_length nCols prog).1, list_getD_snoc_last,
+      (compileArxAux_length nCols prog).2]
+  rfl
+
+def packProgBasis (prog : List ArxOp) (w : u64) : BitVec ((2 + countAdds prog) * 64) :=
+  packWords fun b : Fin (2 + countAdds prog) =>
+    if b.val = 0 then 1#64
+    else if b.val = 1 then w
+    else (evalArxProg prog w).2.getD (b.val - 2) 0
+
+lemma packProgBasis_one (prog : List ArxOp) (w : u64) :
+    gf2InnerProduct (basisRow (n := (2 + countAdds prog) * 64) 0 0) (packProgBasis prog w) = true := by
+  have h := represents_basisWord (m := 2 + countAdds prog)
+    (fun b : Fin (2 + countAdds prog) =>
+      if b.val = 0 then 1#64 else if b.val = 1 then w else (evalArxProg prog w).2.getD (b.val - 2) 0)
+    ⟨0, by omega⟩ 0 (by decide)
+  simpa [packProgBasis] using h
+
+lemma packProgBasis_seed (prog : List ArxOp) (w : u64) :
+    RepresentsN (packProgBasis prog w) (basisRow (n := (2 + countAdds prog) * 64) 1) w := by
+  have h := represents_basisWord (m := 2 + countAdds prog)
+    (fun b : Fin (2 + countAdds prog) =>
+      if b.val = 0 then 1#64 else if b.val = 1 then w else (evalArxProg prog w).2.getD (b.val - 2) 0)
+    ⟨1, by omega⟩
+  simpa [packProgBasis] using h
+
+lemma packProgBasis_carry (prog : List ArxOp) (w : u64) (c : Nat) (hc : c < countAdds prog) :
+    RepresentsN (packProgBasis prog w)
+      (basisRow (n := (2 + countAdds prog) * 64) (2 + c))
+      ((evalArxProg prog w).2.getD c 0) := by
+  have h := represents_basisWord (m := 2 + countAdds prog)
+    (fun b : Fin (2 + countAdds prog) =>
+      if b.val = 0 then 1#64 else if b.val = 1 then w else (evalArxProg prog w).2.getD (b.val - 2) 0)
+    ⟨2 + c, by omega⟩
+  have h0 : 2 + c ≠ 0 := by omega
+  have h1 : 2 + c ≠ 1 := by omega
+  simpa [packProgBasis, h0, h1] using h
+
+lemma represents_compileArxRows_prefix (full prog : List ArxOp) (w : u64)
+    (hpre : ∃ suf, full = prog ++ suf) :
+    ∀ r : Nat,
+      RepresentsN (packProgBasis full w)
+        ((compileArxRows ((2 + countAdds full) * 64) prog).getD r (fun _ => 0))
+        ((evalArxProg prog w).1.getD r 0) := by
+  induction prog using List.reverseRecOn with
+  | nil =>
+    intro r i hi
+    simp [compileArxRows, compileArxAux, evalArxProg, gf2Dot_zero]
+  | append_singleton prog op ih =>
+    obtain ⟨suf, hfull⟩ := hpre
+    have hih := ih ⟨op :: suf, by simpa [List.append_assoc] using hfull⟩
+    intro r
+    have hlenV := (evalArxProg_length prog w).1
+    have hlenR := (compileArxAux_length ((2 + countAdds full) * 64) prog).1
+    have hcntR := (compileArxAux_length ((2 + countAdds full) * 64) prog).2
+    rw [compileArxRows, compileArxAux_snoc, evalArxProg_snoc]
+    simp only [compileArxStep, evalArxStep]
+    by_cases hr : r < prog.length
+    · rw [list_getD_append_left _ _ _ (hlenR.symm ▸ hr),
+          list_getD_append_left _ _ _ (hlenV.symm ▸ hr)]
+      exact hih r
+    · by_cases hreq : r = prog.length
+      · subst hreq
+        rw [← hlenR, list_getD_snoc_last, hlenR, ← hlenV, list_getD_snoc_last]
+        have h1 := packProgBasis_one full w
+        have hseed := packProgBasis_seed full w
+        cases op with
+        | const c => exact RepresentsN.const h1 c
+        | seed => exact hseed
+        | xor a b => exact (hih a).xor (hih b)
+        | rotl a k hk => exact (hih a).rotl k hk
+        | shl a k => exact (hih a).shl k
+        | shr a k => exact (hih a).shr k
+        | or1 a => exact (hih a).or1 h1
+        | signExt32Shl32 a => exact (hih a).signExt32Shl32
+        | signExt32 a => exact (hih a).signExt32
+        | add a b =>
+          rw [hcntR]
+          have hc_lt : countAdds prog < countAdds full := by
+            rw [hfull, countAdds_append, countAdds_snoc]
+            simp [ArxOp.isAdd]
+            omega
+          have hcarry := packProgBasis_carry full w (countAdds prog) hc_lt
+          have hceq : (evalArxProg full w).2.getD (countAdds prog) 0 =
+              carry ((evalArxProg prog w).1.getD a 0) ((evalArxProg prog w).1.getD b 0) := by
+            have hcarry_eq : (evalArxProg full w).2.getD (countAdds prog) 0 =
+                (evalArxProg (prog ++ [.add a b]) w).2.getD (countAdds prog) 0 := by
+              rw [hfull]
+              have hcAdd : countAdds prog < countAdds (prog ++ [ArxOp.add a b]) := by
+                rw [countAdds_snoc]; simp [ArxOp.isAdd]
+              exact evalArxProg_carry_append (prog ++ [.add a b]) suf w hcAdd
+            rw [hcarry_eq, evalArxProg_snoc]
+            simp only [evalArxStep]
+            rw [← (evalArxProg_length prog w).2, list_getD_snoc_last]
+          rw [hceq] at hcarry
+          exact (hih a).add (hih b) hcarry
+      · have hgtR : ((compileArxAux ((2 + countAdds full) * 64) prog).1 ++
+            [compileArxOp (compileArxAux ((2 + countAdds full) * 64) prog).1
+              (compileArxAux ((2 + countAdds full) * 64) prog).2 op]).length ≤ r := by
+          simp; omega
+        have hgtV : ((evalArxProg prog w).1 ++
+            [evalArxOp (evalArxProg prog w).1 w op]).length ≤ r := by
+          simp; omega
+        have hR :
+            ((compileArxAux ((2 + countAdds full) * 64) prog).1 ++
+              [compileArxOp (compileArxAux ((2 + countAdds full) * 64) prog).1
+                (compileArxAux ((2 + countAdds full) * 64) prog).2 op]).getD r
+              (fun _ => 0) = fun _ => 0 := by
+          rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none hgtR]; rfl
+        have hV :
+            ((evalArxProg prog w).1 ++ [evalArxOp (evalArxProg prog w).1 w op]).getD r 0 =
+              0 := by
+          rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none hgtV]; rfl
+        rw [hR, hV]
+        exact represents_zero_default _
+
+lemma represents_compileArxRows (prog : List ArxOp) (w : u64) (r : Nat) :
+    RepresentsN (packProgBasis prog w)
+      ((compileArxRows ((2 + countAdds prog) * 64) prog).getD r (fun _ => 0))
+      ((evalArxProg prog w).1.getD r 0) :=
+  represents_compileArxRows_prefix prog prog w ⟨[], by simp⟩ r
+
+def progWordRows (prog : List ArxOp) (reg : Fin (prog.length + countAdds prog)) :
+    Nat → BitVec ((2 + countAdds prog) * 64) :=
+  if reg.val < prog.length then
+    (compileArxRows ((2 + countAdds prog) * 64) prog).getD reg.val (fun _ => 0)
+  else
+    basisRow (2 + (reg.val - prog.length))
+
+def progWire (prog : List ArxOp) (reg : Fin (prog.length + countAdds prog)) (i : Fin 64) :
+    Fin ((prog.length + countAdds prog) * 64) :=
+  ⟨reg.val * 64 + i.val, by have := reg.isLt; have := i.isLt; omega⟩
+
+def progRegWire (prog : List ArxOp) (r : Nat) (hr : r < prog.length) (i : Fin 64) :
+    Fin ((prog.length + countAdds prog) * 64) :=
+  progWire prog ⟨r, by omega⟩ i
+
+def progCarryWire (prog : List ArxOp) (c : Nat) (hc : c < countAdds prog) (i : Fin 64) :
+    Fin ((prog.length + countAdds prog) * 64) :=
+  progWire prog ⟨prog.length + c, by omega⟩ i
+
+def progCarriesAux (prog : List ArxOp) :
+    List ArxOp → Nat → List (CarryRel ((prog.length + countAdds prog) * 64))
+  | [], _ => []
+  | .add a b :: rest, c =>
+      let here :=
+        if h : a < prog.length ∧ b < prog.length ∧ c < countAdds prog then
+          carryChainWires (progCarryWire prog c h.2.2)
+            (progRegWire prog a h.1) (progRegWire prog b h.2.1)
+        else []
+      here ++ progCarriesAux prog rest (c + 1)
+  | _ :: rest, c => progCarriesAux prog rest c
+
+def compileArxProg (prog : List ArxOp)
+    (obsReg seedReg : Fin (prog.length + countAdds prog)) :
+    ArxGf2System ((prog.length + countAdds prog) * 64) ((2 + countAdds prog) * 64) where
+  rows := Vector.ofFn fun idx =>
+    progWordRows prog ⟨idx.val / 64, by have := idx.isLt; omega⟩ (idx.val % 64)
+  carries := progCarriesAux prog prog 0
+  obs := (List.finRange 64).map (progWire prog obsReg)
+  targets := (List.finRange 64).map (progWire prog seedReg)
+
+lemma row_compileArxProg_word (prog : List ArxOp)
+    (obsReg seedReg reg : Fin (prog.length + countAdds prog)) (i : Fin 64) :
+    (compileArxProg prog obsReg seedReg).row (progWire prog reg i) =
+      progWordRows prog reg i.val := by
+  have hdiv : (progWire prog reg i).val / 64 = reg.val := by
+    have := i.isLt; simp [progWire]; omega
+  have hmod : (progWire prog reg i).val % 64 = i.val := by
+    have := i.isLt; simp [progWire]
+  change (Vector.ofFn fun idx =>
+    progWordRows prog ⟨idx.val / 64, by have := idx.isLt; omega⟩ (idx.val % 64))[
+      (progWire prog reg i).val]'((progWire prog reg i).isLt) = _
+  rw [Vector.getElem_ofFn]
+  dsimp only
+  have hfin : (⟨(progWire prog reg i).val / 64,
+      by have := (progWire prog reg i).isLt; omega⟩ : Fin (prog.length + countAdds prog)) = reg :=
+    Fin.ext hdiv
+  rw [hfin, hmod]
+
+lemma evalRow_compileArxProg_word (prog : List ArxOp)
+    (obsReg seedReg reg : Fin (prog.length + countAdds prog)) (w : u64) (i : Fin 64) :
+    (compileArxProg prog obsReg seedReg).evalRow (packProgBasis prog w) (progWire prog reg i) =
+      if reg.val < prog.length then
+        ((evalArxProg prog w).1.getD reg.val 0).getLsbD i.val
+      else
+        ((evalArxProg prog w).2.getD (reg.val - prog.length) 0).getLsbD i.val := by
+  rw [ArxGf2System.evalRow, row_compileArxProg_word, progWordRows]
+  split
+  · exact represents_compileArxRows prog w reg.val i.val i.isLt
+  · next hge =>
+    exact packProgBasis_carry prog w (reg.val - prog.length) (by have := reg.isLt; omega) i.val i.isLt
+
+lemma evalRow_compileArxProg_reg (prog : List ArxOp)
+    (obsReg seedReg : Fin (prog.length + countAdds prog))
+    (r : Nat) (hr : r < prog.length) (w : u64) (i : Fin 64) :
+    (compileArxProg prog obsReg seedReg).evalRow (packProgBasis prog w)
+        (progRegWire prog r hr i) =
+      ((evalArxProg prog w).1.getD r 0).getLsbD i.val := by
+  simpa [progRegWire, hr] using
+    evalRow_compileArxProg_word prog obsReg seedReg ⟨r, by omega⟩ w i
+
+lemma evalRow_compileArxProg_carry (prog : List ArxOp)
+    (obsReg seedReg : Fin (prog.length + countAdds prog))
+    (c : Nat) (hc : c < countAdds prog) (w : u64) (i : Fin 64) :
+    (compileArxProg prog obsReg seedReg).evalRow (packProgBasis prog w)
+        (progCarryWire prog c hc i) =
+      ((evalArxProg prog w).2.getD c 0).getLsbD i.val := by
+  have hnot : ¬ prog.length + c < prog.length := by omega
+  simpa [progCarryWire, hnot] using
+    evalRow_compileArxProg_word prog obsReg seedReg ⟨prog.length + c, by omega⟩ w i
+
+def ArxOpsValidFrom : List ArxOp → Nat → Prop
+  | [], _ => True
+  | .add a b :: rest, pos => a < pos ∧ b < pos ∧ ArxOpsValidFrom rest (pos + 1)
+  | _ :: rest, pos => ArxOpsValidFrom rest (pos + 1)
+
+lemma arxOpsValidFrom_append (p₁ p₂ : List ArxOp) (pos : Nat) :
+    ArxOpsValidFrom (p₁ ++ p₂) pos ↔
+      ArxOpsValidFrom p₁ pos ∧ ArxOpsValidFrom p₂ (pos + p₁.length) := by
+  induction p₁ generalizing pos with
+  | nil => simp [ArxOpsValidFrom]
+  | cons op rest ih =>
+    cases op <;> simp [ArxOpsValidFrom, ih, Nat.add_assoc, Nat.add_comm, Nat.add_left_comm,
+      and_assoc]
+
+lemma arxOpsValidFrom_snoc (prog : List ArxOp) (op : ArxOp)
+    (hprog : ArxOpsValidFrom prog 0)
+    (hop : match op with | .add a b => a < prog.length ∧ b < prog.length | _ => True) :
+    ArxOpsValidFrom (prog ++ [op]) 0 := by
+  rw [arxOpsValidFrom_append]
+  refine ⟨hprog, ?_⟩
+  cases op with
+  | add a b => simpa [ArxOpsValidFrom] using hop
+  | const _ | seed | xor _ _ | rotl _ _ _ | shl _ _ | shr _ _ | or1 _
+    | signExt32Shl32 _ | signExt32 _ => simp [ArxOpsValidFrom]
+
+lemma progCarriesAux_ok_nonadd_step (prog : List ArxOp)
+    (obsReg seedReg : Fin (prog.length + countAdds prog)) (w : u64)
+    (pre rest : List ArxOp) (op : ArxOp) (hop : op.isAdd = false)
+    (hsplit : prog = pre ++ op :: rest)
+    (hvalid : ArxOpsValidFrom rest (pre.length + 1))
+    {rel : CarryRel ((prog.length + countAdds prog) * 64)}
+    (hrel : rel ∈ progCarriesAux prog (op :: rest) (countAdds pre))
+    (ih : ∀ pre, prog = pre ++ rest → ArxOpsValidFrom rest pre.length →
+      rel ∈ progCarriesAux prog rest (countAdds pre) →
+        rel.holds ((compileArxProg prog obsReg seedReg).evalRow (packProgBasis prog w))) :
+    rel.holds ((compileArxProg prog obsReg seedReg).evalRow (packProgBasis prog w)) := by
+  have hsplit' : prog = (pre ++ [op]) ++ rest := by
+    simpa [List.append_assoc] using hsplit
+  have hlen : (pre ++ [op]).length = pre.length + 1 := by simp
+  have hcnt' : countAdds (pre ++ [op]) = countAdds pre := by
+    rw [countAdds_snoc, hop]; simp
+  have hrel' : rel ∈ progCarriesAux prog rest (countAdds pre) := by
+    cases op <;> simp [ArxOp.isAdd] at hop
+    all_goals simpa [progCarriesAux] using hrel
+  exact ih (pre ++ [op]) hsplit' (by simpa [hlen] using hvalid) (by
+    simpa [hcnt'] using hrel')
+
+lemma progCarriesAux_ok_nonadd (prog : List ArxOp)
+    (obsReg seedReg : Fin (prog.length + countAdds prog)) (w : u64)
+    (pre rest : List ArxOp) (op : ArxOp) (hop : op.isAdd = false)
+    (hsplit : prog = pre ++ op :: rest)
+    (hvalid : ArxOpsValidFrom (op :: rest) pre.length)
+    {rel : CarryRel ((prog.length + countAdds prog) * 64)}
+    (hrel : rel ∈ progCarriesAux prog (op :: rest) (countAdds pre))
+    (ih : ∀ pre, prog = pre ++ rest → ArxOpsValidFrom rest pre.length →
+      rel ∈ progCarriesAux prog rest (countAdds pre) →
+        rel.holds ((compileArxProg prog obsReg seedReg).evalRow (packProgBasis prog w))) :
+    rel.holds ((compileArxProg prog obsReg seedReg).evalRow (packProgBasis prog w)) := by
+  cases op with
+  | add a b => simp [ArxOp.isAdd] at hop
+  | const c =>
+    exact progCarriesAux_ok_nonadd_step prog obsReg seedReg w pre rest (.const c) rfl hsplit
+      (by simpa [ArxOpsValidFrom] using hvalid) hrel ih
+  | seed =>
+    exact progCarriesAux_ok_nonadd_step prog obsReg seedReg w pre rest .seed rfl hsplit
+      (by simpa [ArxOpsValidFrom] using hvalid) hrel ih
+  | xor a b =>
+    exact progCarriesAux_ok_nonadd_step prog obsReg seedReg w pre rest (.xor a b) rfl hsplit
+      (by simpa [ArxOpsValidFrom] using hvalid) hrel ih
+  | rotl a k hk =>
+    exact progCarriesAux_ok_nonadd_step prog obsReg seedReg w pre rest (.rotl a k hk) rfl hsplit
+      (by simpa [ArxOpsValidFrom] using hvalid) hrel ih
+  | shl a k =>
+    exact progCarriesAux_ok_nonadd_step prog obsReg seedReg w pre rest (.shl a k) rfl hsplit
+      (by simpa [ArxOpsValidFrom] using hvalid) hrel ih
+  | shr a k =>
+    exact progCarriesAux_ok_nonadd_step prog obsReg seedReg w pre rest (.shr a k) rfl hsplit
+      (by simpa [ArxOpsValidFrom] using hvalid) hrel ih
+  | or1 a =>
+    exact progCarriesAux_ok_nonadd_step prog obsReg seedReg w pre rest (.or1 a) rfl hsplit
+      (by simpa [ArxOpsValidFrom] using hvalid) hrel ih
+  | signExt32Shl32 a =>
+    exact progCarriesAux_ok_nonadd_step prog obsReg seedReg w pre rest (.signExt32Shl32 a) rfl hsplit
+      (by simpa [ArxOpsValidFrom] using hvalid) hrel ih
+  | signExt32 a =>
+    exact progCarriesAux_ok_nonadd_step prog obsReg seedReg w pre rest (.signExt32 a) rfl hsplit
+      (by simpa [ArxOpsValidFrom] using hvalid) hrel ih
+
+lemma progCarriesAux_ok (prog : List ArxOp)
+    (obsReg seedReg : Fin (prog.length + countAdds prog)) (w : u64)
+    (pre rest : List ArxOp) (hsplit : prog = pre ++ rest)
+    (hvalid : ArxOpsValidFrom rest pre.length)
+    {rel : CarryRel ((prog.length + countAdds prog) * 64)}
+    (hrel : rel ∈ progCarriesAux prog rest (countAdds pre)) :
+    rel.holds ((compileArxProg prog obsReg seedReg).evalRow (packProgBasis prog w)) := by
+  induction rest generalizing pre with
+  | nil => simp [progCarriesAux] at hrel
+  | cons op rest ih =>
+    match op with
+    | .add a b =>
+      obtain ⟨ha, hb, hvalid'⟩ := hvalid
+      simp only [progCarriesAux, List.mem_append] at hrel
+      rcases hrel with hhere | htail
+      · split at hhere
+        · next hcond =>
+          refine carryChainWires_ok (compileArxProg prog obsReg seedReg) (packProgBasis prog w)
+            _ _ _ ((evalArxProg prog w).1.getD a 0) ((evalArxProg prog w).1.getD b 0) ?_ ?_ ?_ hhere
+          · intro i; exact evalRow_compileArxProg_reg prog obsReg seedReg a hcond.1 w i
+          · intro i; exact evalRow_compileArxProg_reg prog obsReg seedReg b hcond.2.1 w i
+          · intro i
+            rw [evalRow_compileArxProg_carry prog obsReg seedReg (countAdds pre) hcond.2.2 w i]
+            have hcval : (evalArxProg prog w).2.getD (countAdds pre) 0 =
+                carry ((evalArxProg prog w).1.getD a 0) ((evalArxProg prog w).1.getD b 0) := by
+              have hprog' : prog = (pre ++ [.add a b]) ++ rest := by
+                simpa [List.append_assoc] using hsplit
+              have hcarry_eq : (evalArxProg prog w).2.getD (countAdds pre) 0 =
+                  (evalArxProg (pre ++ [.add a b]) w).2.getD (countAdds pre) 0 := by
+                rw [hprog']
+                have hcAdd : countAdds pre < countAdds (pre ++ [ArxOp.add a b]) := by
+                  rw [countAdds_snoc]; simp [ArxOp.isAdd]
+                exact evalArxProg_carry_append (pre ++ [.add a b]) rest w hcAdd
+              rw [hcarry_eq, evalArxProg_snoc]
+              simp only [evalArxStep]
+              rw [← (evalArxProg_length pre w).2, list_getD_snoc_last]
+              rw [hsplit, evalArxProg_getD_append pre (.add a b :: rest) w ha,
+                  evalArxProg_getD_append pre (.add a b :: rest) w hb]
+            rw [hcval]
+        · simp at hhere
+      · have hsplit' : prog = (pre ++ [.add a b]) ++ rest := by
+          simpa [List.append_assoc] using hsplit
+        have hcnt' : countAdds (pre ++ [.add a b]) = countAdds pre + 1 := by
+          rw [countAdds_snoc]; simp [ArxOp.isAdd]
+        rw [← hcnt'] at htail
+        exact ih (pre ++ [.add a b]) hsplit' (by simpa using hvalid') htail
+    | .const c =>
+      exact progCarriesAux_ok_nonadd prog obsReg seedReg w pre rest (.const c) rfl
+        hsplit hvalid hrel ih
+    | .seed =>
+      exact progCarriesAux_ok_nonadd prog obsReg seedReg w pre rest .seed rfl
+        hsplit hvalid hrel ih
+    | .xor a b =>
+      exact progCarriesAux_ok_nonadd prog obsReg seedReg w pre rest (.xor a b) rfl
+        hsplit hvalid hrel ih
+    | .rotl a k hk =>
+      exact progCarriesAux_ok_nonadd prog obsReg seedReg w pre rest (.rotl a k hk) rfl
+        hsplit hvalid hrel ih
+    | .shl a k =>
+      exact progCarriesAux_ok_nonadd prog obsReg seedReg w pre rest (.shl a k) rfl
+        hsplit hvalid hrel ih
+    | .shr a k =>
+      exact progCarriesAux_ok_nonadd prog obsReg seedReg w pre rest (.shr a k) rfl
+        hsplit hvalid hrel ih
+    | .or1 a =>
+      exact progCarriesAux_ok_nonadd prog obsReg seedReg w pre rest (.or1 a) rfl
+        hsplit hvalid hrel ih
+    | .signExt32Shl32 a =>
+      exact progCarriesAux_ok_nonadd prog obsReg seedReg w pre rest (.signExt32Shl32 a) rfl
+        hsplit hvalid hrel ih
+    | .signExt32 a =>
+      exact progCarriesAux_ok_nonadd prog obsReg seedReg w pre rest (.signExt32 a) rfl
+        hsplit hvalid hrel ih
+
+lemma compileArxProg_carries_ok (prog : List ArxOp)
+    (obsReg seedReg : Fin (prog.length + countAdds prog)) (w : u64)
+    (hvalid : ArxOpsValidFrom prog 0)
+    {rel : CarryRel ((prog.length + countAdds prog) * 64)}
+    (hrel : rel ∈ (compileArxProg prog obsReg seedReg).carries) :
+    rel.holds ((compileArxProg prog obsReg seedReg).evalRow (packProgBasis prog w)) :=
+  progCarriesAux_ok prog obsReg seedReg w [] prog rfl hvalid hrel
+
+/-!
+## Compiling `decorationSeed` into `decorationSystem chunkX chunkZ`
+-/
+
+def emitOp (prog : List ArxOp) (op : ArxOp) : List ArxOp × Nat :=
+  (prog ++ [op], prog.length)
+
+lemma emitOp_val (prog : List ArxOp) (op : ArxOp) (w : u64) :
+    (evalArxProg (emitOp prog op).1 w).1.getD (emitOp prog op).2 0 =
+      evalArxOp (evalArxProg prog w).1 w op :=
+  evalArxProg_getD_snoc prog op w
+
+def emitMulConstLoop (c : u64) (x : Nat) :
+    Nat → List ArxOp → Option Nat → List ArxOp × Option Nat
+  | 0, prog, acc => (prog, acc)
+  | k + 1, prog, acc =>
+    let (prog₁, acc₁) := emitMulConstLoop c x k prog acc
+    if c.getLsbD k then
+      let (prog₂, sh) :=
+        if k = 0 then (prog₁, x) else emitOp prog₁ (.shl x k)
+      match acc₁ with
+      | none => (prog₂, some sh)
+      | some a =>
+        let (prog₃, sum) := emitOp prog₂ (.add a sh)
+        (prog₃, some sum)
+    else
+      (prog₁, acc₁)
+
+def emitMulConst (c : u64) (x : Nat) (prog : List ArxOp) : List ArxOp × Nat :=
+  let (prog₁, acc) := emitMulConstLoop c x 64 prog none
+  match acc with
+  | some r => (prog₁, r)
+  | none => emitOp prog₁ (.const 0)
+
+lemma emitMulConstLoop_spec (c : u64) (x : Nat) (k : Nat) (prog : List ArxOp)
+    (hx : x < prog.length) (hvalid : ArxOpsValidFrom prog 0) :
+    let res := emitMulConstLoop c x k prog none
+    (∃ suf, res.1 = prog ++ suf) ∧
+    ArxOpsValidFrom res.1 0 ∧
+    (match res.2 with
+      | none => (∀ w, mulByShiftAdd c ((evalArxProg prog w).1.getD x 0) k = 0) ∧
+                (1 ≤ k → c.getLsbD 0 = false)
+      | some r => r < res.1.length ∧
+                  (∀ w, (evalArxProg res.1 w).1.getD r 0 =
+                    mulByShiftAdd c ((evalArxProg prog w).1.getD x 0) k) ∧
+                  (1 ≤ k → ∀ nCols,
+                    (compileArxRows nCols res.1).getD r (fun _ => 0) 0 =
+                      if c.getLsbD 0 then (compileArxRows nCols prog).getD x (fun _ => 0) 0
+                      else 0#nCols)) := by
+  induction k with
+  | zero =>
+    exact ⟨⟨[], by simp [emitMulConstLoop]⟩, hvalid, fun _ => rfl, fun h => by omega⟩
+  | succ k ih =>
+    rcases ih with ⟨⟨suf, hsuf⟩, hval₁, hspec₁⟩
+    set res₁ := emitMulConstLoop c x k prog none
+    have hx₁ : x < res₁.1.length := by rw [hsuf, List.length_append]; omega
+    have hvalx₁ : ∀ w, (evalArxProg res₁.1 w).1.getD x 0 = (evalArxProg prog w).1.getD x 0 :=
+      fun w => by rw [hsuf]; exact evalArxProg_getD_append prog suf w hx
+    dsimp only [emitMulConstLoop]
+    cases hc : c.getLsbD k
+    · simp only [hc, Bool.false_eq_true, ↓reduceIte]
+      refine ⟨⟨suf, hsuf⟩, hval₁, ?_⟩
+      cases hacc : res₁.2 with
+      | none =>
+        rw [hacc] at hspec₁
+        refine ⟨fun w => ?_, fun _ => ?_⟩
+        · rw [mulByShiftAdd, shlIf, hc]
+          simpa using hspec₁.1 w
+        · cases k with
+          | zero => exact hc
+          | succ _ => exact hspec₁.2 (by omega)
+      | some a =>
+        rw [hacc] at hspec₁
+        refine ⟨hspec₁.1, fun w => ?_, fun _ nCols => ?_⟩
+        · rw [mulByShiftAdd, shlIf, hc]
+          simpa using hspec₁.2.1 w
+        · cases k with
+          | zero => simp [res₁, emitMulConstLoop] at hacc
+          | succ _ => exact hspec₁.2.2 (by omega) nCols
+    · simp only [hc, ↓reduceIte]
+      by_cases hk0 : k = 0
+      · subst hk0
+        simp only [↓reduceIte, res₁, emitMulConstLoop]
+        refine ⟨⟨[], by simp⟩, hvalid, hx, fun w => ?_, fun _ nCols => by simp [hc]⟩
+        simp [mulByShiftAdd, shlIf, hc]
+      · simp only [hk0, ↓reduceIte]
+        set prog₂ := (emitOp res₁.1 (.shl x k)).1
+        set sh := (emitOp res₁.1 (.shl x k)).2
+        have hval₂ : ArxOpsValidFrom prog₂ 0 :=
+          arxOpsValidFrom_snoc res₁.1 (.shl x k) hval₁ trivial
+        have hsh_lt : sh < prog₂.length := by simp [prog₂, sh, emitOp]
+        have hsh_val : ∀ w, (evalArxProg prog₂ w).1.getD sh 0 =
+            (evalArxProg prog w).1.getD x 0 <<< k := fun w => by
+          rw [emitOp_val, evalArxOp, hvalx₁ w]
+        have hsh_row0 : ∀ nCols, (compileArxRows nCols prog₂).getD sh (fun _ => 0) 0 = 0#nCols :=
+          fun nCols => by
+            rw [show prog₂ = res₁.1 ++ [.shl x k] from rfl,
+                show sh = res₁.1.length from rfl, compileArxRows_snoc_last]
+            simp [compileArxOp, shlRow, hk0]
+        cases hacc : res₁.2 with
+        | none =>
+          rw [hacc] at hspec₁
+          have hc0 : c.getLsbD 0 = false := hspec₁.2 (by omega)
+          refine ⟨⟨suf ++ [.shl x k], by simp [prog₂, emitOp, hsuf, List.append_assoc]⟩,
+            hval₂, hsh_lt, fun w => ?_, fun _ nCols => ?_⟩
+          · rw [hsh_val w, mulByShiftAdd, shlIf, hc, hspec₁.1 w]
+            simp
+          · rw [hsh_row0 nCols, hc0]
+            simp
+        | some a =>
+          rw [hacc] at hspec₁
+          have ha₂ : a < prog₂.length := by simp [prog₂, emitOp]; omega
+          have hval₃ : ArxOpsValidFrom (emitOp prog₂ (.add a sh)).1 0 :=
+            arxOpsValidFrom_snoc prog₂ (.add a sh) hval₂ ⟨ha₂, hsh_lt⟩
+          refine ⟨⟨suf ++ [.shl x k, .add a sh],
+              by simp [prog₂, emitOp, hsuf, List.append_assoc]⟩,
+            hval₃, by simp [emitOp], fun w => ?_, fun _ nCols => ?_⟩
+          · rw [emitOp_val, evalArxOp, mulByShiftAdd, shlIf, hc]
+            simp only [↓reduceIte]
+            have ha_keep : (evalArxProg prog₂ w).1.getD a 0 =
+                (evalArxProg res₁.1 w).1.getD a 0 := by
+              rw [show prog₂ = res₁.1 ++ [.shl x k] from rfl]
+              exact evalArxProg_getD_append res₁.1 [.shl x k] w hspec₁.1
+            rw [ha_keep, hspec₁.2.1 w, hsh_val w]
+          · rw [show (emitOp prog₂ (.add a sh)).1 = prog₂ ++ [.add a sh] from rfl,
+                show (emitOp prog₂ (.add a sh)).2 = prog₂.length from rfl,
+                compileArxRows_snoc_last]
+            simp only [compileArxOp, addRow, beq_self_eq_true, ↓reduceIte, hsh_row0 nCols,
+              BitVec.xor_zero]
+            rw [show prog₂ = res₁.1 ++ [.shl x k] from rfl,
+                compileArxRows_getD_append nCols res₁.1 [.shl x k] hspec₁.1]
+            exact hspec₁.2.2 (by omega) nCols
+
+lemma emitMulConst_spec (c : u64) (x : Nat) (prog : List ArxOp)
+    (hx : x < prog.length) (hvalid : ArxOpsValidFrom prog 0) :
+    let res := emitMulConst c x prog
+    (∃ suf, res.1 = prog ++ suf) ∧
+    ArxOpsValidFrom res.1 0 ∧
+    res.2 < res.1.length ∧
+    (∀ w, (evalArxProg res.1 w).1.getD res.2 0 = c * (evalArxProg prog w).1.getD x 0) ∧
+    (∀ nCols, (compileArxRows nCols res.1).getD res.2 (fun _ => 0) 0 =
+      if c.getLsbD 0 then (compileArxRows nCols prog).getD x (fun _ => 0) 0 else 0#nCols) := by
+  have hloop := emitMulConstLoop_spec c x 64 prog hx hvalid
+  rcases hloop with ⟨⟨suf, hsuf⟩, hval₁, hspec₁⟩
+  dsimp only [emitMulConst]
+  cases hacc : (emitMulConstLoop c x 64 prog none).2 with
+  | some r =>
+    rw [hacc] at hspec₁
+    refine ⟨⟨suf, hsuf⟩, hval₁, hspec₁.1, fun w => ?_, hspec₁.2.2 (by decide)⟩
+    rw [hspec₁.2.1 w, mulByShiftAdd_eq]
+  | none =>
+    rw [hacc] at hspec₁
+    have hc0 : c.getLsbD 0 = false := hspec₁.2 (by decide)
+    refine ⟨⟨suf ++ [.const 0], by simp [emitOp, hsuf, List.append_assoc]⟩,
+      arxOpsValidFrom_snoc _ (.const 0) hval₁ trivial, by simp [emitOp], fun w => ?_, fun nCols => ?_⟩
+    · rw [emitOp_val, ← mulByShiftAdd_eq, hspec₁.1 w]; rfl
+    · rw [show (emitOp (emitMulConstLoop c x 64 prog none).1 (.const 0)).1 =
+            (emitMulConstLoop c x 64 prog none).1 ++ [.const 0] from rfl,
+          show (emitOp (emitMulConstLoop c x 64 prog none).1 (.const 0)).2 =
+            (emitMulConstLoop c x 64 prog none).1.length from rfl,
+          compileArxRows_snoc_last]
+      simp [compileArxOp, constRow]
+      intro h
+      have hc0' : c[0] = false := hc0
+      rw [hc0'] at h
+      cases h
+
+attribute [irreducible] emitMulConst
+
+def emitMix64 (x : Nat) (prog : List ArxOp) : List ArxOp × Nat :=
+  let (p1, s30) := emitOp prog (.shr x 30)
+  let (p2, x1) := emitOp p1 (.xor x s30)
+  let (p3, m1) := emitMulConst kMix1 x1 p2
+  let (p4, s27) := emitOp p3 (.shr m1 27)
+  let (p5, x2) := emitOp p4 (.xor m1 s27)
+  let (p6, m2) := emitMulConst kMix2 x2 p5
+  let (p7, s31) := emitOp p6 (.shr m2 31)
+  emitOp p7 (.xor m2 s31)
+
+set_option maxHeartbeats 800000
+
+lemma emitMix64_spec (x : Nat) (prog : List ArxOp)
+    (hx : x < prog.length) (hvalid : ArxOpsValidFrom prog 0) :
+    let res := emitMix64 x prog
+    (∃ suf, res.1 = prog ++ suf) ∧
+    ArxOpsValidFrom res.1 0 ∧
+    res.2 < res.1.length ∧
+    (∀ w, (evalArxProg res.1 w).1.getD res.2 0 = mix64 ((evalArxProg prog w).1.getD x 0)) := by
+  dsimp only [emitMix64]
+  set p1 := (emitOp prog (.shr x 30)).1
+  set s30 := (emitOp prog (.shr x 30)).2
+  have hv1 : ArxOpsValidFrom p1 0 := arxOpsValidFrom_snoc prog (.shr x 30) hvalid trivial
+  set p2 := (emitOp p1 (.xor x s30)).1
+  set x1 := (emitOp p1 (.xor x s30)).2
+  have hv2 : ArxOpsValidFrom p2 0 := arxOpsValidFrom_snoc p1 (.xor x s30) hv1 trivial
+  have hx1_lt : x1 < p2.length := by simp [p2, x1, emitOp]
+  obtain ⟨⟨suf3, hsuf3⟩, hv3, hm1_lt, hm1_val, -⟩ := emitMulConst_spec kMix1 x1 p2 hx1_lt hv2
+  set p3 := (emitMulConst kMix1 x1 p2).1
+  set m1 := (emitMulConst kMix1 x1 p2).2
+  set p4 := (emitOp p3 (.shr m1 27)).1
+  set s27 := (emitOp p3 (.shr m1 27)).2
+  have hv4 : ArxOpsValidFrom p4 0 := arxOpsValidFrom_snoc p3 (.shr m1 27) hv3 trivial
+  set p5 := (emitOp p4 (.xor m1 s27)).1
+  set x2 := (emitOp p4 (.xor m1 s27)).2
+  have hv5 : ArxOpsValidFrom p5 0 := arxOpsValidFrom_snoc p4 (.xor m1 s27) hv4 trivial
+  have hx2_lt : x2 < p5.length := by simp [p5, x2, emitOp]
+  obtain ⟨⟨suf6, hsuf6⟩, hv6, hm2_lt, hm2_val, -⟩ := emitMulConst_spec kMix2 x2 p5 hx2_lt hv5
+  set p6 := (emitMulConst kMix2 x2 p5).1
+  set m2 := (emitMulConst kMix2 x2 p5).2
+  set p7 := (emitOp p6 (.shr m2 31)).1
+  set s31 := (emitOp p6 (.shr m2 31)).2
+  have hv7 : ArxOpsValidFrom p7 0 := arxOpsValidFrom_snoc p6 (.shr m2 31) hv6 trivial
+  have hv8 : ArxOpsValidFrom (emitOp p7 (.xor m2 s31)).1 0 :=
+    arxOpsValidFrom_snoc p7 (.xor m2 s31) hv7 trivial
+  refine ⟨⟨[.shr x 30, .xor x s30] ++ suf3 ++ [.shr m1 27, .xor m1 s27] ++ suf6 ++
+      [.shr m2 31, .xor m2 s31], ?_⟩, hv8, by simp [emitOp], fun w => ?_⟩
+  · simp [p7, p6, hsuf6, p5, p4, p3, hsuf3, p2, p1, emitOp, List.append_assoc]
+  · have hv_x1 : (evalArxProg p2 w).1.getD x1 0 =
+        (evalArxProg prog w).1.getD x 0 ^^^ ((evalArxProg prog w).1.getD x 0 >>> 30) := by
+      have hx1 := emitOp_val p1 (.xor x s30) w
+      have hs30 := emitOp_val prog (.shr x 30) w
+      have hxkeep : (evalArxProg p1 w).1.getD x 0 = (evalArxProg prog w).1.getD x 0 := by
+        rw [show p1 = prog ++ [.shr x 30] from rfl]
+        exact evalArxProg_getD_append prog [.shr x 30] w hx
+      rw [show (evalArxProg p2 w).1.getD x1 0 =
+            evalArxOp (evalArxProg p1 w).1 w (.xor x s30) from hx1, evalArxOp, hxkeep,
+          show (evalArxProg p1 w).1.getD s30 0 =
+            evalArxOp (evalArxProg prog w).1 w (.shr x 30) from hs30, evalArxOp]
+    have hv_m1 : (evalArxProg p3 w).1.getD m1 0 =
+        ((evalArxProg prog w).1.getD x 0 ^^^ ((evalArxProg prog w).1.getD x 0 >>> 30)) * kMix1 := by
+      rw [hm1_val w, hv_x1, BitVec.mul_comm]
+    have hv_x2 : (evalArxProg p5 w).1.getD x2 0 =
+        (evalArxProg p3 w).1.getD m1 0 ^^^ ((evalArxProg p3 w).1.getD m1 0 >>> 27) := by
+      have hx2 := emitOp_val p4 (.xor m1 s27) w
+      have hs27 := emitOp_val p3 (.shr m1 27) w
+      have hmkeep : (evalArxProg p4 w).1.getD m1 0 = (evalArxProg p3 w).1.getD m1 0 := by
+        rw [show p4 = p3 ++ [.shr m1 27] from rfl]
+        exact evalArxProg_getD_append p3 [.shr m1 27] w hm1_lt
+      rw [show (evalArxProg p5 w).1.getD x2 0 =
+            evalArxOp (evalArxProg p4 w).1 w (.xor m1 s27) from hx2, evalArxOp, hmkeep,
+          show (evalArxProg p4 w).1.getD s27 0 =
+            evalArxOp (evalArxProg p3 w).1 w (.shr m1 27) from hs27, evalArxOp]
+    have hv_m2 : (evalArxProg p6 w).1.getD m2 0 =
+        ((evalArxProg p3 w).1.getD m1 0 ^^^ ((evalArxProg p3 w).1.getD m1 0 >>> 27)) * kMix2 := by
+      rw [hm2_val w, hv_x2, BitVec.mul_comm]
+    have hobs := emitOp_val p7 (.xor m2 s31) w
+    have hs31 := emitOp_val p6 (.shr m2 31) w
+    have hmkeep : (evalArxProg p7 w).1.getD m2 0 = (evalArxProg p6 w).1.getD m2 0 := by
+      rw [show p7 = p6 ++ [.shr m2 31] from rfl]
+      exact evalArxProg_getD_append p6 [.shr m2 31] w hm2_lt
+    rw [show (evalArxProg (emitOp p7 (.xor m2 s31)).1 w).1.getD
+          (emitOp p7 (.xor m2 s31)).2 0 =
+            evalArxOp (evalArxProg p7 w).1 w (.xor m2 s31) from hobs, evalArxOp, hmkeep,
+        show (evalArxProg p7 w).1.getD s31 0 =
+          evalArxOp (evalArxProg p6 w).1 w (.shr m2 31) from hs31, evalArxOp]
+    simp only [hv_m2, hv_m1, mix64]
+
+attribute [irreducible] emitMix64
+
+def emitXSetSeed (wReg : Nat) (prog : List ArxOp) : List ArxOp × Nat × Nat :=
+  let (p1, cSil) := emitOp prog (.const kSilver)
+  let (p2, s) := emitOp p1 (.xor wReg cSil)
+  let (p3, lo) := emitMix64 s p2
+  let (p4, cGold) := emitOp p3 (.const kGolden)
+  let (p5, sG) := emitOp p4 (.add s cGold)
+  let (p6, hi) := emitMix64 sG p5
+  (p6, lo, hi)
+
+lemma emitXSetSeed_spec (wReg : Nat) (prog : List ArxOp)
+    (hw : wReg < prog.length) (hvalid : ArxOpsValidFrom prog 0) :
+    let res := emitXSetSeed wReg prog
+    (∃ suf, res.1 = prog ++ suf) ∧
+    ArxOpsValidFrom res.1 0 ∧
+    res.2.1 < res.1.length ∧
+    res.2.2 < res.1.length ∧
+    (∀ w, ((evalArxProg res.1 w).1.getD res.2.1 0, (evalArxProg res.1 w).1.getD res.2.2 0) =
+      xSetSeed ((evalArxProg prog w).1.getD wReg 0)) := by
+  dsimp only [emitXSetSeed]
+  set p1 := (emitOp prog (.const kSilver)).1
+  set cSil := (emitOp prog (.const kSilver)).2
+  have hv1 : ArxOpsValidFrom p1 0 := arxOpsValidFrom_snoc prog (.const kSilver) hvalid trivial
+  set p2 := (emitOp p1 (.xor wReg cSil)).1
+  set s := (emitOp p1 (.xor wReg cSil)).2
+  have hv2 : ArxOpsValidFrom p2 0 := arxOpsValidFrom_snoc p1 (.xor wReg cSil) hv1 trivial
+  have hs_lt : s < p2.length := by simp [p2, s, emitOp]
+  obtain ⟨⟨suf3, hsuf3⟩, hv3, hlo_lt, hlo_val⟩ := emitMix64_spec s p2 hs_lt hv2
+  set p3 := (emitMix64 s p2).1
+  set lo := (emitMix64 s p2).2
+  set p4 := (emitOp p3 (.const kGolden)).1
+  set cGold := (emitOp p3 (.const kGolden)).2
+  have hv4 : ArxOpsValidFrom p4 0 := arxOpsValidFrom_snoc p3 (.const kGolden) hv3 trivial
+  have hs_p4 : s < p4.length := by simp [p4, p3, hsuf3, emitOp]; omega
+  have hcG_p4 : cGold < p4.length := by simp [p4, cGold, emitOp]
+  set p5 := (emitOp p4 (.add s cGold)).1
+  set sG := (emitOp p4 (.add s cGold)).2
+  have hv5 : ArxOpsValidFrom p5 0 := arxOpsValidFrom_snoc p4 (.add s cGold) hv4 ⟨hs_p4, hcG_p4⟩
+  have hsG_lt : sG < p5.length := by simp [p5, sG, emitOp]
+  obtain ⟨⟨suf6, hsuf6⟩, hv6, hhi_lt, hhi_val⟩ := emitMix64_spec sG p5 hsG_lt hv5
+  set p6 := (emitMix64 sG p5).1
+  set hi := (emitMix64 sG p5).2
+  have hp6_p3 : p6 = p3 ++ ([.const kGolden, .add s cGold] ++ suf6) := by
+    simp [p6, hsuf6, p5, p4, emitOp, List.append_assoc]
+  have hlo_p6 : lo < p6.length := by rw [hp6_p3, List.length_append]; omega
+  refine ⟨⟨[.const kSilver, .xor wReg cSil] ++ suf3 ++ [.const kGolden, .add s cGold] ++ suf6, ?_⟩,
+    hv6, hlo_p6, hhi_lt, fun w => ?_⟩
+  · simp [hp6_p3, p3, hsuf3, p2, p1, emitOp, List.append_assoc]
+  · have hv_s : (evalArxProg p2 w).1.getD s 0 =
+        (evalArxProg prog w).1.getD wReg 0 ^^^ kSilver := by
+      have hs := emitOp_val p1 (.xor wReg cSil) w
+      have hc := emitOp_val prog (.const kSilver) w
+      have hwkeep : (evalArxProg p1 w).1.getD wReg 0 = (evalArxProg prog w).1.getD wReg 0 := by
+        rw [show p1 = prog ++ [.const kSilver] from rfl]
+        exact evalArxProg_getD_append prog [.const kSilver] w hw
+      rw [show (evalArxProg p2 w).1.getD s 0 =
+            evalArxOp (evalArxProg p1 w).1 w (.xor wReg cSil) from hs, evalArxOp, hwkeep,
+          show (evalArxProg p1 w).1.getD cSil 0 =
+            evalArxOp (evalArxProg prog w).1 w (.const kSilver) from hc, evalArxOp]
+    have hv_lo : (evalArxProg p6 w).1.getD lo 0 =
+        mix64 ((evalArxProg prog w).1.getD wReg 0 ^^^ kSilver) := by
+      rw [hp6_p3, evalArxProg_getD_append p3 _ w hlo_lt, hlo_val w, hv_s]
+    have hv_sG : (evalArxProg p5 w).1.getD sG 0 =
+        ((evalArxProg prog w).1.getD wReg 0 ^^^ kSilver) + kGolden := by
+      have hsG := emitOp_val p4 (.add s cGold) w
+      have hcG := emitOp_val p3 (.const kGolden) w
+      have hskeep : (evalArxProg p4 w).1.getD s 0 = (evalArxProg p2 w).1.getD s 0 := by
+        have hp4_p2 : p4 = p2 ++ (suf3 ++ [.const kGolden]) := by
+          simp [p4, p3, hsuf3, emitOp, List.append_assoc]
+        rw [hp4_p2]
+        exact evalArxProg_getD_append p2 _ w hs_lt
+      rw [show (evalArxProg p5 w).1.getD sG 0 =
+            evalArxOp (evalArxProg p4 w).1 w (.add s cGold) from hsG, evalArxOp, hskeep, hv_s,
+          show (evalArxProg p4 w).1.getD cGold 0 =
+            evalArxOp (evalArxProg p3 w).1 w (.const kGolden) from hcG, evalArxOp]
+    have hv_hi : (evalArxProg p6 w).1.getD hi 0 =
+        mix64 (((evalArxProg prog w).1.getD wReg 0 ^^^ kSilver) + kGolden) := by
+      rw [hhi_val w, hv_sG]
+    apply Prod.ext
+    · simpa [xSetSeed] using hv_lo
+    · simpa [xSetSeed] using hv_hi
+
+attribute [irreducible] emitXSetSeed
+
+def emitNext64 (lo hi : Nat) (prog : List ArxOp) : List ArxOp × Nat × Nat × Nat :=
+  let (p1, s1) := emitOp prog (.add lo hi)
+  let (p2, r17) := emitOp p1 (.rotl s1 17 (by decide))
+  let (p3, out) := emitOp p2 (.add r17 lo)
+  let (p4, h) := emitOp p3 (.xor hi lo)
+  let (p5, r49) := emitOp p4 (.rotl lo 49 (by decide))
+  let (p6, t1) := emitOp p5 (.xor r49 h)
+  let (p7, sh21) := emitOp p6 (.shl h 21)
+  let (p8, newLo) := emitOp p7 (.xor t1 sh21)
+  let (p9, newHi) := emitOp p8 (.rotl h 28 (by decide))
+  (p9, out, newLo, newHi)
+
+lemma emitNext64_spec (lo hi : Nat) (prog : List ArxOp)
+    (hlo : lo < prog.length) (hhi : hi < prog.length) (hvalid : ArxOpsValidFrom prog 0) :
+    let res := emitNext64 lo hi prog
+    (∃ suf, res.1 = prog ++ suf) ∧
+    ArxOpsValidFrom res.1 0 ∧
+    res.2.1 < res.1.length ∧
+    res.2.2.1 < res.1.length ∧
+    res.2.2.2 < res.1.length ∧
+    (∀ w,
+      let st := ((evalArxProg prog w).1.getD lo 0, (evalArxProg prog w).1.getD hi 0)
+      (evalArxProg res.1 w).1.getD res.2.1 0 = next64Out st ∧
+      ((evalArxProg res.1 w).1.getD res.2.2.1 0, (evalArxProg res.1 w).1.getD res.2.2.2 0) =
+        next64State st) := by
+  dsimp only [emitNext64]
+  set p1 := (emitOp prog (.add lo hi)).1
+  set s1 := (emitOp prog (.add lo hi)).2
+  set p2 := (emitOp p1 (.rotl s1 17 (by decide))).1
+  set r17 := (emitOp p1 (.rotl s1 17 (by decide))).2
+  set p3 := (emitOp p2 (.add r17 lo)).1
+  set out := (emitOp p2 (.add r17 lo)).2
+  set p4 := (emitOp p3 (.xor hi lo)).1
+  set h := (emitOp p3 (.xor hi lo)).2
+  set p5 := (emitOp p4 (.rotl lo 49 (by decide))).1
+  set r49 := (emitOp p4 (.rotl lo 49 (by decide))).2
+  set p6 := (emitOp p5 (.xor r49 h)).1
+  set t1 := (emitOp p5 (.xor r49 h)).2
+  set p7 := (emitOp p6 (.shl h 21)).1
+  set sh21 := (emitOp p6 (.shl h 21)).2
+  set p8 := (emitOp p7 (.xor t1 sh21)).1
+  set newLo := (emitOp p7 (.xor t1 sh21)).2
+  set p9 := (emitOp p8 (.rotl h 28 (by decide))).1
+  set newHi := (emitOp p8 (.rotl h 28 (by decide))).2
+  have hv1 : ArxOpsValidFrom p1 0 := arxOpsValidFrom_snoc prog _ hvalid ⟨hlo, hhi⟩
+  have hv2 : ArxOpsValidFrom p2 0 := arxOpsValidFrom_snoc p1 _ hv1 trivial
+  have hv3 : ArxOpsValidFrom p3 0 :=
+    arxOpsValidFrom_snoc p2 _ hv2 ⟨by simp [p2, r17, emitOp], by simp [p2, p1, emitOp]; omega⟩
+  have hv4 : ArxOpsValidFrom p4 0 := arxOpsValidFrom_snoc p3 _ hv3 trivial
+  have hv5 : ArxOpsValidFrom p5 0 := arxOpsValidFrom_snoc p4 _ hv4 trivial
+  have hv6 : ArxOpsValidFrom p6 0 := arxOpsValidFrom_snoc p5 _ hv5 trivial
+  have hv7 : ArxOpsValidFrom p7 0 := arxOpsValidFrom_snoc p6 _ hv6 trivial
+  have hv8 : ArxOpsValidFrom p8 0 := arxOpsValidFrom_snoc p7 _ hv7 trivial
+  have hv9 : ArxOpsValidFrom p9 0 := arxOpsValidFrom_snoc p8 _ hv8 trivial
+  refine ⟨⟨[.add lo hi, .rotl s1 17 (by decide), .add r17 lo, .xor hi lo,
+      .rotl lo 49 (by decide), .xor r49 h, .shl h 21, .xor t1 sh21, .rotl h 28 (by decide)],
+      by simp [p9, p8, p7, p6, p5, p4, p3, p2, p1, emitOp, List.append_assoc]⟩,
+    hv9, by simp [p9, p8, p7, p6, p5, p4, p3, out, emitOp],
+    by simp [p9, p8, newLo, emitOp], by simp [p9, newHi, emitOp], fun w => ?_⟩
+  have h_s1 : (evalArxProg p1 w).1.getD s1 0 =
+      (evalArxProg prog w).1.getD lo 0 + (evalArxProg prog w).1.getD hi 0 := by
+    rw [emitOp_val]; rfl
+  have h_r17 : (evalArxProg p2 w).1.getD r17 0 =
+      rotl ((evalArxProg prog w).1.getD lo 0 + (evalArxProg prog w).1.getD hi 0) 17 := by
+    rw [emitOp_val]; simp only [evalArxOp, h_s1]
+  have h_out : (evalArxProg p3 w).1.getD out 0 =
+      rotl ((evalArxProg prog w).1.getD lo 0 + (evalArxProg prog w).1.getD hi 0) 17 +
+        (evalArxProg prog w).1.getD lo 0 := by
+    rw [emitOp_val]; simp only [evalArxOp, h_r17]
+    have hp2 : p2 = prog ++ [.add lo hi, .rotl s1 17 (by decide)] := by
+      simp [p2, p1, emitOp, List.append_assoc]
+    rw [hp2, evalArxProg_getD_append prog _ w hlo]
+  have h_h : (evalArxProg p4 w).1.getD h 0 =
+      (evalArxProg prog w).1.getD hi 0 ^^^ (evalArxProg prog w).1.getD lo 0 := by
+    rw [emitOp_val]; simp only [evalArxOp]
+    have hp3 : p3 = prog ++ [.add lo hi, .rotl s1 17 (by decide), .add r17 lo] := by
+      simp [p3, p2, p1, emitOp, List.append_assoc]
+    rw [hp3, evalArxProg_getD_append prog _ w hhi, evalArxProg_getD_append prog _ w hlo]
+  have h_r49 : (evalArxProg p5 w).1.getD r49 0 =
+      rotl ((evalArxProg prog w).1.getD lo 0) 49 := by
+    rw [emitOp_val]; simp only [evalArxOp]
+    have hp4 : p4 = prog ++ [.add lo hi, .rotl s1 17 (by decide), .add r17 lo, .xor hi lo] := by
+      simp [p4, p3, p2, p1, emitOp, List.append_assoc]
+    rw [hp4, evalArxProg_getD_append prog _ w hlo]
+  have h_t1 : (evalArxProg p6 w).1.getD t1 0 =
+      rotl ((evalArxProg prog w).1.getD lo 0) 49 ^^^
+        ((evalArxProg prog w).1.getD hi 0 ^^^ (evalArxProg prog w).1.getD lo 0) := by
+    rw [emitOp_val]; simp only [evalArxOp, h_r49]
+    rw [show p5 = p4 ++ [.rotl lo 49 (by decide)] from rfl,
+        evalArxProg_getD_append p4 _ w (by simp [p4, h, emitOp]), h_h]
+  have h_sh21 : (evalArxProg p7 w).1.getD sh21 0 =
+      ((evalArxProg prog w).1.getD hi 0 ^^^ (evalArxProg prog w).1.getD lo 0) <<< 21 := by
+    rw [emitOp_val]; simp only [evalArxOp]
+    have hp6 : p6 = p4 ++ [.rotl lo 49 (by decide), .xor r49 h] := by
+      simp [p6, p5, emitOp, List.append_assoc]
+    rw [hp6, evalArxProg_getD_append p4 _ w (by simp [p4, h, emitOp]), h_h]
+  have h_newLo : (evalArxProg p8 w).1.getD newLo 0 =
+      rotl ((evalArxProg prog w).1.getD lo 0) 49 ^^^
+        ((evalArxProg prog w).1.getD hi 0 ^^^ (evalArxProg prog w).1.getD lo 0) ^^^
+        (((evalArxProg prog w).1.getD hi 0 ^^^ (evalArxProg prog w).1.getD lo 0) <<< 21) := by
+    rw [emitOp_val]; simp only [evalArxOp, h_sh21]
+    rw [show p7 = p6 ++ [.shl h 21] from rfl,
+        evalArxProg_getD_append p6 _ w (by simp [p6, t1, emitOp]), h_t1]
+  have h_newHi : (evalArxProg p9 w).1.getD newHi 0 =
+      rotl ((evalArxProg prog w).1.getD hi 0 ^^^ (evalArxProg prog w).1.getD lo 0) 28 := by
+    rw [emitOp_val]; simp only [evalArxOp]
+    have hp8 : p8 = p4 ++ [.rotl lo 49 (by decide), .xor r49 h, .shl h 21, .xor t1 sh21] := by
+      simp [p8, p7, p6, p5, emitOp, List.append_assoc]
+    rw [hp8, evalArxProg_getD_append p4 _ w (by simp [p4, h, emitOp]), h_h]
+  constructor
+  · have hp9 : p9 = p3 ++ [.xor hi lo, .rotl lo 49 (by decide), .xor r49 h,
+        .shl h 21, .xor t1 sh21, .rotl h 28 (by decide)] := by
+      simp [p9, p8, p7, p6, p5, p4, emitOp, List.append_assoc]
+    rw [hp9, evalArxProg_getD_append p3 _ w (by simp [p3, out, emitOp]), h_out]
+    rfl
+  · rw [show p9 = p8 ++ [.rotl h 28 (by decide)] from rfl,
+        evalArxProg_getD_append p8 _ w (by simp [p8, newLo, emitOp]), h_newLo]
+    rw [show (evalArxProg (p8 ++ [.rotl h 28 (by decide)]) w).1.getD newHi 0 =
+          (evalArxProg p9 w).1.getD newHi 0 from rfl, h_newHi]
+    rfl
+
+attribute [irreducible] emitNext64
+
+def emitNextLongJ (o1 o2 : Nat) (prog : List ArxOp) : List ArxOp × Nat :=
+  let (p1, hi32) := emitOp prog (.signExt32Shl32 o1)
+  let (p2, lo32) := emitOp p1 (.signExt32 o2)
+  emitOp p2 (.add hi32 lo32)
+
+lemma emitNextLongJ_spec (o1 o2 : Nat) (prog : List ArxOp)
+    (ho1 : o1 < prog.length) (ho2 : o2 < prog.length) (hvalid : ArxOpsValidFrom prog 0) :
+    let res := emitNextLongJ o1 o2 prog
+    (∃ suf, res.1 = prog ++ suf) ∧
+    ArxOpsValidFrom res.1 0 ∧
+    res.2 < res.1.length ∧
+    (∀ w, (evalArxProg res.1 w).1.getD res.2 0 =
+      nextLongJOf ((evalArxProg prog w).1.getD o1 0) ((evalArxProg prog w).1.getD o2 0)) := by
+  dsimp only [emitNextLongJ]
+  set p1 := (emitOp prog (.signExt32Shl32 o1)).1
+  set hi32 := (emitOp prog (.signExt32Shl32 o1)).2
+  set p2 := (emitOp p1 (.signExt32 o2)).1
+  set lo32 := (emitOp p1 (.signExt32 o2)).2
+  have hv1 : ArxOpsValidFrom p1 0 := arxOpsValidFrom_snoc prog _ hvalid trivial
+  have hv2 : ArxOpsValidFrom p2 0 := arxOpsValidFrom_snoc p1 _ hv1 trivial
+  have hv3 : ArxOpsValidFrom (emitOp p2 (.add hi32 lo32)).1 0 :=
+    arxOpsValidFrom_snoc p2 _ hv2 ⟨by simp [p2, p1, hi32, emitOp], by simp [p2, lo32, emitOp]⟩
+  refine ⟨⟨[.signExt32Shl32 o1, .signExt32 o2, .add hi32 lo32],
+      by simp [p2, p1, emitOp, List.append_assoc]⟩,
+    hv3, by simp [emitOp], fun w => ?_⟩
+  have hadd := emitOp_val p2 (.add hi32 lo32) w
+  have hhiOp := emitOp_val prog (.signExt32Shl32 o1) w
+  have hloOp := emitOp_val p1 (.signExt32 o2) w
+  have hhiKeep : (evalArxProg p2 w).1.getD hi32 0 = (evalArxProg p1 w).1.getD hi32 0 := by
+    rw [show p2 = p1 ++ [.signExt32 o2] from rfl]
+    exact evalArxProg_getD_append p1 [.signExt32 o2] w (by simp [p1, hi32, emitOp])
+  have hloKeep : (evalArxProg p1 w).1.getD o2 0 = (evalArxProg prog w).1.getD o2 0 := by
+    rw [show p1 = prog ++ [.signExt32Shl32 o1] from rfl]
+    exact evalArxProg_getD_append prog [.signExt32Shl32 o1] w ho2
+  rw [show (evalArxProg (emitOp p2 (.add hi32 lo32)).1 w).1.getD
+        (emitOp p2 (.add hi32 lo32)).2 0 =
+          evalArxOp (evalArxProg p2 w).1 w (.add hi32 lo32) from hadd, evalArxOp, hhiKeep,
+      show (evalArxProg p1 w).1.getD hi32 0 =
+        evalArxOp (evalArxProg prog w).1 w (.signExt32Shl32 o1) from hhiOp, evalArxOp,
+      show (evalArxProg p2 w).1.getD lo32 0 =
+        evalArxOp (evalArxProg p1 w).1 w (.signExt32 o2) from hloOp, evalArxOp, hloKeep]
+  rfl
+
+attribute [irreducible] emitNextLongJ
+
+lemma coordMix_eq_shl4 (chunkX chunkZ a b w : u64) :
+    coordMix chunkX chunkZ a b w = ((chunkX * a + chunkZ * b) <<< 4) ^^^ w := by
+  unfold coordMix
+  congr 1
+  rw [← u64_mul_16, BitVec.mul_add, BitVec.mul_assoc, BitVec.mul_assoc]
+
+def decoP0 : List ArxOp := (emitOp [] .seed).1
+def decoWReg : Nat := (emitOp [] .seed).2
+def decoP1 : List ArxOp := (emitXSetSeed decoWReg decoP0).1
+def decoLo0 : Nat := (emitXSetSeed decoWReg decoP0).2.1
+def decoHi0 : Nat := (emitXSetSeed decoWReg decoP0).2.2
+def decoP2 : List ArxOp := (emitNext64 decoLo0 decoHi0 decoP1).1
+def decoO1 : Nat := (emitNext64 decoLo0 decoHi0 decoP1).2.1
+def decoLo1 : Nat := (emitNext64 decoLo0 decoHi0 decoP1).2.2.1
+def decoHi1 : Nat := (emitNext64 decoLo0 decoHi0 decoP1).2.2.2
+def decoP3 : List ArxOp := (emitNext64 decoLo1 decoHi1 decoP2).1
+def decoO2 : Nat := (emitNext64 decoLo1 decoHi1 decoP2).2.1
+def decoLo2 : Nat := (emitNext64 decoLo1 decoHi1 decoP2).2.2.1
+def decoHi2 : Nat := (emitNext64 decoLo1 decoHi1 decoP2).2.2.2
+def decoP4 : List ArxOp := (emitNext64 decoLo2 decoHi2 decoP3).1
+def decoO3 : Nat := (emitNext64 decoLo2 decoHi2 decoP3).2.1
+def decoLo3 : Nat := (emitNext64 decoLo2 decoHi2 decoP3).2.2.1
+def decoHi3 : Nat := (emitNext64 decoLo2 decoHi2 decoP3).2.2.2
+def decoP5 : List ArxOp := (emitNext64 decoLo3 decoHi3 decoP4).1
+def decoO4 : Nat := (emitNext64 decoLo3 decoHi3 decoP4).2.1
+def decoP6 : List ArxOp := (emitNextLongJ decoO1 decoO2 decoP5).1
+def decoNjA : Nat := (emitNextLongJ decoO1 decoO2 decoP5).2
+def decoP7 : List ArxOp := (emitOp decoP6 (.or1 decoNjA)).1
+def decoA : Nat := (emitOp decoP6 (.or1 decoNjA)).2
+def decoP8 : List ArxOp := (emitNextLongJ decoO3 decoO4 decoP7).1
+def decoNjB : Nat := (emitNextLongJ decoO3 decoO4 decoP7).2
+def decoP9 : List ArxOp := (emitOp decoP8 (.or1 decoNjB)).1
+def decoB : Nat := (emitOp decoP8 (.or1 decoNjB)).2
+def decoP10 (chunkX : u64) : List ArxOp := (emitMulConst chunkX decoA decoP9).1
+def decoXa (chunkX : u64) : Nat := (emitMulConst chunkX decoA decoP9).2
+def decoP11 (chunkX chunkZ : u64) : List ArxOp :=
+  (emitMulConst chunkZ decoB (decoP10 chunkX)).1
+def decoZb (chunkX chunkZ : u64) : Nat := (emitMulConst chunkZ decoB (decoP10 chunkX)).2
+def decoP12 (chunkX chunkZ : u64) : List ArxOp :=
+  (emitOp (decoP11 chunkX chunkZ) (.add (decoXa chunkX) (decoZb chunkX chunkZ))).1
+def decoSum (chunkX chunkZ : u64) : Nat :=
+  (emitOp (decoP11 chunkX chunkZ) (.add (decoXa chunkX) (decoZb chunkX chunkZ))).2
+def decoP13 (chunkX chunkZ : u64) : List ArxOp :=
+  (emitOp (decoP12 chunkX chunkZ) (.shl (decoSum chunkX chunkZ) 4)).1
+def decoSh4 (chunkX chunkZ : u64) : Nat :=
+  (emitOp (decoP12 chunkX chunkZ) (.shl (decoSum chunkX chunkZ) 4)).2
+def decoP14 (chunkX chunkZ : u64) : List ArxOp :=
+  (emitOp (decoP13 chunkX chunkZ) (.xor (decoSh4 chunkX chunkZ) decoWReg)).1
+def decoObs (chunkX chunkZ : u64) : Nat :=
+  (emitOp (decoP13 chunkX chunkZ) (.xor (decoSh4 chunkX chunkZ) decoWReg)).2
+
+attribute [irreducible] decoP0 decoWReg decoP1 decoLo0 decoHi0
+attribute [irreducible] decoP2 decoO1 decoLo1 decoHi1
+attribute [irreducible] decoP3 decoO2 decoLo2 decoHi2
+attribute [irreducible] decoP4 decoO3 decoLo3 decoHi3
+attribute [irreducible] decoP5 decoO4 decoP6 decoNjA decoP7 decoA
+attribute [irreducible] decoP8 decoNjB decoP9 decoB
+attribute [irreducible] decoP10 decoXa decoP11 decoZb
+attribute [irreducible] decoP12 decoSum decoP13 decoSh4 decoP14 decoObs
+
+lemma decoP0_eq : decoP0 = (emitOp [] .seed).1 := by unfold decoP0; rfl
+lemma decoWReg_eq : decoWReg = (emitOp [] .seed).2 := by unfold decoWReg; rfl
+lemma decoP1_eq : decoP1 = (emitXSetSeed decoWReg decoP0).1 := by unfold decoP1; rfl
+lemma decoLo0_eq : decoLo0 = (emitXSetSeed decoWReg decoP0).2.1 := by unfold decoLo0; rfl
+lemma decoHi0_eq : decoHi0 = (emitXSetSeed decoWReg decoP0).2.2 := by unfold decoHi0; rfl
+lemma decoP2_eq : decoP2 = (emitNext64 decoLo0 decoHi0 decoP1).1 := by unfold decoP2; rfl
+lemma decoO1_eq : decoO1 = (emitNext64 decoLo0 decoHi0 decoP1).2.1 := by unfold decoO1; rfl
+lemma decoLo1_eq : decoLo1 = (emitNext64 decoLo0 decoHi0 decoP1).2.2.1 := by unfold decoLo1; rfl
+lemma decoHi1_eq : decoHi1 = (emitNext64 decoLo0 decoHi0 decoP1).2.2.2 := by unfold decoHi1; rfl
+lemma decoP3_eq : decoP3 = (emitNext64 decoLo1 decoHi1 decoP2).1 := by unfold decoP3; rfl
+lemma decoO2_eq : decoO2 = (emitNext64 decoLo1 decoHi1 decoP2).2.1 := by unfold decoO2; rfl
+lemma decoLo2_eq : decoLo2 = (emitNext64 decoLo1 decoHi1 decoP2).2.2.1 := by unfold decoLo2; rfl
+lemma decoHi2_eq : decoHi2 = (emitNext64 decoLo1 decoHi1 decoP2).2.2.2 := by unfold decoHi2; rfl
+lemma decoP4_eq : decoP4 = (emitNext64 decoLo2 decoHi2 decoP3).1 := by unfold decoP4; rfl
+lemma decoO3_eq : decoO3 = (emitNext64 decoLo2 decoHi2 decoP3).2.1 := by unfold decoO3; rfl
+lemma decoLo3_eq : decoLo3 = (emitNext64 decoLo2 decoHi2 decoP3).2.2.1 := by unfold decoLo3; rfl
+lemma decoHi3_eq : decoHi3 = (emitNext64 decoLo2 decoHi2 decoP3).2.2.2 := by unfold decoHi3; rfl
+lemma decoP5_eq : decoP5 = (emitNext64 decoLo3 decoHi3 decoP4).1 := by unfold decoP5; rfl
+lemma decoO4_eq : decoO4 = (emitNext64 decoLo3 decoHi3 decoP4).2.1 := by unfold decoO4; rfl
+lemma decoP6_eq : decoP6 = (emitNextLongJ decoO1 decoO2 decoP5).1 := by unfold decoP6; rfl
+lemma decoNjA_eq : decoNjA = (emitNextLongJ decoO1 decoO2 decoP5).2 := by unfold decoNjA; rfl
+lemma decoP7_eq : decoP7 = (emitOp decoP6 (.or1 decoNjA)).1 := by unfold decoP7; rfl
+lemma decoA_eq : decoA = (emitOp decoP6 (.or1 decoNjA)).2 := by unfold decoA; rfl
+lemma decoP8_eq : decoP8 = (emitNextLongJ decoO3 decoO4 decoP7).1 := by unfold decoP8; rfl
+lemma decoNjB_eq : decoNjB = (emitNextLongJ decoO3 decoO4 decoP7).2 := by unfold decoNjB; rfl
+lemma decoP9_eq : decoP9 = (emitOp decoP8 (.or1 decoNjB)).1 := by unfold decoP9; rfl
+lemma decoB_eq : decoB = (emitOp decoP8 (.or1 decoNjB)).2 := by unfold decoB; rfl
+lemma decoP10_eq (chunkX : u64) : decoP10 chunkX = (emitMulConst chunkX decoA decoP9).1 := by
+  unfold decoP10; rfl
+lemma decoXa_eq (chunkX : u64) : decoXa chunkX = (emitMulConst chunkX decoA decoP9).2 := by
+  unfold decoXa; rfl
+lemma decoP11_eq (chunkX chunkZ : u64) :
+    decoP11 chunkX chunkZ = (emitMulConst chunkZ decoB (decoP10 chunkX)).1 := by
+  unfold decoP11; rfl
+lemma decoZb_eq (chunkX chunkZ : u64) :
+    decoZb chunkX chunkZ = (emitMulConst chunkZ decoB (decoP10 chunkX)).2 := by
+  unfold decoZb; rfl
+lemma decoP12_eq (chunkX chunkZ : u64) :
+    decoP12 chunkX chunkZ =
+      (emitOp (decoP11 chunkX chunkZ) (.add (decoXa chunkX) (decoZb chunkX chunkZ))).1 := by
+  unfold decoP12; rfl
+lemma decoSum_eq (chunkX chunkZ : u64) :
+    decoSum chunkX chunkZ =
+      (emitOp (decoP11 chunkX chunkZ) (.add (decoXa chunkX) (decoZb chunkX chunkZ))).2 := by
+  unfold decoSum; rfl
+lemma decoP13_eq (chunkX chunkZ : u64) :
+    decoP13 chunkX chunkZ = (emitOp (decoP12 chunkX chunkZ) (.shl (decoSum chunkX chunkZ) 4)).1 := by
+  unfold decoP13; rfl
+lemma decoSh4_eq (chunkX chunkZ : u64) :
+    decoSh4 chunkX chunkZ = (emitOp (decoP12 chunkX chunkZ) (.shl (decoSum chunkX chunkZ) 4)).2 := by
+  unfold decoSh4; rfl
+lemma decoP14_eq (chunkX chunkZ : u64) :
+    decoP14 chunkX chunkZ =
+      (emitOp (decoP13 chunkX chunkZ) (.xor (decoSh4 chunkX chunkZ) decoWReg)).1 := by
+  unfold decoP14; rfl
+lemma decoObs_eq (chunkX chunkZ : u64) :
+    decoObs chunkX chunkZ =
+      (emitOp (decoP13 chunkX chunkZ) (.xor (decoSh4 chunkX chunkZ) decoWReg)).2 := by
+  unfold decoObs; rfl
+
+def buildDecorationProg (chunkX chunkZ : u64) : List ArxOp × Nat × Nat :=
+  (decoP14 chunkX chunkZ, decoObs chunkX chunkZ, decoWReg)
+
+def decorationProg (chunkX chunkZ : u64) : List ArxOp :=
+  (buildDecorationProg chunkX chunkZ).1
+
+lemma buildDecorationProg_spec (chunkX chunkZ : u64) :
+    ArxOpsValidFrom (buildDecorationProg chunkX chunkZ).1 0 ∧
+    (buildDecorationProg chunkX chunkZ).2.1 < (buildDecorationProg chunkX chunkZ).1.length ∧
+    (buildDecorationProg chunkX chunkZ).2.2 = 0 ∧
+    0 < (buildDecorationProg chunkX chunkZ).1.length ∧
+    (∀ w, (evalArxProg (buildDecorationProg chunkX chunkZ).1 w).1.getD
+      (buildDecorationProg chunkX chunkZ).2.2 0 = w) ∧
+    (∀ w, (evalArxProg (buildDecorationProg chunkX chunkZ).1 w).1.getD
+      (buildDecorationProg chunkX chunkZ).2.1 0 = decorationSeed w chunkX chunkZ) ∧
+    (∀ nCols (i : Nat), i < 4 →
+      (compileArxRows nCols (buildDecorationProg chunkX chunkZ).1).getD
+        (buildDecorationProg chunkX chunkZ).2.1 (fun _ => 0) i =
+        (compileArxRows nCols (buildDecorationProg chunkX chunkZ).1).getD
+          (buildDecorationProg chunkX chunkZ).2.2 (fun _ => 0) i) ∧
+    (∀ nCols,
+      (compileArxRows nCols (buildDecorationProg chunkX chunkZ).1).getD
+        (buildDecorationProg chunkX chunkZ).2.1 (fun _ => 0) 4 =
+        (if chunkX.getLsbD 0 ^^ chunkZ.getLsbD 0 then basisRow 0 0 else 0#nCols) ^^^
+          (compileArxRows nCols (buildDecorationProg chunkX chunkZ).1).getD
+            (buildDecorationProg chunkX chunkZ).2.2 (fun _ => 0) 4) := by
+  dsimp only [buildDecorationProg]
+  set p0 := decoP0
+  set wReg := decoWReg
+  have hw0 : wReg = 0 := by
+    unfold wReg decoWReg
+    rfl
+  have hv0 : ArxOpsValidFrom p0 0 := by
+    unfold p0 decoP0 emitOp
+    trivial
+  have hw_p0 : wReg < p0.length := by
+    unfold p0 wReg decoP0 decoWReg
+    decide
+  obtain ⟨⟨s1, hs1⟩, hv1, hlo0_lt, hhi0_lt, hset⟩ := emitXSetSeed_spec wReg p0 hw_p0 hv0
+  set p1 := (emitXSetSeed wReg p0).1
+  set lo0 := (emitXSetSeed wReg p0).2.1
+  set hi0 := (emitXSetSeed wReg p0).2.2
+  obtain ⟨⟨s2, hs2⟩, hv2, ho1_lt, hlo1_lt, hhi1_lt, hst1⟩ := emitNext64_spec lo0 hi0 p1 hlo0_lt hhi0_lt hv1
+  set p2 := (emitNext64 lo0 hi0 p1).1
+  set o1 := (emitNext64 lo0 hi0 p1).2.1
+  set lo1 := (emitNext64 lo0 hi0 p1).2.2.1
+  set hi1 := (emitNext64 lo0 hi0 p1).2.2.2
+  obtain ⟨⟨s3, hs3⟩, hv3, ho2_lt, hlo2_lt, hhi2_lt, hst2⟩ := emitNext64_spec lo1 hi1 p2 hlo1_lt hhi1_lt hv2
+  set p3 := (emitNext64 lo1 hi1 p2).1
+  set o2 := (emitNext64 lo1 hi1 p2).2.1
+  set lo2 := (emitNext64 lo1 hi1 p2).2.2.1
+  set hi2 := (emitNext64 lo1 hi1 p2).2.2.2
+  obtain ⟨⟨s4, hs4⟩, hv4, ho3_lt, hlo3_lt, hhi3_lt, hst3⟩ := emitNext64_spec lo2 hi2 p3 hlo2_lt hhi2_lt hv3
+  set p4 := (emitNext64 lo2 hi2 p3).1
+  set o3 := (emitNext64 lo2 hi2 p3).2.1
+  set lo3 := (emitNext64 lo2 hi2 p3).2.2.1
+  set hi3 := (emitNext64 lo2 hi2 p3).2.2.2
+  obtain ⟨⟨s5, hs5⟩, hv5, ho4_lt, -, -, hst4⟩ := emitNext64_spec lo3 hi3 p4 hlo3_lt hhi3_lt hv4
+  set p5 := (emitNext64 lo3 hi3 p4).1
+  set o4 := (emitNext64 lo3 hi3 p4).2.1
+  have ho1_p5 : o1 < p5.length := by simp [p5, hs5, p4, hs4, p3, hs3]; omega
+  have ho2_p5 : o2 < p5.length := by simp [p5, hs5, p4, hs4]; omega
+  obtain ⟨⟨s6, hs6⟩, hv6, hnjA_lt, hnjA_val⟩ := emitNextLongJ_spec o1 o2 p5 ho1_p5 ho2_p5 hv5
+  set p6 := (emitNextLongJ o1 o2 p5).1
+  set njA := (emitNextLongJ o1 o2 p5).2
+  set p7 := (emitOp p6 (.or1 njA)).1
+  set a := (emitOp p6 (.or1 njA)).2
+  have hv7 : ArxOpsValidFrom p7 0 := arxOpsValidFrom_snoc p6 (.or1 njA) hv6 trivial
+  have ho3_p7 : o3 < p7.length := by simp [p7, emitOp, p6, hs6, p5, hs5]; omega
+  have ho4_p7 : o4 < p7.length := by simp [p7, emitOp, p6, hs6]; omega
+  obtain ⟨⟨s8, hs8⟩, hv8, hnjB_lt, hnjB_val⟩ := emitNextLongJ_spec o3 o4 p7 ho3_p7 ho4_p7 hv7
+  set p8 := (emitNextLongJ o3 o4 p7).1
+  set njB := (emitNextLongJ o3 o4 p7).2
+  set p9 := (emitOp p8 (.or1 njB)).1
+  set b := (emitOp p8 (.or1 njB)).2
+  have hv9 : ArxOpsValidFrom p9 0 := arxOpsValidFrom_snoc p8 (.or1 njB) hv8 trivial
+  have ha_p9 : a < p9.length := by
+    have : a < p7.length := by simp [p7, a, emitOp]
+    have : p7.length ≤ p9.length := by simp [p9, emitOp, p8, hs8]
+    omega
+  obtain ⟨⟨s10, hs10⟩, hv10, hxa_lt, hxa_val, hxa_bit0⟩ := emitMulConst_spec chunkX a p9 ha_p9 hv9
+  set p10 := (emitMulConst chunkX a p9).1
+  set xa := (emitMulConst chunkX a p9).2
+  have hb_p10 : b < p10.length := by
+    have : b < p9.length := by simp [p9, b, emitOp]
+    have : p9.length ≤ p10.length := by simp [p10, hs10]
+    omega
+  obtain ⟨⟨s11, hs11⟩, hv11, hzb_lt, hzb_val, hzb_bit0⟩ := emitMulConst_spec chunkZ b p10 hb_p10 hv10
+  set p11 := (emitMulConst chunkZ b p10).1
+  set zb := (emitMulConst chunkZ b p10).2
+  have hxa_p11 : xa < p11.length := by rw [hs11, List.length_append]; omega
+  set p12 := (emitOp p11 (.add xa zb)).1
+  set sum := (emitOp p11 (.add xa zb)).2
+  have hv12 : ArxOpsValidFrom p12 0 := arxOpsValidFrom_snoc p11 (.add xa zb) hv11 ⟨hxa_p11, hzb_lt⟩
+  set p13 := (emitOp p12 (.shl sum 4)).1
+  set sh4 := (emitOp p12 (.shl sum 4)).2
+  have hv13 : ArxOpsValidFrom p13 0 := arxOpsValidFrom_snoc p12 (.shl sum 4) hv12 trivial
+  set p14 := (emitOp p13 (.xor sh4 wReg)).1
+  set obs := (emitOp p13 (.xor sh4 wReg)).2
+  have hv14 : ArxOpsValidFrom p14 0 := arxOpsValidFrom_snoc p13 (.xor sh4 wReg) hv13 trivial
+  have hp0 : p0 = decoP0 := rfl
+  have hwreg : wReg = decoWReg := rfl
+  have hp1 : p1 = decoP1 := by
+    change (emitXSetSeed wReg p0).1 = decoP1
+    rw [hwreg, hp0, decoP1_eq]
+  have hlo0 : lo0 = decoLo0 := by
+    change (emitXSetSeed wReg p0).2.1 = decoLo0
+    rw [hwreg, hp0, decoLo0_eq]
+  have hhi0 : hi0 = decoHi0 := by
+    change (emitXSetSeed wReg p0).2.2 = decoHi0
+    rw [hwreg, hp0, decoHi0_eq]
+  have hp2 : p2 = decoP2 := by
+    change (emitNext64 lo0 hi0 p1).1 = decoP2
+    rw [hlo0, hhi0, hp1, decoP2_eq]
+  have ho1 : o1 = decoO1 := by
+    change (emitNext64 lo0 hi0 p1).2.1 = decoO1
+    rw [hlo0, hhi0, hp1, decoO1_eq]
+  have hlo1 : lo1 = decoLo1 := by
+    change (emitNext64 lo0 hi0 p1).2.2.1 = decoLo1
+    rw [hlo0, hhi0, hp1, decoLo1_eq]
+  have hhi1 : hi1 = decoHi1 := by
+    change (emitNext64 lo0 hi0 p1).2.2.2 = decoHi1
+    rw [hlo0, hhi0, hp1, decoHi1_eq]
+  have hp3 : p3 = decoP3 := by
+    change (emitNext64 lo1 hi1 p2).1 = decoP3
+    rw [hlo1, hhi1, hp2, decoP3_eq]
+  have ho2 : o2 = decoO2 := by
+    change (emitNext64 lo1 hi1 p2).2.1 = decoO2
+    rw [hlo1, hhi1, hp2, decoO2_eq]
+  have hlo2 : lo2 = decoLo2 := by
+    change (emitNext64 lo1 hi1 p2).2.2.1 = decoLo2
+    rw [hlo1, hhi1, hp2, decoLo2_eq]
+  have hhi2 : hi2 = decoHi2 := by
+    change (emitNext64 lo1 hi1 p2).2.2.2 = decoHi2
+    rw [hlo1, hhi1, hp2, decoHi2_eq]
+  have hp4 : p4 = decoP4 := by
+    change (emitNext64 lo2 hi2 p3).1 = decoP4
+    rw [hlo2, hhi2, hp3, decoP4_eq]
+  have ho3 : o3 = decoO3 := by
+    change (emitNext64 lo2 hi2 p3).2.1 = decoO3
+    rw [hlo2, hhi2, hp3, decoO3_eq]
+  have hlo3 : lo3 = decoLo3 := by
+    change (emitNext64 lo2 hi2 p3).2.2.1 = decoLo3
+    rw [hlo2, hhi2, hp3, decoLo3_eq]
+  have hhi3 : hi3 = decoHi3 := by
+    change (emitNext64 lo2 hi2 p3).2.2.2 = decoHi3
+    rw [hlo2, hhi2, hp3, decoHi3_eq]
+  have hp5 : p5 = decoP5 := by
+    change (emitNext64 lo3 hi3 p4).1 = decoP5
+    rw [hlo3, hhi3, hp4, decoP5_eq]
+  have ho4 : o4 = decoO4 := by
+    change (emitNext64 lo3 hi3 p4).2.1 = decoO4
+    rw [hlo3, hhi3, hp4, decoO4_eq]
+  have hp6 : p6 = decoP6 := by
+    change (emitNextLongJ o1 o2 p5).1 = decoP6
+    rw [ho1, ho2, hp5, decoP6_eq]
+  have hnjA : njA = decoNjA := by
+    change (emitNextLongJ o1 o2 p5).2 = decoNjA
+    rw [ho1, ho2, hp5, decoNjA_eq]
+  have hp7 : p7 = decoP7 := by
+    change (emitOp p6 (.or1 njA)).1 = decoP7
+    rw [hp6, hnjA, decoP7_eq]
+  have ha : a = decoA := by
+    change (emitOp p6 (.or1 njA)).2 = decoA
+    rw [hp6, hnjA, decoA_eq]
+  have hp8 : p8 = decoP8 := by
+    change (emitNextLongJ o3 o4 p7).1 = decoP8
+    rw [ho3, ho4, hp7, decoP8_eq]
+  have hnjB : njB = decoNjB := by
+    change (emitNextLongJ o3 o4 p7).2 = decoNjB
+    rw [ho3, ho4, hp7, decoNjB_eq]
+  have hp9 : p9 = decoP9 := by
+    change (emitOp p8 (.or1 njB)).1 = decoP9
+    rw [hp8, hnjB, decoP9_eq]
+  have hb : b = decoB := by
+    change (emitOp p8 (.or1 njB)).2 = decoB
+    rw [hp8, hnjB, decoB_eq]
+  have hp10 : p10 = decoP10 chunkX := by
+    change (emitMulConst chunkX a p9).1 = decoP10 chunkX
+    rw [ha, hp9, decoP10_eq]
+  have hxa : xa = decoXa chunkX := by
+    change (emitMulConst chunkX a p9).2 = decoXa chunkX
+    rw [ha, hp9, decoXa_eq]
+  have hp11 : p11 = decoP11 chunkX chunkZ := by
+    change (emitMulConst chunkZ b p10).1 = decoP11 chunkX chunkZ
+    rw [hb, hp10, decoP11_eq]
+  have hzb : zb = decoZb chunkX chunkZ := by
+    change (emitMulConst chunkZ b p10).2 = decoZb chunkX chunkZ
+    rw [hb, hp10, decoZb_eq]
+  have hp12 : p12 = decoP12 chunkX chunkZ := by
+    change (emitOp p11 (.add xa zb)).1 = decoP12 chunkX chunkZ
+    rw [hp11, hxa, hzb, decoP12_eq]
+  have hsum : sum = decoSum chunkX chunkZ := by
+    change (emitOp p11 (.add xa zb)).2 = decoSum chunkX chunkZ
+    rw [hp11, hxa, hzb, decoSum_eq]
+  have hp13 : p13 = decoP13 chunkX chunkZ := by
+    change (emitOp p12 (.shl sum 4)).1 = decoP13 chunkX chunkZ
+    rw [hp12, hsum, decoP13_eq]
+  have hsh4 : sh4 = decoSh4 chunkX chunkZ := by
+    change (emitOp p12 (.shl sum 4)).2 = decoSh4 chunkX chunkZ
+    rw [hp12, hsum, decoSh4_eq]
+  have hp14 : p14 = decoP14 chunkX chunkZ := by
+    change (emitOp p13 (.xor sh4 wReg)).1 = decoP14 chunkX chunkZ
+    rw [hp13, hsh4, hwreg, decoP14_eq]
+  have hobs : obs = decoObs chunkX chunkZ := by
+    change (emitOp p13 (.xor sh4 wReg)).2 = decoObs chunkX chunkZ
+    rw [hp13, hsh4, hwreg, decoObs_eq]
+  have hp14_ext : ∃ suf, p14 = p0 ++ suf :=
+    ⟨s1 ++ s2 ++ s3 ++ s4 ++ s5 ++ s6 ++ [.or1 njA] ++ s8 ++ [.or1 njB] ++ s10 ++ s11 ++
+      [.add xa zb, .shl sum 4, .xor sh4 wReg], by
+      simp [p14, p13, p12, p11, hs11, p10, hs10, p9, p8, hs8, p7, p6, hs6, p5, hs5,
+        p4, hs4, p3, hs3, p2, hs2, p1, hs1, emitOp, List.append_assoc]⟩
+  obtain ⟨sufAll, hsufAll⟩ := hp14_ext
+  have hp13_ext : ∃ suf, p13 = p0 ++ suf :=
+    ⟨s1 ++ s2 ++ s3 ++ s4 ++ s5 ++ s6 ++ [.or1 njA] ++ s8 ++ [.or1 njB] ++ s10 ++ s11 ++
+      [.add xa zb, .shl sum 4], by
+      simp [p13, p12, p11, hs11, p10, hs10, p9, p8, hs8, p7, p6, hs6, p5, hs5,
+        p4, hs4, p3, hs3, p2, hs2, p1, hs1, emitOp, List.append_assoc]⟩
+  obtain ⟨suf13, hsuf13⟩ := hp13_ext
+  have hw_p14 : ∀ w, (evalArxProg p14 w).1.getD wReg 0 = w := fun w => by
+    rw [hsufAll, evalArxProg_getD_append p0 sufAll w hw_p0]
+    unfold p0 wReg decoP0 decoWReg emitOp evalArxProg
+    rfl
+  have hp14_pos : 0 < p14.length := by
+    rw [hsufAll, List.length_append]
+    have hp0_pos : 0 < p0.length := by
+      unfold p0 decoP0 emitOp
+      decide
+    omega
+  rw [← hp14, ← hobs]
+  refine ⟨hv14, by simp [p14, obs, emitOp], hw0, hp14_pos,
+    hw_p14, fun w => ?_, fun nCols i hi => ?_, fun nCols => ?_⟩
+  · have h_w0 : (evalArxProg p0 w).1.getD wReg 0 = w := by
+      unfold p0 wReg decoP0 decoWReg emitOp evalArxProg
+      rfl
+    have h_s0 : ((evalArxProg p1 w).1.getD lo0 0, (evalArxProg p1 w).1.getD hi0 0) = xSetSeed w := by
+      have h := hset w
+      rw [h_w0] at h
+      exact h
+    have h_o1 : (evalArxProg p2 w).1.getD o1 0 = next64Out (xSetSeed w) := by
+      have h := (hst1 w).1
+      rw [h_s0] at h
+      exact h
+    have h_s1 : ((evalArxProg p2 w).1.getD lo1 0, (evalArxProg p2 w).1.getD hi1 0) =
+        next64State (xSetSeed w) := by
+      have h := (hst1 w).2
+      rw [h_s0] at h
+      exact h
+    have h_o2 : (evalArxProg p3 w).1.getD o2 0 = next64Out (next64State (xSetSeed w)) := by
+      have h := (hst2 w).1
+      rw [h_s1] at h
+      exact h
+    have h_s2 : ((evalArxProg p3 w).1.getD lo2 0, (evalArxProg p3 w).1.getD hi2 0) =
+        next64State (next64State (xSetSeed w)) := by
+      have h := (hst2 w).2
+      rw [h_s1] at h
+      exact h
+    have h_o3 : (evalArxProg p4 w).1.getD o3 0 =
+        next64Out (next64State (next64State (xSetSeed w))) := by
+      have h := (hst3 w).1
+      rw [h_s2] at h
+      exact h
+    have h_s3 : ((evalArxProg p4 w).1.getD lo3 0, (evalArxProg p4 w).1.getD hi3 0) =
+        next64State (next64State (next64State (xSetSeed w))) := by
+      have h := (hst3 w).2
+      rw [h_s2] at h
+      exact h
+    have h_o4 : (evalArxProg p5 w).1.getD o4 0 =
+        next64Out (next64State (next64State (next64State (xSetSeed w)))) := by
+      have h := (hst4 w).1
+      rw [h_s3] at h
+      exact h
+    have h_o1_p5 : (evalArxProg p5 w).1.getD o1 0 = (From2NextLongs (xSetSeed w)).1 := by
+      have hp5_p2 : p5 = p2 ++ (s3 ++ s4 ++ s5) := by
+        simp [p5, hs5, p4, hs4, p3, hs3, List.append_assoc]
+      rw [hp5_p2, evalArxProg_getD_append p2 _ w ho1_lt, h_o1]
+      rfl
+    have h_o2_p5 : (evalArxProg p5 w).1.getD o2 0 = (From2NextLongs (xSetSeed w)).2 := by
+      have hp5_p3 : p5 = p3 ++ (s4 ++ s5) := by simp [p5, hs5, p4, hs4, List.append_assoc]
+      rw [hp5_p3, evalArxProg_getD_append p3 _ w ho2_lt, h_o2]
+      rfl
+    have h_o3_p7 : (evalArxProg p7 w).1.getD o3 0 =
+        (From2NextLongs (next64State (next64State (xSetSeed w)))).1 := by
+      have hp7_p4 : p7 = p4 ++ (s5 ++ s6 ++ [.or1 njA]) := by
+        simp [p7, emitOp, p6, hs6, p5, hs5, List.append_assoc]
+      rw [hp7_p4, evalArxProg_getD_append p4 _ w ho3_lt, h_o3]
+      rfl
+    have h_o4_p7 : (evalArxProg p7 w).1.getD o4 0 =
+        (From2NextLongs (next64State (next64State (xSetSeed w)))).2 := by
+      have hp7_p5 : p7 = p5 ++ (s6 ++ [.or1 njA]) := by
+        simp [p7, emitOp, p6, hs6, List.append_assoc]
+      rw [hp7_p5, evalArxProg_getD_append p5 _ w ho4_lt, h_o4]
+      rfl
+    have h_a_p7 : (evalArxProg p7 w).1.getD a 0 = (seedMultipliers w).1 := by
+      rw [emitOp_val]; simp only [evalArxOp, hnjA_val w, h_o1_p5, h_o2_p5]; rfl
+    have h_a_p9 : (evalArxProg p9 w).1.getD a 0 = (seedMultipliers w).1 := by
+      have hp9_p7 : p9 = p7 ++ (s8 ++ [.or1 njB]) := by
+        simp [p9, emitOp, p8, hs8, List.append_assoc]
+      rw [hp9_p7, evalArxProg_getD_append p7 _ w (by simp [p7, a, emitOp]), h_a_p7]
+    have h_b_p9 : (evalArxProg p9 w).1.getD b 0 = (seedMultipliers w).2 := by
+      rw [emitOp_val]; simp only [evalArxOp, hnjB_val w, h_o3_p7, h_o4_p7]; rfl
+    have h_b_p10 : (evalArxProg p10 w).1.getD b 0 = (seedMultipliers w).2 := by
+      rw [hs10, evalArxProg_getD_append p9 s10 w (by simp [p9, b, emitOp]), h_b_p9]
+    have h_xa_p11 : (evalArxProg p11 w).1.getD xa 0 = chunkX * (seedMultipliers w).1 := by
+      rw [hs11, evalArxProg_getD_append p10 s11 w hxa_lt, hxa_val w, h_a_p9]
+    have h_zb_p11 : (evalArxProg p11 w).1.getD zb 0 = chunkZ * (seedMultipliers w).2 := by
+      rw [hzb_val w, h_b_p10]
+    have h_sum : (evalArxProg p12 w).1.getD sum 0 =
+        chunkX * (seedMultipliers w).1 + chunkZ * (seedMultipliers w).2 := by
+      rw [emitOp_val]; simp only [evalArxOp, h_xa_p11, h_zb_p11]
+    have h_sh4 : (evalArxProg p13 w).1.getD sh4 0 =
+        (chunkX * (seedMultipliers w).1 + chunkZ * (seedMultipliers w).2) <<< 4 := by
+      rw [emitOp_val]; simp only [evalArxOp, h_sum]
+    rw [emitOp_val]; simp only [evalArxOp, h_sh4]
+    rw [hsuf13, evalArxProg_getD_append p0 suf13 w hw_p0, h_w0,
+        decorationSeed_eq_coordMix, coordMix_eq_shl4]
+  · rw [show p14 = p13 ++ [.xor sh4 wReg] from rfl, show obs = p13.length from rfl,
+        compileArxRows_snoc_last]
+    simp only [compileArxOp, xorRow]
+    rw [show p13 = p12 ++ [.shl sum 4] from rfl, show sh4 = p12.length from rfl,
+        compileArxRows_snoc_last]
+    simp only [compileArxOp, shlRow, show ¬ 4 ≤ i by omega, ↓reduceIte, BitVec.zero_xor]
+    rw [show p12 ++ [.shl sum 4] = p13 from rfl, ← show sh4 = p12.length from rfl,
+        show p13 ++ [.xor sh4 wReg] = p14 from rfl,
+        hsufAll, hsuf13,
+        compileArxRows_getD_append nCols p0 sufAll hw_p0,
+        compileArxRows_getD_append nCols p0 suf13 hw_p0]
+  · rw [show p14 = p13 ++ [.xor sh4 wReg] from rfl, show obs = p13.length from rfl,
+        compileArxRows_snoc_last]
+    simp only [compileArxOp, xorRow]
+    have hw_row : (compileArxRows nCols p13).getD wReg (fun _ => 0) 4 =
+        (compileArxRows nCols p14).getD wReg (fun _ => 0) 4 := by
+      rw [hsufAll, hsuf13,
+          compileArxRows_getD_append nCols p0 sufAll hw_p0,
+          compileArxRows_getD_append nCols p0 suf13 hw_p0]
+    rw [hw_row]
+    congr 1
+    rw [show p13 = p12 ++ [.shl sum 4] from rfl, show sh4 = p12.length from rfl,
+        compileArxRows_snoc_last]
+    simp only [compileArxOp, shlRow, show (4 : Nat) ≤ 4 from le_rfl, ↓reduceIte, Nat.sub_self]
+    rw [show p12 = p11 ++ [.add xa zb] from rfl, show sum = p11.length from rfl,
+        compileArxRows_snoc_last]
+    simp only [compileArxOp, addRow, beq_self_eq_true, ↓reduceIte, BitVec.xor_zero]
+    rw [hs11, compileArxRows_getD_append nCols p10 s11 hxa_lt, ← hs11]
+    rw [hxa_bit0 nCols, hzb_bit0 nCols]
+    have ha_row0 : (compileArxRows nCols p9).getD a (fun _ => 0) 0 = basisRow 0 0 := by
+      have hp9_p7 : p9 = p7 ++ (s8 ++ [.or1 njB]) := by
+        simp [p9, emitOp, p8, hs8, List.append_assoc]
+      rw [hp9_p7, compileArxRows_getD_append nCols p7 _ (by simp [p7, a, emitOp])]
+      rw [show p7 = p6 ++ [.or1 njA] from rfl, show a = p6.length from rfl,
+          compileArxRows_snoc_last]
+      simp [compileArxOp, or1Row]
+    have hb_row0 : (compileArxRows nCols p10).getD b (fun _ => 0) 0 = basisRow 0 0 := by
+      rw [hs10, compileArxRows_getD_append nCols p9 s10 (by simp [p9, b, emitOp])]
+      rw [show p9 = p8 ++ [.or1 njB] from rfl, show b = p8.length from rfl,
+          compileArxRows_snoc_last]
+      simp [compileArxOp, or1Row]
+    rw [ha_row0, hb_row0]
+    cases chunkX.getLsbD 0 <;> cases chunkZ.getLsbD 0 <;> simp
+
+def decorationObsReg (chunkX chunkZ : u64) :
+    Fin ((decorationProg chunkX chunkZ).length + countAdds (decorationProg chunkX chunkZ)) :=
+  ⟨(buildDecorationProg chunkX chunkZ).2.1, by
+    have h := (buildDecorationProg_spec chunkX chunkZ).2.1
+    simpa [decorationProg] using Nat.lt_of_lt_of_le h (Nat.le_add_right _ _)⟩
+
+def decorationSeedReg (chunkX chunkZ : u64) :
+    Fin ((decorationProg chunkX chunkZ).length + countAdds (decorationProg chunkX chunkZ)) :=
+  ⟨0, by
+    have h := (buildDecorationProg_spec chunkX chunkZ).2.2.2.1
+    simpa [decorationProg] using Nat.lt_of_lt_of_le h (Nat.le_add_right _ _)⟩
+
+def decorationSystem (chunkX chunkZ : u64) :
+    ArxGf2System
+      (((decorationProg chunkX chunkZ).length + countAdds (decorationProg chunkX chunkZ)) * 64)
+      ((2 + countAdds (decorationProg chunkX chunkZ)) * 64) :=
+  compileArxProg (decorationProg chunkX chunkZ)
+    (decorationObsReg chunkX chunkZ) (decorationSeedReg chunkX chunkZ)
+
+def packDecorationBasis (chunkX chunkZ w : u64) :
+    BitVec ((2 + countAdds (decorationProg chunkX chunkZ)) * 64) :=
+  packProgBasis (decorationProg chunkX chunkZ) w
+
+def decorationSeedWire (chunkX chunkZ : u64) (i : Fin 64) :
+    Fin (((decorationProg chunkX chunkZ).length + countAdds (decorationProg chunkX chunkZ)) * 64) :=
+  progWire (decorationProg chunkX chunkZ) (decorationSeedReg chunkX chunkZ) i
+
+def decorationObsWire (chunkX chunkZ : u64) (i : Fin 64) :
+    Fin (((decorationProg chunkX chunkZ).length + countAdds (decorationProg chunkX chunkZ)) * 64) :=
+  progWire (decorationProg chunkX chunkZ) (decorationObsReg chunkX chunkZ) i
+
+lemma evalRow_decoration_seed (chunkX chunkZ w : u64) (i : Fin 64) :
+    (decorationSystem chunkX chunkZ).evalRow (packDecorationBasis chunkX chunkZ w)
+        (decorationSeedWire chunkX chunkZ i) = w.getLsbD i.val := by
+  have hspec := buildDecorationProg_spec chunkX chunkZ
+  have h0 : 0 < (decorationProg chunkX chunkZ).length := hspec.2.2.2.1
+  have hw := hspec.2.2.2.2.1 w
+  rw [hspec.2.2.1] at hw
+  have heval := evalRow_compileArxProg_word (decorationProg chunkX chunkZ)
+    (decorationObsReg chunkX chunkZ) (decorationSeedReg chunkX chunkZ)
+    (decorationSeedReg chunkX chunkZ) w i
+  simp only [decorationSeedReg, h0, ↓reduceIte] at heval
+  exact heval.trans (by rw [decorationProg, hw])
+
+lemma evalRow_decoration_obs (chunkX chunkZ w : u64) (i : Fin 64) :
+    (decorationSystem chunkX chunkZ).evalRow (packDecorationBasis chunkX chunkZ w)
+        (decorationObsWire chunkX chunkZ i) = (decorationSeed w chunkX chunkZ).getLsbD i.val := by
+  have hspec := buildDecorationProg_spec chunkX chunkZ
+  have hlt : (buildDecorationProg chunkX chunkZ).2.1 < (decorationProg chunkX chunkZ).length :=
+    hspec.2.1
+  have hobs := hspec.2.2.2.2.2.1 w
+  have heval := evalRow_compileArxProg_word (decorationProg chunkX chunkZ)
+    (decorationObsReg chunkX chunkZ) (decorationSeedReg chunkX chunkZ)
+    (decorationObsReg chunkX chunkZ) w i
+  simp only [decorationObsReg, hlt, ↓reduceIte] at heval
+  exact heval.trans (by rw [decorationProg, hobs])
+
+lemma decoration_carries_ok (chunkX chunkZ w : u64)
+    {rel : CarryRel (((decorationProg chunkX chunkZ).length +
+      countAdds (decorationProg chunkX chunkZ)) * 64)}
+    (hrel : rel ∈ (decorationSystem chunkX chunkZ).carries) :
+    rel.holds ((decorationSystem chunkX chunkZ).evalRow (packDecorationBasis chunkX chunkZ w)) :=
+  compileArxProg_carries_ok (decorationProg chunkX chunkZ)
+    (decorationObsReg chunkX chunkZ) (decorationSeedReg chunkX chunkZ) w
+    (buildDecorationProg_spec chunkX chunkZ).1 hrel
+
+/-- Row-level identity: for every chunk, observation bits `0..3` have the exact same
+GF(2) row as world-seed bits `0..3`. -/
+lemma decorationSystem_low4_row (chunkX chunkZ : u64) (i : Fin 64) (hi : i.val < 4) :
+    (decorationSystem chunkX chunkZ).row (decorationObsWire chunkX chunkZ i) =
+      (decorationSystem chunkX chunkZ).row (decorationSeedWire chunkX chunkZ i) := by
+  have hspec := buildDecorationProg_spec chunkX chunkZ
+  rw [decorationSystem, decorationObsWire, decorationSeedWire,
+      row_compileArxProg_word, row_compileArxProg_word]
+  simp only [progWordRows, decorationObsReg, decorationSeedReg, decorationProg,
+    hspec.2.1, hspec.2.2.2.1, ↓reduceIte]
+  have hrow := hspec.2.2.2.2.2.2.1 ((2 + countAdds (decorationProg chunkX chunkZ)) * 64) i.val hi
+  rw [hspec.2.2.1] at hrow
+  exact hrow
+
+/-- Row-level identity at bit 4: observation bit 4 equals seed bit 4 XOR the chunk parity bit. -/
+lemma decorationSystem_bit4_row (chunkX chunkZ : u64) :
+    (decorationSystem chunkX chunkZ).row (decorationObsWire chunkX chunkZ ⟨4, by decide⟩) =
+      (if chunkX.getLsbD 0 ^^ chunkZ.getLsbD 0 then
+        basisRow (n := (2 + countAdds (decorationProg chunkX chunkZ)) * 64) 0 0
+      else 0) ^^^
+      (decorationSystem chunkX chunkZ).row (decorationSeedWire chunkX chunkZ ⟨4, by decide⟩) := by
+  have hspec := buildDecorationProg_spec chunkX chunkZ
+  rw [decorationSystem, decorationObsWire, decorationSeedWire,
+      row_compileArxProg_word, row_compileArxProg_word]
+  simp only [progWordRows, decorationObsReg, decorationSeedReg, decorationProg,
+    hspec.2.1, hspec.2.2.2.1, ↓reduceIte]
+  have hrow := hspec.2.2.2.2.2.2.2 ((2 + countAdds (decorationProg chunkX chunkZ)) * 64)
+  rw [hspec.2.2.1] at hrow
+  exact hrow
+
+/-- Row-level identity for same-parity chunks: observation bits `0..4` equal seed bits `0..4`. -/
+lemma decorationSystem_low5_row (chunkX chunkZ : u64)
+    (hpar : chunkX.getLsbD 0 = chunkZ.getLsbD 0) (i : Fin 64) (hi : i.val < 5) :
+    (decorationSystem chunkX chunkZ).row (decorationObsWire chunkX chunkZ i) =
+      (decorationSystem chunkX chunkZ).row (decorationSeedWire chunkX chunkZ i) := by
+  by_cases h4 : i.val < 4
+  · exact decorationSystem_low4_row chunkX chunkZ i h4
+  · have hi4 : i.val = 4 := by omega
+    have : i = ⟨4, by decide⟩ := Fin.ext hi4
+    subst this
+    rw [decorationSystem_bit4_row, hpar, Bool.xor_self]
+    simp
+
+/-- Low-4 observation identity recovered directly from the compiled row identity. -/
+lemma decorationObs_low4_from_system (chunkX chunkZ w : u64) (i : Fin 64) (hi : i.val < 4) :
+    (decorationObs chunkX chunkZ w).getLsbD i.val = w.getLsbD i.val := by
+  rw [decorationObs, ← evalRow_decoration_obs chunkX chunkZ w i,
+      ← evalRow_decoration_seed chunkX chunkZ w i,
+      ArxGf2System.evalRow, ArxGf2System.evalRow,
+      decorationSystem_low4_row chunkX chunkZ i hi]
+
+/-- Low-5 observation identity for same-parity chunks recovered directly from the compiled row identity. -/
+lemma decorationObs_low5_from_system (chunkX chunkZ w : u64)
+    (hpar : chunkX.getLsbD 0 = chunkZ.getLsbD 0) (i : Fin 64) (hi : i.val < 5) :
+    (decorationObs chunkX chunkZ w).getLsbD i.val = w.getLsbD i.val := by
+  rw [decorationObs, ← evalRow_decoration_obs chunkX chunkZ w i,
+      ← evalRow_decoration_seed chunkX chunkZ w i,
+      ArxGf2System.evalRow, ArxGf2System.evalRow,
+      decorationSystem_low5_row chunkX chunkZ hpar i hi]
+
+/-!
+## Step 2 / Step 5: Attaching a 3-gate `InvCircuit` decoder to `decorationSystem`
+-/
+
+/-- Wires of the combined white-box pipeline: the compiled `decorationSystem` PRNG trace,
+the unconstrained guess bits `g_j(w)`, and the 3-gate decoder's internal gates. -/
+inductive AttachedWire (chunkX chunkZ : u64) (I : InvCircuit) where
+  | prng (r : Fin (((decorationProg chunkX chunkZ).length +
+      countAdds (decorationProg chunkX chunkZ)) * 64))
+  | guess (j : Fin (digitWidth I.rs))
+  | gate (g : Fin I.c.size)
+
+/-- Embed a wire of the decoder circuit into the combined PRNG + decoder wire space:
+observation inputs map to `decorationObsWire`, guess inputs map to `.guess`, and gates to `.gate`. -/
+def attachWire (chunkX chunkZ : u64) (I : InvCircuit) :
+    Wire (64 + digitWidth I.rs) I.c.size → AttachedWire chunkX chunkZ I
+  | .input u =>
+      Fin.addCases (fun i => .prng (decorationObsWire chunkX chunkZ i))
+        (fun j => .guess j) u
+  | .gate g => .gate g
+
+/-- Honest evaluation of the combined PRNG + decoder pipeline on world seed `w`. -/
+def attachedTrace (chunkX chunkZ : u64) (I : InvCircuit) (w : u64) :
+    AttachedWire chunkX chunkZ I → Bool
+  | .prng r => (decorationSystem chunkX chunkZ).evalRow (packDecorationBasis chunkX chunkZ w) r
+  | .guess j => I.digit w j
+  | .gate g => I.tr w (.gate g)
+
+lemma attachedTrace_prng_carries_ok (chunkX chunkZ : u64) (I : InvCircuit) (w : u64)
+    {rel : CarryRel (((decorationProg chunkX chunkZ).length +
+      countAdds (decorationProg chunkX chunkZ)) * 64)}
+    (hrel : rel ∈ (decorationSystem chunkX chunkZ).carries) :
+    rel.holds (fun r => attachedTrace chunkX chunkZ I w (.prng r)) :=
+  decoration_carries_ok chunkX chunkZ w hrel
+
+lemma attachedTrace_wire_eq (chunkX chunkZ : u64) (I : InvCircuit)
+    (hobs : I.obs = decorationObs chunkX chunkZ) (w : u64)
+    (v : Wire (64 + digitWidth I.rs) I.c.size) :
+    attachedTrace chunkX chunkZ I w (attachWire chunkX chunkZ I v) = I.tr w v := by
+  cases v with
+  | input u =>
+    refine Fin.addCases (fun i => ?_) (fun j => ?_) u
+    · simp only [attachWire, Fin.addCases_left, attachedTrace]
+      rw [evalRow_decoration_obs]
+      have htr := I.tr_obs w i
+      rw [hobs] at htr
+      exact htr.symm
+    · simp only [attachWire, Fin.addCases_right, attachedTrace]
+      exact (I.tr_guess w j).symm
+  | gate g => rfl
+
+/-- Decoder attachment soundness: on every honest world seed `w`, every output wire of an
+attached `InvCircuit` equals the corresponding world-seed wire of `decorationSystem`. -/
+lemma attachedTrace_output_eq_seed (chunkX chunkZ : u64) (I : InvCircuit)
+    (hobs : I.obs = decorationObs chunkX chunkZ) (w : u64) (k : Fin 64) :
+    attachedTrace chunkX chunkZ I w (attachWire chunkX chunkZ I (I.c.outputs k)) =
+      attachedTrace chunkX chunkZ I w (.prng (decorationSeedWire chunkX chunkZ k)) := by
+  rw [attachedTrace_wire_eq chunkX chunkZ I hobs w (I.c.outputs k), I.tr_output w k]
+  exact (evalRow_decoration_seed chunkX chunkZ w k).symm
+
+/-!
+## Parametric collision identity and white-box differential refutation
+-/
+
+/-- Parametric collision identity: whenever two world seeds produce the same top 60 bits
+of `a` and `b` (equivalently, the same `16 * a` and `16 * b`), the XOR of their observations
+equals the XOR of the world seeds for *every* chunk `(chunkX, chunkZ)`. -/
+lemma decorationObs_xor_of_mult_collision (w₁ w₂ chunkX chunkZ : u64)
+    (ha : (16 : u64) * (seedMultipliers w₁).1 = 16 * (seedMultipliers w₂).1)
+    (hb : (16 : u64) * (seedMultipliers w₁).2 = 16 * (seedMultipliers w₂).2) :
+    decorationObs chunkX chunkZ w₁ ^^^ decorationObs chunkX chunkZ w₂ = w₁ ^^^ w₂ := by
+  simp only [decorationObs, decorationSeed_eq_multipliers]
+  have h1 : (16 : u64) * chunkX * (seedMultipliers w₁).1 =
+      16 * chunkX * (seedMultipliers w₂).1 := by
+    calc (16 : u64) * chunkX * (seedMultipliers w₁).1
+        = chunkX * (16 * (seedMultipliers w₁).1) := by
+            rw [BitVec.mul_comm 16 chunkX, BitVec.mul_assoc]
+      _ = chunkX * (16 * (seedMultipliers w₂).1) := by rw [ha]
+      _ = 16 * chunkX * (seedMultipliers w₂).1 := by
+            rw [BitVec.mul_comm 16 chunkX, BitVec.mul_assoc]
+  have h2 : (16 : u64) * chunkZ * (seedMultipliers w₁).2 =
+      16 * chunkZ * (seedMultipliers w₂).2 := by
+    calc (16 : u64) * chunkZ * (seedMultipliers w₁).2
+        = chunkZ * (16 * (seedMultipliers w₁).2) := by
+            rw [BitVec.mul_comm 16 chunkZ, BitVec.mul_assoc]
+      _ = chunkZ * (16 * (seedMultipliers w₂).2) := by rw [hb]
+      _ = 16 * chunkZ * (seedMultipliers w₂).2 := by
+            rw [BitVec.mul_comm 16 chunkZ, BitVec.mul_assoc]
+  rw [h1, h2]
+  set M := (16 : u64) * chunkX * (seedMultipliers w₂).1 +
+    16 * chunkZ * (seedMultipliers w₂).2
+  calc (M ^^^ w₁) ^^^ (M ^^^ w₂)
+      = (M ^^^ M) ^^^ (w₁ ^^^ w₂) := by ac_rfl
+    _ = w₁ ^^^ w₂ := by rw [BitVec.xor_self, BitVec.zero_xor]
+
+/-- Differential evaluation on `decorationSystem`: evaluating any row on the XOR of two
+honest basis vectors equals the XOR of its values on the two seeds. -/
+lemma decorationSystem_diff_evalRow (chunkX chunkZ w₁ w₂ : u64)
+    (r : Fin (((decorationProg chunkX chunkZ).length +
+      countAdds (decorationProg chunkX chunkZ)) * 64)) :
+    (decorationSystem chunkX chunkZ).evalRow
+        (packDecorationBasis chunkX chunkZ w₁ ^^^ packDecorationBasis chunkX chunkZ w₂) r =
+      ((decorationSystem chunkX chunkZ).evalRow (packDecorationBasis chunkX chunkZ w₁) r ^^
+        (decorationSystem chunkX chunkZ).evalRow (packDecorationBasis chunkX chunkZ w₂) r) :=
+  gf2Dot_xor_right _ _ _
+
+/-- Differential refutation of any affine relation on `decorationSystem`: if a linear
+combination `rowComb` of system rows has nonzero inner product with the basis differential
+`packDecorationBasis w₁ ^^^ packDecorationBasis w₂`, then `gf2InnerProduct rowComb` cannot
+be constant across all honest seeds `w`. -/
+lemma decorationSystem_refute_const_of_diff (chunkX chunkZ w₁ w₂ : u64)
+    (rowComb : BitVec ((2 + countAdds (decorationProg chunkX chunkZ)) * 64))
+    (hdiff : gf2InnerProduct rowComb
+      (packDecorationBasis chunkX chunkZ w₁ ^^^ packDecorationBasis chunkX chunkZ w₂) = true)
+    (c : Bool) :
+    ¬ (∀ w : u64, gf2InnerProduct rowComb (packDecorationBasis chunkX chunkZ w) = c) := by
+  intro hall
+  rw [gf2Dot_xor_right, hall w₁, hall w₂, Bool.xor_self] at hdiff
+  exact Bool.false_ne_true hdiff
+
+/-!
+## Milestone: `decorationSystem 1 1` specialization and attached-decoder refutation
+-/
+
+def decorationSystem11 := decorationSystem 1 1
+
+lemma evalRow_decoration11_seed (w : u64) (i : Fin 64) :
+    decorationSystem11.evalRow (packDecorationBasis 1 1 w) (decorationSeedWire 1 1 i) =
+      w.getLsbD i.val :=
+  evalRow_decoration_seed 1 1 w i
+
+lemma evalRow_decoration11_obs (w : u64) (i : Fin 64) :
+    decorationSystem11.evalRow (packDecorationBasis 1 1 w) (decorationObsWire 1 1 i) =
+      (decorationSeed w 1 1).getLsbD i.val :=
+  evalRow_decoration_obs 1 1 w i
+
+lemma decoration11_carries_ok (w : u64)
+    {rel : CarryRel (((decorationProg 1 1).length + countAdds (decorationProg 1 1)) * 64)}
+    (hrel : rel ∈ decorationSystem11.carries) :
+    rel.holds (decorationSystem11.evalRow (packDecorationBasis 1 1 w)) :=
+  decoration_carries_ok 1 1 w hrel
+
+lemma decorationSystem11_low5_row (i : Fin 64) (hi : i.val < 5) :
+    decorationSystem11.row (decorationObsWire 1 1 i) =
+      decorationSystem11.row (decorationSeedWire 1 1 i) :=
+  decorationSystem_low5_row 1 1 rfl i hi
+
+/-- Attached-decoder milestone for `decorationSystem 1 1`: no 3-gate `InvCircuit` attached to
+`decorationSystem 1 1` can recover a high world-seed bit (`k ≥ 5`) as an observation-only output. -/
+lemma high_obs_output_impossible_decorationSystem11 (I : InvCircuit)
+    (hobs : I.obs = decorationObs 1 1) (hsize : I.c.size ≤ 3) (hprod : I.rs.prod ≤ 2 ^ 58)
+    {k : Fin 64} (hk : k ∈ outputsOf I.c .obs) (hk5 : 5 ≤ k.val) : False :=
+  high_obs_output_impossible
+    { toInvCircuit := I
+      hsize := hsize
+      hle := hprod
+      hobs := hobs ▸ decorationSeed11_empirical_props }
+    hk hk5
 
 
