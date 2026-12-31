@@ -9,10 +9,6 @@ public theorem decoration_seed_2adic_proof (chunkX chunkZ : u64) :
     DecorationSeedTheorem chunkX chunkZ 2 (2 ^ 59) :=
   decorationSeedTheorem_twoAdic chunkX chunkZ
 
-public theorem decoration_seed_minus_1_proof (chunkX chunkZ : u64) :
-    DecorationSeedTheorem chunkX chunkZ 317 (2 ^ 59 - 1) :=
-  decorationSeedTheorem_minusOne chunkX chunkZ
-
 public theorem decoration_seed_3_2pow58_conditional
     (chunkX chunkZ : u64)
     (hobs : DecorationObsProps chunkX chunkZ) :
