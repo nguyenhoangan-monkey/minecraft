@@ -492,7 +492,7 @@ public lemma wire_cases {D s : ℕ} (v : Wire (64 + D) s) :
     exact Fin.addCases (fun i => Or.inl ⟨i, rfl⟩) (fun j => Or.inr (Or.inl ⟨j, rfl⟩)) ι
   | gate k => exact Or.inr (Or.inr ⟨k, rfl⟩)
 
-lemma trace_indep_obs (rs : List ℕ) (c : Gf2Circuit (64 + digitWidth rs) 64)
+public lemma trace_indep_obs (rs : List ℕ) (c : Gf2Circuit (64 + digitWidth rs) 64)
     (v : Wire (64 + digitWidth rs) c.size) (hnobs : (wireClass c v).hasObs = false)
     (o o' : u64) (g : Fin rs.prod) :
     c.program.trace gf2Interp (inputWires rs o g) v =
