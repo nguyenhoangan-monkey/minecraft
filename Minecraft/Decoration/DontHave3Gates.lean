@@ -8759,7 +8759,7 @@ lemma mix64_unmix64 (y : u64) : mix64 (unmix64 y) = y := by
   exact xorshiftRight_unxorshiftRight (s := 31) (by decide) (by decide) _
 
 /-- SplitMix64 `mix64` is inverted by undoing the two odd multiplies and the three xorshifts. -/
-theorem mix64_bijective : Function.Bijective mix64 :=
+public theorem mix64_bijective : Function.Bijective mix64 :=
   ⟨fun x y h => by
       simpa [unmix64_mix64] using congrArg unmix64 h,
     fun y => ⟨unmix64 y, mix64_unmix64 y⟩⟩
@@ -8786,6 +8786,27 @@ lemma xSetSeed_image (lo hi : u64) :
 lemma xSetSeed_hi_eq_of_lo {s : u64} :
     (xSetSeed s).2 = mix64 (unmix64 (xSetSeed s).1 + kGolden) := by
   simp [xSetSeed, unmix64_mix64]
+
+/-- The image of `xSetSeed` inside `u64 × u64`. The high word is determined by the low word,
+so this subtype is the natural codomain on which seeding is bijective. -/
+def XSetSeedImage := { p : u64 × u64 // ∃ s, xSetSeed s = p }
+
+def xSetSeedToImage (s : u64) : XSetSeedImage :=
+  ⟨xSetSeed s, ⟨s, rfl⟩⟩
+
+lemma xSetSeedToImage_injective : Function.Injective xSetSeedToImage := by
+  intro s t h
+  exact xSetSeed_injective (congrArg Subtype.val h)
+
+lemma xSetSeedToImage_surjective : Function.Surjective xSetSeedToImage := by
+  intro p
+  obtain ⟨s, hs⟩ := p.property
+  exact ⟨s, Subtype.ext hs⟩
+
+/-- `xSetSeed` is a bijection from world seeds onto its SplitMix image. The high word
+is fixed by the low word, so the codomain is that image subtype. -/
+theorem xSetSeed_bijective : Function.Bijective xSetSeedToImage :=
+  ⟨xSetSeedToImage_injective, xSetSeedToImage_surjective⟩
 
 /-! Pipeline identities connecting `next64`, `nextLongJ`, and `decorationSeed`. -/
 
@@ -11766,9 +11787,9 @@ lemma decorationObs_bit5_formula (chunkX chunkZ w : u64) :
   simp only [show (5 : Nat) < 64 by decide, show ¬ (5 : Nat) < 4 by decide,
     decide_true, decide_false, Bool.not_false, Bool.true_and, show 5 - 4 = 1 by decide]
   have ha : (seedMultipliers w).1.getLsbD 0 = true := by
-    simp [seedMultipliers, seedMultipliersOf, or_one_getLsbD]
+    simp [seedMultipliers, seedMultipliersOf]
   have hb : (seedMultipliers w).2.getLsbD 0 = true := by
-    simp [seedMultipliers, seedMultipliersOf, or_one_getLsbD]
+    simp [seedMultipliers, seedMultipliersOf]
   rw [mul_add_mul_getLsbD_one chunkX chunkZ _ _ ha hb]
 
 lemma mult_bit1_zero_0 :
@@ -11969,6 +11990,183 @@ lemma decorationObs_xor_setWidth_of_mult_mod_eq (w₁ w₂ chunkX chunkZ : u64)
       = (M ^^^ M) ^^^ (w₁.setWidth (m + 4) ^^^ w₂.setWidth (m + 4)) := by ac_rfl
     _ = w₁.setWidth (m + 4) ^^^ w₂.setWidth (m + 4) := by rw [BitVec.xor_self, BitVec.zero_xor]
 
+/-- Bit form of the partial-collision identity: below bit `m + 4`, observation bits of the
+two seeds differ exactly when the seed bits differ. The chunk coordinates cancel. -/
+lemma decorationObs_getLsbD_xor_of_mult_mod_eq (w₁ w₂ chunkX chunkZ : u64)
+    {m : Nat} (hm : m + 4 ≤ 64)
+    (ha : (seedMultipliers w₁).1.setWidth m = (seedMultipliers w₂).1.setWidth m)
+    (hb : (seedMultipliers w₁).2.setWidth m = (seedMultipliers w₂).2.setWidth m)
+    {i : Nat} (hi : i < m + 4) :
+    ((decorationObs chunkX chunkZ w₁).getLsbD i ^^
+        (decorationObs chunkX chunkZ w₂).getLsbD i) =
+      (w₁.getLsbD i ^^ w₂.getLsbD i) := by
+  have h := congrArg (fun v => v.getLsbD i)
+    (decorationObs_xor_setWidth_of_mult_mod_eq w₁ w₂ chunkX chunkZ hm ha hb)
+  have hi64 : i < 64 := Nat.lt_of_lt_of_le hi hm
+  simpa only [BitVec.getLsbD_setWidth, hi, decide_true, Bool.true_and, BitVec.getLsbD_xor,
+    hi64] using h
+
+/-- A partial collision whose seeds differ at bit `i < m + 4` makes observation bit `i`
+take both values, for every chunk. The two seeds are the witnesses. -/
+lemma decorationObs_bit_both_of_mult_collision (w₁ w₂ : u64)
+    {m : Nat} (hm : m + 4 ≤ 64)
+    (ha : (seedMultipliers w₁).1.setWidth m = (seedMultipliers w₂).1.setWidth m)
+    (hb : (seedMultipliers w₁).2.setWidth m = (seedMultipliers w₂).2.setWidth m)
+    {i : Nat} (hi : i < m + 4) (hdiff : w₁.getLsbD i ≠ w₂.getLsbD i)
+    (chunkX chunkZ : u64) (target : Bool) :
+    ∃ w : u64, (w = w₁ ∨ w = w₂) ∧
+      (decorationObs chunkX chunkZ w).getLsbD i = target := by
+  have hx := decorationObs_getLsbD_xor_of_mult_mod_eq w₁ w₂ chunkX chunkZ hm ha hb hi
+  have hobsDiff :
+      (decorationObs chunkX chunkZ w₁).getLsbD i ≠
+        (decorationObs chunkX chunkZ w₂).getLsbD i := by
+    intro heq
+    have hxor : (w₁.getLsbD i ^^ w₂.getLsbD i) = false := by
+      rw [← hx, heq, Bool.xor_self]
+    exact hdiff (bne_eq_false_iff_eq.mp hxor)
+  by_cases h1 : (decorationObs chunkX chunkZ w₁).getLsbD i = target
+  · exact ⟨w₁, Or.inl rfl, h1⟩
+  · refine ⟨w₂, Or.inr rfl, ?_⟩
+    have hbool : ∀ a b t : Bool, a ≠ t → a ≠ b → b = t := by decide
+    exact hbool _ _ _ h1 hobsDiff
+
+/-- If a partial collision differs at observation bit `i` and the two seeds share high
+seed bit `k`, then that observation bit is not equal to seed bit `k` (with or without
+negation), for every chunk. -/
+lemma decorationObs_highBit_ne_obs_of_mult_collision (w₁ w₂ : u64)
+    {m : Nat} (hm : m + 4 ≤ 64)
+    (ha : (seedMultipliers w₁).1.setWidth m = (seedMultipliers w₂).1.setWidth m)
+    (hb : (seedMultipliers w₁).2.setWidth m = (seedMultipliers w₂).2.setWidth m)
+    {i k : Nat} (hi : i < m + 4) (hdiff : w₁.getLsbD i ≠ w₂.getLsbD i)
+    (hk : w₁.getLsbD k = w₂.getLsbD k) (c : Bool) (chunkX chunkZ : u64) :
+    ∃ w : u64, ((decorationObs chunkX chunkZ w).getLsbD i ^^ c) ≠ w.getLsbD k := by
+  obtain ⟨w, hw, hobs⟩ :=
+    decorationObs_bit_both_of_mult_collision w₁ w₂ hm ha hb hi hdiff chunkX chunkZ
+      (w₁.getLsbD k ^^ !c)
+  refine ⟨w, ?_⟩
+  have hwk : w.getLsbD k = w₁.getLsbD k := by
+    rcases hw with rfl | rfl
+    · rfl
+    · exact hk.symm
+  rw [hobs, hwk]
+  cases w₁.getLsbD k <;> cases c <;> decide
+
+/-- The seeds `9363259` and `9611393` agree on the low 24 bits of both multipliers.
+Kernel evaluation of `seedMultipliers` checks the two concrete SplitMix/xoroshiro runs.
+Both seeds are below `2^24`, so bits `24..63` are clear. -/
+lemma seedMultipliers_mod24_9363259_9611393 :
+    (seedMultipliers 9363259#64).1.setWidth 24 =
+        (seedMultipliers 9611393#64).1.setWidth 24 ∧
+      (seedMultipliers 9363259#64).2.setWidth 24 =
+        (seedMultipliers 9611393#64).2.setWidth 24 := by
+  decide +kernel
+
+lemma seedBits_9363259_9611393_diff12 :
+    (9363259#64).getLsbD 12 ≠ (9611393#64).getLsbD 12 := by
+  decide +kernel
+
+lemma seedBits_9363259_9611393_eq_of_ge24 {k : Nat} (hk : 24 ≤ k) :
+    (9363259#64).getLsbD k = (9611393#64).getLsbD k := by
+  have h1 : 9363259 < 2 ^ 24 := by decide
+  have h2 : 9611393 < 2 ^ 24 := by decide
+  change (BitVec.ofNat 64 9363259).getLsbD k = (BitVec.ofNat 64 9611393).getLsbD k
+  rw [BitVec.getLsbD_ofNat, BitVec.getLsbD_ofNat]
+  have ht1 : Nat.testBit 9363259 k = false :=
+    Nat.testBit_lt_two_pow (lt_of_lt_of_le h1 (Nat.pow_le_pow_right (by decide) hk))
+  have ht2 : Nat.testBit 9611393 k = false :=
+    Nat.testBit_lt_two_pow (lt_of_lt_of_le h2 (Nat.pow_le_pow_right (by decide) hk))
+  simp [ht1, ht2]
+
+/-- The seeds `19281854` and `29256595` agree on the low 28 bits of both multipliers,
+so the collision identity reaches observation bits below 32. -/
+lemma seedMultipliers_mod28_19281854_29256595 :
+    (seedMultipliers 19281854#64).1.setWidth 28 =
+        (seedMultipliers 29256595#64).1.setWidth 28 ∧
+      (seedMultipliers 19281854#64).2.setWidth 28 =
+        (seedMultipliers 29256595#64).2.setWidth 28 := by
+  decide +kernel
+
+lemma seedBits_mod28_pair_diff :
+    (19281854#64).getLsbD 5 ≠ (29256595#64).getLsbD 5 ∧
+      (19281854#64).getLsbD 10 ≠ (29256595#64).getLsbD 10 ∧
+      (19281854#64).getLsbD 11 ≠ (29256595#64).getLsbD 11 ∧
+      (19281854#64).getLsbD 12 ≠ (29256595#64).getLsbD 12 ∧
+      (19281854#64).getLsbD 14 ≠ (29256595#64).getLsbD 14 ∧
+      (19281854#64).getLsbD 19 ≠ (29256595#64).getLsbD 19 ∧
+      (19281854#64).getLsbD 20 ≠ (29256595#64).getLsbD 20 ∧
+      (19281854#64).getLsbD 23 ≠ (29256595#64).getLsbD 23 := by
+  decide +kernel
+
+lemma seedBits_mod28_pair_eq_of_ge24 {k : Nat} (hk : 24 ≤ k) (hk64 : k < 64) :
+    (19281854#64).getLsbD k = (29256595#64).getLsbD k := by
+  have h : ∀ t : Fin 64, 24 ≤ t.val →
+      (19281854#64).getLsbD t.val = (29256595#64).getLsbD t.val := by
+    decide +kernel
+  exact h ⟨k, hk64⟩ hk
+
+/-- For every chunk, observation bit 12 takes both values. The witnesses are the
+mod-`2^24` collision pair, whose bits `24..63` are clear. -/
+lemma decorationObs_bit12_both_of_mod24_collision (chunkX chunkZ : u64) (target : Bool) :
+    ∃ w : u64,
+      (∀ p : Fin 64, 24 ≤ p.val → w.getLsbD p.val = false) ∧
+      (decorationObs chunkX chunkZ w).getLsbD 12 = target := by
+  obtain ⟨ha, hb⟩ := seedMultipliers_mod24_9363259_9611393
+  obtain ⟨w, hw, hobs⟩ :=
+    decorationObs_bit_both_of_mult_collision (m := 24) 9363259#64 9611393#64
+      (by decide) ha hb (by decide) seedBits_9363259_9611393_diff12 chunkX chunkZ target
+  refine ⟨w, ?_, hobs⟩
+  have hzero₁ : ∀ p : Fin 64, 24 ≤ p.val → (9363259#64).getLsbD p.val = false := by
+    decide +kernel
+  have hzero₂ : ∀ p : Fin 64, 24 ≤ p.val → (9611393#64).getLsbD p.val = false := by
+    decide +kernel
+  intro p hp
+  rcases hw with rfl | rfl
+  · exact hzero₁ p hp
+  · exact hzero₂ p hp
+
+/-- For every chunk, observation bits `5,10,11,12,14,19,20,23` take both values.
+The witnesses are the mod-`2^28` collision pair. -/
+lemma decorationObs_mod28_pair_bits_both (chunkX chunkZ : u64) {i : Nat}
+    (hi : i = 5 ∨ i = 10 ∨ i = 11 ∨ i = 12 ∨ i = 14 ∨ i = 19 ∨ i = 20 ∨ i = 23)
+    (target : Bool) :
+    ∃ w : u64, (decorationObs chunkX chunkZ w).getLsbD i = target := by
+  obtain ⟨ha, hb⟩ := seedMultipliers_mod28_19281854_29256595
+  obtain ⟨h5, h10, h11, h12, h14, h19, h20, h23⟩ := seedBits_mod28_pair_diff
+  have hdiff : (19281854#64).getLsbD i ≠ (29256595#64).getLsbD i := by
+    rcases hi with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> assumption
+  have hi32 : i < 28 + 4 := by
+    rcases hi with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
+  obtain ⟨w, _, hobs⟩ :=
+    decorationObs_bit_both_of_mult_collision (m := 28) 19281854#64 29256595#64
+      (by decide) ha hb hi32 hdiff chunkX chunkZ target
+  exact ⟨w, hobs⟩
+
+/-- For every chunk, no seed bit `k ≥ 24` equals observation bit 12, with or without
+negation. Both mod-`2^24` collision seeds have bits `24..63` clear and differ at bit 12. -/
+lemma decorationObs_highBit_ge24_ne_obs12 (chunkX chunkZ : u64) {k : Fin 64}
+    (hk : 24 ≤ k.val) (c : Bool) :
+    ∃ w : u64, ((decorationObs chunkX chunkZ w).getLsbD 12 ^^ c) ≠ w.getLsbD k.val := by
+  obtain ⟨ha, hb⟩ := seedMultipliers_mod24_9363259_9611393
+  exact decorationObs_highBit_ne_obs_of_mult_collision (m := 24) 9363259#64 9611393#64
+    (by decide) ha hb (by decide) seedBits_9363259_9611393_diff12
+    (seedBits_9363259_9611393_eq_of_ge24 hk) c chunkX chunkZ
+
+/-- For every chunk, no seed bit `k ≥ 24` equals any of the observation bits
+`5,10,11,12,14,19,20,23`, with or without negation. The mod-`2^28` pair agrees on
+bits `24..63` and differs at those observation indices. -/
+lemma decorationObs_highBit_ge24_ne_mod28_pair_bits (chunkX chunkZ : u64) {i : Nat}
+    (hi : i = 5 ∨ i = 10 ∨ i = 11 ∨ i = 12 ∨ i = 14 ∨ i = 19 ∨ i = 20 ∨ i = 23)
+    {k : Fin 64} (hk : 24 ≤ k.val) (c : Bool) :
+    ∃ w : u64, ((decorationObs chunkX chunkZ w).getLsbD i ^^ c) ≠ w.getLsbD k.val := by
+  obtain ⟨ha, hb⟩ := seedMultipliers_mod28_19281854_29256595
+  obtain ⟨h5, h10, h11, h12, h14, h19, h20, h23⟩ := seedBits_mod28_pair_diff
+  have hdiff : (19281854#64).getLsbD i ≠ (29256595#64).getLsbD i := by
+    rcases hi with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> assumption
+  have hi32 : i < 28 + 4 := by
+    rcases hi with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
+  exact decorationObs_highBit_ne_obs_of_mult_collision (m := 28) 19281854#64 29256595#64
+    (by decide) ha hb hi32 hdiff (seedBits_mod28_pair_eq_of_ge24 hk k.isLt) c chunkX chunkZ
+
 /-- Observation bit `m + 4` depends on `chunkX, chunkZ, a(w), b(w)` only modulo `2^(m + 1)`. -/
 lemma decorationObs_getLsbD_add4_mod (chunkX chunkZ w : u64) (m : Nat) (hm : m + 4 < 64) :
     (decorationObs chunkX chunkZ w).getLsbD (m + 4) =
@@ -12001,80 +12199,9 @@ lemma decorationObs_getLsbD_add4_mod (chunkX chunkZ w : u64) (m : Nat) (hm : m +
         ← Nat.add_mod]
   rw [hmod]
 
-/-- Fast Boolean checker for whether three multiplier pairs `(a₁, b₁), (a₂, b₂), (a₃, b₃)`
-hit both `false` and `true` at bit `m` of `x * a + z * b` for all non-even `(x, z) mod 2^(m+1)`. -/
-def tripleCoverBit (m x z a b : Nat) : Bool :=
-  ((x * a + z * b) / 2 ^ m) % 2 == 1
-
-def tripleCoverCheck (m a₁ b₁ a₂ b₂ a₃ b₃ : Nat) : Bool :=
-  (List.range (2 ^ (m + 1))).all fun x =>
-    (List.range (2 ^ (m + 1))).all fun z =>
-      if x % 2 == 1 || z % 2 == 1 then
-        let t1 := tripleCoverBit m x z a₁ b₁
-        let t2 := tripleCoverBit m x z a₂ b₂
-        let t3 := tripleCoverBit m x z a₃ b₃
-        (t1 || t2 || t3) && (!t1 || !t2 || !t3)
-      else true
-
-lemma tripleCoverBit_eq_testBit (m x z a b : Nat) :
-    tripleCoverBit m x z a b = ((x * a + z * b) % 2 ^ (m + 1)).testBit m := by
-  rw [tripleCoverBit, Nat.testBit_mod_two_pow, show decide (m < m + 1) = true by simp,
-      Bool.true_and, Nat.testBit_eq_decide_div_mod_eq]
-  by_cases h : (x * a + z * b) / 2 ^ m % 2 = 1 <;> simp [h]
-
-/-- Generic 3-seed modular covering lemma: if three seeds with fixed high bit `hiVal` realize
-multiplier residues `(a₁, b₁), (a₂, b₂), (a₃, b₃) mod 2^(m+1)` that pass `tripleCoverCheck`,
-then observation bit `m + 4` takes both values on that high-bit slice for *every* non-even
-chunk `(chunkX, chunkZ)`. -/
-lemma decorationObs_bit_add4_of_triple_cover {m : Nat} (hm : m + 4 < 64)
-    (hiVal : Bool) (w₁ w₂ w₃ : u64) (a₁ b₁ a₂ b₂ a₃ b₃ : Nat)
-    (hhi₁ : ∀ p : Fin 64, 5 ≤ p.val → w₁.getLsbD p.val = hiVal)
-    (hhi₂ : ∀ p : Fin 64, 5 ≤ p.val → w₂.getLsbD p.val = hiVal)
-    (hhi₃ : ∀ p : Fin 64, 5 ≤ p.val → w₃.getLsbD p.val = hiVal)
-    (hm₁ : (seedMultipliers w₁).1.toNat % 2 ^ (m + 1) = a₁ ∧
-           (seedMultipliers w₁).2.toNat % 2 ^ (m + 1) = b₁)
-    (hm₂ : (seedMultipliers w₂).1.toNat % 2 ^ (m + 1) = a₂ ∧
-           (seedMultipliers w₂).2.toNat % 2 ^ (m + 1) = b₂)
-    (hm₃ : (seedMultipliers w₃).1.toNat % 2 ^ (m + 1) = a₃ ∧
-           (seedMultipliers w₃).2.toNat % 2 ^ (m + 1) = b₃)
-    (hcov : tripleCoverCheck m a₁ b₁ a₂ b₂ a₃ b₃ = true)
-    (hm1 : 1 ≤ m) (chunkX chunkZ : u64) (hodd : NotEvenChunkCoords chunkX chunkZ) (b : Bool) :
-    ∃ w : u64,
-      (∀ p : Fin 64, 5 ≤ p.val → w.getLsbD p.val = hiVal) ∧
-      (decorationObs chunkX chunkZ w).getLsbD (m + 4) = b := by
-  have hoddMod : chunkX.toNat % 2 ^ (m + 1) % 2 = 1 ∨ chunkZ.toNat % 2 ^ (m + 1) % 2 = 1 := by
-    have h2 : 2 ∣ 2 ^ (m + 1) := ⟨2 ^ m, by rw [Nat.pow_succ, Nat.mul_comm]⟩
-    rw [Nat.mod_mod_of_dvd _ h2, Nat.mod_mod_of_dvd _ h2]
-    unfold NotEvenChunkCoords at hodd
-    simp only [Bool.or_eq_true, ← BitVec.testBit_toNat, Nat.testBit_zero, decide_eq_true_eq] at hodd
-    exact hodd
-  have hxlt : chunkX.toNat % 2 ^ (m + 1) < 2 ^ (m + 1) := Nat.mod_lt _ (Nat.two_pow_pos _)
-  have hzlt : chunkZ.toNat % 2 ^ (m + 1) < 2 ^ (m + 1) := Nat.mod_lt _ (Nat.two_pow_pos _)
-  have hchk := (List.all_eq_true.mp hcov) _ (List.mem_range.mpr hxlt)
-  have hchk' := (List.all_eq_true.mp hchk) _ (List.mem_range.mpr hzlt)
-  have hcond : (chunkX.toNat % 2 ^ (m + 1) % 2 == 1 || chunkZ.toNat % 2 ^ (m + 1) % 2 == 1) = true := by
-    simp only [Bool.or_eq_true, beq_iff_eq]
-    exact hoddMod
-  simp only [hcond, ↓reduceIte] at hchk'
-  have hhit : ∀ t1 t2 t3 t : Bool,
-      ((t1 || t2 || t3) && (!t1 || !t2 || !t3)) = true → t1 = t ∨ t2 = t ∨ t3 = t := by
-    decide
-  rcases hhit _ _ _ (b ^^ hiVal) hchk' with h1 | h2 | h3
-  · rw [tripleCoverBit_eq_testBit] at h1
-    refine ⟨w₁, hhi₁, ?_⟩
-    rw [decorationObs_getLsbD_add4_mod chunkX chunkZ w₁ m hm, hm₁.1, hm₁.2, h1,
-        hhi₁ ⟨m + 4, hm⟩ (by dsimp only; omega)]
-    exact (by decide : ∀ b h : Bool, ((b ^^ h) ^^ h) = b) b hiVal
-  · rw [tripleCoverBit_eq_testBit] at h2
-    refine ⟨w₂, hhi₂, ?_⟩
-    rw [decorationObs_getLsbD_add4_mod chunkX chunkZ w₂ m hm, hm₂.1, hm₂.2, h2,
-        hhi₂ ⟨m + 4, hm⟩ (by dsimp only; omega)]
-    exact (by decide : ∀ b h : Bool, ((b ^^ h) ^^ h) = b) b hiVal
-  · rw [tripleCoverBit_eq_testBit] at h3
-    refine ⟨w₃, hhi₃, ?_⟩
-    rw [decorationObs_getLsbD_add4_mod chunkX chunkZ w₃ m hm, hm₃.1, hm₃.2, h3,
-        hhi₃ ⟨m + 4, hm⟩ (by dsimp only; omega)]
-    exact (by decide : ∀ b h : Bool, ((b ^^ h) ^^ h) = b) b hiVal
+/-- Seed `r` on the high slice `bits 5..63 = hiVal`, for `r < 32`. -/
+def highSliceSeed (hiVal : Bool) (r : Nat) : u64 :=
+  if hiVal then BitVec.allOnes 64 ^^^ BitVec.ofNat 64 r else BitVec.ofNat 64 r
 
 lemma highBits_zero_of_lt32 (r : Nat) (hr : r < 32) :
     ∀ p : Fin 64, 5 ≤ p.val → (BitVec.ofNat 64 r).getLsbD p.val = false := fun p hp => by
@@ -12089,244 +12216,261 @@ lemma highBits_one_of_lt32 (r : Nat) (hr : r < 32) :
         Nat.testBit_lt_two_pow (lt_of_lt_of_le hr (Nat.pow_le_pow_right (by decide : 0 < 2) hp))]
     rfl
 
-lemma seedMultipliers_zero_0 :
-    seedMultipliers 0#64 = (0x2a2ca487ccbc22d7#64, 0x404e64b81dfbe5a9#64) := by
+lemma highSliceSeed_getLsbD_hi (hiVal : Bool) (r : Nat) (hr : r < 32)
+    (p : Fin 64) (hp : 5 ≤ p.val) :
+    (highSliceSeed hiVal r).getLsbD p.val = hiVal := by
+  cases hiVal
+  · exact highBits_zero_of_lt32 r hr p hp
+  · exact highBits_one_of_lt32 r hr p hp
+
+/-- Odd multipliers of the 32-seed high slices, stored as literals so the covering
+checker does not recompute SplitMix and xoroshiro at every residue. -/
+def sliceCachedMultipliers (hiVal : Bool) (r : Nat) : u64 × u64 :=
+  match hiVal with
+  | false =>
+    match r with
+    | 0 => (0x2a2ca487ccbc22d7#64, 0x404e64b81dfbe5a9#64)
+    | 1 => (0xf1a7acb25988f203#64, 0xe6b758750c5a3919#64)
+    | 2 => (0x4b9029ab86e03caf#64, 0x6464078ba9f9a017#64)
+    | 3 => (0xf3244ef938e0877d#64, 0xa4127dbe9f083f07#64)
+    | 4 => (0x3c5cab0f7b09e01d#64, 0xf689f85bec89f327#64)
+    | 5 => (0x6052afa155a9af4f#64, 0xd03f42f0da3648a9#64)
+    | 6 => (0x379d66ac581442e3#64, 0xf62a815bb087af4f#64)
+    | 7 => (0xfa110cf8a48606d5#64, 0x3a263f57990a2939#64)
+    | 8 => (0xabf748c1d9d46241#64, 0x07744d65bb21ea07#64)
+    | 9 => (0x7ca0a42aec704fc5#64, 0x6f48a28e2ad31aab#64)
+    | 10 => (0x88994ffb9af7b0eb#64, 0x016ae7bfa517d01b#64)
+    | 11 => (0xb00bcd488fa6b57f#64, 0x7012abf6f06ad28b#64)
+    | 12 => (0x325fc2626027a909#64, 0x6a315962468aca67#64)
+    | 13 => (0xea36390267e3beb9#64, 0x8220a4610961d04f#64)
+    | 14 => (0x9975a92b0e69352d#64, 0xfc731e7278b4276f#64)
+    | 15 => (0xe0bea66823d9c3b3#64, 0xb025612d4b983721#64)
+    | 16 => (0x796e84b78196c64d#64, 0xdc2f5cd08fcb7ed1#64)
+    | 17 => (0x9b5bec11394ff949#64, 0xe133231568a0469d#64)
+    | 18 => (0x0289ceb2a341c32f#64, 0xfd1c7244760c33ff#64)
+    | 19 => (0xfd076f252aa2f85d#64, 0xbf99ab5bf26ede97#64)
+    | 20 => (0x6ae2311d03951de5#64, 0x1942b8b515a9e021#64)
+    | 21 => (0xe3b49a917c14c5bb#64, 0xd04365f084838811#64)
+    | 22 => (0xce90c493ea4a9fd7#64, 0x6098a025654c3131#64)
+    | 23 => (0xe70878e87e04318f#64, 0xff9fcffe369d3d29#64)
+    | 24 => (0x74d3fd27ec46dce3#64, 0x12846886358d8b41#64)
+    | 25 => (0x574b024dabf7eabd#64, 0xde5d6469524a084b#64)
+    | 26 => (0x6b73500673334a51#64, 0xfcfa30a23e974393#64)
+    | 27 => (0xdb95b8146f0cc65b#64, 0xa4d57146b44b2ad5#64)
+    | 28 => (0xe00eab765dd80383#64, 0xad69ef7ae6792a77#64)
+    | 29 => (0x5301cebeedf8227f#64, 0x9687c644e56cbc1b#64)
+    | 30 => (0x0f508a539c55f295#64, 0xb952eeecfcecfd17#64)
+    | 31 => (0x46ea258fc642f321#64, 0xd8fd6c3edce56079#64)
+    | _ => (0#64, 0#64)
+  | true =>
+    match r with
+    | 0 => (0x8796dbdef3f229bd#64, 0xa8215b2de34b3dfb#64)
+    | 1 => (0xe736d7b4180f532d#64, 0x80ff853ba6f33dd9#64)
+    | 2 => (0xfb65aa58049145f3#64, 0x086d3e4f84c95a19#64)
+    | 3 => (0x7d45655cfd6eba55#64, 0xd90618c88401ccc9#64)
+    | 4 => (0xe1cdc203a85615f5#64, 0xd9cc6e0288dd6eff#64)
+    | 5 => (0x5a07e736211c8ae5#64, 0x859d5a053f6a569d#64)
+    | 6 => (0x2c08ec34ab323091#64, 0x4eff0e134d73c131#64)
+    | 7 => (0x35fef02fa4e5a929#64, 0xfe67f0682ec6e545#64)
+    | 8 => (0xf0c732d200d7aeb5#64, 0xe842ec99e00cae17#64)
+    | 9 => (0x89126cd388d3d04f#64, 0x9e45f2d608f73479#64)
+    | 10 => (0xc03520316e7d35b7#64, 0x8526458b3ef33c43#64)
+    | 11 => (0x545f1dcdc233cfc3#64, 0xb71cf2440b3c6355#64)
+    | 12 => (0xc28d14af0e05c779#64, 0x4af7116e6ff962ed#64)
+    | 13 => (0x2009f79092d16fa5#64, 0x8b1fb9ac09648267#64)
+    | 14 => (0x876742072196f3bd#64, 0xc2cffa7f73f9dfbb#64)
+    | 15 => (0x1cfa7ca3592d3d71#64, 0xf7031f255f3041e7#64)
+    | 16 => (0x7fe2400ba232e065#64, 0x98d51cbf23bf93b1#64)
+    | 17 => (0xba4bb5fa2ce1d483#64, 0xf3e2fdd80075d2c9#64)
+    | 18 => (0x70aedc1f8d7fa037#64, 0xfb1e878f8e04cf5b#64)
+    | 19 => (0x1d39aa1d1c3d7cb7#64, 0x5cf343d76669569b#64)
+    | 20 => (0xa591eb9ef6a4f2bb#64, 0x264f77cf0ecb0549#64)
+    | 21 => (0x141bb7b0a3f0391f#64, 0x691e61f121857513#64)
+    | 22 => (0x3094922b3ec02e5d#64, 0xd0792adbc2e493ed#64)
+    | 23 => (0xc321e310251b57a9#64, 0x1f3d237cb2fe32bd#64)
+    | 24 => (0xae1e572504768811#64, 0xb7f9a7910abd45c5#64)
+    | 25 => (0xcd14fffffd2c8bbf#64, 0x165770f7dde2abf5#64)
+    | 26 => (0x7ca162f5294a4255#64, 0x44c8ffa012ada8e9#64)
+    | 27 => (0x6dcefca9a0a56d8f#64, 0x3f45d16e56799a2f#64)
+    | 28 => (0x3bdbb9ae6a9e1cd5#64, 0xe3b98f8330b24167#64)
+    | 29 => (0xd935720e9a8afa33#64, 0x9c67d159915d9e9d#64)
+    | 30 => (0x62ec1cd8f21084a1#64, 0xf27be356a5b9ca4f#64)
+    | 31 => (0xf00700f5120df5cd#64, 0x650da527ffd27fdd#64)
+    | _ => (0#64, 0#64)
+
+lemma sliceCachedMultipliers_eq_false :
+    ∀ r : Fin 32, sliceCachedMultipliers false r.val =
+      seedMultipliers (highSliceSeed false r.val) := by
   decide +kernel
 
-lemma seedMultipliers_zero_1 :
-    seedMultipliers 1#64 = (0xf1a7acb25988f203#64, 0xe6b758750c5a3919#64) := by
+lemma sliceCachedMultipliers_eq_true :
+    ∀ r : Fin 32, sliceCachedMultipliers true r.val =
+      seedMultipliers (highSliceSeed true r.val) := by
   decide +kernel
 
-lemma seedMultipliers_zero_5 :
-    seedMultipliers 5#64 = (0x6052afa155a9af4f#64, 0xd03f42f0da3648a9#64) := by
-  decide +kernel
+lemma sliceCachedMultipliers_eq (hiVal : Bool) {r : Nat} (hr : r < 32) :
+    sliceCachedMultipliers hiVal r = seedMultipliers (highSliceSeed hiVal r) := by
+  cases hiVal
+  · exact sliceCachedMultipliers_eq_false ⟨r, hr⟩
+  · exact sliceCachedMultipliers_eq_true ⟨r, hr⟩
 
-lemma seedMultipliers_zero_9 :
-    seedMultipliers 9#64 = (0x7ca0a42aec704fc5#64, 0x6f48a28e2ad31aab#64) := by
-  decide +kernel
+/-- Bit `m` of `x * a(w) + z * b(w)`, using the same residues as
+`decorationObs_getLsbD_add4_mod`. -/
+def sliceMixBit (m x z : Nat) (w : u64) : Bool :=
+  let a := (seedMultipliers w).1.toNat % 2 ^ (m + 1)
+  let b := (seedMultipliers w).2.toNat % 2 ^ (m + 1)
+  ((x * a + z * b) / 2 ^ m) % 2 == 1
 
-lemma seedMultipliers_zero_12 :
-    seedMultipliers 12#64 = (0x325fc2626027a909#64, 0x6a315962468aca67#64) := by
-  decide +kernel
+/-- Same mix bit as `sliceMixBit`, read from the cached slice multipliers. -/
+def sliceMixBitCached (m x z : Nat) (hiVal : Bool) (r : Nat) : Bool :=
+  let a := (sliceCachedMultipliers hiVal r).1.toNat % 2 ^ (m + 1)
+  let b := (sliceCachedMultipliers hiVal r).2.toNat % 2 ^ (m + 1)
+  ((x * a + z * b) / 2 ^ m) % 2 == 1
 
-lemma seedMultipliers_zero_27 :
-    seedMultipliers 27#64 = (0xdb95b8146f0cc65b#64, 0xa4d57146b44b2ad5#64) := by
-  decide +kernel
+lemma sliceMixBitCached_eq (m x z : Nat) (hiVal : Bool) {r : Nat} (hr : r < 32) :
+    sliceMixBitCached m x z hiVal r = sliceMixBit m x z (highSliceSeed hiVal r) := by
+  simp [sliceMixBitCached, sliceMixBit, sliceCachedMultipliers_eq hiVal hr]
 
-lemma seedMultipliers_one_0 :
-    seedMultipliers (BitVec.allOnes 64 ^^^ 0#64) =
-      (0x8796dbdef3f229bd#64, 0xa8215b2de34b3dfb#64) := by
-  decide +kernel
+lemma sliceMixBit_eq_testBit (m x z : Nat) (w : u64) :
+    sliceMixBit m x z w =
+      ((x * ((seedMultipliers w).1.toNat % 2 ^ (m + 1)) +
+          z * ((seedMultipliers w).2.toNat % 2 ^ (m + 1))) %
+        2 ^ (m + 1)).testBit m := by
+  rw [sliceMixBit, Nat.testBit_mod_two_pow, show decide (m < m + 1) = true by simp,
+      Bool.true_and, Nat.testBit_eq_decide_div_mod_eq]
+  cases h :
+      ((x * ((seedMultipliers w).1.toNat % 2 ^ (m + 1)) +
+          z * ((seedMultipliers w).2.toNat % 2 ^ (m + 1))) / 2 ^ m) % 2 == 1
+  · have hne :
+        ((x * ((seedMultipliers w).1.toNat % 2 ^ (m + 1)) +
+            z * ((seedMultipliers w).2.toNat % 2 ^ (m + 1))) / 2 ^ m) % 2 ≠ 1 := by
+      simpa using h
+    simp [hne]
+  · have heq :
+        ((x * ((seedMultipliers w).1.toNat % 2 ^ (m + 1)) +
+            z * ((seedMultipliers w).2.toNat % 2 ^ (m + 1))) / 2 ^ m) % 2 = 1 :=
+      beq_iff_eq.mp h
+    simp [heq]
 
-lemma seedMultipliers_one_2 :
-    seedMultipliers (BitVec.allOnes 64 ^^^ 2#64) =
-      (0xfb65aa58049145f3#64, 0x086d3e4f84c95a19#64) := by
-  decide +kernel
+/-- Kernel checker: on the 32-seed high slice, bit `m` of `x * a + z * b` takes both
+values for every non-even residue pair `(x, z) mod 2^(m+1)`. Three seeds suffice through
+bit 8, but later bits need a larger slice, so the checker always uses all 32 seeds. -/
+def sliceCoverCheck (m : Nat) (hiVal : Bool) : Bool :=
+  (List.range (2 ^ (m + 1))).all fun x =>
+    (List.range (2 ^ (m + 1))).all fun z =>
+      if x % 2 == 1 || z % 2 == 1 then
+        (List.range 32).any (fun r => sliceMixBitCached m x z hiVal r) &&
+          (List.range 32).any (fun r => !(sliceMixBitCached m x z hiVal r))
+      else true
 
-lemma seedMultipliers_one_3 :
-    seedMultipliers (BitVec.allOnes 64 ^^^ 3#64) =
-      (0x7d45655cfd6eba55#64, 0xd90618c88401ccc9#64) := by
-  decide +kernel
-
-lemma seedMultipliers_one_10 :
-    seedMultipliers (BitVec.allOnes 64 ^^^ 10#64) =
-      (0xc03520316e7d35b7#64, 0x8526458b3ef33c43#64) := by
-  decide +kernel
-
-lemma seedMultipliers_one_11 :
-    seedMultipliers (BitVec.allOnes 64 ^^^ 11#64) =
-      (0x545f1dcdc233cfc3#64, 0xb71cf2440b3c6355#64) := by
-  decide +kernel
-
-lemma seedMultipliers_one_23 :
-    seedMultipliers (BitVec.allOnes 64 ^^^ 23#64) =
-      (0xc321e310251b57a9#64, 0x1f3d237cb2fe32bd#64) := by
-  decide +kernel
-
-lemma seedMultipliers_one_29 :
-    seedMultipliers (BitVec.allOnes 64 ^^^ 29#64) =
-      (0xd935720e9a8afa33#64, 0x9c67d159915d9e9d#64) := by
-  decide +kernel
-
-/-- For every chunk `(chunkX, chunkZ)` with at least one odd coordinate, observation bit 6
-takes both `false` and `true` on seeds with all high bits `5..63` equal to `false`. -/
-lemma decorationObs_bit6_highBits_zero_both (chunkX chunkZ : u64)
-    (hodd : NotEvenChunkCoords chunkX chunkZ) (b : Bool) :
+/-- If the 32-seed slice checker succeeds, observation bit `m + 4` takes both values on
+that high slice for every chunk with at least one odd coordinate. -/
+lemma decorationObs_bit_add4_of_slice_cover {m : Nat} (hm : m + 4 < 64)
+    (hiVal : Bool) (hcov : sliceCoverCheck m hiVal = true)
+    (hm1 : 1 ≤ m) (chunkX chunkZ : u64) (hodd : NotEvenChunkCoords chunkX chunkZ) (b : Bool) :
     ∃ w : u64,
-      (∀ p : Fin 64, 5 ≤ p.val → w.getLsbD p.val = false) ∧
-      (decorationObs chunkX chunkZ w).getLsbD 6 = b :=
-  decorationObs_bit_add4_of_triple_cover (m := 2) (by decide) false
-    0#64 12#64 1#64 7 1 1 7 3 1
-    (highBits_zero_of_lt32 0 (by decide))
-    (highBits_zero_of_lt32 12 (by decide))
-    (highBits_zero_of_lt32 1 (by decide))
-    (by rw [seedMultipliers_zero_0]; decide)
-    (by rw [seedMultipliers_zero_12]; decide)
-    (by rw [seedMultipliers_zero_1]; decide)
-    (by decide +kernel) (by decide) chunkX chunkZ hodd b
+      (∀ p : Fin 64, 5 ≤ p.val → w.getLsbD p.val = hiVal) ∧
+      (decorationObs chunkX chunkZ w).getLsbD (m + 4) = b := by
+  have hoddMod : chunkX.toNat % 2 ^ (m + 1) % 2 = 1 ∨ chunkZ.toNat % 2 ^ (m + 1) % 2 = 1 := by
+    have h2 : 2 ∣ 2 ^ (m + 1) := ⟨2 ^ m, by rw [Nat.pow_succ, Nat.mul_comm]⟩
+    rw [Nat.mod_mod_of_dvd _ h2, Nat.mod_mod_of_dvd _ h2]
+    unfold NotEvenChunkCoords at hodd
+    simp only [Bool.or_eq_true, ← BitVec.testBit_toNat, Nat.testBit_zero, decide_eq_true_eq] at hodd
+    exact hodd
+  have hxlt : chunkX.toNat % 2 ^ (m + 1) < 2 ^ (m + 1) := Nat.mod_lt _ (Nat.two_pow_pos _)
+  have hzlt : chunkZ.toNat % 2 ^ (m + 1) < 2 ^ (m + 1) := Nat.mod_lt _ (Nat.two_pow_pos _)
+  have hchk := (List.all_eq_true.mp hcov) _ (List.mem_range.mpr hxlt)
+  have hchk' := (List.all_eq_true.mp hchk) _ (List.mem_range.mpr hzlt)
+  have hcond :
+      (chunkX.toNat % 2 ^ (m + 1) % 2 == 1 || chunkZ.toNat % 2 ^ (m + 1) % 2 == 1) = true := by
+    simp only [Bool.or_eq_true, beq_iff_eq]
+    exact hoddMod
+  simp only [hcond, ↓reduceIte, Bool.and_eq_true] at hchk'
+  have hhit (target : Bool) :
+      ∃ r ∈ List.range 32,
+        sliceMixBitCached m (chunkX.toNat % 2 ^ (m + 1)) (chunkZ.toNat % 2 ^ (m + 1))
+          hiVal r = target := by
+    cases target
+    · obtain ⟨r, hr, hbit⟩ := List.any_eq_true.mp hchk'.2
+      exact ⟨r, hr, by simpa using hbit⟩
+    · obtain ⟨r, hr, hbit⟩ := List.any_eq_true.mp hchk'.1
+      exact ⟨r, hr, hbit⟩
+  obtain ⟨r, hr, hmix⟩ := hhit (b ^^ hiVal)
+  have hr32 : r < 32 := List.mem_range.mp hr
+  refine ⟨highSliceSeed hiVal r, highSliceSeed_getLsbD_hi hiVal r hr32, ?_⟩
+  rw [decorationObs_getLsbD_add4_mod chunkX chunkZ (highSliceSeed hiVal r) m hm,
+      highSliceSeed_getLsbD_hi hiVal r hr32 ⟨m + 4, hm⟩ (by dsimp only; omega),
+      ← sliceMixBit_eq_testBit, ← sliceMixBitCached_eq _ _ _ _ hr32, hmix]
+  exact (by decide : ∀ b h : Bool, ((b ^^ h) ^^ h) = b) b hiVal
 
-/-- For every chunk `(chunkX, chunkZ)` with at least one odd coordinate, observation bit 6
-takes both `false` and `true` on seeds with all high bits `5..63` equal to `true`. -/
-lemma decorationObs_bit6_highBits_one_both (chunkX chunkZ : u64)
-    (hodd : NotEvenChunkCoords chunkX chunkZ) (b : Bool) :
-    ∃ w : u64,
-      (∀ p : Fin 64, 5 ≤ p.val → w.getLsbD p.val = true) ∧
-      (decorationObs chunkX chunkZ w).getLsbD 6 = b :=
-  decorationObs_bit_add4_of_triple_cover (m := 2) (by decide) true
-    (BitVec.allOnes 64 ^^^ 0#64) (BitVec.allOnes 64 ^^^ 11#64) (BitVec.allOnes 64 ^^^ 2#64)
-    5 3 3 5 3 1
-    (highBits_one_of_lt32 0 (by decide))
-    (highBits_one_of_lt32 11 (by decide))
-    (highBits_one_of_lt32 2 (by decide))
-    (by rw [seedMultipliers_one_0]; decide)
-    (by rw [seedMultipliers_one_11]; decide)
-    (by rw [seedMultipliers_one_2]; decide)
-    (by decide +kernel) (by decide) chunkX chunkZ hodd b
+lemma sliceCoverCheck_zero_of_le8 {m : Nat} (hm2 : 2 ≤ m) (hm8 : m ≤ 8) :
+    sliceCoverCheck m false = true := by
+  have hm : m = 2 ∨ m = 3 ∨ m = 4 ∨ m = 5 ∨ m = 6 ∨ m = 7 ∨ m = 8 := by omega
+  rcases hm with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide +kernel
 
-/-- For every chunk `(chunkX, chunkZ)` with at least one odd coordinate, observation bit 7
-takes both `false` and `true` on seeds with all high bits `5..63` equal to `false`. -/
-lemma decorationObs_bit7_highBits_zero_both (chunkX chunkZ : u64)
-    (hodd : NotEvenChunkCoords chunkX chunkZ) (b : Bool) :
-    ∃ w : u64,
-      (∀ p : Fin 64, 5 ≤ p.val → w.getLsbD p.val = false) ∧
-      (decorationObs chunkX chunkZ w).getLsbD 7 = b :=
-  decorationObs_bit_add4_of_triple_cover (m := 3) (by decide) false
-    0#64 12#64 5#64 7 9 9 7 15 9
-    (highBits_zero_of_lt32 0 (by decide))
-    (highBits_zero_of_lt32 12 (by decide))
-    (highBits_zero_of_lt32 5 (by decide))
-    (by rw [seedMultipliers_zero_0]; decide)
-    (by rw [seedMultipliers_zero_12]; decide)
-    (by rw [seedMultipliers_zero_5]; decide)
-    (by decide +kernel) (by decide) chunkX chunkZ hodd b
+lemma sliceCoverCheck_one_of_le8 {m : Nat} (hm2 : 2 ≤ m) (hm8 : m ≤ 8) :
+    sliceCoverCheck m true = true := by
+  have hm : m = 2 ∨ m = 3 ∨ m = 4 ∨ m = 5 ∨ m = 6 ∨ m = 7 ∨ m = 8 := by omega
+  rcases hm with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide +kernel
 
-/-- For every chunk `(chunkX, chunkZ)` with at least one odd coordinate, observation bit 7
-takes both `false` and `true` on seeds with all high bits `5..63` equal to `true`. -/
-lemma decorationObs_bit7_highBits_one_both (chunkX chunkZ : u64)
-    (hodd : NotEvenChunkCoords chunkX chunkZ) (b : Bool) :
+/-- Observation bits `6..12` take both values on either high slice, for every chunk
+with at least one odd coordinate. -/
+lemma decorationObs_bit_highBits_both_6_12 (chunkX chunkZ : u64)
+    (hodd : NotEvenChunkCoords chunkX chunkZ) (hiVal : Bool) {i : Fin 64}
+    (hi6 : 6 ≤ i.val) (hi12 : i.val ≤ 12) (b : Bool) :
     ∃ w : u64,
-      (∀ p : Fin 64, 5 ≤ p.val → w.getLsbD p.val = true) ∧
-      (decorationObs chunkX chunkZ w).getLsbD 7 = b :=
-  decorationObs_bit_add4_of_triple_cover (m := 3) (by decide) true
-    (BitVec.allOnes 64 ^^^ 0#64) (BitVec.allOnes 64 ^^^ 11#64) (BitVec.allOnes 64 ^^^ 29#64)
-    13 11 3 5 3 13
-    (highBits_one_of_lt32 0 (by decide))
-    (highBits_one_of_lt32 11 (by decide))
-    (highBits_one_of_lt32 29 (by decide))
-    (by rw [seedMultipliers_one_0]; decide)
-    (by rw [seedMultipliers_one_11]; decide)
-    (by rw [seedMultipliers_one_29]; decide)
-    (by decide +kernel) (by decide) chunkX chunkZ hodd b
-
-/-- For every chunk `(chunkX, chunkZ)` with at least one odd coordinate, observation bit 8
-takes both `false` and `true` on seeds with all high bits `5..63` equal to `false`. -/
-lemma decorationObs_bit8_highBits_zero_both (chunkX chunkZ : u64)
-    (hodd : NotEvenChunkCoords chunkX chunkZ) (b : Bool) :
-    ∃ w : u64,
-      (∀ p : Fin 64, 5 ≤ p.val → w.getLsbD p.val = false) ∧
-      (decorationObs chunkX chunkZ w).getLsbD 8 = b :=
-  decorationObs_bit_add4_of_triple_cover (m := 4) (by decide) false
-    0#64 9#64 27#64 23 9 5 11 27 21
-    (highBits_zero_of_lt32 0 (by decide))
-    (highBits_zero_of_lt32 9 (by decide))
-    (highBits_zero_of_lt32 27 (by decide))
-    (by rw [seedMultipliers_zero_0]; decide)
-    (by rw [seedMultipliers_zero_9]; decide)
-    (by rw [seedMultipliers_zero_27]; decide)
-    (by decide +kernel) (by decide) chunkX chunkZ hodd b
-
-/-- For every chunk `(chunkX, chunkZ)` with at least one odd coordinate, observation bit 8
-takes both `false` and `true` on seeds with all high bits `5..63` equal to `true`. -/
-lemma decorationObs_bit8_highBits_one_both (chunkX chunkZ : u64)
-    (hodd : NotEvenChunkCoords chunkX chunkZ) (b : Bool) :
-    ∃ w : u64,
-      (∀ p : Fin 64, 5 ≤ p.val → w.getLsbD p.val = true) ∧
-      (decorationObs chunkX chunkZ w).getLsbD 8 = b :=
-  decorationObs_bit_add4_of_triple_cover (m := 4) (by decide) true
-    (BitVec.allOnes 64 ^^^ 3#64) (BitVec.allOnes 64 ^^^ 10#64) (BitVec.allOnes 64 ^^^ 23#64)
-    21 9 23 3 9 29
-    (highBits_one_of_lt32 3 (by decide))
-    (highBits_one_of_lt32 10 (by decide))
-    (highBits_one_of_lt32 23 (by decide))
-    (by rw [seedMultipliers_one_3]; decide)
-    (by rw [seedMultipliers_one_10]; decide)
-    (by rw [seedMultipliers_one_23]; decide)
-    (by decide +kernel) (by decide) chunkX chunkZ hodd b
+      (∀ p : Fin 64, 5 ≤ p.val → w.getLsbD p.val = hiVal) ∧
+      (decorationObs chunkX chunkZ w).getLsbD i.val = b := by
+  let m := i.val - 4
+  have hm2 : 2 ≤ m := by omega
+  have hm8 : m ≤ 8 := by omega
+  have hm64 : m + 4 < 64 := by omega
+  have hi_eq : i.val = m + 4 := by omega
+  have hcov : sliceCoverCheck m hiVal = true := by
+    cases hiVal
+    · exact sliceCoverCheck_zero_of_le8 hm2 hm8
+    · exact sliceCoverCheck_one_of_le8 hm2 hm8
+  obtain ⟨w, hhi, hobs⟩ :=
+    decorationObs_bit_add4_of_slice_cover hm64 hiVal hcov (by omega) chunkX chunkZ hodd b
+  exact ⟨w, hhi, by simpa [hi_eq] using hobs⟩
 
 /-- For every chunk `(chunkX, chunkZ)` with at least one odd coordinate, no high seed bit
-`k ≥ 5` equals any observation bit `i ≤ 7` (with or without negation). -/
-lemma decorationObs_highBit_ne_obs_le7 (chunkX chunkZ : u64)
-    (hodd : NotEvenChunkCoords chunkX chunkZ) {i k : Fin 64} (hi : i.val ≤ 7) (hk : 5 ≤ k.val)
+`k ≥ 5` equals any observation bit `i ≤ 12` (with or without negation). -/
+lemma decorationObs_highBit_ne_obs_le12 (chunkX chunkZ : u64)
+    (hodd : NotEvenChunkCoords chunkX chunkZ) {i k : Fin 64} (hi : i.val ≤ 12) (hk : 5 ≤ k.val)
     (c : Bool) :
     ∃ w : u64, ((decorationObs chunkX chunkZ w).getLsbD i.val ^^ c) ≠ w.getLsbD k.val := by
   by_cases hi5 : i.val ≤ 5
   · exact decorationObs_highBit_ne_obs_le5 chunkX chunkZ hodd hi5 hk c
-  · by_cases hi6 : i.val = 6
-    · rw [hi6]
-      obtain ⟨w, hhi, h6⟩ := decorationObs_bit6_highBits_zero_both chunkX chunkZ hodd (!c)
-      refine ⟨w, ?_⟩
-      rw [h6, hhi k hk]
-      cases c <;> decide
-    · have hi7 : i.val = 7 := by omega
-      rw [hi7]
-      obtain ⟨w, hhi, h7⟩ := decorationObs_bit7_highBits_zero_both chunkX chunkZ hodd (!c)
-      refine ⟨w, ?_⟩
-      rw [h7, hhi k hk]
-      cases c <;> decide
-
-/-- For every chunk `(chunkX, chunkZ)` with at least one odd coordinate, no high seed bit
-`k ≥ 5` equals any observation bit `i ≤ 8` (with or without negation). -/
-lemma decorationObs_highBit_ne_obs_le8 (chunkX chunkZ : u64)
-    (hodd : NotEvenChunkCoords chunkX chunkZ) {i k : Fin 64} (hi : i.val ≤ 8) (hk : 5 ≤ k.val)
-    (c : Bool) :
-    ∃ w : u64, ((decorationObs chunkX chunkZ w).getLsbD i.val ^^ c) ≠ w.getLsbD k.val := by
-  by_cases hi7 : i.val ≤ 7
-  · exact decorationObs_highBit_ne_obs_le7 chunkX chunkZ hodd hi7 hk c
-  · have hi8 : i.val = 8 := by omega
-    rw [hi8]
-    obtain ⟨w, hhi, h8⟩ := decorationObs_bit8_highBits_zero_both chunkX chunkZ hodd (!c)
+  · obtain ⟨w, hhi, hobs⟩ :=
+      decorationObs_bit_highBits_both_6_12 chunkX chunkZ hodd false (by omega) hi (!c)
     refine ⟨w, ?_⟩
-    rw [h8, hhi k hk]
+    rw [hobs, hhi k hk]
     cases c <;> decide
 
 /-- Attached-decoder corollary: for every chunk `(chunkX, chunkZ)` with at least one odd
-coordinate, no attached `InvCircuit` can directly wire an observation bit `i ≤ 7` to a high
+coordinate, no attached `InvCircuit` can directly wire an observation bit `i ≤ 12` to a high
 seed output `k ≥ 5`. -/
-lemma attached_direct_obs_le7_ne_highBit (chunkX chunkZ : u64)
+lemma attached_direct_obs_le12_ne_highBit (chunkX chunkZ : u64)
     (hodd : NotEvenChunkCoords chunkX chunkZ) (I : InvCircuit)
-    (hobs : I.obs = decorationObs chunkX chunkZ) {i k : Fin 64} (hi : i.val ≤ 7)
+    (hobs : I.obs = decorationObs chunkX chunkZ) {i k : Fin 64} (hi : i.val ≤ 12)
     (hk : 5 ≤ k.val) :
     I.c.outputs k ≠ .input (Fin.castAdd (digitWidth I.rs) i) := by
   intro hout
-  obtain ⟨w, hne⟩ := decorationObs_highBit_ne_obs_le7 chunkX chunkZ hodd hi hk false
+  obtain ⟨w, hne⟩ := decorationObs_highBit_ne_obs_le12 chunkX chunkZ hodd hi hk false
   have heq := attached_output_eq_seed_wire chunkX chunkZ I hobs w k
   rw [hout] at heq
   simp only [attachWire, Fin.addCases_left, attachedTrace, evalRow_decoration_obs] at heq
   rw [Bool.xor_false] at hne
   exact hne heq
 
-/-- Attached-decoder corollary: for every chunk `(chunkX, chunkZ)` with at least one odd
-coordinate, no attached `InvCircuit` can directly wire an observation bit `i ≤ 8` to a high
-seed output `k ≥ 5`. -/
-lemma attached_direct_obs_le8_ne_highBit (chunkX chunkZ : u64)
-    (hodd : NotEvenChunkCoords chunkX chunkZ) (I : InvCircuit)
-    (hobs : I.obs = decorationObs chunkX chunkZ) {i k : Fin 64} (hi : i.val ≤ 8)
-    (hk : 5 ≤ k.val) :
-    I.c.outputs k ≠ .input (Fin.castAdd (digitWidth I.rs) i) := by
-  intro hout
-  obtain ⟨w, hne⟩ := decorationObs_highBit_ne_obs_le8 chunkX chunkZ hodd hi hk false
-  have heq := attached_output_eq_seed_wire chunkX chunkZ I hobs w k
-  rw [hout] at heq
-  simp only [attachWire, Fin.addCases_left, attachedTrace, evalRow_decoration_obs] at heq
-  rw [Bool.xor_false] at hne
-  exact hne heq
-
-/-- On either high slice `bits 5..63 = hiVal`, every observation bit `i ≤ 8` takes both
+/-- On either high slice `bits 5..63 = hiVal`, every observation bit `i ≤ 12` takes both
 values, for every chunk with at least one odd coordinate. Bits `0..4` are realized by the
-explicit low-bit seed; bits `5..8` are the modular covering lemmas above. -/
-lemma decorationObs_highSlice_covers_le8 (chunkX chunkZ : u64)
+explicit low-bit seed; bit `5` is the algebraic formula; bits `6..12` are the 32-seed
+modular covering checker. -/
+lemma decorationObs_highSlice_covers_le12 (chunkX chunkZ : u64)
     (hodd : NotEvenChunkCoords chunkX chunkZ) (hiVal : Bool) {i : Fin 64}
-    (hi : i.val ≤ 8) (b : Bool) :
+    (hi : i.val ≤ 12) (b : Bool) :
     ∃ w : u64,
       (∀ p : Fin 64, 5 ≤ p.val → w.getLsbD p.val = hiVal) ∧
       (decorationObs chunkX chunkZ w).getLsbD i.val = b := by
@@ -12341,29 +12485,169 @@ lemma decorationObs_highSlice_covers_le8 (chunkX chunkZ : u64)
       cases hiVal
       · exact decorationObs_bit5_highBits_zero_both chunkX chunkZ hodd b
       · exact decorationObs_bit5_highBits_one_both chunkX chunkZ hodd b
-    · by_cases hi6 : i.val = 6
-      · rw [hi6]
-        cases hiVal
-        · exact decorationObs_bit6_highBits_zero_both chunkX chunkZ hodd b
-        · exact decorationObs_bit6_highBits_one_both chunkX chunkZ hodd b
-      · by_cases hi7 : i.val = 7
-        · rw [hi7]
-          cases hiVal
-          · exact decorationObs_bit7_highBits_zero_both chunkX chunkZ hodd b
-          · exact decorationObs_bit7_highBits_one_both chunkX chunkZ hodd b
-        · have hi8 : i.val = 8 := by omega
-          rw [hi8]
-          cases hiVal
-          · exact decorationObs_bit8_highBits_zero_both chunkX chunkZ hodd b
-          · exact decorationObs_bit8_highBits_one_both chunkX chunkZ hodd b
+    · exact decorationObs_bit_highBits_both_6_12 chunkX chunkZ hodd hiVal (by omega) hi b
 
 /-- Pinning any set of high seed bits to one value still leaves every observation bit
-`i ≤ 8` free to take either value. The full high slice is a subset of those seeds. -/
-lemma decorationObs_pinned_highBits_obs_le8 (chunkX chunkZ : u64)
+`i ≤ 12` free to take either value. The full high slice is a subset of those seeds. -/
+lemma decorationObs_pinned_highBits_obs_le12 (chunkX chunkZ : u64)
     (hodd : NotEvenChunkCoords chunkX chunkZ) (S : Finset (Fin 64))
-    (hS : ∀ p ∈ S, 5 ≤ p.val) (hiVal : Bool) {i : Fin 64} (hi : i.val ≤ 8) (b : Bool) :
+    (hS : ∀ p ∈ S, 5 ≤ p.val) (hiVal : Bool) {i : Fin 64} (hi : i.val ≤ 12) (b : Bool) :
     ∃ w : u64,
       (∀ p ∈ S, w.getLsbD p.val = hiVal) ∧
       (decorationObs chunkX chunkZ w).getLsbD i.val = b := by
-  obtain ⟨w, hhi, hobs⟩ := decorationObs_highSlice_covers_le8 chunkX chunkZ hodd hiVal hi b
+  obtain ⟨w, hhi, hobs⟩ := decorationObs_highSlice_covers_le12 chunkX chunkZ hodd hiVal hi b
   exact ⟨w, fun p hp => hhi p (hS p hp), hobs⟩
+
+/-- On the slice where every high seed bit is `1`, observation bit `i ≤ 12` can still be
+`0`. The AND of that observation bit with any other Boolean is then `0`, so it cannot
+equal the high seed bit, which is `1` on this slice. -/
+lemma decorationObs_obs_and_ne_highBit_le12 (chunkX chunkZ : u64)
+    (hodd : NotEvenChunkCoords chunkX chunkZ) {i k : Fin 64} (hi : i.val ≤ 12)
+    (hk : 5 ≤ k.val) (Y : u64 → Bool) :
+    ∃ w : u64,
+      ((decorationObs chunkX chunkZ w).getLsbD i.val && Y w) ≠ w.getLsbD k.val := by
+  obtain ⟨w, hhi, hobs⟩ :=
+    decorationObs_highSlice_covers_le12 chunkX chunkZ hodd true hi false
+  refine ⟨w, ?_⟩
+  rw [hobs, hhi k hk, Bool.false_and]
+  decide
+
+/-- If `Y` vanishes whenever a high pin set `S` is zero, then on the zero slice the
+XOR of observation bit `i ≤ 12` with `Y` equals that observation bit. Covering supplies
+a seed on which the observation bit is `1` while every high seed bit, including the
+target, is `0`. -/
+lemma decorationObs_obs_xor_zeroOnLow_ne_highBit_le12 (chunkX chunkZ : u64)
+    (hodd : NotEvenChunkCoords chunkX chunkZ) {i k : Fin 64} (hi : i.val ≤ 12)
+    (hk : 5 ≤ k.val) (S : Finset (Fin 64)) (hS : ∀ p ∈ S, 5 ≤ p.val)
+    (Y : u64 → Bool)
+    (hY : ∀ w : u64, (∀ p ∈ S, w.getLsbD p.val = false) → Y w = false) :
+    ∃ w : u64,
+      ((decorationObs chunkX chunkZ w).getLsbD i.val ^^ Y w) ≠ w.getLsbD k.val := by
+  obtain ⟨w, hhi, hobs⟩ :=
+    decorationObs_highSlice_covers_le12 chunkX chunkZ hodd false hi true
+  have hpin : ∀ p ∈ S, w.getLsbD p.val = false := fun p hp => hhi p (hS p hp)
+  refine ⟨w, ?_⟩
+  rw [hobs, hY w hpin, Bool.xor_false, hhi k hk]
+  decide
+
+/-- Observation bit `i ≤ 12` XOR another high seed bit is not a high seed bit: pin the
+partner bit to `0` and use the previous XOR witness. -/
+lemma decorationObs_obs_xor_seedBit_ne_highBit_le12 (chunkX chunkZ : u64)
+    (hodd : NotEvenChunkCoords chunkX chunkZ) {i k m : Fin 64} (hi : i.val ≤ 12)
+    (hk : 5 ≤ k.val) (hm : 5 ≤ m.val) :
+    ∃ w : u64,
+      ((decorationObs chunkX chunkZ w).getLsbD i.val ^^ w.getLsbD m.val) ≠
+        w.getLsbD k.val :=
+  decorationObs_obs_xor_zeroOnLow_ne_highBit_le12 chunkX chunkZ hodd hi hk {m}
+    (by simpa using hm) (fun w => w.getLsbD m.val)
+    (fun w hw => hw m (Finset.mem_singleton_self m))
+
+/-- Four seed pairs whose multipliers agree modulo `2^32`. Together they differ at every
+observation bit `5..35`, so each of those bits has a chunk-independent collision witness. -/
+def mod32CoverSeeds (i : Nat) : u64 × u64 :=
+  match i with
+  | 7 | 8 | 9 | 11 | 13 | 14 | 16 | 17 | 19 | 20 | 21 | 23 | 24 | 25 | 26 | 28 | 31 | 35 =>
+      (0xd2116b395dc58f46#64, 0x5320f9a1ca7ee4c3#64)
+  | 5 | 6 | 12 | 15 | 18 | 29 | 30 | 33 =>
+      (0xf34aa4bb8c53f3bf#64, 0xe1812bb96f542250#64)
+  | 10 | 32 | 34 =>
+      (0x393cce0015ce6a9c#64, 0x81accdbf504fac6d#64)
+  | 22 | 27 =>
+      (0x6abc8f596a5537a8#64, 0x70d336b2e5957f93#64)
+  | _ => (0#64, 0#64)
+
+lemma seedMultipliers_mod32_cover_agree :
+    ∀ i : Fin 36, 5 ≤ i.val →
+      (seedMultipliers (mod32CoverSeeds i.val).1).1.setWidth 32 =
+          (seedMultipliers (mod32CoverSeeds i.val).2).1.setWidth 32 ∧
+        (seedMultipliers (mod32CoverSeeds i.val).1).2.setWidth 32 =
+          (seedMultipliers (mod32CoverSeeds i.val).2).2.setWidth 32 := by
+  decide +kernel
+
+lemma seedBits_mod32_cover_diff :
+    ∀ i : Fin 36, 5 ≤ i.val →
+      (mod32CoverSeeds i.val).1.getLsbD i.val ≠ (mod32CoverSeeds i.val).2.getLsbD i.val := by
+  decide +kernel
+
+/-- For every chunk, every observation bit `5..35` takes both values. The witnesses are
+partial multiplier collisions: once the multipliers agree modulo `2^32`, observation bits
+below 36 follow the seed bits, independently of the chunk coordinates. -/
+lemma decorationObs_bits_5_35_both (chunkX chunkZ : u64) {i : Nat}
+    (hi5 : 5 ≤ i) (hi35 : i ≤ 35) (target : Bool) :
+    ∃ w : u64, (decorationObs chunkX chunkZ w).getLsbD i = target := by
+  have hi36 : i < 36 := by omega
+  obtain ⟨ha, hb⟩ := seedMultipliers_mod32_cover_agree ⟨i, hi36⟩ hi5
+  have hdiff := seedBits_mod32_cover_diff ⟨i, hi36⟩ hi5
+  obtain ⟨w, _, hobs⟩ :=
+    decorationObs_bit_both_of_mult_collision (m := 32)
+      (mod32CoverSeeds i).1 (mod32CoverSeeds i).2
+      (by decide) ha hb (by omega) hdiff chunkX chunkZ target
+  exact ⟨w, hobs⟩
+
+/-- Fifteen seed pairs whose multipliers agree modulo `2^32`. For every observation bit
+`i ∈ [5, 35]` and every other seed bit `k ≠ i`, some pair differs at `i` and agrees at `k`.
+The collision makes observation bit `i` follow seed bit `i`, independently of the chunk, so
+that pair witnesses `obs i ≠ seed k` (with or without negation). The case `i = k` is
+excluded: then the observation bit follows the same seed bit, and the collision identity
+does not separate them. -/
+def mod32NeqPairs : List (u64 × u64) :=
+  [(0xd2116b395dc58f46#64, 0x5320f9a1ca7ee4c3#64),
+    (0xd2d644ddfd7ebe33#64, 0x08846cf81224338b#64),
+    (0x15e10744903f5f34#64, 0x7b65da51cec98b7e#64),
+    (0x727d49e5b646247b#64, 0x42971c026ff30a8a#64),
+    (0xf34aa4bb8c53f3bf#64, 0xe1812bb96f542250#64),
+    (0x1c87c8af85a22e64#64, 0x0bc6c0109c88b374#64),
+    (0xb17cc1edd3f1a94c#64, 0x9a797fd163e09d30#64),
+    (0x67f6e6b06029a386#64, 0x85f8c09302cf2954#64),
+    (0x2144934f0d607e50#64, 0x3d7b1b2889201179#64),
+    (0xc2bb7da098fb3e14#64, 0x6ac80feb830e8896#64),
+    (0x393cce0015ce6a9c#64, 0x81accdbf504fac6d#64),
+    (0xfb0e37e7043e1fc2#64, 0xcd0cd8d8ddd635f9#64),
+    (0x8658d0b9c2df1d1b#64, 0xeeb37de13909b982#64),
+    (0xab7229baba297e4a#64, 0xcc8302bb0cd7413f#64),
+    (0xc41abbe58da9cf53#64, 0xa0d9dc93dad3aedc#64)]
+
+/-- Kernel check that both multipliers of a pair agree on the low 32 bits. -/
+def mod32PairAgrees (p : u64 × u64) : Bool :=
+  (seedMultipliers p.1).1.setWidth 32 == (seedMultipliers p.2).1.setWidth 32 &&
+    (seedMultipliers p.1).2.setWidth 32 == (seedMultipliers p.2).2.setWidth 32
+
+lemma seedMultipliers_mod32_neqPairs_agree :
+    mod32NeqPairs.all mod32PairAgrees = true := by
+  decide +kernel
+
+/-- Kernel check: some stored pair differs at seed bit `i` and agrees at seed bit `k`. -/
+def mod32NeqCheck (i k : Nat) : Bool :=
+  mod32NeqPairs.any fun p =>
+    p.1.getLsbD i != p.2.getLsbD i && p.1.getLsbD k == p.2.getLsbD k
+
+lemma seedBits_mod32_neqPairs_cover :
+    ∀ i k : Fin 64, 5 ≤ i.val → i.val ≤ 35 → i ≠ k →
+      mod32NeqCheck i.val k.val = true := by
+  decide +kernel
+
+lemma exists_mod32NeqPair {i k : Nat} (h : mod32NeqCheck i k = true) :
+    ∃ p ∈ mod32NeqPairs,
+      p.1.getLsbD i ≠ p.2.getLsbD i ∧ p.1.getLsbD k = p.2.getLsbD k := by
+  obtain ⟨p, hp, hany⟩ := List.any_eq_true.mp h
+  simp only [Bool.and_eq_true, bne_iff_ne, beq_iff_eq] at hany
+  exact ⟨p, hp, hany⟩
+
+lemma seedMultipliers_mod32_of_mem {p : u64 × u64} (hp : p ∈ mod32NeqPairs) :
+    (seedMultipliers p.1).1.setWidth 32 = (seedMultipliers p.2).1.setWidth 32 ∧
+      (seedMultipliers p.1).2.setWidth 32 = (seedMultipliers p.2).2.setWidth 32 := by
+  have h := (List.all_eq_true.mp seedMultipliers_mod32_neqPairs_agree) p hp
+  simp only [mod32PairAgrees, Bool.and_eq_true, beq_iff_eq] at h
+  exact h
+
+/-- For every chunk, observation bit `i ∈ [5, 35]` is not equal to any other seed bit
+`k ≠ i`, with or without negation. The witnesses are the mod-`2^32` collision pairs. -/
+lemma decorationObs_seedBit_ne_obs_5_35_of_ne (chunkX chunkZ : u64) {i k : Fin 64}
+    (hi5 : 5 ≤ i.val) (hi35 : i.val ≤ 35) (hne : i ≠ k) (c : Bool) :
+    ∃ w : u64,
+      ((decorationObs chunkX chunkZ w).getLsbD i.val ^^ c) ≠ w.getLsbD k.val := by
+  have hchk := seedBits_mod32_neqPairs_cover i k hi5 hi35 hne
+  obtain ⟨p, hp, hdiff, heq⟩ := exists_mod32NeqPair hchk
+  obtain ⟨ha, hb⟩ := seedMultipliers_mod32_of_mem hp
+  exact decorationObs_highBit_ne_obs_of_mult_collision (m := 32) p.1 p.2
+    (by decide) ha hb (by omega) hdiff heq c chunkX chunkZ
