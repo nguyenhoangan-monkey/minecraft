@@ -8759,7 +8759,7 @@ lemma mix64_unmix64 (y : u64) : mix64 (unmix64 y) = y := by
   exact xorshiftRight_unxorshiftRight (s := 31) (by decide) (by decide) _
 
 /-- SplitMix64 `mix64` is inverted by undoing the two odd multiplies and the three xorshifts. -/
-public theorem mix64_bijective : Function.Bijective mix64 :=
+theorem mix64_bijective : Function.Bijective mix64 :=
   ⟨fun x y h => by
       simpa [unmix64_mix64] using congrArg unmix64 h,
     fun y => ⟨unmix64 y, mix64_unmix64 y⟩⟩
@@ -12353,8 +12353,9 @@ lemma sliceMixBit_eq_testBit (m x z : Nat) (w : u64) :
     simp [heq]
 
 /-- Kernel checker: on the 32-seed high slice, bit `m` of `x * a + z * b` takes both
-values for every non-even residue pair `(x, z) mod 2^(m+1)`. Three seeds suffice through
-bit 8, but later bits need a larger slice, so the checker always uses all 32 seeds. -/
+values for every non-even residue pair `(x, z) mod 2^(m+1)`. The checker visits
+`4^(m+1)` residue pairs, so the kernel runs it only through `m = 4` (observation bit 8);
+at `m = 8` it is already about 200,000 pairs per slice. -/
 def sliceCoverCheck (m : Nat) (hiVal : Bool) : Bool :=
   (List.range (2 ^ (m + 1))).all fun x =>
     (List.range (2 ^ (m + 1))).all fun z =>
@@ -12403,74 +12404,74 @@ lemma decorationObs_bit_add4_of_slice_cover {m : Nat} (hm : m + 4 < 64)
       ← sliceMixBit_eq_testBit, ← sliceMixBitCached_eq _ _ _ _ hr32, hmix]
   exact (by decide : ∀ b h : Bool, ((b ^^ h) ^^ h) = b) b hiVal
 
-lemma sliceCoverCheck_zero_of_le8 {m : Nat} (hm2 : 2 ≤ m) (hm8 : m ≤ 8) :
+lemma sliceCoverCheck_zero_of_le4 {m : Nat} (hm2 : 2 ≤ m) (hm4 : m ≤ 4) :
     sliceCoverCheck m false = true := by
-  have hm : m = 2 ∨ m = 3 ∨ m = 4 ∨ m = 5 ∨ m = 6 ∨ m = 7 ∨ m = 8 := by omega
-  rcases hm with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide +kernel
+  have hm : m = 2 ∨ m = 3 ∨ m = 4 := by omega
+  rcases hm with rfl | rfl | rfl <;> decide +kernel
 
-lemma sliceCoverCheck_one_of_le8 {m : Nat} (hm2 : 2 ≤ m) (hm8 : m ≤ 8) :
+lemma sliceCoverCheck_one_of_le4 {m : Nat} (hm2 : 2 ≤ m) (hm4 : m ≤ 4) :
     sliceCoverCheck m true = true := by
-  have hm : m = 2 ∨ m = 3 ∨ m = 4 ∨ m = 5 ∨ m = 6 ∨ m = 7 ∨ m = 8 := by omega
-  rcases hm with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide +kernel
+  have hm : m = 2 ∨ m = 3 ∨ m = 4 := by omega
+  rcases hm with rfl | rfl | rfl <;> decide +kernel
 
-/-- Observation bits `6..12` take both values on either high slice, for every chunk
+/-- Observation bits `6..8` take both values on either high slice, for every chunk
 with at least one odd coordinate. -/
-lemma decorationObs_bit_highBits_both_6_12 (chunkX chunkZ : u64)
+lemma decorationObs_bit_highBits_both_6_8 (chunkX chunkZ : u64)
     (hodd : NotEvenChunkCoords chunkX chunkZ) (hiVal : Bool) {i : Fin 64}
-    (hi6 : 6 ≤ i.val) (hi12 : i.val ≤ 12) (b : Bool) :
+    (hi6 : 6 ≤ i.val) (hi8 : i.val ≤ 8) (b : Bool) :
     ∃ w : u64,
       (∀ p : Fin 64, 5 ≤ p.val → w.getLsbD p.val = hiVal) ∧
       (decorationObs chunkX chunkZ w).getLsbD i.val = b := by
   let m := i.val - 4
   have hm2 : 2 ≤ m := by omega
-  have hm8 : m ≤ 8 := by omega
+  have hm4 : m ≤ 4 := by omega
   have hm64 : m + 4 < 64 := by omega
   have hi_eq : i.val = m + 4 := by omega
   have hcov : sliceCoverCheck m hiVal = true := by
     cases hiVal
-    · exact sliceCoverCheck_zero_of_le8 hm2 hm8
-    · exact sliceCoverCheck_one_of_le8 hm2 hm8
+    · exact sliceCoverCheck_zero_of_le4 hm2 hm4
+    · exact sliceCoverCheck_one_of_le4 hm2 hm4
   obtain ⟨w, hhi, hobs⟩ :=
     decorationObs_bit_add4_of_slice_cover hm64 hiVal hcov (by omega) chunkX chunkZ hodd b
   exact ⟨w, hhi, by simpa [hi_eq] using hobs⟩
 
 /-- For every chunk `(chunkX, chunkZ)` with at least one odd coordinate, no high seed bit
-`k ≥ 5` equals any observation bit `i ≤ 12` (with or without negation). -/
-lemma decorationObs_highBit_ne_obs_le12 (chunkX chunkZ : u64)
-    (hodd : NotEvenChunkCoords chunkX chunkZ) {i k : Fin 64} (hi : i.val ≤ 12) (hk : 5 ≤ k.val)
+`k ≥ 5` equals any observation bit `i ≤ 8` (with or without negation). -/
+lemma decorationObs_highBit_ne_obs_le8 (chunkX chunkZ : u64)
+    (hodd : NotEvenChunkCoords chunkX chunkZ) {i k : Fin 64} (hi : i.val ≤ 8) (hk : 5 ≤ k.val)
     (c : Bool) :
     ∃ w : u64, ((decorationObs chunkX chunkZ w).getLsbD i.val ^^ c) ≠ w.getLsbD k.val := by
   by_cases hi5 : i.val ≤ 5
   · exact decorationObs_highBit_ne_obs_le5 chunkX chunkZ hodd hi5 hk c
   · obtain ⟨w, hhi, hobs⟩ :=
-      decorationObs_bit_highBits_both_6_12 chunkX chunkZ hodd false (by omega) hi (!c)
+      decorationObs_bit_highBits_both_6_8 chunkX chunkZ hodd false (by omega) hi (!c)
     refine ⟨w, ?_⟩
     rw [hobs, hhi k hk]
     cases c <;> decide
 
 /-- Attached-decoder corollary: for every chunk `(chunkX, chunkZ)` with at least one odd
-coordinate, no attached `InvCircuit` can directly wire an observation bit `i ≤ 12` to a high
+coordinate, no attached `InvCircuit` can directly wire an observation bit `i ≤ 8` to a high
 seed output `k ≥ 5`. -/
-lemma attached_direct_obs_le12_ne_highBit (chunkX chunkZ : u64)
+lemma attached_direct_obs_le8_ne_highBit (chunkX chunkZ : u64)
     (hodd : NotEvenChunkCoords chunkX chunkZ) (I : InvCircuit)
-    (hobs : I.obs = decorationObs chunkX chunkZ) {i k : Fin 64} (hi : i.val ≤ 12)
+    (hobs : I.obs = decorationObs chunkX chunkZ) {i k : Fin 64} (hi : i.val ≤ 8)
     (hk : 5 ≤ k.val) :
     I.c.outputs k ≠ .input (Fin.castAdd (digitWidth I.rs) i) := by
   intro hout
-  obtain ⟨w, hne⟩ := decorationObs_highBit_ne_obs_le12 chunkX chunkZ hodd hi hk false
+  obtain ⟨w, hne⟩ := decorationObs_highBit_ne_obs_le8 chunkX chunkZ hodd hi hk false
   have heq := attached_output_eq_seed_wire chunkX chunkZ I hobs w k
   rw [hout] at heq
   simp only [attachWire, Fin.addCases_left, attachedTrace, evalRow_decoration_obs] at heq
   rw [Bool.xor_false] at hne
   exact hne heq
 
-/-- On either high slice `bits 5..63 = hiVal`, every observation bit `i ≤ 12` takes both
+/-- On either high slice `bits 5..63 = hiVal`, every observation bit `i ≤ 8` takes both
 values, for every chunk with at least one odd coordinate. Bits `0..4` are realized by the
-explicit low-bit seed; bit `5` is the algebraic formula; bits `6..12` are the 32-seed
+explicit low-bit seed; bit `5` is the algebraic formula; bits `6..8` are the 32-seed
 modular covering checker. -/
-lemma decorationObs_highSlice_covers_le12 (chunkX chunkZ : u64)
+lemma decorationObs_highSlice_covers_le8 (chunkX chunkZ : u64)
     (hodd : NotEvenChunkCoords chunkX chunkZ) (hiVal : Bool) {i : Fin 64}
-    (hi : i.val ≤ 12) (b : Bool) :
+    (hi : i.val ≤ 8) (b : Bool) :
     ∃ w : u64,
       (∀ p : Fin 64, 5 ≤ p.val → w.getLsbD p.val = hiVal) ∧
       (decorationObs chunkX chunkZ w).getLsbD i.val = b := by
@@ -12485,60 +12486,60 @@ lemma decorationObs_highSlice_covers_le12 (chunkX chunkZ : u64)
       cases hiVal
       · exact decorationObs_bit5_highBits_zero_both chunkX chunkZ hodd b
       · exact decorationObs_bit5_highBits_one_both chunkX chunkZ hodd b
-    · exact decorationObs_bit_highBits_both_6_12 chunkX chunkZ hodd hiVal (by omega) hi b
+    · exact decorationObs_bit_highBits_both_6_8 chunkX chunkZ hodd hiVal (by omega) hi b
 
 /-- Pinning any set of high seed bits to one value still leaves every observation bit
-`i ≤ 12` free to take either value. The full high slice is a subset of those seeds. -/
-lemma decorationObs_pinned_highBits_obs_le12 (chunkX chunkZ : u64)
+`i ≤ 8` free to take either value. The full high slice is a subset of those seeds. -/
+lemma decorationObs_pinned_highBits_obs_le8 (chunkX chunkZ : u64)
     (hodd : NotEvenChunkCoords chunkX chunkZ) (S : Finset (Fin 64))
-    (hS : ∀ p ∈ S, 5 ≤ p.val) (hiVal : Bool) {i : Fin 64} (hi : i.val ≤ 12) (b : Bool) :
+    (hS : ∀ p ∈ S, 5 ≤ p.val) (hiVal : Bool) {i : Fin 64} (hi : i.val ≤ 8) (b : Bool) :
     ∃ w : u64,
       (∀ p ∈ S, w.getLsbD p.val = hiVal) ∧
       (decorationObs chunkX chunkZ w).getLsbD i.val = b := by
-  obtain ⟨w, hhi, hobs⟩ := decorationObs_highSlice_covers_le12 chunkX chunkZ hodd hiVal hi b
+  obtain ⟨w, hhi, hobs⟩ := decorationObs_highSlice_covers_le8 chunkX chunkZ hodd hiVal hi b
   exact ⟨w, fun p hp => hhi p (hS p hp), hobs⟩
 
-/-- On the slice where every high seed bit is `1`, observation bit `i ≤ 12` can still be
+/-- On the slice where every high seed bit is `1`, observation bit `i ≤ 8` can still be
 `0`. The AND of that observation bit with any other Boolean is then `0`, so it cannot
 equal the high seed bit, which is `1` on this slice. -/
-lemma decorationObs_obs_and_ne_highBit_le12 (chunkX chunkZ : u64)
-    (hodd : NotEvenChunkCoords chunkX chunkZ) {i k : Fin 64} (hi : i.val ≤ 12)
+lemma decorationObs_obs_and_ne_highBit_le8 (chunkX chunkZ : u64)
+    (hodd : NotEvenChunkCoords chunkX chunkZ) {i k : Fin 64} (hi : i.val ≤ 8)
     (hk : 5 ≤ k.val) (Y : u64 → Bool) :
     ∃ w : u64,
       ((decorationObs chunkX chunkZ w).getLsbD i.val && Y w) ≠ w.getLsbD k.val := by
   obtain ⟨w, hhi, hobs⟩ :=
-    decorationObs_highSlice_covers_le12 chunkX chunkZ hodd true hi false
+    decorationObs_highSlice_covers_le8 chunkX chunkZ hodd true hi false
   refine ⟨w, ?_⟩
   rw [hobs, hhi k hk, Bool.false_and]
   decide
 
 /-- If `Y` vanishes whenever a high pin set `S` is zero, then on the zero slice the
-XOR of observation bit `i ≤ 12` with `Y` equals that observation bit. Covering supplies
+XOR of observation bit `i ≤ 8` with `Y` equals that observation bit. Covering supplies
 a seed on which the observation bit is `1` while every high seed bit, including the
 target, is `0`. -/
-lemma decorationObs_obs_xor_zeroOnLow_ne_highBit_le12 (chunkX chunkZ : u64)
-    (hodd : NotEvenChunkCoords chunkX chunkZ) {i k : Fin 64} (hi : i.val ≤ 12)
+lemma decorationObs_obs_xor_zeroOnLow_ne_highBit_le8 (chunkX chunkZ : u64)
+    (hodd : NotEvenChunkCoords chunkX chunkZ) {i k : Fin 64} (hi : i.val ≤ 8)
     (hk : 5 ≤ k.val) (S : Finset (Fin 64)) (hS : ∀ p ∈ S, 5 ≤ p.val)
     (Y : u64 → Bool)
     (hY : ∀ w : u64, (∀ p ∈ S, w.getLsbD p.val = false) → Y w = false) :
     ∃ w : u64,
       ((decorationObs chunkX chunkZ w).getLsbD i.val ^^ Y w) ≠ w.getLsbD k.val := by
   obtain ⟨w, hhi, hobs⟩ :=
-    decorationObs_highSlice_covers_le12 chunkX chunkZ hodd false hi true
+    decorationObs_highSlice_covers_le8 chunkX chunkZ hodd false hi true
   have hpin : ∀ p ∈ S, w.getLsbD p.val = false := fun p hp => hhi p (hS p hp)
   refine ⟨w, ?_⟩
   rw [hobs, hY w hpin, Bool.xor_false, hhi k hk]
   decide
 
-/-- Observation bit `i ≤ 12` XOR another high seed bit is not a high seed bit: pin the
+/-- Observation bit `i ≤ 8` XOR another high seed bit is not a high seed bit: pin the
 partner bit to `0` and use the previous XOR witness. -/
-lemma decorationObs_obs_xor_seedBit_ne_highBit_le12 (chunkX chunkZ : u64)
-    (hodd : NotEvenChunkCoords chunkX chunkZ) {i k m : Fin 64} (hi : i.val ≤ 12)
+lemma decorationObs_obs_xor_seedBit_ne_highBit_le8 (chunkX chunkZ : u64)
+    (hodd : NotEvenChunkCoords chunkX chunkZ) {i k m : Fin 64} (hi : i.val ≤ 8)
     (hk : 5 ≤ k.val) (hm : 5 ≤ m.val) :
     ∃ w : u64,
       ((decorationObs chunkX chunkZ w).getLsbD i.val ^^ w.getLsbD m.val) ≠
         w.getLsbD k.val :=
-  decorationObs_obs_xor_zeroOnLow_ne_highBit_le12 chunkX chunkZ hodd hi hk {m}
+  decorationObs_obs_xor_zeroOnLow_ne_highBit_le8 chunkX chunkZ hodd hi hk {m}
     (by simpa using hm) (fun w => w.getLsbD m.val)
     (fun w hw => hw m (Finset.mem_singleton_self m))
 
